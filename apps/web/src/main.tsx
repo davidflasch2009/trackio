@@ -211,10 +211,10 @@ function App() {
         <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
             <span className="text-hero font-bold tracking-[-0.035em]">
-              {unitNumber(language, units, "energy", goals.kcal - eaten.kcal)}
+              {unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal))}
             </span>
             <span className="text-dim">
-              {t("kcal.left", {
+              {t(eaten.kcal > goals.kcal ? "kcal.over" : "kcal.left", {
                 unit: units.energy,
                 goal: unitNumber(language, units, "energy", goals.kcal),
               })}
@@ -1346,6 +1346,18 @@ function Ring({
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={`${Math.min(value, 1) * c} ${c}`}
+          />
+        )}
+        {value > 1 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke="var(--danger)"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${Math.min(value - 1, 1) * c} ${c}`}
           />
         )}
       </svg>

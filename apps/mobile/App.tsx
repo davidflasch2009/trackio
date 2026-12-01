@@ -212,10 +212,10 @@ function Day() {
         <View style={{ alignItems: "center", gap: 32 }}>
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal} c={c}>
             <Text style={[font("hero"), ink, { fontWeight: "700", letterSpacing: -2 }]}>
-              {unitNumber(language, units, "energy", goals.kcal - eaten.kcal)}
+              {unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal))}
             </Text>
             <Text style={[font("body"), dim]}>
-              {t("kcal.left", {
+              {t(eaten.kcal > goals.kcal ? "kcal.over" : "kcal.left", {
                 unit: units.energy,
                 goal: unitNumber(language, units, "energy", goals.kcal),
               })}
@@ -1606,6 +1606,18 @@ function Ring({
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={`${Math.min(value, 1) * length} ${length}`}
+          />
+        )}
+        {value > 1 && (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={colors.danger}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${Math.min(value - 1, 1) * length} ${length}`}
           />
         )}
       </Svg>
