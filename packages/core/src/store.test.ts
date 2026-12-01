@@ -47,3 +47,37 @@ test("subscribers hear every change until they unsubscribe", async () => {
   await store.put("y");
   expect(calls).toBe(1);
 });
+
+test("local writes stay pending until merged back with a server seq", async () => {
+  const { adapter, saved, release } = memory();
+  let clock = 1;
+  const store = createStore(adapter, () => clock++);
+  release();
+  await store.ready;
+
+  await store.put("water", "a");
+  expect(store.pending()).toEqual([{ id: "a", updatedAt: 1, data: "water" }]);
+  expect(store.cursor()).toBe(0);
+
+  await store.merge([
+    { id: "a", updatedAt: 1, data: "water", seq: 7 },
+    { id: "b", updatedAt: 9, data: "remote", seq: 8 },
+  ]);
+  expect(store.pending()).toEqual([]);
+  expect(store.cursor()).toBe(8);
+  expect(saved.get("b")?.seq).toBe(8);
+
+  await store.remove(store.docs()[0]!);
+  expect(store.pending()).toEqual([{ id: "a", updatedAt: 2, data: "water", deleted: true }]);
+});
+
+test("merge keeps a newer local doc and does not save the older one", async () => {
+  const { adapter, saved, release } = memory([{ id: "a", updatedAt: 5, data: "local" }]);
+  const store = createStore(adapter);
+  release();
+  await store.ready;
+  await store.merge([{ id: "a", updatedAt: 4, data: "remote", seq: 1 }]);
+  expect(store.docs().map((doc) => doc.data)).toEqual(["local"]);
+  expect(saved.get("a")?.data).toBe("local");
+  expect(store.pending()).toHaveLength(1);
+});

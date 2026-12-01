@@ -9,12 +9,12 @@ One pnpm workspace, 2 surfaces and a server, shared logic.
 
 - `apps/web`: React + Vite + Tailwind. The browser app.
 - `apps/mobile`: Expo / React Native for iOS and Android. Its own UI; it does not reuse web components.
-- `apps/server`: Hono + better-auth for accounts. Postgres via `DATABASE_URL`, else an embedded PGlite in `apps/server/.pglite`. Production needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`.
+- `apps/server`: Hono + better-auth for accounts, `POST /api/sync` for docs. Postgres via `DATABASE_URL`, else an embedded PGlite in `apps/server/.pglite`. Production needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`.
 - `packages/core`: pure logic both UIs import as `@trackio/core/<file>`. Anything that decides lives here, with its test.
 
 There is no desktop app; the web app covers the desktop.
 
-Every UI string is a key in `@trackio/core/i18n`, in English and German. Everything a user records is a doc in `@trackio/core/store`: saved on the device first, never hard-deleted (a tombstone, for sync), newest `updatedAt` wins.
+Every UI string is a key in `@trackio/core/i18n`, in English and German. Everything a user records is a doc in `@trackio/core/store`: saved on the device first, never hard-deleted (a tombstone, for sync), newest `updatedAt` wins. Only the server sets `seq`; a doc without it still has to be pushed.
 
 A feature is done when it works on web and mobile, or the issue says why one is left out.
 Every UI change is checked on a phone and on a desktop: the web app with touch emulation at 390 px and at 1280 px, the native app on a device or simulator.
