@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
+import { metric } from "./units.ts";
 import { chart, latestWeight, weighIns, weightId } from "./weight.ts";
 
 const weigh = (day: string, kg: number): Doc<Data> => ({
@@ -22,12 +23,15 @@ test("weighIns lists weights by day; latestWeight is the last one on or before a
   expect(latestWeight(docs, "2026-10-14")).toBeUndefined();
 });
 
-test("chart keeps the range ending on a day, places days by date and pads kg to whole numbers", () => {
-  const c = chart(weighIns(docs), "2026-12-01", 30)!;
+test("chart keeps the range ending on a day, places days by date and pads the unit to whole numbers", () => {
+  const c = chart(weighIns(docs), "2026-12-01", 30, metric)!;
   expect([c.lo, c.hi]).toEqual([79, 83]);
   expect(c.points.map((p) => p.day)).toEqual(["2026-11-20", "2026-12-01"]);
   expect(c.points[0]!.x).toBeCloseTo(19 / 30);
   expect(c.points[0]!.y).toBeCloseTo(2.2 / 4);
   expect(c.points[1]).toMatchObject({ x: 1, y: expect.closeTo(1.4 / 4) });
-  expect(chart(weighIns(docs), "2026-11-19", 30)).toBeUndefined();
+  expect(chart(weighIns(docs), "2026-11-19", 30, metric)).toBeUndefined();
+  const lb = chart(weighIns(docs), "2026-12-01", 30, { ...metric, weight: "lb" })!;
+  expect([lb.lo, lb.hi]).toEqual([176, 181]);
+  expect(lb.points[1]!.y).toBeCloseTo((80.4 / 0.45359237 - 176) / 5);
 });
