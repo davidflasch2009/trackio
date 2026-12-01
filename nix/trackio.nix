@@ -68,6 +68,7 @@ in
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINtfCWZBQ608rCnouRBE2+A3hAnk2AODCxCShOWcjEep user@nixos"
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIZcArXCdUIhEeoNxTWgE4UDbnaVlT1cX3x+eGpkDfyv deploy-reserve (Proton Pass)"
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBjMbzn/K/X5ssJn7KmSYLzeANAKAvesSs7+vU34V796 github deploy"
     ];
   };
   users.users.leonhard = {
