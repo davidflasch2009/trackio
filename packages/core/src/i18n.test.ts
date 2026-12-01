@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { dayFormat, pickLanguage, translator } from "./i18n.ts";
 
 test("pickLanguage takes the first supported language and falls back to English", () => {
@@ -8,7 +8,11 @@ test("pickLanguage takes the first supported language and falls back to English"
   expect(pickLanguage([])).toBe("en");
 });
 
-test("translator fills in numbers in the language's format and picks the plural form", () => {
+test("translator fills in numbers in the language's format and picks the plural form without Intl.PluralRules, which Hermes lacks", () => {
+  vi.stubGlobal("Intl", { NumberFormat: Intl.NumberFormat });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
   const de = translator("de");
   expect(de("water.add", { ml: 1250 })).toBe("+1.250 ml");
   expect(de("water.entries", { count: 1 })).toBe("1 Glas");
