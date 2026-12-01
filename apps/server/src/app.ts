@@ -34,6 +34,7 @@ export async function createApp(db: Kysely<unknown>) {
     emailAndPassword: { enabled: true },
     user: { deleteUser: { enabled: true } },
     session: { expiresIn: 365 * 24 * 60 * 60 },
+    advanced: { disableOriginCheck: true, disableCSRFCheck: true },
     databaseHooks: {
       user: { create: { before: async (user) => ({ data: { ...user, name: user.email } }) } },
     },

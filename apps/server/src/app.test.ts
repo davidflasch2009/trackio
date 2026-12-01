@@ -13,6 +13,7 @@ const post = (path: string, body: object, token?: string | null) =>
     method: "POST",
     headers: {
       "content-type": "application/json",
+      origin: "https://elsewhere.example",
       ...(token && { authorization: `Bearer ${token}` }),
     },
     body: JSON.stringify(body),

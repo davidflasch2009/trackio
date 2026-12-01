@@ -1,3 +1,4 @@
+import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
 import { createStore, type Doc } from "@trackio/core/store";
 
@@ -27,3 +28,24 @@ export const store = createStore<Data>({
   save: async (doc) => void (await request("readwrite", (docs) => docs.put(doc))),
   clear: async () => await request("readwrite", (docs) => docs.clear()),
 });
+
+const server: unknown = import.meta.env.VITE_SERVER_URL;
+
+export const account =
+  typeof server === "string" && server
+    ? createAccount(store, server, {
+        load: async (): Promise<Session | null> =>
+          JSON.parse(localStorage.getItem("session") ?? "null"),
+        save: async (session) =>
+          session
+            ? localStorage.setItem("session", JSON.stringify(session))
+            : localStorage.removeItem("session"),
+      })
+    : undefined;
+
+if (account) {
+  addEventListener("online", () => void account.sync());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void account.sync();
+  });
+}

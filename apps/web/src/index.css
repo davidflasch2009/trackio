@@ -11,6 +11,7 @@
   --color-carbs: var(--carbs);
   --color-fat: var(--fat);
   --color-water: var(--water);
+  --color-danger: var(--danger);
   --text-caption: var(--fs-caption);
   --text-caption--line-height: var(--lh-caption);
   --text-body: var(--fs-body);
