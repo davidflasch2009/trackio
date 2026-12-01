@@ -13,6 +13,8 @@ One pnpm workspace, 2 surfaces, shared logic.
 
 There is no desktop app; the web app covers the desktop.
 
+Every UI string is a key in `@trackio/core/i18n`, in English and German. Everything a user records is a doc in `@trackio/core/store`: saved on the device first, never hard-deleted (a tombstone, for sync), newest `updatedAt` wins.
+
 A feature is done when it works on web and mobile, or the issue says why one is left out.
 Add mobile dependencies with `pnpm exec expo install <pkg>` in `apps/mobile`, so they match the Expo SDK.
 

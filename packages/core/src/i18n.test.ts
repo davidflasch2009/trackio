@@ -1,0 +1,17 @@
+import { expect, test } from "vite-plus/test";
+import { pickLanguage, translator } from "./i18n.ts";
+
+test("pickLanguage takes the first supported language and falls back to English", () => {
+  expect(pickLanguage(["fr-FR", "de-AT", "en-US"])).toBe("de");
+  expect(pickLanguage(["en-GB", "de"])).toBe("en");
+  expect(pickLanguage(["fr"])).toBe("en");
+  expect(pickLanguage([])).toBe("en");
+});
+
+test("translator fills in numbers in the language's format and picks the plural form", () => {
+  const de = translator("de");
+  expect(de("water.add", { ml: 1250 })).toBe("+1.250 ml");
+  expect(de("water.entries", { count: 1 })).toBe("1 Glas");
+  expect(de("water.entries", { count: 3 })).toBe("3 Gläser");
+  expect(translator("en")("water.entries", { count: 0 })).toBe("0 glasses");
+});
