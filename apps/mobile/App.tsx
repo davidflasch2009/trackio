@@ -99,6 +99,7 @@ const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
 const glass = 250;
+const edgeToEdge = { statusBarTranslucent: true, navigationBarTranslucent: true };
 const font = (name: keyof typeof type): TextStyle => ({
   fontSize: type[name][0],
   lineHeight: type[name][1],
@@ -162,10 +163,10 @@ function Day() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }} {...swipe.panHandlers}>
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }} {...swipe.panHandlers}>
       <ScrollView
         contentContainerStyle={{
-          paddingTop: insets.top + 16,
+          paddingTop: 16,
           paddingBottom: insets.bottom + 64,
           paddingHorizontal: 16,
           gap: 32,
@@ -1429,7 +1430,7 @@ function Sheet({
   const insets = useSafeAreaInsets();
   if (back)
     return (
-      <Modal visible={open} animationType="slide" onRequestClose={onClose}>
+      <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
         <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 16, padding: 16 }}>
           <Pressable
             onPress={onClose}
@@ -1451,7 +1452,13 @@ function Sheet({
       </Modal>
     );
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={open}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      {...edgeToEdge}
+    >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
