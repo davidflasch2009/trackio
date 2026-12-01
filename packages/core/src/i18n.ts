@@ -23,6 +23,8 @@ const en = {
   "food.none": "Nothing found.",
   "food.offSearching": "Searching Open Food Facts…",
   "food.offFailed": "Open Food Facts is not reachable.",
+  "food.off": "Open Food Facts",
+  "food.offMissing": "No nutrition data",
   "food.sources":
     "Nutrition data: BLS 4.0, Max Rubner-Institut (CC BY 4.0), and Open Food Facts (ODbL).",
   "food.new": "New food",
@@ -119,6 +121,8 @@ const de: Record<Key, Message> = {
   "food.none": "Nichts gefunden.",
   "food.offSearching": "Suche in Open Food Facts …",
   "food.offFailed": "Open Food Facts ist nicht erreichbar.",
+  "food.off": "Open Food Facts",
+  "food.offMissing": "Keine Nährwerte",
   "food.sources": "Nährwerte: BLS 4.0, Max Rubner-Institut (CC BY 4.0) und Open Food Facts (ODbL).",
   "food.new": "Neues Lebensmittel",
   "food.name": "Name",

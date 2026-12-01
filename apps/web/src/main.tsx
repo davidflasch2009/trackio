@@ -42,9 +42,11 @@ import {
   loadBls,
   offMinLength,
   searchBls,
+  offFood,
   searchOff,
   uniqueFoods,
   type BlsRow,
+  type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
@@ -483,7 +485,8 @@ function AddFood({
 }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState(blsRows);
-  const [off, setOff] = useState<{ query: string; foods?: Food[] }>();
+  const [off, setOff] = useState<{ query: string; hits?: OffHit[] }>();
+  const [picked, setPicked] = useState<{ source: string; failed?: true }>();
   const q = query.trim();
   useEffect(() => {
     if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
@@ -493,8 +496,8 @@ function AddFood({
       q.length >= offMinLength &&
       setTimeout(
         () =>
-          searchOff(q).then(
-            (foods) => setOff({ query: q, foods }),
+          searchOff(q, language).then(
+            (hits) => setOff({ query: q, hits }),
             () => setOff({ query: q }),
           ),
         800,
@@ -502,12 +505,26 @@ function AddFood({
     return () => clearTimeout(timer || undefined);
   }, [q]);
   const searching = q.length >= offMinLength && off?.query !== q;
-  const offFoods = off?.query === q ? off.foods : [];
-  const found = uniqueFoods([
+  const offHits = off?.query === q ? off.hits : [];
+  const found = uniqueFoods<Food | OffHit>([
     ...recentFoods(docs, q),
     ...(rows ? searchBls(rows, q, language) : []),
-    ...(offFoods ?? []),
+    ...(offHits ?? []),
   ]);
+  const pick = (item: Food | OffHit) => {
+    if ("per100g" in item) return onPick(item);
+    const failed = () => setPicked({ source: item.source, failed: true });
+    setPicked({ source: item.source });
+    offFood(item).then((food) => (food ? onPick(food) : failed()), failed);
+  };
+  const detail = (item: Food | OffHit) =>
+    "per100g" in item
+      ? `${t("food.kcal", { kcal: Math.round(item.per100g.kcal) })} / 100 g`
+      : picked?.source !== item.source
+        ? t("food.off")
+        : picked.failed
+          ? t("food.offMissing")
+          : "…";
   return (
     <>
       <input
@@ -521,16 +538,14 @@ function AddFood({
       />
       {found.length ? (
         <ul className="mt-4">
-          {found.map((food) => (
-            <li key={food.source ?? food.name}>
+          {found.map((item) => (
+            <li key={item.source ?? item.name}>
               <button
                 className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
-                onClick={() => onPick(food)}
+                onClick={() => pick(item)}
               >
-                <span className="min-w-0 flex-1 truncate">{food.name}</span>
-                <span className="shrink-0 text-dim">
-                  {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
-                </span>
+                <span className="line-clamp-2 min-w-0 flex-1">{item.name}</span>
+                <span className="shrink-0 text-dim">{detail(item)}</span>
               </button>
             </li>
           ))}
@@ -538,7 +553,7 @@ function AddFood({
       ) : (
         !searching && <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
       )}
-      {(searching || !offFoods) && (
+      {(searching || !offHits) && (
         <p className="mt-4 text-caption text-dim">
           {t(searching ? "food.offSearching" : "food.offFailed")}
         </p>

@@ -32,58 +32,77 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
     }));
 };
 
-export const foodKey = (food: Food) => food.source ?? food.name.toLowerCase();
+export type OffHit = { name: string; source: string };
 
-export const uniqueFoods = (foods: Food[]) => {
+const key = (food: Food | OffHit) => food.source ?? food.name.toLowerCase();
+
+export const uniqueFoods = <T extends Food | OffHit>(foods: T[]) => {
   const seen = new Set<string>();
-  return foods.filter((food) => !seen.has(foodKey(food)) && seen.add(foodKey(food)));
+  return foods.filter((food) => !seen.has(key(food)) && seen.add(key(food)));
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const record = (value: unknown) => (isRecord(value) ? value : {});
 
-export const parseOff = (body: unknown) => {
-  const products = record(body).products;
-  return (Array.isArray(products) ? products : []).flatMap((item: unknown): Food[] => {
-    const product = record(item);
-    const n = record(product.nutriments);
-    const kcal = Number(n["energy-kcal_100g"] ?? Number(n["energy-kj_100g"]) / 4.184);
-    const name = typeof product.product_name === "string" ? product.product_name.trim() : "";
-    if (!name || !Number.isFinite(kcal) || typeof product.code !== "string") return [];
-    const brand = typeof product.brands === "string" ? product.brands.split(",")[0]?.trim() : "";
-    const macro = (key: string) => Number(n[`${key}_100g`] ?? 0) || 0;
-    return [
-      {
-        name:
-          brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name}, ${brand}` : name,
+export const parseOffHits = (body: unknown) => {
+  const hits = record(body).hits;
+  return (Array.isArray(hits) ? hits : []).flatMap((item: unknown): OffHit[] => {
+    const hit = record(item);
+    const name = typeof hit.product_name === "string" ? hit.product_name.trim() : "";
+    if (!name || typeof hit.code !== "string") return [];
+    const brands = Array.isArray(hit.brands) ? hit.brands : [];
+    const brand = typeof brands[0] === "string" ? brands[0].replace(/^\w\w:/, "") : "";
+    const branded = brand && !name.toLowerCase().includes(brand.toLowerCase());
+    return [{ name: branded ? `${name}, ${brand}` : name, source: `off:${hit.code}` }];
+  });
+};
+
+export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | undefined => {
+  const n = record(record(record(body).product).nutriments);
+  const kcal = Number(n["energy-kcal_100g"] ?? Number(n["energy-kj_100g"]) / 4.184);
+  const macro = (field: string) => Math.round(Number(n[`${field}_100g`] ?? 0) * 10) / 10 || 0;
+  return Number.isFinite(kcal)
+    ? {
+        name,
         per100g: {
           kcal: Math.round(kcal),
           protein: macro("proteins"),
           carbs: macro("carbohydrates"),
           fat: macro("fat"),
         },
-        source: `off:${product.code}`,
-      },
-    ];
+        source,
+      }
+    : undefined;
+};
+
+type Request = (url: string, init: RequestInit) => Promise<Response>;
+
+const get = async (url: string, request: Request): Promise<unknown> => {
+  const response = await request(url, {
+    headers: { "User-Agent": "Trackio/1 (https://github.com/davidflasch2009/trackio)" },
   });
+  if (!response.ok) throw new Error(`open food facts answered ${response.status}`);
+  return response.json();
 };
 
 export const offMinLength = 3;
 
-export const searchOff = async (
-  query: string,
-  request: (url: string, init: RequestInit) => Promise<Response> = fetch,
-) => {
+export const searchOff = async (query: string, language: Language, request: Request = fetch) => {
   const params = new URLSearchParams({
-    search_terms: query,
-    json: "1",
+    q: query,
+    langs: language,
     page_size: "20",
-    fields: "code,product_name,brands,nutriments",
+    fields: "code,product_name,brands",
   });
-  const response = await request(`https://world.openfoodfacts.org/cgi/search.pl?${params}`, {
-    headers: { "User-Agent": "Trackio/1 (https://github.com/davidflasch2009/trackio)" },
-  });
-  if (!response.ok) throw new Error(`open food facts answered ${response.status}`);
-  return parseOff(await response.json());
+  return parseOffHits(await get(`https://search.openfoodfacts.org/search?${params}`, request));
 };
+
+export const offFood = async (hit: OffHit, request: Request = fetch) =>
+  parseOffFood(
+    hit,
+    await get(
+      `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(hit.source.slice(4))}?fields=nutriments`,
+      request,
+    ),
+  );

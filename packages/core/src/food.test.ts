@@ -1,5 +1,13 @@
 import { expect, test } from "vite-plus/test";
-import { parseOff, searchBls, searchOff, uniqueFoods, type BlsRow } from "./food.ts";
+import {
+  offFood,
+  parseOffFood,
+  parseOffHits,
+  searchBls,
+  searchOff,
+  uniqueFoods,
+  type BlsRow,
+} from "./food.ts";
 
 const rows: BlsRow[] = [
   ["A1", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1],
@@ -33,54 +41,59 @@ test("uniqueFoods keeps the first food per source, else per name", () => {
   expect(uniqueFoods([a, c, b, { ...c, name: "Other" }])).toEqual([a, c]);
 });
 
-test("parseOff reads kcal or kJ, adds the brand once and skips products without name or energy", () => {
+test("parseOffHits adds the first brand once and skips hits without name or code", () => {
   expect(
-    parseOff({
-      products: [
-        {
-          code: "1",
-          product_name: " Nutella ",
-          brands: "Ferrero, Nutella",
-          nutriments: {
-            "energy-kcal_100g": 539,
-            proteins_100g: 6.3,
-            carbohydrates_100g: "57.5",
-            fat_100g: 30.9,
-          },
-        },
-        {
-          code: "2",
-          product_name: "Nutella Biscuits",
-          brands: "Nutella",
-          nutriments: { "energy-kj_100g": 2092 },
-        },
-        { code: "3", product_name: "", nutriments: { "energy-kcal_100g": 1 } },
-        { code: "4", product_name: "No energy", nutriments: {} },
+    parseOffHits({
+      hits: [
+        { code: "1", product_name: " Nutella ", brands: ["xx:Ferrero", "Nutella"] },
+        { code: "2", product_name: "Nutella Biscuits", brands: ["nutella"] },
+        { code: "3", product_name: "" },
+        { product_name: "No code" },
         "junk",
       ],
     }),
   ).toEqual([
-    {
-      name: "Nutella, Ferrero",
-      per100g: { kcal: 539, protein: 6.3, carbs: 57.5, fat: 30.9 },
-      source: "off:1",
-    },
-    {
-      name: "Nutella Biscuits",
-      per100g: { kcal: 500, protein: 0, carbs: 0, fat: 0 },
-      source: "off:2",
-    },
+    { name: "Nutella, Ferrero", source: "off:1" },
+    { name: "Nutella Biscuits", source: "off:2" },
   ]);
-  expect(parseOff(null)).toEqual([]);
+  expect(parseOffHits(null)).toEqual([]);
 });
 
-test("searchOff asks the search API once and fails on an error status", async () => {
+const product = (nutriments: object) => ({ product: { nutriments } });
+
+test("parseOffFood reads kcal or kJ, rounds macros and rejects a product without energy", () => {
+  const hit = { name: "Nutella", source: "off:1" };
+  expect(
+    parseOffFood(
+      hit,
+      product({
+        "energy-kcal_100g": 539,
+        proteins_100g: 6.300000190734863,
+        carbohydrates_100g: "57.5",
+        fat_100g: 30.9,
+      }),
+    ),
+  ).toEqual({ ...hit, per100g: { kcal: 539, protein: 6.3, carbs: 57.5, fat: 30.9 } });
+  expect(parseOffFood(hit, product({ "energy-kj_100g": 2092 }))?.per100g).toEqual({
+    kcal: 500,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+  });
+  expect(parseOffFood(hit, product({}))).toBeUndefined();
+  expect(parseOffFood(hit, { status: 0 })).toBeUndefined();
+});
+
+test("searchOff and offFood ask Open Food Facts and fail on an error status", async () => {
   const urls: string[] = [];
   const request = async (url: string) => {
     urls.push(url);
-    return Response.json({ products: [] }, { status: urls.length === 1 ? 200 : 429 });
+    return Response.json({ hits: [] }, { status: urls.length < 3 ? 200 : 429 });
   };
-  expect(await searchOff("hafer milch", request)).toEqual([]);
-  expect(new URL(urls[0] ?? "").searchParams.get("search_terms")).toBe("hafer milch");
-  await expect(searchOff("x", request)).rejects.toThrow("429");
+  expect(await searchOff("hafer milch", "de", request)).toEqual([]);
+  const params = new URL(urls[0] ?? "").searchParams;
+  expect([params.get("q"), params.get("langs")]).toEqual(["hafer milch", "de"]);
+  expect(await offFood({ name: "x", source: "off:0042" }, request)).toBeUndefined();
+  expect(new URL(urls[1] ?? "").pathname).toBe("/api/v2/product/0042");
+  await expect(searchOff("x", "de", request)).rejects.toThrow("429");
 });
