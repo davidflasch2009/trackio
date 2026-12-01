@@ -1,4 +1,4 @@
-type Plural = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+type Plural = { one?: string; other: string };
 type Message = string | Plural;
 
 const en = {
@@ -81,14 +81,11 @@ export const pickLanguage = (tags: readonly string[]): Language =>
   tags.map((tag) => tag.split("-")[0]).find((base) => base === "de" || base === "en") ?? "en";
 
 export function translator(language: Language) {
-  const plural = new Intl.PluralRules(language);
   const number = new Intl.NumberFormat(language);
   return (key: Key, vars: Record<string, number | string> = {}) => {
     const message: Message = messages[language][key];
     const text =
-      typeof message === "string"
-        ? message
-        : (message[plural.select(Number(vars.count))] ?? message.other);
+      typeof message === "string" ? message : (vars.count === 1 && message.one) || message.other;
     return text.replace(/\{(\w+)\}/g, (_, name: string) => {
       const value = vars[name];
       return typeof value === "number" ? number.format(value) : (value ?? `{${name}}`);
