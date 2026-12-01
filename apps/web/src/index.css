@@ -1,1 +1,39 @@
 @import "tailwindcss";
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-accent: var(--accent);
+  --color-protein: var(--protein);
+  --color-carbs: var(--carbs);
+  --color-fat: var(--fat);
+  --color-water: var(--water);
+  --text-caption: var(--fs-caption);
+  --text-caption--line-height: var(--lh-caption);
+  --text-body: var(--fs-body);
+  --text-body--line-height: var(--lh-body);
+  --text-title: var(--fs-title);
+  --text-title--line-height: var(--lh-title);
+  --text-heading: var(--fs-heading);
+  --text-heading--line-height: var(--lh-heading);
+  --text-number: var(--fs-number);
+  --text-number--line-height: var(--lh-number);
+  --text-day: var(--fs-day);
+  --text-day--line-height: var(--lh-day);
+  --text-hero: var(--fs-hero);
+  --text-hero--line-height: var(--lh-hero);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    var(--fs-body) / var(--lh-body) -apple-system,
+    "SF Pro Text",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}

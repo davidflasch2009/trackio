@@ -1,4 +1,4 @@
-import type { Entry } from "@trackio/core/diary";
+import type { Data } from "@trackio/core/diary";
 import { createStore, type Doc } from "@trackio/core/store";
 
 const db = new Promise<IDBDatabase>((resolve, reject) => {
@@ -22,7 +22,7 @@ const request = async <R>(
   });
 };
 
-export const store = createStore<Entry>({
-  load: () => request<Doc<Entry>[]>("readonly", (docs) => docs.getAll()),
+export const store = createStore<Data>({
+  load: () => request<Doc<Data>[]>("readonly", (docs) => docs.getAll()),
   save: async (doc) => void (await request("readwrite", (docs) => docs.put(doc))),
 });
