@@ -83,8 +83,8 @@ test("mealName prefers the own name, then the translated built-in one", () => {
   expect(mealName(t, settings, "x1")).toBe("Neue Mahlzeit");
 });
 
-test("moveMeal reorders the shown meals and keeps removed ones at the end", () => {
+test("moveMeal reorders the shown meals and keeps removed ones in place", () => {
   const meals = [{ id: "a" }, { id: "gone", removed: true as const }, { id: "b" }, { id: "c" }];
-  expect(moveMeal(meals, 2, 0).map((m) => m.id)).toEqual(["c", "a", "b", "gone"]);
-  expect(moveMeal(meals, 0, 1).map((m) => m.id)).toEqual(["b", "a", "c", "gone"]);
+  expect(moveMeal(meals, 2, 0).map((m) => m.id)).toEqual(["c", "gone", "a", "b"]);
+  expect(moveMeal(meals, 0, 1).map((m) => m.id)).toEqual(["b", "gone", "a", "c"]);
 });

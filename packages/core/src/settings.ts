@@ -55,7 +55,8 @@ export const mealName = (t: (key: Key) => string, { meals }: Settings, id: strin
 export const moveMeal = (meals: Meal[], from: number, to: number) => {
   const shown = meals.filter((m) => !m.removed);
   shown.splice(to, 0, ...shown.splice(from, 1));
-  return [...shown, ...meals.filter((m) => m.removed)];
+  let next = 0;
+  return meals.map((m) => (m.removed ? m : shown[next++]!));
 };
 
 export const patchMeal = (meals: Meal[], id: string, patch: Partial<Meal>) =>
