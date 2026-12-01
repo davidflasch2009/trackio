@@ -27,15 +27,16 @@ jobs:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
+          ping: 100.109.166.104
       - name: ssh
         env:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           install -m 700 -d ~/.ssh
           install -m 600 <(printf '%s\n' "$KEY") ~/.ssh/id_ed25519
-          echo 'trackio.tail22f6f8.ts.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGHjGSX0R2OfykYJHUxKr9PBSL58h7kx2l1FtlGnNEoV' > ~/.ssh/known_hosts
+          echo '100.109.166.104 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGHjGSX0R2OfykYJHUxKr9PBSL58h7kx2l1FtlGnNEoV' > ~/.ssh/known_hosts
       - run: >
           nix run '.#nixosConfigurations.trackio.config.system.build.nixos-rebuild' --
           switch --flake .#trackio --sudo
-          --target-host deploy@trackio.tail22f6f8.ts.net
-          --build-host deploy@trackio.tail22f6f8.ts.net
+          --target-host deploy@100.109.166.104
+          --build-host deploy@100.109.166.104
