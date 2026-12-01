@@ -53,4 +53,4 @@ Start with `pnpm dev` (web), `pnpm dev:desktop` (needs `pnpm dev` running) and `
 - Code reaches `main` through a PR: `.github/pull_request_template.md` filled in, `Closes #<n>` per issue, squash merge. Only docs may go to `main` directly.
 - Commit subject: lowercase `area: what it does`.
 - Toolchain and dependencies come from `flake.nix`.
-- `.claude/skills/` has `review`, `ship` and `auto-ship`; they follow this file.
+- `.claude/skills/` has `review`, `ship`, `auto-ship` and `grilling` (`grill-me` calls it); they follow this file.
