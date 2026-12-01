@@ -28,7 +28,15 @@ import {
   type Food,
   type Meal,
 } from "@trackio/core/diary";
-import { goals } from "@trackio/core/goals";
+import {
+  activities,
+  aims,
+  goalsOf,
+  profileId,
+  sexes,
+  targets,
+  type Profile,
+} from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
@@ -92,6 +100,7 @@ function App() {
   const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
+  const { goals } = goalsOf(docs, day);
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -282,7 +291,7 @@ function App() {
             role="img"
             aria-label={t("water.entries", { count: entries.length })}
           >
-            {Array.from({ length: goals.waterMl / glass }, (_, i) => (
+            {Array.from({ length: Math.ceil(goals.waterMl / glass) }, (_, i) => (
               <i
                 key={i}
                 className={`flex-1 rounded-lg ${i < water / glass ? "bg-water" : "bg-line"}`}
@@ -325,19 +334,14 @@ function App() {
       )}
       {panel === "profile" && (
         <Sheet title={t("profile.title")} onClose={close}>
-          <h3 className="mb-3 text-dim">{t("theme.title")}</h3>
-          <div className="flex rounded-full bg-surface p-1">
-            {themes.map((theme) => (
-              <button
-                key={theme}
-                className={`flex-1 rounded-full py-2 ${settings.theme === theme ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
-                aria-pressed={settings.theme === theme}
-                onClick={() => save({ theme })}
-              >
-                {t(`theme.${theme}`)}
-              </button>
-            ))}
-          </div>
+          <Goals docs={docs} day={day} />
+          <h3 className="mt-8 mb-3 text-dim">{t("theme.title")}</h3>
+          <Segmented
+            options={themes}
+            value={settings.theme}
+            label={(theme) => t(`theme.${theme}`)}
+            onPick={(theme) => save({ theme })}
+          />
           <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
           <div className="grid grid-cols-9 gap-2">
             {accents.map((accent) => (
@@ -658,17 +662,13 @@ function Weight({
           </button>
         )}
       </form>
-      <div className="mt-8 flex rounded-full bg-surface p-1">
-        {ranges.map((r) => (
-          <button
-            key={r[0]}
-            className={`flex-1 rounded-full py-2 ${range === r ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
-            aria-pressed={range === r}
-            onClick={() => setRange(r)}
-          >
-            {t(`weight.${r[0]}`)}
-          </button>
-        ))}
+      <div className="mt-8">
+        <Segmented
+          options={ranges}
+          value={range}
+          label={(r) => t(`weight.${r[0]}`)}
+          onPick={setRange}
+        />
       </div>
       {shown ? (
         <>
@@ -715,6 +715,119 @@ function Weight({
         <p className="mt-6 text-dim">{t("weight.empty")}</p>
       )}
     </>
+  );
+}
+
+function Goals({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+  const { profile, suggested, personal } = goalsOf(docs, day);
+  const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
+  return (
+    <>
+      <h3 className="mb-3 text-dim">{t("body.title")}</h3>
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField
+          label={t("body.height")}
+          value={profile.height}
+          onChange={(height) => put({ height })}
+        />
+        <NumberField
+          label={t("body.born")}
+          value={profile.born}
+          onChange={(born) => put({ born })}
+        />
+      </div>
+      <div className="mt-3">
+        <Segmented
+          options={sexes}
+          value={profile.sex}
+          label={(sex) => t(`sex.${sex}`)}
+          onPick={(sex) => put({ sex })}
+        />
+      </div>
+      <h3 className="mt-8 mb-3 text-dim">{t("activity.title")}</h3>
+      <Segmented
+        options={activities}
+        value={profile.activity}
+        label={(activity) => t(`activity.${activity}`)}
+        onPick={(activity) => put({ activity })}
+      />
+      <h3 className="mt-8 mb-3 text-dim">{t("aim.title")}</h3>
+      <Segmented
+        options={aims}
+        value={profile.aim}
+        label={(aim) => t(`aim.${aim}`)}
+        onPick={(aim) => put({ aim })}
+      />
+      <h3 className="mt-8 mb-1 text-dim">{t("goals.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t(personal ? "goals.hint" : "goals.missing")}</p>
+      <div className="grid grid-cols-2 gap-3">
+        {targets.map((key) => (
+          <NumberField
+            key={key}
+            label={t(`goals.${key}`)}
+            value={profile.targets[key]}
+            placeholder={suggested[key]}
+            onChange={(value) => put({ targets: { ...profile.targets, [key]: value } })}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: number | undefined;
+  placeholder?: number;
+  onChange: (value: number | undefined) => void;
+}) {
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+  return (
+    <label className="flex flex-col gap-1 text-caption text-dim">
+      {label}
+      <input
+        inputMode="decimal"
+        className={`${field} text-body text-ink`}
+        placeholder={placeholder?.toLocaleString(language)}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(parseAmount(event.target.value) || undefined);
+        }}
+      />
+    </label>
+  );
+}
+
+function Segmented<T>({
+  options,
+  value,
+  label,
+  onPick,
+}: {
+  options: readonly T[];
+  value: T | undefined;
+  label: (option: T) => string;
+  onPick: (option: T) => void;
+}) {
+  return (
+    <div className="flex rounded-full bg-surface p-1">
+      {options.map((option) => (
+        <button
+          key={label(option)}
+          className={`flex-1 rounded-full py-2 ${value === option ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
+          aria-pressed={value === option}
+          onClick={() => onPick(option)}
+        >
+          {label(option)}
+        </button>
+      ))}
+    </div>
   );
 }
 

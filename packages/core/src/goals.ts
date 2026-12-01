@@ -1,1 +1,55 @@
-export const goals = { kcal: 2000, protein: 100, carbs: 250, fat: 70, waterMl: 2500 };
+import type { Data } from "./diary.ts";
+import type { Doc } from "./store.ts";
+import { latestWeight } from "./weight.ts";
+
+export const sexes = ["female", "male"] as const;
+export const activities = ["low", "light", "medium", "high"] as const;
+export const aims = ["lose", "keep", "gain"] as const;
+export const targets = ["kcal", "protein", "carbs", "fat", "waterMl"] as const;
+
+export type Goals = Record<(typeof targets)[number], number>;
+export type Profile = {
+  kind: "profile";
+  height?: number | undefined;
+  born?: number | undefined;
+  sex?: (typeof sexes)[number] | undefined;
+  activity: (typeof activities)[number];
+  aim: (typeof aims)[number];
+  targets: { [K in keyof Goals]?: number | undefined };
+};
+
+export const profileId = "profile";
+
+export const profileOf = (docs: Doc<Data>[]): Profile =>
+  docs.map((doc) => doc.data).find((data) => data.kind === "profile") ?? {
+    kind: "profile",
+    activity: "light",
+    aim: "keep",
+    targets: {},
+  };
+
+const fallback: Goals = { kcal: 2000, protein: 100, carbs: 250, fat: 70, waterMl: 2500 };
+const factor = { low: 1.2, light: 1.375, medium: 1.55, high: 1.725 };
+const aim = { lose: [-500, 2], keep: [0, 1.6], gain: [300, 1.8] } as const;
+const round = (value: number, step: number) => Math.round(value / step) * step;
+
+const suggest = (p: Profile, kg: number | undefined, day: string): Goals | undefined => {
+  if (!p.height || !p.born || !p.sex || !kg) return undefined;
+  const age = Number(day.slice(0, 4)) - p.born;
+  const bmr = 10 * kg + 6.25 * p.height - 5 * age + (p.sex === "male" ? 5 : -161);
+  const [shift, perKg] = aim[p.aim];
+  const kcal = round(bmr * factor[p.activity] + shift, 10);
+  const protein = Math.round(kg * perKg);
+  const fat = Math.round((kcal * 0.3) / 9);
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { kcal, protein, carbs, fat, waterMl: round(kg * 35, 250) };
+};
+
+export const goalsOf = (docs: Doc<Data>[], day: string) => {
+  const profile = profileOf(docs);
+  const personal = suggest(profile, latestWeight(docs, day)?.kg, day);
+  const suggested = personal ?? fallback;
+  const goals = { ...suggested };
+  for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
+  return { profile, suggested, goals, personal: !!personal };
+};
