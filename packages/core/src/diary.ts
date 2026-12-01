@@ -1,3 +1,4 @@
+import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
 import type { Doc } from "./store.ts";
@@ -65,14 +66,14 @@ export const total = (docs: EntryDoc<"food">[]) =>
   each((n) => docs.reduce((sum, { data }) => sum + nutrientsOf(data.food, data.grams)[n], 0));
 
 export const recentFoods = (docs: Doc<Data>[], query = "") => {
-  const seen = new Map<string, Food>();
   const needle = query.trim().toLowerCase();
-  for (const { data } of docs.toSorted((a, b) => b.updatedAt - a.updatedAt)) {
-    if (data.kind !== "food" || !data.food.name.toLowerCase().includes(needle)) continue;
-    const key = data.food.source ?? data.food.name.toLowerCase();
-    if (!seen.has(key)) seen.set(key, data.food);
-  }
-  return [...seen.values()];
+  return uniqueFoods(
+    docs
+      .toSorted((a, b) => b.updatedAt - a.updatedAt)
+      .flatMap(({ data }) =>
+        data.kind === "food" && data.food.name.toLowerCase().includes(needle) ? [data.food] : [],
+      ),
+  );
 };
 
 export const parseAmount = (text: string) => {
