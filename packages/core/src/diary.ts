@@ -12,7 +12,7 @@ export type Entry =
   | { day: string; kind: "water"; ml: number }
   | { day: string; kind: "food"; meal: Meal; food: Food; grams: number };
 export type Data = Entry | Settings;
-type Of<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
+export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -42,12 +42,14 @@ export const monthGrid = (day: string) => daysFromMonday(`${day.slice(0, 8)}01`,
 
 export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, kind: K) =>
   docs.filter(
-    (doc): doc is Of<K> => doc.data.kind === kind && "day" in doc.data && doc.data.day === day,
+    (doc): doc is EntryDoc<K> =>
+      doc.data.kind === kind && "day" in doc.data && doc.data.day === day,
   );
 
-export const waterMl = (docs: Of<"water">[]) => docs.reduce((sum, doc) => sum + doc.data.ml, 0);
+export const waterMl = (docs: EntryDoc<"water">[]) =>
+  docs.reduce((sum, doc) => sum + doc.data.ml, 0);
 
-const each = (f: (n: Nutrient) => number): Nutrients => ({
+const each = <T>(f: (n: Nutrient) => T): Record<Nutrient, T> => ({
   kcal: f("kcal"),
   protein: f("protein"),
   carbs: f("carbs"),
@@ -57,7 +59,7 @@ const each = (f: (n: Nutrient) => number): Nutrients => ({
 export const nutrientsOf = (food: Food, grams: number) =>
   each((n) => (food.per100g[n] * grams) / 100);
 
-export const total = (docs: Of<"food">[]) =>
+export const total = (docs: EntryDoc<"food">[]) =>
   each((n) => docs.reduce((sum, { data }) => sum + nutrientsOf(data.food, data.grams)[n], 0));
 
 export const recentFoods = (docs: Doc<Data>[], query = "") => {
@@ -74,4 +76,11 @@ export const recentFoods = (docs: Doc<Data>[], query = "") => {
 export const parseAmount = (text: string) => {
   const value = Number(text.trim().replace(",", "."));
   return text.trim() && Number.isFinite(value) && value >= 0 ? value : undefined;
+};
+
+export const parseFood = (name: string, per100g: Record<Nutrient, string>): Food | undefined => {
+  const values = each((n) => parseAmount(per100g[n] || "0") ?? Number.NaN);
+  return name.trim() && !Object.values(values).some(Number.isNaN)
+    ? { name: name.trim(), per100g: values }
+    : undefined;
 };

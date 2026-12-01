@@ -4,6 +4,7 @@ import {
   monthGrid,
   onDay,
   parseAmount,
+  parseFood,
   recentFoods,
   shiftDay,
   shiftMonth,
@@ -95,4 +96,13 @@ test("parseAmount reads a decimal comma or point and rejects blanks and negative
   expect(parseAmount("")).toBeUndefined();
   expect(parseAmount("-1")).toBeUndefined();
   expect(parseAmount("abc")).toBeUndefined();
+});
+
+test("parseFood needs a name, reads blank nutrients as 0 and rejects text that is no amount", () => {
+  expect(parseFood(" Tea ", { kcal: "1,5", protein: "", carbs: "0.3", fat: "" })).toEqual({
+    name: "Tea",
+    per100g: { kcal: 1.5, protein: 0, carbs: 0.3, fat: 0 },
+  });
+  expect(parseFood(" ", { kcal: "1", protein: "", carbs: "", fat: "" })).toBeUndefined();
+  expect(parseFood("Tea", { kcal: "x", protein: "", carbs: "", fat: "" })).toBeUndefined();
 });
