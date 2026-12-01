@@ -3,6 +3,7 @@ import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { addUp, type Main, type Nutrients } from "./nutrients.ts";
+import { fromUnit, type Units } from "./units.ts";
 
 export const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
 
@@ -78,10 +79,12 @@ export const parseAmount = (text: string) => {
 export const parseFood = (
   name: string,
   per100g: Record<Main, string>,
+  units: Units,
   barcode?: string,
 ): Food | undefined => {
   const n = (key: Main) => parseAmount(per100g[key] || "0") ?? Number.NaN;
-  const values = { kcal: n("kcal"), protein: n("protein"), carbs: n("carbs"), fat: n("fat") };
+  const kcal = fromUnit(units, "energy", n("kcal"));
+  const values = { kcal, protein: n("protein"), carbs: n("carbs"), fat: n("fat") };
   return name.trim() && !Object.values(values).some(Number.isNaN)
     ? { name: name.trim(), per100g: values, ...(barcode && { source: `barcode:${barcode}` }) }
     : undefined;

@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { fromUnit, inUnit, metric, unitInput, unitText } from "./units.ts";
+import { dimensions, fromUnit, inUnit, metric, unitInput, unitText } from "./units.ts";
 
 const imperial = { mass: "oz", volume: "fl oz", energy: "kJ", height: "in", weight: "lb" } as const;
 
@@ -10,7 +10,7 @@ test("inUnit and fromUnit convert from and to the stored base unit", () => {
   expect(inUnit(imperial, "height", 180)).toBeCloseTo(70.866);
   expect(inUnit(imperial, "weight", 80)).toBeCloseTo(176.37);
   expect(inUnit(metric, "volume", 2500)).toBe(2.5);
-  for (const d of ["mass", "volume", "energy", "height", "weight"] as const) {
+  for (const d of dimensions) {
     expect(fromUnit(imperial, d, inUnit(imperial, d, 123))).toBeCloseTo(123);
     expect(fromUnit(metric, d, inUnit(metric, d, 123))).toBe(123);
   }

@@ -13,18 +13,19 @@ const factors = {
   lb: [0.45359237, 1],
 } as const;
 
+export const dimensions = ["mass", "volume", "energy", "height", "weight"] as const;
+export type Dimension = (typeof dimensions)[number];
+
 export const unitChoices = {
   mass: ["g", "oz"],
   volume: ["l", "fl oz"],
   energy: ["kcal", "kJ"],
   height: ["cm", "in"],
   weight: ["kg", "lb"],
-} as const;
+} as const satisfies Record<Dimension, readonly (keyof typeof factors)[]>;
 
-export type Dimension = keyof typeof unitChoices;
 export type Units = { [D in Dimension]: (typeof unitChoices)[D][number] };
 
-export const dimensions = Object.keys(unitChoices) as Dimension[];
 export const metric: Units = { mass: "g", volume: "l", energy: "kcal", height: "cm", weight: "kg" };
 
 export const inUnit = (units: Units, d: Dimension, base: number) => base / factors[units[d]][0];
