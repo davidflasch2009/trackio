@@ -31,7 +31,6 @@ import {
   shiftMonth,
   total,
   waterMl,
-  weekOf,
   type Data,
   type EntryDoc,
   type Food,
@@ -44,6 +43,7 @@ import {
   profileId,
   sexes,
   targets,
+  week,
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
@@ -116,6 +116,7 @@ function Day() {
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
   const { goals } = goalsOf(docs, day);
+  const { days, average } = week(docs, day);
   const close = () => setPanel(null);
   const edit = (entry: EntryDoc<"food">) =>
     setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
@@ -285,7 +286,9 @@ function Day() {
             </Text>
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={[font("body"), dim]}>{t("week.title", { kcal: 0 })}</Text>
+            <Text style={[font("body"), dim]}>
+              {t("week.title", { kcal: Math.round(average) })}
+            </Text>
             <View
               style={{
                 flexDirection: "row",
@@ -298,12 +301,13 @@ function Day() {
                 borderColor: c.line,
               }}
             >
-              {weekOf(day).map((d) => (
+              {days.map(({ day: d, kcal, goal }) => (
                 <View
                   key={d}
                   style={{
                     flex: 1,
-                    height: 4,
+                    minHeight: 4,
+                    height: `${Math.min(kcal / goal, 1) * 100}%`,
                     borderRadius: 2,
                     backgroundColor: d === day ? c.accent : c.line,
                   }}

@@ -1,4 +1,4 @@
-import type { Data } from "./diary.ts";
+import { onDay, total, weekOf, type Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 import { latestWeight } from "./weight.ts";
 
@@ -52,4 +52,15 @@ export const goalsOf = (docs: Doc<Data>[], day: string) => {
   const goals = { ...suggested };
   for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
   return { profile, suggested, goals, personal: !!personal };
+};
+
+export const week = (docs: Doc<Data>[], day: string) => {
+  const days = weekOf(day).map((d) => ({
+    day: d,
+    kcal: total(onDay(docs, d, "food")).kcal,
+    goal: goalsOf(docs, d).goals.kcal,
+  }));
+  const eaten = days.filter((d) => d.kcal > 0);
+  const average = eaten.length ? eaten.reduce((sum, d) => sum + d.kcal, 0) / eaten.length : 0;
+  return { days, average };
 };
