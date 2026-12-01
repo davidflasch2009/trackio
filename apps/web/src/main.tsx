@@ -49,6 +49,7 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
+import { importJson, toJson } from "@trackio/core/backup";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
 import {
@@ -411,6 +412,7 @@ function App() {
               );
             })}
           </div>
+          <Backup today={today} />
           {configured && <Account account={configured} />}
         </Sheet>
       )}
@@ -507,6 +509,7 @@ function Entries({
 
 const field = "w-full rounded-xl bg-surface px-4 py-3 outline-accent";
 const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
+const secondary = "rounded-full bg-surface px-6 py-3 font-semibold disabled:opacity-50";
 
 let blsRows: BlsRow[] | undefined;
 
@@ -949,6 +952,55 @@ function Segmented<T>({
   );
 }
 
+function Backup({ today }: { today: string }) {
+  const [note, setNote] = useState<{ text: string; failed?: true }>();
+  const download = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([toJson(store.all())], { type: "application/json" }));
+    link.download = `trackio-${today}.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+  const upload = async (file: File) => {
+    try {
+      const count = await importJson(store, await file.text());
+      setNote({ text: t("data.imported", { count }) });
+    } catch {
+      setNote({ text: t("data.invalid"), failed: true });
+    }
+  };
+
+  return (
+    <>
+      <h3 className="mt-8 mb-3 text-dim">{t("data.title")}</h3>
+      <p className="mb-3 text-dim">{t("data.hint")}</p>
+      <div className="flex flex-wrap gap-3">
+        <button className={primary} onClick={download}>
+          {t("data.export")}
+        </button>
+        <label className={`${secondary} cursor-pointer has-focus-visible:outline-2`}>
+          {t("data.import")}
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void upload(file);
+            }}
+          />
+        </label>
+      </div>
+      {note && (
+        <p role="status" className={`mt-3 ${note.failed ? "text-danger" : "text-dim"}`}>
+          {note.text}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Account({ account }: { account: NonNullable<typeof configured> }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
   const [email, setEmail] = useState("");
@@ -969,7 +1021,6 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
     setBusy(false);
   };
   const error = failed ?? state.error;
-  const secondary = "rounded-full bg-surface px-6 py-3 font-semibold disabled:opacity-50";
 
   return (
     <>

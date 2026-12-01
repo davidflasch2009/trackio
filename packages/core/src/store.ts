@@ -35,6 +35,7 @@ export function createStore<T>(adapter: Adapter<T>, now = Date.now) {
       return () => void listeners.delete(listener);
     },
     docs: () => live,
+    all: () => [...docs.values()],
     put: (data: T, id = newId()) => merge([{ id, updatedAt: now(), data }]),
     remove: ({ id, data }: Doc<T>) => merge([{ id, updatedAt: now(), deleted: true, data }]),
     merge,

@@ -24,6 +24,7 @@
       "expo-sqlite",
       "expo-localization",
       "expo-secure-store",
+      "expo-sharing",
       [
         "expo-camera",
         {
