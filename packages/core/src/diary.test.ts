@@ -67,7 +67,14 @@ const docs = [
   doc("b", 2, { day: "2026-12-01", kind: "water", ml: 250 }),
   doc("c", 3, { day: "2026-12-01", kind: "food", meal: "breakfast", food: milk, grams: 200 }),
   doc("d", 4, { day: "2026-12-02", kind: "food", meal: "lunch", food: oats, grams: 80 }),
-  doc("e", 5, { kind: "settings", theme: "auto", accent: "#000000", hidden: [], units: metric }),
+  doc("e", 5, {
+    kind: "settings",
+    theme: "auto",
+    accent: "#000000",
+    hidden: [],
+    units: metric,
+    meals: [],
+  }),
 ];
 
 test("onDay picks one kind of entry on one day; totals scale per 100 g to the logged grams and sum the extras foods have", () => {

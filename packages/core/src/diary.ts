@@ -5,13 +5,10 @@ import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, type Main, type Nutrients } from "./nutrients.ts";
 import { fromUnit, type Units } from "./units.ts";
 
-export const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
-
-export type Meal = (typeof meals)[number];
 export type Food = { name: string; per100g: Nutrients; source?: string };
 export type Entry =
   | { day: string; kind: "water"; ml: number }
-  | { day: string; kind: "food"; meal: Meal; food: Food; grams: number }
+  | { day: string; kind: "food"; meal: string; food: Food; grams: number }
   | { day: string; kind: "weight"; kg: number };
 export type Product = { kind: "product"; food: Food };
 export type Data = Entry | Product | Settings | Profile;

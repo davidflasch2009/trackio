@@ -24,7 +24,6 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
   dayOf,
-  meals,
   monthGrid,
   nutrientsOf,
   onDay,
@@ -39,7 +38,6 @@ import {
   type Data,
   type EntryDoc,
   type Food,
-  type Meal,
 } from "@trackio/core/diary";
 import {
   activities,
@@ -67,6 +65,10 @@ import {
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
 import {
+  mealName,
+  mealsOn,
+  moveMeal,
+  patchMeal,
   schemeOf,
   settingsId,
   settingsOf,
@@ -74,6 +76,7 @@ import {
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
+import { newId } from "@trackio/core/store";
 import { accents, colors, fit, mix, palettes, type } from "@trackio/core/theme";
 import {
   dimensions,
@@ -111,9 +114,9 @@ type Panel =
   | "settings"
   | "weight"
   | null
-  | { meal: Meal; step: "list" | "add" }
-  | { meal: Meal; step: "new"; name: string }
-  | { meal: Meal; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
+  | { meal: string; step: "list" | "add" }
+  | { meal: string; step: "new"; name: string }
+  | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
 type Palette = (typeof palettes)["light"] & { accent: string };
 
 export default function App() {
@@ -140,7 +143,9 @@ function Day() {
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
   const eaten = total(foods);
-  const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
+  const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
+  const nameOf = (meal: string) => mealName(t, settings, meal);
+  const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
   const { goals } = goalsOf(docs, day);
@@ -247,7 +252,7 @@ function Day() {
         <Details values={eaten} settings={settings} c={c} />
 
         <View style={{ borderTopWidth: 1, borderColor: c.line }}>
-          {meals.map((meal) => (
+          {mealsOn(settings, foods).map((meal) => (
             <View
               key={meal}
               style={{
@@ -267,7 +272,7 @@ function Day() {
                   numberOfLines={1}
                   style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}
                 >
-                  {t(`meal.${meal}`)}
+                  {nameOf(meal)}
                 </Text>
                 <Text style={[font("body"), dim]}>
                   {inMeal(meal).length
@@ -277,7 +282,7 @@ function Day() {
                 <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
               </Pressable>
               <Plus
-                label={t("meal.add", { meal: t(`meal.${meal}`) })}
+                label={t("meal.add", { meal: nameOf(meal) })}
                 c={c}
                 onPress={() => setPanel({ meal, step: "add" })}
               />
@@ -489,6 +494,60 @@ function Day() {
             );
           })}
         </View>
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+          {t("meals.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
+        <View style={{ gap: 8 }}>
+          {shownMeals.map(({ id }, i) => (
+            <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <TextInput
+                accessibilityLabel={t("food.name")}
+                defaultValue={nameOf(id)}
+                onChangeText={(name) => save({ meals: patchMeal(settings.meals, id, { name }) })}
+                style={[fieldStyle(c), { flex: 1 }]}
+              />
+              {(
+                [
+                  ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                  ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+                ] as const
+              ).map(([label, d, to, disabled]) => (
+                <Pressable
+                  key={label}
+                  accessibilityLabel={t(label, { meal: nameOf(id) })}
+                  disabled={disabled}
+                  onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                  style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
+                >
+                  <Icon d={d} c={c.dim} />
+                </Pressable>
+              ))}
+              <Pressable
+                accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
+                disabled={shownMeals.length === 1}
+                onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: true }) })}
+                style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
+          style={{
+            alignSelf: "flex-start",
+            marginTop: 12,
+            borderRadius: 999,
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+            backgroundColor: c.surface,
+          }}
+        >
+          <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
+        </Pressable>
         <Backup today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
@@ -503,7 +562,7 @@ function Day() {
       </Sheet>
       <Sheet
         open={open?.step === "list"}
-        title={open ? t(`meal.${open.meal}`) : ""}
+        title={open ? nameOf(open.meal) : ""}
         back={weekday(day)}
         c={c}
         onClose={close}
@@ -526,7 +585,7 @@ function Day() {
             }}
           >
             <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>
-              + {t("meal.add", { meal: t(`meal.${open.meal}`) })}
+              + {t("meal.add", { meal: nameOf(open.meal) })}
             </Text>
           </Pressable>
         )}
@@ -539,7 +598,7 @@ function Day() {
             : open?.step === "new"
               ? t("food.new")
               : open
-                ? t("meal.add", { meal: t(`meal.${open.meal}`) })
+                ? t("meal.add", { meal: nameOf(open.meal) })
                 : ""
         }
         c={c}
