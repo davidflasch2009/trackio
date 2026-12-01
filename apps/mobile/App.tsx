@@ -21,7 +21,6 @@ import {
   dayOf,
   meals,
   monthGrid,
-  nutrients,
   nutrientsOf,
   onDay,
   parseAmount,
@@ -58,7 +57,15 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
-import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
+import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
+import {
+  schemeOf,
+  settingsId,
+  settingsOf,
+  shownExtras,
+  type Settings,
+  type Theme,
+} from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
 import type { Doc } from "@trackio/core/store";
 import { account as configured, store } from "./store";
@@ -119,8 +126,7 @@ function Day() {
   const close = () => setPanel(null);
   const edit = (entry: EntryDoc<"food">) =>
     setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
-  const save = (patch: { theme?: Theme; accent?: string }) =>
-    void store.put({ ...settings, ...patch }, settingsId);
+  const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
 
@@ -197,6 +203,7 @@ function Day() {
             ))}
           </View>
         </View>
+        <Details values={eaten} settings={settings} c={c} />
 
         <View style={{ borderTopWidth: 1, borderColor: c.line }}>
           {meals.map((meal) => (
@@ -382,6 +389,39 @@ function Day() {
             },
           ]}
         />
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+          {t("nutrients.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {extras.map((n) => {
+            const shown = !settings.hidden.includes(n);
+            return (
+              <Pressable
+                key={n}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: shown }}
+                onPress={() =>
+                  save({
+                    hidden: shown
+                      ? [...settings.hidden, n]
+                      : settings.hidden.filter((h) => h !== n),
+                  })
+                }
+                style={{
+                  borderRadius: 999,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  backgroundColor: shown ? c.ink : c.surface,
+                }}
+              >
+                <Text style={[font("caption"), { color: shown ? c.bg : c.dim }]}>
+                  {t(`nutrient.${n}`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
@@ -449,6 +489,7 @@ function Day() {
         {open?.step === "amount" && (
           <Amount
             food={open.food}
+            settings={settings}
             grams={open.entry?.data.grams}
             c={c}
             onSave={(grams) => {
@@ -830,7 +871,7 @@ function NewFood({
       />
       <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>{t("food.per100g")}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {nutrients.map((n) => (
+        {main.map((n) => (
           <View key={n} style={{ width: "47%", gap: 4 }}>
             <Text style={[font("caption"), { color: c.dim }]}>
               {n === "kcal" ? "kcal" : `${t(`macro.${n}`)} (g)`}
@@ -854,12 +895,14 @@ function NewFood({
 
 function Amount({
   food,
+  settings,
   grams,
   c,
   onSave,
   onDelete,
 }: {
   food: Food;
+  settings: Settings;
   grams: number | undefined;
   c: Palette;
   onSave: (grams: number) => void;
@@ -888,6 +931,7 @@ function Amount({
           .map((m) => `${t(`macro.${m}`)} ${Math.round(n[m]).toLocaleString(language)} g`)
           .join("   ")}
       </Text>
+      <Details values={n} settings={settings} c={c} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
         <Button
           label={t(onDelete ? "food.save" : "food.add")}
@@ -897,6 +941,45 @@ function Amount({
         />
         {onDelete && <Button label={t("food.delete")} c={c} kind="secondary" onPress={onDelete} />}
       </View>
+    </View>
+  );
+}
+
+function Details({ values, settings, c }: { values: Nutrients; settings: Settings; c: Palette }) {
+  const [open, setOpen] = useState(false);
+  const known = shownExtras(settings).filter((n) => values[n] !== undefined);
+  if (!known.length) return null;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 8 }}
+      >
+        <Text style={[font("body"), { color: c.dim }]}>{t("nutrients.all")}</Text>
+        <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
+          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+        </View>
+      </Pressable>
+      {open &&
+        known.map((n) => (
+          <View
+            key={n}
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              paddingVertical: 8,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+            }}
+          >
+            <Text style={[font("body"), { color: c.dim }]}>{t(`nutrient.${n}`)}</Text>
+            <Text style={[font("body"), { color: c.ink }]}>
+              {nutrientText(language, n, values[n])}
+            </Text>
+          </View>
+        ))}
     </View>
   );
 }
