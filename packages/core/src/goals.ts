@@ -60,12 +60,14 @@ export const goalsOf = (docs: Doc<Data>[], day: string) => {
   return { profile, suggested, goals, personal: !!personal };
 };
 
+export const kcalOn = (docs: Doc<Data>[], day: string) => ({
+  day,
+  kcal: total(onDay(docs, day, "food")).kcal,
+  goal: goalsOf(docs, day).goals.kcal,
+});
+
 export const week = (docs: Doc<Data>[], day: string) => {
-  const days = weekOf(day).map((d) => ({
-    day: d,
-    kcal: total(onDay(docs, d, "food")).kcal,
-    goal: goalsOf(docs, d).goals.kcal,
-  }));
+  const days = weekOf(day).map((d) => kcalOn(docs, d));
   const eaten = days.filter((d) => d.kcal > 0);
   const average = eaten.length ? eaten.reduce((sum, d) => sum + d.kcal, 0) / eaten.length : 0;
   return { days, average };
