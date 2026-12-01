@@ -1,0 +1,49 @@
+import { expect, test } from "vite-plus/test";
+import { createStore, type Adapter, type Doc } from "./store.ts";
+
+const memory = (initial: Doc<string>[] = []) => {
+  const saved = new Map(initial.map((doc) => [doc.id, doc]));
+  const { promise: loaded, resolve: release } = Promise.withResolvers<void>();
+  const adapter: Adapter<string> = {
+    load: () => loaded.then(() => [...saved.values()]),
+    save: async (doc) => void saved.set(doc.id, doc),
+  };
+  return { adapter, saved, release };
+};
+
+test("put shows and persists a doc, remove hides it but keeps a tombstone", async () => {
+  const { adapter, saved, release } = memory();
+  let clock = 1;
+  const store = createStore(adapter, () => clock++);
+  release();
+  await store.ready;
+
+  await store.put("water", "a");
+  expect(store.docs()).toEqual([{ id: "a", updatedAt: 1, data: "water" }]);
+
+  await store.remove(store.docs()[0]!);
+  expect(store.docs()).toEqual([]);
+  expect(saved.get("a")).toEqual({ id: "a", updatedAt: 2, data: "water", deleted: true });
+});
+
+test("a write made before loading finishes wins over the older stored doc", async () => {
+  const { adapter, release } = memory([{ id: "a", updatedAt: 1, data: "old" }]);
+  const store = createStore(adapter, () => 5);
+  await store.put("new", "a");
+  release();
+  await store.ready;
+  expect(store.docs().map((doc) => doc.data)).toEqual(["new"]);
+});
+
+test("subscribers hear every change until they unsubscribe", async () => {
+  const { adapter, release } = memory();
+  const store = createStore(adapter);
+  release();
+  await store.ready;
+  let calls = 0;
+  const unsubscribe = store.subscribe(() => calls++);
+  await store.put("x");
+  unsubscribe();
+  await store.put("y");
+  expect(calls).toBe(1);
+});
