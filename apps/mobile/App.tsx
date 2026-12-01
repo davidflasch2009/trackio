@@ -1211,7 +1211,7 @@ function Weight({
             </View>
           </View>
           <View style={{ marginTop: 12 }}>
-            {shown.points.toReversed().map((p) => (
+            {[...shown.points].reverse().map((p) => (
               <Row key={p.day} c={c} onPress={() => onPick(p.day)}>
                 <Text
                   style={[
