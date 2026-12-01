@@ -1,7 +1,8 @@
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.nixos.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-  outputs = { nixpkgs, ... }:
+  outputs = { nixpkgs, nixos, ... }:
     let
       forAll = f: nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s: f (import nixpkgs {
         system = s;
@@ -9,6 +10,8 @@
       }));
     in
     {
+      nixosConfigurations.trackio = nixos.lib.nixosSystem { modules = [ ./nix/trackio.nix ]; };
+
       devShells = forAll (pkgs:
         let
           default = pkgs.mkShell {
