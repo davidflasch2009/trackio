@@ -15,10 +15,12 @@ export const weightId = (day: string) => `weight:${day}`;
 export const weighIns = (docs: Doc<Data>[]) =>
   docs
     .flatMap(({ data }) => (data.kind === "weight" ? [data] : []))
-    .toSorted((a, b) => a.day.localeCompare(b.day));
+    .sort((a, b) => a.day.localeCompare(b.day));
 
 export const latestWeight = (docs: Doc<Data>[], day: string) =>
-  weighIns(docs).findLast((w) => w.day <= day);
+  weighIns(docs)
+    .reverse()
+    .find((w) => w.day <= day);
 
 export const chart = (ins: WeighIn[], end: string, days: number, units: Units) => {
   const from = shiftDay(end, -days);

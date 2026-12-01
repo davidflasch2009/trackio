@@ -36,7 +36,7 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
         ? [{ row, rank: (text.startsWith(first) ? 0 : 1000) + text.length }]
         : [];
     })
-    .toSorted((a, b) => a.rank - b.rank)
+    .sort((a, b) => a.rank - b.rank)
     .slice(0, limit)
     .map(({ row }): Food => ({
       name: row[column],
