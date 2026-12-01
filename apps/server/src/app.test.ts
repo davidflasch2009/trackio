@@ -149,3 +149,29 @@ test("sync refuses requests without a session or with a bad body", async () => {
   expect((await post("sync", { since: 0, docs: [{ id: 1 }] }, token)).status).toBe(400);
   await me.account.logOut();
 });
+
+test("anyone finds products shared through sync by every word of their name, deleted ones not", async () => {
+  const me = await device(await signUp("f@example.com"));
+  const token = me.session()?.token;
+  const per100g = { kcal: 46, protein: 1, carbs: 7, fat: 1.5 };
+  const product = (id: string, name: string, deleted?: true) => ({
+    id,
+    updatedAt: 1,
+    ...(deleted && { deleted }),
+    data: { kind: "product", food: { name, per100g, source: "bls:fake" } },
+  });
+  const docs = [
+    product("oat", "Haferdrink Barista"),
+    product("gone", "Haferdrink alt", true),
+    { id: "entry", updatedAt: 1, data: { kind: "food", food: { name: "Haferdrink", per100g } } },
+  ];
+  expect((await post("sync", { since: 0, docs }, token)).status).toBe(200);
+  const search = async (q: string) =>
+    (await app.request(`http://localhost/api/products?${new URLSearchParams({ q })}`)).json();
+  expect(await search("barista HAFER")).toEqual([
+    { name: "Haferdrink Barista", per100g, source: "trackio:oat" },
+  ]);
+  expect(await search("  ")).toEqual([]);
+  expect(await search("milch")).toEqual([]);
+  await me.account.logOut();
+});
