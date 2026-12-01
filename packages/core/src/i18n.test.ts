@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { pickLanguage, translator } from "./i18n.ts";
+import { dayFormat, pickLanguage, translator } from "./i18n.ts";
 
 test("pickLanguage takes the first supported language and falls back to English", () => {
   expect(pickLanguage(["fr-FR", "de-AT", "en-US"])).toBe("de");
@@ -14,4 +14,10 @@ test("translator fills in numbers in the language's format and picks the plural 
   expect(de("water.entries", { count: 1 })).toBe("1 Glas");
   expect(de("water.entries", { count: 3 })).toBe("3 Gläser");
   expect(translator("en")("water.entries", { count: 0 })).toBe("0 glasses");
+});
+
+test("dayFormat reads the day as a local date", () => {
+  expect(dayFormat("de", { weekday: "long", day: "numeric", month: "long" })("2026-12-01")).toBe(
+    "Dienstag, 1. Dezember",
+  );
 });
