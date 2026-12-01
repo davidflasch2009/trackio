@@ -32,6 +32,7 @@ import {
   goalsOf,
   profileId,
   sexes,
+  targetDimension,
   targets,
   week,
   type Profile,
@@ -60,6 +61,16 @@ import {
   type Theme,
 } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
+import {
+  dimensions,
+  fromUnit,
+  unitChoices,
+  unitInput,
+  unitNumber,
+  unitText,
+  type Dimension,
+  type Units,
+} from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
 import { account as configured, store } from "./store.ts";
 import "./index.css";
@@ -105,6 +116,7 @@ function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
   const systemDark = useSyncExternalStore(subscribeDark, () => dark.matches);
   const settings = settingsOf(docs);
+  const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
   const [today] = useState(() => dayOf(new Date()));
   const [day, setDay] = useState(today);
@@ -127,7 +139,7 @@ function App() {
     }
     root.style.setProperty("--accent", settings.accent);
     root.style.setProperty("--accent-soft", mix(settings.accent, palettes[scheme].bg, 0.45));
-    root.style.colorScheme = scheme;
+    root.style.setProperty("color-scheme", scheme);
   }, [scheme, settings.accent]);
 
   useEffect(() => {
@@ -212,10 +224,13 @@ function App() {
       <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
         <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
           <span className="text-hero font-bold tracking-[-0.035em]">
-            {Math.round(goals.kcal - eaten.kcal).toLocaleString(language)}
+            {unitNumber(language, units, "energy", goals.kcal - eaten.kcal)}
           </span>
           <span className="text-dim">
-            {t("kcal.left", { goal: goals.kcal.toLocaleString(language) })}
+            {t("kcal.left", {
+              unit: units.energy,
+              goal: unitNumber(language, units, "energy", goals.kcal),
+            })}
           </span>
         </Ring>
         <div className="w-full flex-1">
@@ -248,7 +263,7 @@ function App() {
                 {t(`meal.${meal}`)}
                 <span className="ml-auto text-body font-normal text-dim wide:hidden">
                   {inMeal(meal).length
-                    ? t("food.kcal", { kcal: Math.round(total(inMeal(meal)).kcal) })
+                    ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
                     : "–"}
                 </span>
                 <span className="text-dim wide:hidden">
@@ -265,7 +280,7 @@ function App() {
             </h2>
             {inMeal(meal).length ? (
               <div className="narrow:hidden">
-                <Entries docs={inMeal(meal)} onPick={edit} />
+                <Entries docs={inMeal(meal)} units={units} onPick={edit} />
               </div>
             ) : (
               <button
@@ -285,9 +300,9 @@ function App() {
             <div className="min-w-0 flex-1">
               <h3 className="mb-1 text-dim">{t("water.title")}</h3>
               <p className="text-number font-semibold tracking-[-0.02em] whitespace-nowrap">
-                {(water / 1000).toLocaleString(language)}{" "}
+                {unitNumber(language, units, "volume", water)}{" "}
                 <span className="text-body font-normal tracking-normal text-dim">
-                  {t("water.of", { l: goals.waterMl / 1000 })}
+                  {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
                 </span>
               </p>
             </div>
@@ -301,7 +316,7 @@ function App() {
             </button>
             <button
               className="mb-0.5 grid size-8 place-items-center rounded-full bg-ink text-title text-bg"
-              aria-label={t("water.add", { ml: glass })}
+              aria-label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
               onClick={() => void store.put({ day, kind: "water", ml: glass })}
             >
               +
@@ -323,12 +338,14 @@ function App() {
         <button className="self-start text-left" onClick={() => setPanel("weight")}>
           <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
           <p className="text-number font-semibold">
-            {weight ? kg(weight.kg) : "–"}{" "}
-            <span className="text-body font-normal text-dim">kg</span>
+            {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
+            <span className="text-body font-normal text-dim">{units.weight}</span>
           </p>
         </button>
         <div>
-          <h3 className="mb-1 text-dim">{t("week.title", { kcal: Math.round(average) })}</h3>
+          <h3 className="mb-1 text-dim">
+            {t("week.title", { energy: unitText(language, units, "energy", average) })}
+          </h3>
           <div className="relative mt-3 flex h-12 items-end gap-1 wide:h-18">
             <span className="absolute inset-x-0 top-0 border-t-[1.5px] border-dashed border-dim opacity-45" />
             {days.map(({ day: d, kcal, goal }) => (
@@ -356,7 +373,23 @@ function App() {
       )}
       {panel === "profile" && (
         <Sheet title={t("profile.title")} onClose={close}>
-          <Goals docs={docs} day={day} />
+          <Goals key={Object.values(units).join()} docs={docs} day={day} units={units} />
+          <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
+          <div className="flex flex-col gap-2">
+            {dimensions.map((d) => (
+              <div key={d} className="flex items-center gap-3">
+                <span className="flex-1">{t(`units.${d}`)}</span>
+                <div className="w-44">
+                  <Segmented
+                    options={unitChoices[d]}
+                    value={units[d]}
+                    label={(unit) => unit}
+                    onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
           <h3 className="mt-8 mb-3 text-dim">{t("theme.title")}</h3>
           <Segmented
             options={themes}
@@ -416,13 +449,13 @@ function App() {
       )}
       {panel === "weight" && (
         <Sheet title={t("weight.title")} onClose={close}>
-          <Weight key={day} docs={docs} day={day} onPick={setDay} />
+          <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
         </Sheet>
       )}
       {open?.step === "list" && (
         <Sheet title={t(`meal.${open.meal}`)} back={weekday(day)} onClose={close}>
           {inMeal(open.meal).length ? (
-            <Entries docs={inMeal(open.meal)} onPick={edit} />
+            <Entries docs={inMeal(open.meal)} units={units} onPick={edit} />
           ) : (
             <p className="text-dim">{t("meal.empty")}</p>
           )}
@@ -438,6 +471,7 @@ function App() {
         <Sheet title={t("meal.add", { meal: t(`meal.${open.meal}`) })} onClose={close}>
           <AddFood
             docs={docs}
+            units={units}
             onPick={(food) => setPanel({ ...open, step: "amount", food })}
             onNew={(name) => setPanel({ ...open, step: "new", name })}
           />
@@ -447,6 +481,7 @@ function App() {
         <Sheet title={t("food.new")} onClose={close}>
           <NewFood
             name={open.name}
+            units={units}
             onDone={(food) => setPanel({ ...open, step: "amount", food })}
           />
         </Sheet>
@@ -478,9 +513,11 @@ function App() {
 
 function Entries({
   docs,
+  units,
   onPick,
 }: {
   docs: EntryDoc<"food">[];
+  units: Units;
   onPick: (entry: EntryDoc<"food">) => void;
 }) {
   return (
@@ -492,11 +529,9 @@ function Entries({
             onClick={() => onPick(doc)}
           >
             <span className="min-w-0 flex-1 truncate">{doc.data.food.name}</span>
-            <span className="text-dim">{doc.data.grams.toLocaleString(language)} g</span>
+            <span className="text-dim">{unitText(language, units, "mass", doc.data.grams)}</span>
             <span className="w-20 text-right">
-              {t("food.kcal", {
-                kcal: Math.round(nutrientsOf(doc.data.food, doc.data.grams).kcal),
-              })}
+              {unitText(language, units, "energy", nutrientsOf(doc.data.food, doc.data.grams).kcal)}
             </span>
           </button>
         </li>
@@ -512,10 +547,12 @@ let blsRows: BlsRow[] | undefined;
 
 function AddFood({
   docs,
+  units,
   onPick,
   onNew,
 }: {
   docs: Doc<Data>[];
+  units: Units;
   onPick: (food: Food) => void;
   onNew: (name: string) => void;
 }) {
@@ -555,7 +592,7 @@ function AddFood({
   };
   const detail = (item: Food | OffHit) =>
     "per100g" in item
-      ? `${t("food.kcal", { kcal: Math.round(item.per100g.kcal) })} / 100 g`
+      ? `${unitText(language, units, "energy", item.per100g.kcal)} / 100 g`
       : picked?.source !== item.source
         ? t("food.off")
         : picked.failed
@@ -602,11 +639,19 @@ function AddFood({
   );
 }
 
-function NewFood({ name: initial, onDone }: { name: string; onDone: (food: Food) => void }) {
+function NewFood({
+  name: initial,
+  units,
+  onDone,
+}: {
+  name: string;
+  units: Units;
+  onDone: (food: Food) => void;
+}) {
   const code = barcodeOf(initial);
   const [name, setName] = useState(code ? "" : initial);
   const [values, setValues] = useState({ kcal: "", protein: "", carbs: "", fat: "" });
-  const food = parseFood(name, values, code);
+  const food = parseFood(name, values, units, code);
   return (
     <form
       className="flex flex-col gap-3"
@@ -627,7 +672,7 @@ function NewFood({ name: initial, onDone }: { name: string; onDone: (food: Food)
       <div className="grid grid-cols-2 gap-3">
         {main.map((n) => (
           <label key={n} className="flex flex-col gap-1 text-caption text-dim">
-            {n === "kcal" ? "kcal" : `${t(`macro.${n}`)} (g)`}
+            {n === "kcal" ? units.energy : `${t(`macro.${n}`)} (g)`}
             <input
               inputMode="decimal"
               className={`${field} text-body text-ink`}
@@ -658,19 +703,20 @@ function Amount({
   onSave: (grams: number) => void;
   onDelete: (() => void) | undefined;
 }) {
-  const [text, setText] = useState(String(grams ?? 100));
+  const { units } = settings;
+  const [text, setText] = useState(unitInput(units, "mass", grams ?? 100));
   const value = parseAmount(text);
-  const n = nutrientsOf(food, value ?? 0);
+  const n = nutrientsOf(food, fromUnit(units, "mass", value ?? 0));
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (value) onSave(value);
+        if (value) onSave(fromUnit(units, "mass", value));
       }}
     >
       <label className="flex flex-col gap-1 text-caption text-dim">
-        {t("food.grams")}
+        {t("food.amount", { unit: units.mass })}
         <input
           autoFocus
           inputMode="decimal"
@@ -679,7 +725,7 @@ function Amount({
           onChange={(event) => setText(event.target.value)}
         />
       </label>
-      <p className="text-title font-semibold">{t("food.kcal", { kcal: Math.round(n.kcal) })}</p>
+      <p className="text-title font-semibold">{unitText(language, units, "energy", n.kcal)}</p>
       <p className="flex gap-4 text-dim">
         {macros.map((m) => (
           <span key={m}>
@@ -728,43 +774,49 @@ function Details({ values, settings }: { values: Nutrients; settings: Settings }
   );
 }
 
-const kg = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 });
-
 function Weight({
   docs,
   day,
+  units,
   onPick,
 }: {
   docs: Doc<Data>[];
   day: string;
+  units: Units;
   onPick: (day: string) => void;
 }) {
   const entry = onDay(docs, day, "weight")[0];
-  const [text, setText] = useState(entry ? String(entry.data.kg) : "");
+  const saved = entry && unitInput(units, "weight", entry.data.kg);
+  const [text, setText] = useState(saved ?? "");
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const value = parseAmount(text);
-  const shown = chart(weighIns(docs), day, range[1]);
+  const shown = chart(weighIns(docs), day, range[1], units);
+  const latest = latestWeight(docs, day);
   return (
     <>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (value) void store.put({ day, kind: "weight", kg: value }, weightId(day));
+          if (value)
+            void store.put(
+              { day, kind: "weight", kg: fromUnit(units, "weight", value) },
+              weightId(day),
+            );
         }}
       >
         <label className="flex w-full flex-col gap-1 text-caption text-dim">
-          {t("weight.kg", { day: date(day) })}
+          {t("weight.in", { unit: units.weight, day: date(day) })}
           <input
             autoFocus
             inputMode="decimal"
             className={`${field} text-body text-ink`}
-            placeholder={latestWeight(docs, day)?.kg.toLocaleString(language)}
+            placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <button className={primary} disabled={!value || value === entry?.data.kg}>
+        <button className={primary} disabled={!value || value === Number(saved)}>
           {t("food.save")}
         </button>
         {entry && (
@@ -823,7 +875,7 @@ function Weight({
                   onClick={() => onPick(p.day)}
                 >
                   <span className="flex-1">{date(p.day)}</span>
-                  {kg(p.kg)} kg
+                  {unitText(language, units, "weight", p.kg)}
                 </button>
               </li>
             ))}
@@ -836,7 +888,7 @@ function Weight({
   );
 }
 
-function Goals({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+function Goals({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
   const { profile, suggested, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   return (
@@ -844,12 +896,15 @@ function Goals({ docs, day }: { docs: Doc<Data>[]; day: string }) {
       <h3 className="mb-3 text-dim">{t("body.title")}</h3>
       <div className="grid grid-cols-2 gap-3">
         <NumberField
-          label={t("body.height")}
+          label={t("body.height", { unit: units.height })}
+          units={units}
+          dimension="height"
           value={profile.height}
           onChange={(height) => put({ height })}
         />
         <NumberField
           label={t("body.born")}
+          units={units}
           value={profile.born}
           onChange={(born) => put({ born })}
         />
@@ -882,7 +937,9 @@ function Goals({ docs, day }: { docs: Doc<Data>[]; day: string }) {
         {targets.map((key) => (
           <NumberField
             key={key}
-            label={t(`goals.${key}`)}
+            label={t(`goals.${key}`, targetDimension[key] && { unit: units[targetDimension[key]] })}
+            units={units}
+            dimension={targetDimension[key]}
             value={profile.targets[key]}
             placeholder={suggested[key]}
             onChange={(value) => put({ targets: { ...profile.targets, [key]: value } })}
@@ -895,27 +952,40 @@ function Goals({ docs, day }: { docs: Doc<Data>[]; day: string }) {
 
 function NumberField({
   label,
+  units,
+  dimension,
   value,
   placeholder,
   onChange,
 }: {
   label: string;
+  units: Units;
+  dimension?: Dimension | undefined;
   value: number | undefined;
   placeholder?: number;
   onChange: (value: number | undefined) => void;
 }) {
-  const [text, setText] = useState(value === undefined ? "" : String(value));
+  const [text, setText] = useState(
+    value === undefined ? "" : dimension ? unitInput(units, dimension, value) : String(value),
+  );
   return (
     <label className="flex flex-col gap-1 text-caption text-dim">
       {label}
       <input
         inputMode="decimal"
         className={`${field} text-body text-ink`}
-        placeholder={placeholder?.toLocaleString(language)}
+        placeholder={
+          placeholder === undefined
+            ? undefined
+            : dimension
+              ? unitNumber(language, units, dimension, placeholder)
+              : placeholder.toLocaleString(language)
+        }
         value={text}
         onChange={(event) => {
           setText(event.target.value);
-          onChange(parseAmount(event.target.value) || undefined);
+          const parsed = parseAmount(event.target.value) || undefined;
+          onChange(parsed && dimension ? fromUnit(units, dimension, parsed) : parsed);
         }}
       />
     </label>
