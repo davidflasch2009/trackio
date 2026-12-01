@@ -16,7 +16,7 @@ import {
   type TextStyle,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
   dayOf,
   meals,
@@ -38,6 +38,7 @@ import {
   type Meal,
 } from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
+import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
@@ -63,6 +64,7 @@ const font = (name: keyof typeof type): TextStyle => ({
 type Panel =
   | "calendar"
   | "profile"
+  | "weight"
   | null
   | { meal: Meal; step: "list" | "add" }
   | { meal: Meal; step: "new"; name: string }
@@ -94,6 +96,7 @@ function Day() {
   const eaten = total(foods);
   const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
   const open = panel && typeof panel === "object" ? panel : undefined;
+  const weight = latestWeight(docs, day);
   const close = () => setPanel(null);
   const edit = (entry: EntryDoc<"food">) =>
     setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
@@ -255,12 +258,13 @@ function Day() {
         </View>
 
         <View style={{ flexDirection: "row", gap: 32 }}>
-          <View style={{ flex: 1 }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setPanel("weight")}>
             <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
             <Text style={[font("number"), ink, { fontWeight: "600" }]}>
-              – <Text style={[font("body"), dim, { fontWeight: "400" }]}>kg</Text>
+              {weight ? kg(weight.kg) : "–"}{" "}
+              <Text style={[font("body"), dim, { fontWeight: "400" }]}>kg</Text>
             </Text>
-          </View>
+          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={[font("body"), dim]}>{t("week.title", { kcal: 0 })}</Text>
             <View
@@ -382,6 +386,9 @@ function Day() {
           ]}
         />
         {configured && <Account account={configured} c={c} />}
+      </Sheet>
+      <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
+        <Weight key={day} docs={docs} day={day} c={c} onPick={setDay} />
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -699,6 +706,160 @@ function Amount({
         />
         {onDelete && <Button label={t("food.delete")} c={c} kind="secondary" onPress={onDelete} />}
       </View>
+    </View>
+  );
+}
+
+const kg = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 });
+
+function Weight({
+  docs,
+  day,
+  c,
+  onPick,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  c: Palette;
+  onPick: (day: string) => void;
+}) {
+  const entry = onDay(docs, day, "weight")[0];
+  const [text, setText] = useState(entry ? String(entry.data.kg) : "");
+  const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
+  const value = parseAmount(text);
+  const shown = chart(weighIns(docs), day, range[1]);
+  const save = () => value && void store.put({ day, kind: "weight", kg: value }, weightId(day));
+  const label = [font("caption"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={label}>{t("weight.kg", { day: date(day) })}</Text>
+      <TextInput
+        accessibilityLabel={t("weight.kg", { day: date(day) })}
+        keyboardType="decimal-pad"
+        placeholder={latestWeight(docs, day)?.kg.toLocaleString(language)}
+        placeholderTextColor={c.dim}
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={save}
+        style={fieldStyle(c)}
+      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button
+          label={t("food.save")}
+          c={c}
+          disabled={!value || value === entry?.data.kg}
+          onPress={save}
+        />
+        {entry && (
+          <Button
+            label={t("food.delete")}
+            c={c}
+            kind="secondary"
+            onPress={() => {
+              void store.remove(entry);
+              setText("");
+            }}
+          />
+        )}
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          borderRadius: 999,
+          backgroundColor: c.surface,
+          padding: 4,
+          marginTop: 20,
+        }}
+      >
+        {ranges.map((r) => (
+          <Pressable
+            key={r[0]}
+            accessibilityState={{ selected: range === r }}
+            onPress={() => setRange(r)}
+            style={{
+              flex: 1,
+              alignItems: "center",
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: range === r ? c.bg : undefined,
+            }}
+          >
+            <Text
+              style={[
+                font("body"),
+                range === r ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
+              ]}
+            >
+              {t(`weight.${r[0]}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {shown ? (
+        <>
+          <View style={{ flexDirection: "row", gap: 8, height: 160, marginTop: 12 }}>
+            <View style={{ flex: 1, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}>
+              <Svg
+                viewBox="0 0 1 1"
+                preserveAspectRatio="none"
+                style={{ position: "absolute", width: "100%", height: "100%" }}
+              >
+                <Polyline
+                  points={shown.points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
+                  fill="none"
+                  stroke={c.accent}
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </Svg>
+              {shown.points.map((p) => (
+                <View
+                  key={p.day}
+                  style={{
+                    position: "absolute",
+                    left: `${p.x * 100}%`,
+                    top: `${(1 - p.y) * 100}%`,
+                    width: 8,
+                    height: 8,
+                    margin: -4,
+                    borderRadius: 4,
+                    backgroundColor: c.accent,
+                  }}
+                />
+              ))}
+            </View>
+            <View style={{ justifyContent: "space-between", marginVertical: -8 }}>
+              <Text style={label}>{shown.hi}</Text>
+              <Text style={label}>{shown.lo}</Text>
+            </View>
+          </View>
+          <View style={{ marginTop: 12 }}>
+            {shown.points.toReversed().map((p) => (
+              <Row key={p.day} c={c} onPress={() => onPick(p.day)}>
+                <Text
+                  style={[
+                    font("body"),
+                    { color: c.ink, flex: 1, fontWeight: p.day === day ? "600" : "400" },
+                  ]}
+                >
+                  {date(p.day)}
+                </Text>
+                <Text
+                  style={[
+                    font("body"),
+                    { color: c.ink, fontWeight: p.day === day ? "600" : "400" },
+                  ]}
+                >
+                  {kg(p.kg)} kg
+                </Text>
+              </Row>
+            ))}
+          </View>
+        </>
+      ) : (
+        <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>{t("weight.empty")}</Text>
+      )}
     </View>
   );
 }
