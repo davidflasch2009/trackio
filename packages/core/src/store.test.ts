@@ -3,7 +3,8 @@ import { createStore, type Adapter, type Doc } from "./store.ts";
 
 const memory = (initial: Doc<string>[] = []) => {
   const saved = new Map(initial.map((doc) => [doc.id, doc]));
-  const { promise: loaded, resolve: release } = Promise.withResolvers<void>();
+  let release!: () => void;
+  const loaded = new Promise<void>((resolve) => (release = resolve));
   const adapter: Adapter<string> = {
     load: () => loaded.then(() => [...saved.values()]),
     save: async (doc) => void saved.set(doc.id, doc),

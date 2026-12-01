@@ -60,8 +60,8 @@ export const total = (docs: EntryDoc<"food">[]) =>
 export const recentFoods = (docs: Doc<Data>[], query = "") => {
   const needle = query.trim().toLowerCase();
   return uniqueFoods(
-    docs
-      .toSorted((a, b) => b.updatedAt - a.updatedAt)
+    [...docs]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
       .flatMap(({ data }) =>
         data.kind === "food" &&
         (data.food.name.toLowerCase().includes(needle) ||

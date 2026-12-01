@@ -21,6 +21,8 @@ export default defineConfig({
       "typescript/no-explicit-any": "error",
       "react/react-in-jsx-scope": "off",
       "react/style-prop-object": "off",
+      "unicorn/no-array-sort": "off",
+      "unicorn/no-array-reverse": "off",
     },
     options: { typeAware: true, typeCheck: true },
   },
