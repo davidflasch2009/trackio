@@ -9,7 +9,7 @@ One pnpm workspace, 2 surfaces and a server, shared logic.
 
 - `apps/web`: React + Vite + Tailwind. The browser app.
 - `apps/mobile`: Expo / React Native for iOS and Android. Its own UI; it does not reuse web components.
-- `apps/server`: Hono + better-auth for accounts, `POST /api/sync` for docs. Postgres via `DATABASE_URL`, else an embedded PGlite in `apps/server/.pglite`. Production needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`.
+- `apps/server`: Hono + better-auth for accounts, `POST /api/sync` for docs. Postgres via `DATABASE_URL`, else an embedded PGlite in `apps/server/.pglite`. Production needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`. The apps show the account section only when `VITE_SERVER_URL` or `EXPO_PUBLIC_SERVER_URL` names the server; it accepts bearer tokens from any origin, so it sets no cookies to protect.
 - `packages/core`: pure logic both UIs import as `@trackio/core/<file>`. Anything that decides lives here, with its test.
 
 There is no desktop app; the web app covers the desktop.
