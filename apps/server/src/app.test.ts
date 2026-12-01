@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
-import { createStore } from "@trackio/core/store";
-import { startSync } from "@trackio/core/sync";
+import { createAccount, type Session } from "@trackio/core/account";
+import { createStore, type Doc } from "@trackio/core/store";
 import { Kysely, PGliteDialect, sql } from "kysely";
 import { expect, test } from "vite-plus/test";
 import { createApp } from "./app.ts";
@@ -13,6 +13,7 @@ const post = (path: string, body: object, token?: string | null) =>
     method: "POST",
     headers: {
       "content-type": "application/json",
+      origin: "https://elsewhere.example",
       ...(token && { authorization: `Bearer ${token}` }),
     },
     body: JSON.stringify(body),
@@ -22,69 +23,129 @@ const signUp = async (email: string) => {
   const login = { email, password: "correct horse" };
   const res = await post("auth/sign-up/email", { ...login, name: "" });
   expect(res.status).toBe(200);
-  return { login, token: res.headers.get("set-auth-token") };
+  return login;
 };
 
-const device = async (token: string | null, now?: () => number) => {
-  const store = createStore<{ ml: number }>({ load: async () => [], save: async () => {} }, now);
-  const sync = startSync(store, async (request) => (await post("sync", request, token)).json());
+const device = async (login?: { email: string; password: string }, now?: () => number) => {
+  let saved: Doc<{ ml: number }>[] = [];
+  let session: Session | null = null;
+  let online = true;
+  const store = createStore<{ ml: number }>(
+    {
+      load: async () => saved,
+      save: async (doc) => void (saved = [...saved.filter((d) => d.id !== doc.id), doc]),
+      clear: async () => void (saved = []),
+    },
+    now,
+  );
+  const account = createAccount(
+    store,
+    "http://localhost",
+    { load: async () => session, save: async (next) => void (session = next) },
+    async (url, init) => {
+      if (!online) throw new TypeError("offline");
+      return app.request(url, init);
+    },
+  );
   await store.ready;
-  return { store, run: sync.run, stop: sync.stop };
+  await account.ready;
+  if (login) await account.logIn(login.email, login.password);
+  return {
+    store,
+    account,
+    saved: () => saved,
+    session: () => session,
+    online: (next: boolean) => void (online = next),
+  };
 };
 
 const byId = (docs: { id: string }[]) => docs.toSorted((x, y) => x.id.localeCompare(y.id));
 
-test("sign up, log in, delete the account", async () => {
-  const { login } = await signUp("a@example.com");
+test("signing up moves local docs into the account, deleting it empties server and device", async () => {
+  const me = await device();
+  await me.store.put({ ml: 250 }, "water");
+  await me.account.signUp("a@example.com", "correct horse");
+  await me.account.sync();
+  expect(me.store.pending()).toEqual([]);
+  expect(me.account.state()).toMatchObject({ session: { email: "a@example.com" } });
 
-  expect((await post("auth/sign-in/email", { ...login, password: "wrong one" })).status).toBe(401);
-  const token = (await post("auth/sign-in/email", login)).headers.get("set-auth-token");
-  expect(token).toBeTruthy();
+  const again = await device();
+  await expect(again.account.signUp("a@example.com", "correct horse")).rejects.toMatchObject({
+    status: 422,
+  });
+  await expect(again.account.logIn("a@example.com", "wrong one")).rejects.toMatchObject({
+    status: 401,
+  });
+  await again.account.logIn("a@example.com", "correct horse");
+  await again.account.sync();
+  expect(again.store.docs().map((doc) => doc.id)).toEqual(["water"]);
 
-  const me = await device(token);
-  await me.store.put({ ml: 250 });
-  await me.run();
-  me.stop();
-
-  expect((await post("auth/delete-user", { password: "wrong one" }, token)).status).toBe(400);
-  expect((await post("auth/delete-user", { password: login.password }, token)).status).toBe(200);
-  expect((await post("auth/sign-in/email", login)).status).toBe(401);
+  await expect(me.account.deleteAccount("wrong one")).rejects.toMatchObject({ status: 400 });
+  await me.account.deleteAccount("correct horse");
+  expect(me.store.docs()).toEqual([]);
+  expect(me.saved()).toEqual([]);
+  expect(me.session()).toBeNull();
   const left = await sql<{ n: number }>`select count(*)::int as n from docs`.execute(db);
   expect(left.rows[0]?.n).toBe(0);
+
+  await again.account.sync();
+  expect(again.account.state()).toEqual({ session: null });
+  expect(again.store.docs()).toEqual([]);
 });
 
 test("2 devices converge on the newest change per doc, deletes included", async () => {
-  const { token } = await signUp("b@example.com");
+  const login = await signUp("b@example.com");
   let clockA = 100;
   let clockB = 200;
-  const a = await device(token, () => clockA++);
-  const b = await device(token, () => clockB++);
+  const a = await device(login, () => clockA++);
+  const b = await device(login, () => clockB++);
 
   await a.store.put({ ml: 250 }, "water");
   await a.store.put({ ml: 500 }, "older");
   await b.store.put({ ml: 750 }, "older");
-  await a.run();
-  await b.run();
-  await a.run();
+  await a.account.sync();
+  await b.account.sync();
+  await a.account.sync();
   expect(byId(a.store.docs())).toEqual(byId(b.store.docs()));
   expect(b.store.docs().find((doc) => doc.id === "older")?.data.ml).toBe(750);
 
   await b.store.remove(b.store.docs().find((doc) => doc.id === "water")!);
-  await b.run();
-  await a.run();
+  await b.account.sync();
+  await a.account.sync();
   expect(a.store.docs().map((doc) => doc.id)).toEqual(["older"]);
   expect(a.store.pending()).toEqual([]);
-  a.stop();
-  b.stop();
 
-  const other = await device((await signUp("c@example.com")).token);
-  await other.run();
-  other.stop();
+  await a.account.logOut();
+  expect(a.store.docs()).toEqual([]);
+  expect(a.session()).toBeNull();
+  await b.account.logOut();
+
+  const other = await device(await signUp("c@example.com"));
+  await other.account.sync();
   expect(other.store.docs()).toEqual([]);
+  await other.account.logOut();
+});
+
+test("logging out offline keeps unsynced changes, a lost session ends it", async () => {
+  const me = await device(await signUp("d@example.com"));
+  await me.account.sync();
+  me.online(false);
+  await me.store.put({ ml: 250 });
+  await expect(me.account.logOut()).rejects.toMatchObject({ status: 409 });
+  expect(me.account.state().error).toBe("account.offline");
+  expect(me.store.pending()).toHaveLength(1);
+
+  me.online(true);
+  await sql`delete from session`.execute(db);
+  await me.account.sync();
+  expect(me.session()).toBeNull();
+  expect(me.store.docs()).toEqual([]);
 });
 
 test("sync refuses requests without a session or with a bad body", async () => {
-  const { token } = await signUp("d@example.com");
+  const me = await device(await signUp("e@example.com"));
+  const token = me.session()?.token;
   expect((await post("sync", { since: 0, docs: [] })).status).toBe(401);
   expect((await post("sync", { since: 0, docs: [{ id: 1 }] }, token)).status).toBe(400);
+  await me.account.logOut();
 });

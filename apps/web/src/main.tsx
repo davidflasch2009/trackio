@@ -18,10 +18,11 @@ import {
   weekOf,
 } from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
-import { dayFormat, pickLanguage, translator } from "@trackio/core/i18n";
+import { errorKey } from "@trackio/core/account";
+import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
-import { store } from "./store.ts";
+import { account as configured, store } from "./store.ts";
 import "./index.css";
 
 const language = pickLanguage(navigator.languages);
@@ -30,6 +31,7 @@ const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
+const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 
 const root = document.documentElement;
 root.lang = language;
@@ -319,6 +321,7 @@ function App() {
               onChange={(event) => save({ accent: event.target.value })}
             />
           </div>
+          {configured && <Account account={configured} />}
         </Sheet>
       )}
       {panel && typeof panel === "object" && !panel.add && (
@@ -344,6 +347,130 @@ function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+function Account({ account }: { account: NonNullable<typeof configured> }) {
+  const state = useSyncExternalStore(account.subscribe, account.state);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  const act = (run: () => Promise<void>) => async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      await run();
+      setPassword("");
+      setDeleting(false);
+    } catch (error) {
+      setFailed(errorKey(error));
+    }
+    setBusy(false);
+  };
+  const error = failed ?? state.error;
+  const field = "w-full rounded-2xl bg-surface px-4 py-3";
+  const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
+  const secondary = "rounded-full bg-surface px-6 py-3 font-semibold disabled:opacity-50";
+
+  return (
+    <>
+      <h3 className="mt-8 mb-3 text-dim">{t("account.title")}</h3>
+      {state.session ? (
+        <div className="flex flex-col gap-3">
+          <p>
+            <span className="font-semibold">{state.session.email}</span>
+            {state.syncedAt && (
+              <span className="block text-dim">
+                {t("account.synced", { time: clock.format(state.syncedAt) })}
+              </span>
+            )}
+          </p>
+          {deleting ? (
+            <>
+              <p className="text-dim">{t("account.deleteConfirm")}</p>
+              <input
+                type="password"
+                className={field}
+                aria-label={t("account.password")}
+                placeholder={t("account.password")}
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <div className="flex flex-wrap gap-3">
+                <button
+                  className="rounded-full bg-danger px-6 py-3 font-semibold text-white disabled:opacity-50"
+                  disabled={busy || !password}
+                  onClick={act(() => account.deleteAccount(password))}
+                >
+                  {t("account.delete")}
+                </button>
+                <button className={secondary} disabled={busy} onClick={() => setDeleting(false)}>
+                  {t("account.cancel")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <button className={primary} disabled={busy} onClick={act(account.logOut)}>
+                {t("account.logOut")}
+              </button>
+              <button className={secondary} disabled={busy} onClick={() => setDeleting(true)}>
+                {t("account.delete")}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act(() => account.logIn(email, password))();
+          }}
+        >
+          <p className="text-dim">{t("account.intro")}</p>
+          <input
+            type="email"
+            className={field}
+            aria-label={t("account.email")}
+            placeholder={t("account.email")}
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <input
+            type="password"
+            className={field}
+            aria-label={t("account.password")}
+            placeholder={t("account.password")}
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-3">
+            <button className={primary} disabled={busy}>
+              {t("account.logIn")}
+            </button>
+            <button
+              type="button"
+              className={secondary}
+              disabled={busy}
+              onClick={act(() => account.signUp(email, password))}
+            >
+              {t("account.signUp")}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-danger">
+          {t(error)}
+        </p>
+      )}
+    </>
   );
 }
 

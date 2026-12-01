@@ -14,7 +14,13 @@ export const palettes = {
   dark: { bg: "#000000", surface: "#151617", line: "#2a2c2e", ink: "#f4f5f3", dim: "#9a9ca0" },
 };
 
-export const colors = { protein: "#e5604f", carbs: "#e6a23c", fat: "#4f7be5", water: "#3a8ee6" };
+export const colors = {
+  protein: "#e5604f",
+  carbs: "#e6a23c",
+  fat: "#4f7be5",
+  water: "#3a8ee6",
+  danger: "#d93b3b",
+};
 
 // Font sizes are 15 px × 1.25ⁿ, line heights sit on a 4 px grid.
 export const type = {
