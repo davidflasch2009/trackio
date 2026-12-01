@@ -40,6 +40,12 @@
   --text-hero--line-height: var(--lh-hero);
 }
 
+:root {
+  --split: minmax(0, 1.618fr) minmax(0, 1fr);
+  --page-bg: var(--bg);
+  --page-surface: var(--surface);
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
@@ -56,7 +62,11 @@ body {
     font-size: min(1.25vw, 2svh);
   }
   body {
-    background: linear-gradient(to right, var(--surface) 50%, var(--bg) 50%);
+    background: linear-gradient(to right, var(--bg) 50%, var(--surface) 50%);
+  }
+  .pane {
+    --bg: var(--page-surface);
+    --surface: var(--page-bg);
   }
 }
 
