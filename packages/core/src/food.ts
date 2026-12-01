@@ -61,6 +61,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const record = (value: unknown) => (isRecord(value) ? value : {});
 
+const branded = (name: string, brand: string) =>
+  brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name}, ${brand}` : name;
+
+export const barcodeOf = (query: string) =>
+  /^\d{8,14}$/.test(query.trim()) ? query.trim() : undefined;
+
 export const parseOffHits = (body: unknown) => {
   const hits = record(body).hits;
   return (Array.isArray(hits) ? hits : []).flatMap((item: unknown): OffHit[] => {
@@ -69,8 +75,7 @@ export const parseOffHits = (body: unknown) => {
     if (!name || typeof hit.code !== "string") return [];
     const brands = Array.isArray(hit.brands) ? hit.brands : [];
     const brand = typeof brands[0] === "string" ? brands[0].replace(/^\w\w:/, "") : "";
-    const branded = brand && !name.toLowerCase().includes(brand.toLowerCase());
-    return [{ name: branded ? `${name}, ${brand}` : name, source: `off:${hit.code}` }];
+    return [{ name: branded(name, brand), source: `off:${hit.code}` }];
   });
 };
 
@@ -89,19 +94,44 @@ export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | un
   return Number.isFinite(kcal) ? { name, per100g: per100g(value), source } : undefined;
 };
 
+export const parseOffProduct = (code: string, body: unknown) => {
+  const product = record(record(body).product);
+  const name = typeof product.product_name === "string" ? product.product_name.trim() : "";
+  const brand = typeof product.brands === "string" ? product.brands.replace(/,.*/, "").trim() : "";
+  return name
+    ? parseOffFood({ name: branded(name, brand), source: `off:${code}` }, body)
+    : undefined;
+};
+
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
 const get = async (url: string, request: Request): Promise<unknown> => {
   const response = await request(url, {
     headers: { "User-Agent": "Trackio/1 (https://github.com/davidflasch2009/trackio)" },
   });
+  if (response.status === 404) return {};
   if (!response.ok) throw new Error(`open food facts answered ${response.status}`);
   return response.json();
 };
 
 export const offMinLength = 3;
 
-export const searchOff = async (query: string, language: Language, request: Request = fetch) => {
+const productUrl = (code: string, fields: string) =>
+  `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fields}`;
+
+export const searchOff = async (
+  query: string,
+  language: Language,
+  request: Request = fetch,
+): Promise<(Food | OffHit)[]> => {
+  const code = barcodeOf(query);
+  if (code) {
+    const food = parseOffProduct(
+      code,
+      await get(productUrl(code, "product_name,brands,nutriments"), request),
+    );
+    return food ? [food] : [];
+  }
   const params = new URLSearchParams({
     q: query,
     langs: language,
@@ -112,10 +142,4 @@ export const searchOff = async (query: string, language: Language, request: Requ
 };
 
 export const offFood = async (hit: OffHit, request: Request = fetch) =>
-  parseOffFood(
-    hit,
-    await get(
-      `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(hit.source.slice(4))}?fields=nutriments`,
-      request,
-    ),
-  );
+  parseOffFood(hit, await get(productUrl(hit.source.slice(4), "nutriments"), request));

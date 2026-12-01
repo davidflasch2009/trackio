@@ -1,4 +1,5 @@
 import { StatusBar } from "expo-status-bar";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
@@ -47,6 +48,7 @@ import {
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import {
+  barcodeOf,
   loadBls,
   offMinLength,
   searchBls,
@@ -773,8 +775,10 @@ function AddFood({
 }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState(blsRows);
-  const [off, setOff] = useState<{ query: string; hits?: OffHit[] }>();
+  const [off, setOff] = useState<{ query: string; hits?: (Food | OffHit)[] }>();
   const [picked, setPicked] = useState<{ source: string; failed?: true }>();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [scanning, setScanning] = useState(false);
   const q = query.trim();
   useEffect(() => {
     if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
@@ -825,6 +829,29 @@ function AddFood({
         onChangeText={setQuery}
         style={fieldStyle(c)}
       />
+      {permission?.granted === false && !permission.canAskAgain ? (
+        <Text style={note}>{t("food.cameraDenied")}</Text>
+      ) : (
+        <View style={{ marginTop: 12 }}>
+          <Button
+            label={t(scanning ? "close" : "food.scan")}
+            c={c}
+            onPress={async () =>
+              setScanning(!scanning && (permission?.granted || (await requestPermission()).granted))
+            }
+          />
+        </View>
+      )}
+      {scanning && (
+        <CameraView
+          barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"] }}
+          onBarcodeScanned={({ data }) => {
+            setScanning(false);
+            setQuery(data);
+          }}
+          style={{ height: 240, marginTop: 12, borderRadius: 12, overflow: "hidden" }}
+        />
+      )}
       <View style={{ marginVertical: 16 }}>
         {found.length
           ? found.map((item) => (
@@ -859,9 +886,10 @@ function NewFood({
   c: Palette;
   onDone: (food: Food) => void;
 }) {
-  const [name, setName] = useState(initial);
+  const code = barcodeOf(initial);
+  const [name, setName] = useState(code ? "" : initial);
   const [values, setValues] = useState({ kcal: "", protein: "", carbs: "", fat: "" });
-  const food = parseFood(name, values);
+  const food = parseFood(name, values, code);
   return (
     <View style={{ gap: 12 }}>
       <TextInput

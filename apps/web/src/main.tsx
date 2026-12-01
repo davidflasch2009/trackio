@@ -38,6 +38,7 @@ import {
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import {
+  barcodeOf,
   loadBls,
   offMinLength,
   searchBls,
@@ -520,7 +521,7 @@ function AddFood({
 }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState(blsRows);
-  const [off, setOff] = useState<{ query: string; hits?: OffHit[] }>();
+  const [off, setOff] = useState<{ query: string; hits?: (Food | OffHit)[] }>();
   const [picked, setPicked] = useState<{ source: string; failed?: true }>();
   const q = query.trim();
   useEffect(() => {
@@ -602,9 +603,10 @@ function AddFood({
 }
 
 function NewFood({ name: initial, onDone }: { name: string; onDone: (food: Food) => void }) {
-  const [name, setName] = useState(initial);
+  const code = barcodeOf(initial);
+  const [name, setName] = useState(code ? "" : initial);
   const [values, setValues] = useState({ kcal: "", protein: "", carbs: "", fat: "" });
-  const food = parseFood(name, values);
+  const food = parseFood(name, values, code);
   return (
     <form
       className="flex flex-col gap-3"
