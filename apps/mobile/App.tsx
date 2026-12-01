@@ -3,6 +3,10 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
+import { importJson, toJson } from "@trackio/core/backup";
+import { getDocumentAsync } from "expo-document-picker";
+import { File, Paths } from "expo-file-system";
+import { shareAsync } from "expo-sharing";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -428,6 +432,7 @@ function Day() {
             );
           })}
         </View>
+        <Backup today={today} c={c} />
         {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
@@ -700,6 +705,13 @@ const Row = ({
   </Pressable>
 );
 
+const buttons = {
+  primary: (c: Palette) => [c.ink, c.bg],
+  secondary: (c: Palette) => [c.surface, c.ink],
+  remove: (c: Palette) => [c.surface, colors.danger],
+  danger: () => [colors.danger, "#ffffff"],
+};
+
 const Button = ({
   label,
   c,
@@ -709,7 +721,7 @@ const Button = ({
 }: {
   label: string;
   c: Palette;
-  kind?: "primary" | "secondary";
+  kind?: keyof typeof buttons;
   disabled?: boolean;
   onPress: () => void;
 }) => (
@@ -722,17 +734,10 @@ const Button = ({
       borderRadius: 999,
       paddingHorizontal: 24,
       paddingVertical: 12,
-      backgroundColor: kind === "primary" ? c.ink : c.surface,
+      backgroundColor: buttons[kind](c)[0],
     }}
   >
-    <Text
-      style={[
-        font("body"),
-        { fontWeight: "600", color: kind === "primary" ? c.bg : colors.danger },
-      ]}
-    >
-      {label}
-    </Text>
+    <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
   </Pressable>
 );
 
@@ -971,7 +976,7 @@ function Amount({
           disabled={!value}
           onPress={() => value && onSave(value)}
         />
-        {onDelete && <Button label={t("food.delete")} c={c} kind="secondary" onPress={onDelete} />}
+        {onDelete && <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />}
       </View>
     </View>
   );
@@ -1060,7 +1065,7 @@ function Weight({
           <Button
             label={t("food.delete")}
             c={c}
-            kind="secondary"
+            kind="remove"
             onPress={() => {
               void store.remove(entry);
               setText("");
@@ -1146,6 +1151,42 @@ function Weight({
   );
 }
 
+function Backup({ today, c }: { today: string; c: Palette }) {
+  const [note, setNote] = useState<{ text: string; failed?: true }>();
+  const share = async () => {
+    const file = new File(Paths.cache, `trackio-${today}.json`);
+    await file.write(toJson(store.all()));
+    await shareAsync(file.uri, { mimeType: "application/json", UTI: "public.json" });
+  };
+  const pick = async () => {
+    const picked = await getDocumentAsync({ type: "application/json" });
+    if (picked.canceled) return;
+    try {
+      const text = await new File(picked.assets[0].uri).text();
+      const count = await importJson(store, text);
+      setNote({ text: t("data.imported", { count }) });
+    } catch {
+      setNote({ text: t("data.invalid"), failed: true });
+    }
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim, marginTop: 32 }]}>{t("data.title")}</Text>
+      <Text style={[font("body"), { color: c.dim }]}>{t("data.hint")}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button label={t("data.export")} kind="primary" c={c} onPress={() => void share()} />
+        <Button label={t("data.import")} kind="secondary" c={c} onPress={() => void pick()} />
+      </View>
+      {note && (
+        <Text style={[font("body"), { color: note.failed ? colors.danger : c.dim }]}>
+          {note.text}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function Account({ account, c }: { account: NonNullable<typeof configured>; c: Palette }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
   const [email, setEmail] = useState("");
@@ -1167,31 +1208,6 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
   };
   const error = failed ?? state.error;
   const field = fieldStyle(c);
-  const button = (label: Key, onPress: () => void, kind: "primary" | "secondary" | "danger") => (
-    <Pressable
-      disabled={busy}
-      onPress={onPress}
-      style={{
-        opacity: busy ? 0.5 : 1,
-        borderRadius: 999,
-        paddingHorizontal: 24,
-        paddingVertical: 12,
-        backgroundColor: { primary: c.ink, secondary: c.surface, danger: colors.danger }[kind],
-      }}
-    >
-      <Text
-        style={[
-          font("body"),
-          {
-            fontWeight: "600",
-            color: { primary: c.bg, secondary: c.ink, danger: "#ffffff" }[kind],
-          },
-        ]}
-      >
-        {t(label)}
-      </Text>
-    </Pressable>
-  );
   const passwordInput = (
     <TextInput
       accessibilityLabel={t("account.password")}
@@ -1225,18 +1241,38 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
               <Text style={[font("body"), { color: c.dim }]}>{t("account.deleteConfirm")}</Text>
               {passwordInput}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-                {button(
-                  "account.delete",
-                  act(() => account.deleteAccount(password)),
-                  "danger",
-                )}
-                {button("account.cancel", () => setDeleting(false), "secondary")}
+                <Button
+                  label={t("account.delete")}
+                  kind="danger"
+                  disabled={busy}
+                  c={c}
+                  onPress={act(() => account.deleteAccount(password))}
+                />
+                <Button
+                  label={t("account.cancel")}
+                  kind="secondary"
+                  disabled={busy}
+                  c={c}
+                  onPress={() => setDeleting(false)}
+                />
               </View>
             </>
           ) : (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-              {button("account.logOut", act(account.logOut), "primary")}
-              {button("account.delete", () => setDeleting(true), "secondary")}
+              <Button
+                label={t("account.logOut")}
+                kind="primary"
+                disabled={busy}
+                c={c}
+                onPress={act(account.logOut)}
+              />
+              <Button
+                label={t("account.delete")}
+                kind="secondary"
+                disabled={busy}
+                c={c}
+                onPress={() => setDeleting(true)}
+              />
             </View>
           )}
         </>
@@ -1257,16 +1293,20 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
           />
           {passwordInput}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-            {button(
-              "account.logIn",
-              act(() => account.logIn(email, password)),
-              "primary",
-            )}
-            {button(
-              "account.signUp",
-              act(() => account.signUp(email, password)),
-              "secondary",
-            )}
+            <Button
+              label={t("account.logIn")}
+              kind="primary"
+              disabled={busy}
+              c={c}
+              onPress={act(() => account.logIn(email, password))}
+            />
+            <Button
+              label={t("account.signUp")}
+              kind="secondary"
+              disabled={busy}
+              c={c}
+              onPress={act(() => account.signUp(email, password))}
+            />
           </View>
         </>
       )}
