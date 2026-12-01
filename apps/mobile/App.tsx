@@ -37,7 +37,15 @@ import {
   type Food,
   type Meal,
 } from "@trackio/core/diary";
-import { goals } from "@trackio/core/goals";
+import {
+  activities,
+  aims,
+  goalsOf,
+  profileId,
+  sexes,
+  targets,
+  type Profile,
+} from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
@@ -97,6 +105,7 @@ function Day() {
   const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
+  const { goals } = goalsOf(docs, day);
   const close = () => setPanel(null);
   const edit = (entry: EntryDoc<"food">) =>
     setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
@@ -244,7 +253,7 @@ function Day() {
             accessibilityLabel={t("water.entries", { count: entries.length })}
             style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
           >
-            {Array.from({ length: goals.waterMl / glass }, (_, i) => (
+            {Array.from({ length: Math.ceil(goals.waterMl / glass) }, (_, i) => (
               <View
                 key={i}
                 style={{
@@ -307,39 +316,17 @@ function Day() {
         />
       </Sheet>
       <Sheet open={panel === "profile"} title={t("profile.title")} c={c} onClose={close}>
-        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("theme.title")}</Text>
-        <View
-          style={{
-            flexDirection: "row",
-            borderRadius: 999,
-            backgroundColor: c.surface,
-            padding: 4,
-          }}
-        >
-          {themes.map((theme) => (
-            <Pressable
-              key={theme}
-              accessibilityState={{ selected: settings.theme === theme }}
-              onPress={() => save({ theme })}
-              style={{
-                flex: 1,
-                alignItems: "center",
-                paddingVertical: 8,
-                borderRadius: 999,
-                backgroundColor: settings.theme === theme ? c.bg : undefined,
-              }}
-            >
-              <Text
-                style={[
-                  font("body"),
-                  settings.theme === theme ? { ...ink, fontWeight: "600" } : dim,
-                ]}
-              >
-                {t(`theme.${theme}`)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <Goals docs={docs} day={day} c={c} />
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+          {t("theme.title")}
+        </Text>
+        <Segmented
+          options={themes}
+          value={settings.theme}
+          label={(theme) => t(`theme.${theme}`)}
+          onPick={(theme) => save({ theme })}
+          c={c}
+        />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
           {t("accent.title")}
         </Text>
@@ -470,6 +457,153 @@ function Day() {
         )}
       </Sheet>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+    </View>
+  );
+}
+
+function Goals({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
+  const { profile, suggested, personal } = goalsOf(docs, day);
+  const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
+  const heading = (key: Key) => (
+    <Text style={[font("body"), { color: c.dim, marginTop: 32, marginBottom: 12 }]}>{t(key)}</Text>
+  );
+  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+  return (
+    <>
+      <Text style={[font("body"), { color: c.dim, marginBottom: 12 }]}>{t("body.title")}</Text>
+      <View style={grid}>
+        <NumberField
+          label={t("body.height")}
+          value={profile.height}
+          onChange={(height) => put({ height })}
+          c={c}
+        />
+        <NumberField
+          label={t("body.born")}
+          value={profile.born}
+          onChange={(born) => put({ born })}
+          c={c}
+        />
+      </View>
+      <View style={{ marginTop: 12 }}>
+        <Segmented
+          options={sexes}
+          value={profile.sex}
+          label={(sex) => t(`sex.${sex}`)}
+          onPick={(sex) => put({ sex })}
+          c={c}
+        />
+      </View>
+      {heading("activity.title")}
+      <Segmented
+        options={activities}
+        value={profile.activity}
+        label={(activity) => t(`activity.${activity}`)}
+        onPick={(activity) => put({ activity })}
+        c={c}
+      />
+      {heading("aim.title")}
+      <Segmented
+        options={aims}
+        value={profile.aim}
+        label={(aim) => t(`aim.${aim}`)}
+        onPick={(aim) => put({ aim })}
+        c={c}
+      />
+      {heading("goals.title")}
+      <Text style={[font("caption"), { color: c.dim, marginTop: -8, marginBottom: 12 }]}>
+        {t(personal ? "goals.hint" : "goals.missing")}
+      </Text>
+      <View style={grid}>
+        {targets.map((key) => (
+          <NumberField
+            key={key}
+            label={t(`goals.${key}`)}
+            value={profile.targets[key]}
+            placeholder={suggested[key]}
+            onChange={(value) => put({ targets: { ...profile.targets, [key]: value } })}
+            c={c}
+          />
+        ))}
+      </View>
+    </>
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  placeholder,
+  onChange,
+  c,
+}: {
+  label: string;
+  value: number | undefined;
+  placeholder?: number;
+  onChange: (value: number | undefined) => void;
+  c: Palette;
+}) {
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+  return (
+    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        keyboardType="decimal-pad"
+        placeholder={placeholder?.toLocaleString(language)}
+        placeholderTextColor={c.dim}
+        value={text}
+        onChangeText={(next) => {
+          setText(next);
+          onChange(parseAmount(next) || undefined);
+        }}
+        style={fieldStyle(c)}
+      />
+    </View>
+  );
+}
+
+function Segmented<T>({
+  options,
+  value,
+  label,
+  onPick,
+  c,
+}: {
+  options: readonly T[];
+  value: T | undefined;
+  label: (option: T) => string;
+  onPick: (option: T) => void;
+  c: Palette;
+}) {
+  return (
+    <View
+      style={{ flexDirection: "row", borderRadius: 999, backgroundColor: c.surface, padding: 4 }}
+    >
+      {options.map((option) => (
+        <Pressable
+          key={label(option)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === option }}
+          onPress={() => onPick(option)}
+          style={{
+            flex: 1,
+            alignItems: "center",
+            paddingVertical: 8,
+            borderRadius: 999,
+            backgroundColor: value === option ? c.bg : undefined,
+          }}
+        >
+          <Text
+            style={[
+              font("body"),
+              value === option ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
+            ]}
+          >
+            {label(option)}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -762,38 +896,14 @@ function Weight({
           />
         )}
       </View>
-      <View
-        style={{
-          flexDirection: "row",
-          borderRadius: 999,
-          backgroundColor: c.surface,
-          padding: 4,
-          marginTop: 20,
-        }}
-      >
-        {ranges.map((r) => (
-          <Pressable
-            key={r[0]}
-            accessibilityState={{ selected: range === r }}
-            onPress={() => setRange(r)}
-            style={{
-              flex: 1,
-              alignItems: "center",
-              paddingVertical: 8,
-              borderRadius: 999,
-              backgroundColor: range === r ? c.bg : undefined,
-            }}
-          >
-            <Text
-              style={[
-                font("body"),
-                range === r ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
-              ]}
-            >
-              {t(`weight.${r[0]}`)}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={{ marginTop: 20 }}>
+        <Segmented
+          options={ranges}
+          value={range}
+          label={(r) => t(`weight.${r[0]}`)}
+          onPick={setRange}
+          c={c}
+        />
       </View>
       {shown ? (
         <>
