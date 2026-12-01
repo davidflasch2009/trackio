@@ -1,11 +1,17 @@
 import { onDay, total, weekOf, type Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
+import type { Dimension } from "./units.ts";
 import { latestWeight } from "./weight.ts";
 
 export const sexes = ["female", "male"] as const;
 export const activities = ["low", "light", "medium", "high"] as const;
 export const aims = ["lose", "keep", "gain"] as const;
 export const targets = ["kcal", "protein", "carbs", "fat", "waterMl"] as const;
+
+export const targetDimension: { [K in (typeof targets)[number]]?: Dimension } = {
+  kcal: "energy",
+  waterMl: "volume",
+};
 
 export type Goals = Record<(typeof targets)[number], number>;
 export type Profile = {

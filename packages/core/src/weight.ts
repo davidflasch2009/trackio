@@ -1,5 +1,6 @@
 import { shiftDay, type Data, type Entry } from "./diary.ts";
 import type { Doc } from "./store.ts";
+import { inUnit, type Units } from "./units.ts";
 
 export type WeighIn = Extract<Entry, { kind: "weight" }>;
 
@@ -19,18 +20,18 @@ export const weighIns = (docs: Doc<Data>[]) =>
 export const latestWeight = (docs: Doc<Data>[], day: string) =>
   weighIns(docs).findLast((w) => w.day <= day);
 
-export const chart = (ins: WeighIn[], end: string, days: number) => {
+export const chart = (ins: WeighIn[], end: string, days: number, units: Units) => {
   const from = shiftDay(end, -days);
   const shown = ins.filter((w) => w.day > from && w.day <= end);
   if (!shown.length) return undefined;
-  const kgs = shown.map((w) => w.kg);
-  const lo = Math.floor(Math.min(...kgs)) - 1;
-  const hi = Math.ceil(Math.max(...kgs)) + 1;
-  const points = shown.map((w) => ({
+  const values = shown.map((w) => inUnit(units, "weight", w.kg));
+  const lo = Math.floor(Math.min(...values)) - 1;
+  const hi = Math.ceil(Math.max(...values)) + 1;
+  const points = shown.map((w, i) => ({
     day: w.day,
     kg: w.kg,
     x: 1 - (Date.parse(end) - Date.parse(w.day)) / 864e5 / days,
-    y: (w.kg - lo) / (hi - lo),
+    y: (values[i]! - lo) / (hi - lo),
   }));
   return { lo, hi, points };
 };

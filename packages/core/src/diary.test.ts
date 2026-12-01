@@ -15,6 +15,7 @@ import {
   type Food,
 } from "./diary.ts";
 import type { Doc } from "./store.ts";
+import { metric } from "./units.ts";
 
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
@@ -66,7 +67,7 @@ const docs = [
   doc("b", 2, { day: "2026-12-01", kind: "water", ml: 250 }),
   doc("c", 3, { day: "2026-12-01", kind: "food", meal: "breakfast", food: milk, grams: 200 }),
   doc("d", 4, { day: "2026-12-02", kind: "food", meal: "lunch", food: oats, grams: 80 }),
-  doc("e", 5, { kind: "settings", theme: "auto", accent: "#000000", hidden: [] }),
+  doc("e", 5, { kind: "settings", theme: "auto", accent: "#000000", hidden: [], units: metric }),
 ];
 
 test("onDay picks one kind of entry on one day; totals scale per 100 g to the logged grams and sum the extras foods have", () => {
@@ -103,14 +104,20 @@ test("parseAmount reads a decimal comma or point and rejects blanks and negative
   expect(parseAmount("abc")).toBeUndefined();
 });
 
-test("parseFood needs a name, reads blank nutrients as 0 and rejects text that is no amount", () => {
-  expect(parseFood(" Tea ", { kcal: "1,5", protein: "", carbs: "0.3", fat: "" })).toEqual({
+test("parseFood needs a name, reads blank nutrients as 0, energy in the chosen unit and rejects text that is no amount", () => {
+  expect(parseFood(" Tea ", { kcal: "1,5", protein: "", carbs: "0.3", fat: "" }, metric)).toEqual({
     name: "Tea",
     per100g: { kcal: 1.5, protein: 0, carbs: 0.3, fat: 0 },
   });
-  expect(parseFood(" ", { kcal: "1", protein: "", carbs: "", fat: "" })).toBeUndefined();
-  expect(parseFood("Tea", { kcal: "x", protein: "", carbs: "", fat: "" })).toBeUndefined();
-  expect(parseFood("Tea", { kcal: "", protein: "", carbs: "", fat: "" }, "40084107")).toEqual({
+  const kJ = { ...metric, energy: "kJ" } as const;
+  expect(
+    parseFood("Tea", { kcal: "418.4", protein: "", carbs: "", fat: "" }, kJ)?.per100g.kcal,
+  ).toBeCloseTo(100);
+  expect(parseFood(" ", { kcal: "1", protein: "", carbs: "", fat: "" }, metric)).toBeUndefined();
+  expect(parseFood("Tea", { kcal: "x", protein: "", carbs: "", fat: "" }, metric)).toBeUndefined();
+  expect(
+    parseFood("Tea", { kcal: "", protein: "", carbs: "", fat: "" }, metric, "40084107"),
+  ).toEqual({
     name: "Tea",
     per100g: { kcal: 0, protein: 0, carbs: 0, fat: 0 },
     source: "barcode:40084107",
