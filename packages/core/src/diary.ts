@@ -10,7 +10,8 @@ export type Nutrients = Record<Nutrient, number>;
 export type Food = { name: string; per100g: Nutrients; source?: string };
 export type Entry =
   | { day: string; kind: "water"; ml: number }
-  | { day: string; kind: "food"; meal: Meal; food: Food; grams: number };
+  | { day: string; kind: "food"; meal: Meal; food: Food; grams: number }
+  | { day: string; kind: "weight"; kg: number };
 export type Data = Entry | Settings;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
