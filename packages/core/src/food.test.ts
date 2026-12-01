@@ -1,0 +1,99 @@
+import { expect, test } from "vite-plus/test";
+import {
+  offFood,
+  parseOffFood,
+  parseOffHits,
+  searchBls,
+  searchOff,
+  uniqueFoods,
+  type BlsRow,
+} from "./food.ts";
+
+const rows: BlsRow[] = [
+  ["A1", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1],
+  ["A2", "Apfel roh", "Apple raw", 54, 0.3, 12.4, 0.2],
+  ["B1", "Bratapfel", "Baked apple", 80, 0.4, 18, 0.2],
+  ["K1", "Käse Gouda", "Cheese gouda", 356, 25, 0, 28],
+];
+
+test("searchBls matches every word, umlaut-insensitive, prefix matches and short names first", () => {
+  expect(searchBls(rows, "apfel", "de").map((food) => food.name)).toEqual([
+    "Apfelsaft",
+    "Apfel roh",
+    "Bratapfel",
+  ]);
+  expect(searchBls(rows, "kase GOU", "de")).toEqual([
+    {
+      name: "Käse Gouda",
+      per100g: { kcal: 356, protein: 25, carbs: 0, fat: 28 },
+      source: "bls:K1",
+    },
+  ]);
+  expect(searchBls(rows, "apple raw", "en").map((food) => food.name)).toEqual(["Apple raw"]);
+  expect(searchBls(rows, "  ", "de")).toEqual([]);
+  expect(searchBls(rows, "apfel", "de", 1)).toHaveLength(1);
+});
+
+test("uniqueFoods keeps the first food per source, else per name", () => {
+  const a = { name: "Tea", per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0 } };
+  const b = { ...a, name: "tea", per100g: { ...a.per100g, kcal: 2 } };
+  const c = { ...a, source: "off:1" };
+  expect(uniqueFoods([a, c, b, { ...c, name: "Other" }])).toEqual([a, c]);
+});
+
+test("parseOffHits adds the first brand once and skips hits without name or code", () => {
+  expect(
+    parseOffHits({
+      hits: [
+        { code: "1", product_name: " Nutella ", brands: ["xx:Ferrero", "Nutella"] },
+        { code: "2", product_name: "Nutella Biscuits", brands: ["nutella"] },
+        { code: "3", product_name: "" },
+        { product_name: "No code" },
+        "junk",
+      ],
+    }),
+  ).toEqual([
+    { name: "Nutella, Ferrero", source: "off:1" },
+    { name: "Nutella Biscuits", source: "off:2" },
+  ]);
+  expect(parseOffHits(null)).toEqual([]);
+});
+
+const product = (nutriments: object) => ({ product: { nutriments } });
+
+test("parseOffFood reads kcal or kJ, rounds macros and rejects a product without energy", () => {
+  const hit = { name: "Nutella", source: "off:1" };
+  expect(
+    parseOffFood(
+      hit,
+      product({
+        "energy-kcal_100g": 539,
+        proteins_100g: 6.300000190734863,
+        carbohydrates_100g: "57.5",
+        fat_100g: 30.9,
+      }),
+    ),
+  ).toEqual({ ...hit, per100g: { kcal: 539, protein: 6.3, carbs: 57.5, fat: 30.9 } });
+  expect(parseOffFood(hit, product({ "energy-kj_100g": 2092 }))?.per100g).toEqual({
+    kcal: 500,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+  });
+  expect(parseOffFood(hit, product({}))).toBeUndefined();
+  expect(parseOffFood(hit, { status: 0 })).toBeUndefined();
+});
+
+test("searchOff and offFood ask Open Food Facts and fail on an error status", async () => {
+  const urls: string[] = [];
+  const request = async (url: string) => {
+    urls.push(url);
+    return Response.json({ hits: [] }, { status: urls.length < 3 ? 200 : 429 });
+  };
+  expect(await searchOff("hafer milch", "de", request)).toEqual([]);
+  const params = new URL(urls[0] ?? "").searchParams;
+  expect([params.get("q"), params.get("langs")]).toEqual(["hafer milch", "de"]);
+  expect(await offFood({ name: "x", source: "off:0042" }, request)).toBeUndefined();
+  expect(new URL(urls[1] ?? "").pathname).toBe("/api/v2/product/0042");
+  await expect(searchOff("x", "de", request)).rejects.toThrow("429");
+});
