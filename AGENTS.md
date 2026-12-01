@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Trackio: "zähl mit". Team project, public repo on GitHub.
+Trackio. Team project, public repo on GitHub.
 If a rule here fights the task, say so and get sign-off before breaking it.
 
 ## Layout
 
-Built like T3 Code: one pnpm workspace, 3 surfaces, shared logic.
+One pnpm workspace, 3 surfaces, shared logic.
 
 - `apps/web`: React + Vite + Tailwind. The browser app.
 - `apps/desktop`: Electron around the `apps/web` build. Native-only things (files, tray, updates) live here.
