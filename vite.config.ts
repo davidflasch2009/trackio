@@ -3,6 +3,7 @@ import { defineConfig } from "vite-plus";
 const ignorePatterns = [
   "**/dist/**",
   "**/.expo/**",
+  "packages/core/src/bls.json",
   "apps/mobile/android/**",
   "apps/mobile/ios/**",
 ];

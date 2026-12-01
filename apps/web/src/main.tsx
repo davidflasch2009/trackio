@@ -38,6 +38,16 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import {
+  loadBls,
+  offMinLength,
+  searchBls,
+  offFood,
+  searchOff,
+  uniqueFoods,
+  type BlsRow,
+  type OffHit,
+} from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
@@ -462,6 +472,8 @@ function Entries({
 const field = "w-full rounded-xl bg-surface px-4 py-3 outline-accent";
 const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
 
+let blsRows: BlsRow[] | undefined;
+
 function AddFood({
   docs,
   onPick,
@@ -472,7 +484,47 @@ function AddFood({
   onNew: (name: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const found = recentFoods(docs, query);
+  const [rows, setRows] = useState(blsRows);
+  const [off, setOff] = useState<{ query: string; hits?: OffHit[] }>();
+  const [picked, setPicked] = useState<{ source: string; failed?: true }>();
+  const q = query.trim();
+  useEffect(() => {
+    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
+  }, [rows]);
+  useEffect(() => {
+    const timer =
+      q.length >= offMinLength &&
+      setTimeout(
+        () =>
+          searchOff(q, language).then(
+            (hits) => setOff({ query: q, hits }),
+            () => setOff({ query: q }),
+          ),
+        800,
+      );
+    return () => clearTimeout(timer || undefined);
+  }, [q]);
+  const searching = q.length >= offMinLength && off?.query !== q;
+  const offHits = off?.query === q ? off.hits : [];
+  const found = uniqueFoods<Food | OffHit>([
+    ...recentFoods(docs, q),
+    ...(rows ? searchBls(rows, q, language) : []),
+    ...(offHits ?? []),
+  ]);
+  const pick = (item: Food | OffHit) => {
+    if ("per100g" in item) return onPick(item);
+    const failed = () => setPicked({ source: item.source, failed: true });
+    setPicked({ source: item.source });
+    offFood(item).then((food) => (food ? onPick(food) : failed()), failed);
+  };
+  const detail = (item: Food | OffHit) =>
+    "per100g" in item
+      ? `${t("food.kcal", { kcal: Math.round(item.per100g.kcal) })} / 100 g`
+      : picked?.source !== item.source
+        ? t("food.off")
+        : picked.failed
+          ? t("food.offMissing")
+          : "…";
   return (
     <>
       <input
@@ -486,26 +538,30 @@ function AddFood({
       />
       {found.length ? (
         <ul className="mt-4">
-          {found.map((food) => (
-            <li key={food.source ?? food.name}>
+          {found.map((item) => (
+            <li key={item.source ?? item.name}>
               <button
                 className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
-                onClick={() => onPick(food)}
+                onClick={() => pick(item)}
               >
-                <span className="min-w-0 flex-1 truncate">{food.name}</span>
-                <span className="text-dim">
-                  {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
-                </span>
+                <span className="line-clamp-2 min-w-0 flex-1">{item.name}</span>
+                <span className="shrink-0 text-dim">{detail(item)}</span>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-6 text-dim">{t("food.recent")}</p>
+        !searching && <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
       )}
-      <button className={`mt-6 ${primary}`} onClick={() => onNew(query.trim())}>
+      {(searching || !offHits) && (
+        <p className="mt-4 text-caption text-dim">
+          {t(searching ? "food.offSearching" : "food.offFailed")}
+        </p>
+      )}
+      <button className={`mt-6 ${primary}`} onClick={() => onNew(q)}>
         + {t("food.new")}
       </button>
+      <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
     </>
   );
 }
