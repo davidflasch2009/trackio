@@ -5,10 +5,11 @@ If a rule here fights the task, say so and get sign-off before breaking it.
 
 ## Layout
 
-One pnpm workspace, 2 surfaces, shared logic.
+One pnpm workspace, 2 surfaces and a server, shared logic.
 
 - `apps/web`: React + Vite + Tailwind. The browser app.
 - `apps/mobile`: Expo / React Native for iOS and Android. Its own UI; it does not reuse web components.
+- `apps/server`: Hono + better-auth for accounts. Postgres via `DATABASE_URL`, else an embedded PGlite in `apps/server/.pglite`. Production needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`.
 - `packages/core`: pure logic both UIs import as `@trackio/core/<file>`. Anything that decides lives here, with its test.
 
 There is no desktop app; the web app covers the desktop.
@@ -24,7 +25,7 @@ Add mobile dependencies with `pnpm exec expo install <pkg>` in `apps/mobile`, so
 `nix develop` (or direnv) provides Node and pnpm.
 Vite+ (`vp`) runs everything: `vp check` formats, lints and type-checks, `vp test run` runs the tests, `vp run -r build` builds.
 CI runs these 3 on every PR. The pre-commit hook runs `vp staged`.
-Start with `pnpm dev` (web) and `pnpm dev:mobile` (Expo Go).
+Start with `pnpm dev` (web), `pnpm dev:mobile` (Expo Go) and `pnpm dev:server` (port 3000).
 `nix develop .#android` adds the Android SDK and creates the emulator `trackio`: run `emulator -avd trackio`, then `pnpm dev:mobile` and press `a`. `CI=1` turns off Metro's file watching, so edits stop reaching the app.
 
 ## Taste
