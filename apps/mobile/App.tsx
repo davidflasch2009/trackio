@@ -94,40 +94,42 @@ function Day() {
     <View style={{ flex: 1, backgroundColor: c.bg }} {...swipe.panHandlers}>
       <ScrollView
         contentContainerStyle={{
-          paddingTop: insets.top + 24,
+          paddingTop: insets.top + 16,
           paddingBottom: insets.bottom + 64,
           paddingHorizontal: 16,
           gap: 32,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={[font("day"), ink, { fontWeight: "700", letterSpacing: -1.4 }]}>
-              {weekday(day)}
-            </Text>
-            <View style={{ flexDirection: "row", gap: 16 }}>
-              <Text style={[font("title"), dim]}>{date(day)}</Text>
-              {day !== today && (
-                <Pressable onPress={() => setDay(today)}>
-                  <Text style={[font("title"), { color: c.accent, fontWeight: "600" }]}>
-                    {t("day.today")}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
+        <View>
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+            <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
+              <Icon
+                c={c.dim}
+                d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+              />
+            </Round>
+            <Round label={t("profile.title")} c={c} onPress={() => setPanel("profile")}>
+              <Icon
+                c={c.dim}
+                d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5"
+              />
+            </Round>
           </View>
-          <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
-            <Icon
-              c={c.dim}
-              d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
-            />
-          </Round>
-          <Round label={t("profile.title")} c={c} onPress={() => setPanel("profile")}>
-            <Icon
-              c={c.dim}
-              d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5"
-            />
-          </Round>
+          <Text
+            style={[font("day"), ink, { fontWeight: "700", letterSpacing: -1.4, marginTop: 8 }]}
+          >
+            {weekday(day)}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
+            <Text style={[font("title"), dim]}>{date(day)}</Text>
+            {day !== today && (
+              <Pressable onPress={() => setDay(today)}>
+                <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>
+                  {t("day.today")}
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         <View style={{ alignItems: "center", gap: 32 }}>
@@ -139,10 +141,10 @@ function Day() {
               {t("kcal.left", { goal: goals.kcal.toLocaleString(language) })}
             </Text>
           </Ring>
-          <View style={{ flexDirection: "row", gap: 24, alignSelf: "stretch" }}>
+          <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
             {macros.map((m) => (
               <View key={m} style={{ flex: 1 }}>
-                <Text style={[font("body"), dim]}>{t(`macro.${m}`)}</Text>
+                <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
                 <Text style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}>
                   {eaten[m]} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
                 </Text>
@@ -196,11 +198,12 @@ function Day() {
               </Text>
             </View>
             <Pressable
+              accessibilityLabel={t("water.undo")}
               disabled={!last}
               onPress={() => last && void store.remove(last)}
-              style={{ paddingHorizontal: 8, paddingVertical: 4, opacity: last ? 1 : 0.4 }}
+              style={{ padding: 6, opacity: last ? 1 : 0.4 }}
             >
-              <Text style={[font("body"), dim]}>{t("water.undo")}</Text>
+              <Icon c={c.dim} d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
             </Pressable>
             <Plus
               label={t("water.add", { ml: glass })}
@@ -310,7 +313,7 @@ function Day() {
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
           {t("accent.title")}
         </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <View style={{ flexDirection: "row", gap: 8 }}>
           {accents.map((accent) => (
             <Pressable
               key={accent}
@@ -318,9 +321,9 @@ function Day() {
               accessibilityState={{ selected: settings.accent === accent }}
               onPress={() => save({ accent })}
               style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
+                flex: 1,
+                aspectRatio: 1,
+                borderRadius: 999,
                 backgroundColor: accent,
                 borderWidth: settings.accent === accent ? 3 : 0,
                 borderColor: c.ink,

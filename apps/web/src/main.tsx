@@ -96,7 +96,7 @@ function App() {
 
   return (
     <div
-      className="relative min-h-dvh lg:grid lg:grid-cols-[1.618fr_1fr] lg:grid-rows-[auto_auto_1fr] lg:bg-[linear-gradient(to_right,var(--surface)_61.8%,var(--bg)_61.8%)]"
+      className="relative mx-auto min-h-dvh max-w-xl wide:grid wide:max-w-[100rem] wide:grid-cols-[1.618fr_1fr] wide:grid-rows-[auto_1fr_auto] wide:bg-[linear-gradient(to_right,var(--surface)_61.8%,var(--bg)_61.8%)]"
       onTouchStart={(event) => {
         const { clientX, clientY } = event.touches[0]!;
         touch.current = { x: clientX, y: clientY };
@@ -108,16 +108,16 @@ function App() {
           setDay((d) => shiftDay(d, dx > 0 ? -1 : 1));
       }}
     >
-      <div className="absolute top-6 right-4 flex gap-2 lg:top-16 lg:right-16">
+      <div className="flex justify-end gap-2 px-4 pt-4 wide:absolute wide:top-16 wide:right-16 wide:p-0">
         <button
-          className="grid size-10 place-items-center rounded-full bg-surface text-dim lg:hidden"
+          className="grid size-10 place-items-center rounded-full bg-surface text-dim wide:hidden"
           aria-label={t("day.calendar")}
           onClick={() => setPanel("calendar")}
         >
           <Icon d={calendarIcon} />
         </button>
         <button
-          className="grid size-10 place-items-center rounded-full bg-surface text-dim lg:bg-bg"
+          className="grid size-10 place-items-center rounded-full bg-surface text-dim"
           aria-label={t("profile.title")}
           onClick={() => setPanel("profile")}
         >
@@ -125,17 +125,17 @@ function App() {
         </button>
       </div>
 
-      <header className="px-4 pt-6 lg:px-16 lg:pt-16">
-        <div className="flex items-baseline gap-4">
-          <h1 className="text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
+      <header className="px-4 pt-2 wide:px-16 wide:pt-16">
+        <h1 className="text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
+        <p className="mt-1 flex items-baseline gap-3 text-title text-dim">
+          {date(day)}
           {day !== today && (
-            <button className="font-semibold text-accent" onClick={() => setDay(today)}>
+            <button className="text-body font-semibold text-accent" onClick={() => setDay(today)}>
               {t("day.today")}
             </button>
           )}
-        </div>
-        <p className="mt-1 text-title text-dim">{date(day)}</p>
-        <nav className="-mx-3 mt-6 flex gap-2 max-lg:hidden">
+        </p>
+        <nav className="-mx-3 mt-6 flex gap-2 narrow:hidden">
           {weekOf(day).map((d) => (
             <button
               key={d}
@@ -157,7 +157,7 @@ function App() {
         </nav>
       </header>
 
-      <section className="mt-8 flex flex-col items-center gap-8 px-4 lg:mt-16 lg:flex-row lg:gap-12 lg:px-16">
+      <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
         <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
           <span className="text-hero font-bold tracking-[-0.035em]">
             {(goals.kcal - eaten.kcal).toLocaleString(language)}
@@ -166,11 +166,11 @@ function App() {
             {t("kcal.left", { goal: goals.kcal.toLocaleString(language) })}
           </span>
         </Ring>
-        <div className="grid w-full flex-1 grid-cols-3 gap-6 lg:grid-cols-1">
+        <div className="grid w-full flex-1 grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
           {macros.map((m) => (
             <div key={m}>
-              <div className="mb-2 flex flex-col lg:flex-row lg:items-baseline lg:justify-between">
-                <span className="max-lg:text-dim">{t(`macro.${m}`)}</span>
+              <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between">
+                <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
                 <span>
                   <b className="text-title font-semibold">{eaten[m]}</b>{" "}
                   <small className="text-caption text-dim">/ {goals[m]} g</small>
@@ -182,17 +182,17 @@ function App() {
         </div>
       </section>
 
-      <main className="mx-4 mt-8 flex flex-col border-t border-line lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:mx-16 lg:mt-0 lg:gap-12 lg:border-0 lg:pt-36">
+      <main className="mx-4 mt-8 flex flex-col border-t border-line wide:col-start-2 wide:row-span-3 wide:row-start-1 wide:mx-16 wide:mt-0 wide:gap-12 wide:border-0 wide:pt-36">
         {meals.map((meal) => (
-          <section key={meal} className="max-lg:border-b max-lg:border-line max-lg:py-3">
-            <h2 className="flex items-center gap-2 text-title font-semibold lg:mb-3 lg:gap-3 lg:text-heading lg:tracking-[-0.015em]">
+          <section key={meal} className="narrow:border-b narrow:border-line narrow:py-3">
+            <h2 className="flex items-center gap-2 text-title font-semibold wide:mb-3 wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
               <button
                 className="flex flex-1 items-center gap-2 text-left"
                 onClick={() => setPanel({ meal })}
               >
                 {t(`meal.${meal}`)}
-                <span className="ml-auto text-body font-normal text-dim lg:hidden">–</span>
-                <span className="text-dim lg:hidden">
+                <span className="ml-auto text-body font-normal text-dim wide:hidden">–</span>
+                <span className="text-dim wide:hidden">
                   <Icon d="M9 6l6 6-6 6" size={16} />
                 </span>
               </button>
@@ -205,7 +205,7 @@ function App() {
               </button>
             </h2>
             <button
-              className="w-full rounded-xl border-[1.5px] border-dashed border-line px-4 py-3 text-left text-dim max-lg:hidden"
+              className="w-full rounded-xl border-[1.5px] border-dashed border-line px-4 py-3 text-left text-dim narrow:hidden"
               onClick={() => setPanel({ meal, add: true })}
             >
               {t("meal.empty")}
@@ -214,12 +214,12 @@ function App() {
         ))}
       </main>
 
-      <footer className="mt-8 grid grid-cols-2 gap-8 px-4 pb-16 lg:mt-16 lg:grid-cols-3 lg:gap-12 lg:px-16">
-        <div className="col-span-2 lg:col-span-1">
+      <footer className="mt-8 grid grid-cols-2 gap-8 px-4 pb-16 wide:mt-0 wide:grid-cols-[3fr_2fr_2fr] wide:gap-12 wide:px-16">
+        <div className="col-span-2 wide:col-span-1">
           <div className="flex items-end gap-2">
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <h3 className="mb-1 text-dim">{t("water.title")}</h3>
-              <p className="text-number font-semibold tracking-[-0.02em]">
+              <p className="text-number font-semibold tracking-[-0.02em] whitespace-nowrap">
                 {(water / 1000).toLocaleString(language)}{" "}
                 <span className="text-body font-normal tracking-normal text-dim">
                   {t("water.of", { l: goals.waterMl / 1000 })}
@@ -227,11 +227,12 @@ function App() {
               </p>
             </div>
             <button
-              className="px-2 py-1 text-dim disabled:opacity-40"
+              className="mb-0.5 grid size-8 place-items-center text-dim disabled:opacity-40"
+              aria-label={t("water.undo")}
               disabled={!last}
               onClick={() => last && void store.remove(last)}
             >
-              {t("water.undo")}
+              <Icon d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
             </button>
             <button
               className="mb-0.5 grid size-8 place-items-center rounded-full bg-ink text-title text-bg"
@@ -242,7 +243,7 @@ function App() {
             </button>
           </div>
           <div
-            className="mt-4 flex h-8 gap-2 lg:mt-3 lg:h-6 lg:gap-1"
+            className="mt-4 flex h-8 gap-2 wide:mt-3 wide:h-6 wide:gap-1"
             role="img"
             aria-label={t("water.entries", { count: entries.length })}
           >
@@ -262,7 +263,7 @@ function App() {
         </div>
         <div>
           <h3 className="mb-1 text-dim">{t("week.title", { kcal: 0 })}</h3>
-          <div className="relative mt-3 flex h-12 items-end gap-1 lg:h-18">
+          <div className="relative mt-3 flex h-12 items-end gap-1 wide:h-18">
             <span className="absolute inset-x-0 top-0 border-t-[1.5px] border-dashed border-dim opacity-45" />
             {weekOf(day).map((d) => (
               <i
@@ -302,24 +303,28 @@ function App() {
             ))}
           </div>
           <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
-          <div className="flex flex-wrap gap-3">
+          <div className="grid grid-cols-9 gap-2">
             {accents.map((accent) => (
               <button
                 key={accent}
-                className="size-10 rounded-full outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-ink"
+                className="aspect-square rounded-full outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-ink"
                 style={{ background: accent }}
                 aria-label={accent}
                 aria-pressed={settings.accent === accent}
                 onClick={() => save({ accent })}
               />
             ))}
-            <input
-              type="color"
-              className="size-10 cursor-pointer rounded-full [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-              aria-label={t("accent.custom")}
-              value={settings.accent}
-              onChange={(event) => save({ accent: event.target.value })}
-            />
+            <label
+              className={`relative aspect-square rounded-full bg-[conic-gradient(#ff375f,#ff9f0a,#ffd60a,#30d158,#30b0c7,#0a84ff,#bf5af2,#ff375f)] outline-offset-2 has-focus-visible:outline-2 ${accents.some((a) => a === settings.accent) ? "" : "outline-2 outline-ink"}`}
+            >
+              <input
+                type="color"
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+                aria-label={t("accent.custom")}
+                value={settings.accent}
+                onChange={(event) => save({ accent: event.target.value })}
+              />
+            </label>
           </div>
           {configured && <Account account={configured} />}
         </Sheet>
@@ -487,18 +492,21 @@ function Sheet({
 }) {
   return (
     <div
-      className="fixed inset-0 z-10 flex items-end bg-black/30 lg:items-stretch lg:justify-end"
+      className="fixed inset-0 z-10 flex items-end bg-black/30 wide:items-stretch wide:justify-end"
       onClick={onClose}
     >
       <section
         role="dialog"
         aria-modal
         aria-label={title}
-        className={`max-h-[85dvh] w-full overflow-auto rounded-t-3xl bg-bg p-6 pb-12 lg:max-h-none lg:w-[38.2%] lg:rounded-none lg:p-16 ${back ? "max-lg:h-dvh max-lg:max-h-none max-lg:rounded-none max-lg:px-4" : ""}`}
+        className={`mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:mx-0 wide:max-h-none wide:w-[38.2%] wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
         onClick={(event) => event.stopPropagation()}
       >
         {back && (
-          <button className="-ml-1 mb-4 flex items-center text-accent lg:hidden" onClick={onClose}>
+          <button
+            className="-ml-1 mb-4 flex items-center text-accent wide:hidden"
+            onClick={onClose}
+          >
             <Icon d="M15 5l-7 7 7 7" />
             {back}
           </button>
@@ -510,7 +518,7 @@ function Sheet({
             {title}
           </h2>
           <button
-            className={`grid size-10 place-items-center rounded-full bg-surface text-dim ${back ? "max-lg:hidden" : ""}`}
+            className={`grid size-10 place-items-center rounded-full bg-surface text-dim ${back ? "narrow:hidden" : ""}`}
             aria-label={t("close")}
             onClick={onClose}
           >
