@@ -49,7 +49,7 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
-import { fromJson, toJson } from "@trackio/core/backup";
+import { importJson, toJson } from "@trackio/core/backup";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
 import {
@@ -963,7 +963,7 @@ function Backup({ today }: { today: string }) {
   };
   const upload = async (file: File) => {
     try {
-      const count = (await store.merge(fromJson(await file.text()))).length;
+      const count = await importJson(store, await file.text());
       setNote({ text: t("data.imported", { count }) });
     } catch {
       setNote({ text: t("data.invalid"), failed: true });

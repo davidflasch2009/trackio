@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { fromJson, toJson } from "./backup.ts";
+import { importJson, toJson } from "./backup.ts";
 import { createStore, type Doc } from "./store.ts";
 
 const memory = (initial: Doc<object>[]) =>
@@ -14,7 +14,8 @@ test("an export imports losslessly on another device, tombstones included, newes
   const to = memory([{ id: "c", updatedAt: 9, seq: 2, data: { kind: "water", ml: 100 } }]);
   await Promise.all([from.ready, to.ready]);
 
-  await to.merge(fromJson(toJson(from.all())));
+  expect(await importJson(to, toJson(from.all()))).toBe(2);
+  expect(await importJson(to, toJson(from.all()))).toBe(0);
 
   expect(to.all()).toEqual([
     { id: "c", updatedAt: 9, seq: 2, data: { kind: "water", ml: 100 } },
@@ -24,15 +25,17 @@ test("an export imports losslessly on another device, tombstones included, newes
   expect(to.pending().map((doc) => doc.id)).toEqual(["a", "b"]);
 });
 
-test("fromJson rejects files that are not a trackio export", () => {
-  for (const text of [
+test("importJson rejects files that are not a trackio export", async () => {
+  const store = memory([]);
+  await store.ready;
+  const bad = [
     "nope",
     "[]",
     '{"docs":[]}',
     '{"format":"trackio","docs":[{"id":1,"updatedAt":1,"data":{}}]}',
     '{"format":"trackio","docs":[{"id":"a","updatedAt":1,"deleted":false,"data":{}}]}',
     '{"format":"trackio","docs":[{"id":"a","updatedAt":1}]}',
-  ])
-    expect(() => fromJson(text), text).toThrow();
-  expect(fromJson('{"format":"trackio","docs":[]}')).toEqual([]);
+  ];
+  await Promise.all(bad.map((text) => expect(importJson(store, text), text).rejects.toThrow()));
+  expect(await importJson(store, '{"format":"trackio","docs":[]}')).toBe(0);
 });

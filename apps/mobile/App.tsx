@@ -3,7 +3,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
-import { fromJson, toJson } from "@trackio/core/backup";
+import { importJson, toJson } from "@trackio/core/backup";
 import { getDocumentAsync } from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
@@ -1163,7 +1163,7 @@ function Backup({ today, c }: { today: string; c: Palette }) {
     if (picked.canceled) return;
     try {
       const text = await new File(picked.assets[0].uri).text();
-      const count = (await store.merge(fromJson(text))).length;
+      const count = await importJson(store, text);
       setNote({ text: t("data.imported", { count }) });
     } catch {
       setNote({ text: t("data.invalid"), failed: true });
