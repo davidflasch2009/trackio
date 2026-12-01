@@ -22,7 +22,6 @@ import {
   shiftMonth,
   total,
   waterMl,
-  weekOf,
   type Data,
   type EntryDoc,
   type Food,
@@ -35,6 +34,7 @@ import {
   profileId,
   sexes,
   targets,
+  week,
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
@@ -111,6 +111,7 @@ function App() {
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
   const { goals } = goalsOf(docs, day);
+  const { days, average } = week(docs, day);
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -180,14 +181,14 @@ function App() {
           )}
         </p>
         <nav className="-mx-3 mt-6 flex gap-2 narrow:hidden">
-          {weekOf(day).map((d) => (
+          {days.map(({ day: d, kcal, goal }) => (
             <button
               key={d}
               className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption ${d === day ? "bg-bg font-semibold text-ink" : "text-dim"}`}
               aria-current={d === day ? "date" : undefined}
               onClick={() => setDay(d)}
             >
-              <Ring size={32} stroke={4} value={0} />
+              <Ring size={32} stroke={4} value={kcal / goal} />
               {short(d)} {Number(d.slice(8))}
             </button>
           ))}
@@ -317,13 +318,14 @@ function App() {
           </p>
         </button>
         <div>
-          <h3 className="mb-1 text-dim">{t("week.title", { kcal: 0 })}</h3>
+          <h3 className="mb-1 text-dim">{t("week.title", { kcal: Math.round(average) })}</h3>
           <div className="relative mt-3 flex h-12 items-end gap-1 wide:h-18">
             <span className="absolute inset-x-0 top-0 border-t-[1.5px] border-dashed border-dim opacity-45" />
-            {weekOf(day).map((d) => (
+            {days.map(({ day: d, kcal, goal }) => (
               <i
                 key={d}
-                className={`h-1 flex-1 rounded-xs ${d === day ? "bg-accent" : "bg-line"}`}
+                className={`min-h-1 flex-1 rounded-xs ${d === day ? "bg-accent" : "bg-line"}`}
+                style={{ height: `${Math.min(kcal / goal, 1) * 100}%` }}
               />
             ))}
           </div>
