@@ -59,6 +59,9 @@ const device = async (login?: { email: string; password: string }, now?: () => n
   };
 };
 
+const search = async (q: string) =>
+  (await app.request(`http://localhost/api/products?${new URLSearchParams({ q })}`)).json();
+
 const byId = (docs: { id: string }[]) => docs.toSorted((x, y) => x.id.localeCompare(y.id));
 
 test("signing up moves local docs into the account, deleting it empties server and device", async () => {
@@ -166,8 +169,6 @@ test("anyone finds products shared through sync by every word of their name, del
     { id: "entry", updatedAt: 1, data: { kind: "food", food: { name: "Haferdrink", per100g } } },
   ];
   expect((await post("sync", { since: 0, docs }, token)).status).toBe(200);
-  const search = async (q: string) =>
-    (await app.request(`http://localhost/api/products?${new URLSearchParams({ q })}`)).json();
   expect(await search("barista HAFER")).toEqual([
     { name: "Haferdrink Barista", per100g, source: "trackio:oat" },
   ]);

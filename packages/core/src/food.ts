@@ -1,6 +1,6 @@
 import type { Food } from "./diary.ts";
 import type { Language } from "./i18n.ts";
-import { all, nutrients, type Nutrient, type Nutrients } from "./nutrients.ts";
+import { all, main, nutrients, type Nutrient, type Nutrients } from "./nutrients.ts";
 
 export type BlsRow = [string, string, string, ...(number | null)[]];
 
@@ -139,6 +139,34 @@ export const searchOff = async (
     fields: "code,product_name,brands",
   });
   return parseOffHits(await get(`https://search.openfoodfacts.org/search?${params}`, request));
+};
+
+const parseShared = (body: unknown) =>
+  (Array.isArray(body) ? body : []).flatMap((item: unknown): Food[] => {
+    const { name, per100g: values, source } = record(item);
+    const n = record(values);
+    return typeof name === "string" &&
+      typeof source === "string" &&
+      source.startsWith("trackio:") &&
+      main.every((m) => typeof n[m] === "number")
+      ? [{ name, per100g: per100g((k) => (typeof n[k] === "number" ? n[k] : undefined)), source }]
+      : [];
+  });
+
+export const searchOnline = async (
+  query: string,
+  language: Language,
+  server: string | undefined,
+  request: Request = fetch,
+): Promise<(Food | OffHit)[]> => {
+  const shared =
+    server && !barcodeOf(query)
+      ? get(`${server}/api/products?${new URLSearchParams({ q: query })}`, request)
+          .then(parseShared)
+          .catch(() => [])
+      : [];
+  const off = await searchOff(query, language, request);
+  return [...(await shared), ...off];
 };
 
 export const offFood = async (hit: OffHit, request: Request = fetch) =>

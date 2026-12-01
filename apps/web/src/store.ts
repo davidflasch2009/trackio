@@ -29,19 +29,19 @@ export const store = createStore<Data>({
   clear: async () => await request("readwrite", (docs) => docs.clear()),
 });
 
-const server: unknown = import.meta.env.VITE_SERVER_URL;
+const url: unknown = import.meta.env.VITE_SERVER_URL;
+export const server = typeof url === "string" && url ? url : undefined;
 
-export const account =
-  typeof server === "string" && server
-    ? createAccount(store, server, {
-        load: async (): Promise<Session | null> =>
-          JSON.parse(localStorage.getItem("session") ?? "null"),
-        save: async (session) =>
-          session
-            ? localStorage.setItem("session", JSON.stringify(session))
-            : localStorage.removeItem("session"),
-      })
-    : undefined;
+export const account = server
+  ? createAccount(store, server, {
+      load: async (): Promise<Session | null> =>
+        JSON.parse(localStorage.getItem("session") ?? "null"),
+      save: async (session) =>
+        session
+          ? localStorage.setItem("session", JSON.stringify(session))
+          : localStorage.removeItem("session"),
+    })
+  : undefined;
 
 if (account) {
   addEventListener("online", () => void account.sync());
