@@ -1,0 +1,111 @@
+import type { Key } from "./i18n.ts";
+import type { Store } from "./store.ts";
+import { startSync } from "./sync.ts";
+
+export type Session = { email: string; token: string };
+export type Keep = {
+  load: () => Promise<Session | null>;
+  save: (session: Session | null) => Promise<void>;
+};
+export type AccountState = { session: Session | null; syncedAt?: number; error?: Key };
+
+const keys: Record<number, Key> = {
+  0: "account.offline",
+  400: "account.invalid",
+  401: "account.wrong",
+  409: "account.unsynced",
+  422: "account.taken",
+};
+
+export class AccountError extends Error {
+  constructor(readonly status: number) {
+    super(`account request failed with ${status}`);
+  }
+}
+
+export const errorKey = (error: unknown): Key =>
+  (error instanceof AccountError && keys[error.status]) || "account.failed";
+
+export function createAccount<T>(
+  store: Store<T>,
+  server: string,
+  keep: Keep,
+  request: (url: string, init: RequestInit) => Promise<Response> = fetch,
+) {
+  let state: AccountState = { session: null };
+  let sync: ReturnType<typeof startSync<T>> | undefined;
+  let ending: Promise<void> | undefined;
+  const listeners = new Set<() => void>();
+  const set = (next: AccountState) => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+
+  const post = async (path: string, body: object, token?: string) => {
+    const res = await request(`${server}/api/${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(body),
+    }).catch(() => {
+      throw new AccountError(0);
+    });
+    if (!res.ok) throw new AccountError(res.status);
+    return res;
+  };
+
+  const end = async () => {
+    await sync?.stop();
+    sync = undefined;
+    set({ session: null });
+    await keep.save(null);
+    await store.clear();
+  };
+
+  const begin = async (session: Session) => {
+    await sync?.stop();
+    await keep.save(session);
+    set({ session });
+    sync = startSync(
+      store,
+      async (body) => (await post("sync", body, session.token)).json(),
+      (error) => {
+        if (error instanceof AccountError && error.status === 401) ending = end();
+        else set(error ? { session, error: errorKey(error) } : { session, syncedAt: Date.now() });
+      },
+    );
+  };
+
+  const enter = (path: string) => async (email: string, password: string) => {
+    const res = await post(`auth/${path}`, { email, password, name: "" });
+    await begin({ email, token: res.headers.get("set-auth-token") ?? "" });
+  };
+
+  return {
+    ready: keep.load().then((session) => session && begin(session)),
+    state: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    signUp: enter("sign-up/email"),
+    logIn: enter("sign-in/email"),
+    sync: async () => {
+      await sync?.run();
+      await ending;
+    },
+    logOut: async () => {
+      const token = state.session?.token;
+      await sync?.run();
+      if (store.pending().length > 0) throw new AccountError(409);
+      await post("auth/sign-out", {}, token).catch(() => {});
+      await end();
+    },
+    deleteAccount: async (password: string) => {
+      await post("auth/delete-user", { password }, state.session?.token);
+      await end();
+    },
+  };
+}

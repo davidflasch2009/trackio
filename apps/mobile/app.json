@@ -20,6 +20,6 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-sqlite", "expo-localization"]
+    "plugins": ["expo-sqlite", "expo-localization", "expo-secure-store"]
   }
 }

@@ -1,9 +1,12 @@
 import { StatusBar } from "expo-status-bar";
 import { getLocales } from "expo-localization";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { errorKey } from "@trackio/core/account";
 import {
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -24,10 +27,10 @@ import {
   weekOf,
 } from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
-import { dayFormat, pickLanguage, translator } from "@trackio/core/i18n";
+import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
-import { store } from "./store";
+import { account as configured, store } from "./store";
 
 const language = pickLanguage(getLocales().map((locale) => locale.languageTag));
 const t = translator(language);
@@ -35,6 +38,7 @@ const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
+const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 
 const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
 const macros = ["protein", "carbs", "fat"] as const;
@@ -348,6 +352,7 @@ function Day() {
             },
           ]}
         />
+        {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet
         open={!!panel && typeof panel === "object" && !panel.add}
@@ -405,6 +410,144 @@ function Day() {
   );
 }
 
+function Account({ account, c }: { account: NonNullable<typeof configured>; c: Palette }) {
+  const state = useSyncExternalStore(account.subscribe, account.state);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  const act = (run: () => Promise<void>) => async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      await run();
+      setPassword("");
+      setDeleting(false);
+    } catch (error) {
+      setFailed(errorKey(error));
+    }
+    setBusy(false);
+  };
+  const error = failed ?? state.error;
+  const field = [
+    font("body"),
+    {
+      color: c.ink,
+      borderRadius: 12,
+      backgroundColor: c.surface,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+  ];
+  const button = (label: Key, onPress: () => void, kind: "primary" | "secondary" | "danger") => (
+    <Pressable
+      disabled={busy}
+      onPress={onPress}
+      style={{
+        opacity: busy ? 0.5 : 1,
+        borderRadius: 999,
+        paddingHorizontal: 24,
+        paddingVertical: 12,
+        backgroundColor: { primary: c.ink, secondary: c.surface, danger: colors.danger }[kind],
+      }}
+    >
+      <Text
+        style={[
+          font("body"),
+          {
+            fontWeight: "600",
+            color: { primary: c.bg, secondary: c.ink, danger: "#ffffff" }[kind],
+          },
+        ]}
+      >
+        {t(label)}
+      </Text>
+    </Pressable>
+  );
+  const passwordInput = (
+    <TextInput
+      accessibilityLabel={t("account.password")}
+      placeholder={t("account.password")}
+      placeholderTextColor={c.dim}
+      secureTextEntry
+      autoComplete="current-password"
+      value={password}
+      onChangeText={setPassword}
+      style={field}
+    />
+  );
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim, marginTop: 32 }]}>{t("account.title")}</Text>
+      {state.session ? (
+        <>
+          <View>
+            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              {state.session.email}
+            </Text>
+            {state.syncedAt && (
+              <Text style={[font("body"), { color: c.dim }]}>
+                {t("account.synced", { time: clock.format(state.syncedAt) })}
+              </Text>
+            )}
+          </View>
+          {deleting ? (
+            <>
+              <Text style={[font("body"), { color: c.dim }]}>{t("account.deleteConfirm")}</Text>
+              {passwordInput}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                {button(
+                  "account.delete",
+                  act(() => account.deleteAccount(password)),
+                  "danger",
+                )}
+                {button("account.cancel", () => setDeleting(false), "secondary")}
+              </View>
+            </>
+          ) : (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              {button("account.logOut", act(account.logOut), "primary")}
+              {button("account.delete", () => setDeleting(true), "secondary")}
+            </View>
+          )}
+        </>
+      ) : (
+        <>
+          <Text style={[font("body"), { color: c.dim }]}>{t("account.intro")}</Text>
+          <TextInput
+            accessibilityLabel={t("account.email")}
+            placeholder={t("account.email")}
+            placeholderTextColor={c.dim}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            value={email}
+            onChangeText={setEmail}
+            style={field}
+          />
+          {passwordInput}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            {button(
+              "account.logIn",
+              act(() => account.logIn(email, password)),
+              "primary",
+            )}
+            {button(
+              "account.signUp",
+              act(() => account.signUp(email, password)),
+              "secondary",
+            )}
+          </View>
+        </>
+      )}
+      {error && <Text style={[font("body"), { color: colors.danger }]}>{t(error)}</Text>}
+    </View>
+  );
+}
+
 function Sheet({
   open,
   title,
@@ -446,26 +589,32 @@ function Sheet({
     );
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
-      <View
-        style={{
-          backgroundColor: c.bg,
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          padding: 24,
-          paddingBottom: insets.bottom + 48,
-        }}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 24 }}>
-          <Text style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
-            {title}
-          </Text>
-          <Round label={t("close")} c={c} onPress={onClose}>
-            <Icon c={c.dim} d="M6 6l12 12M18 6 6 18" />
-          </Round>
+        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
+        <View
+          style={{
+            maxHeight: "85%",
+            backgroundColor: c.bg,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            padding: 24,
+            paddingBottom: insets.bottom + 48,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 24 }}>
+            <Text style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
+              {title}
+            </Text>
+            <Round label={t("close")} c={c} onPress={onClose}>
+              <Icon c={c.dim} d="M6 6l12 12M18 6 6 18" />
+            </Round>
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </View>
-        {children}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -3,6 +3,7 @@ export type Doc<T> = { id: string; updatedAt: number; deleted?: true; seq?: numb
 export type Adapter<T> = {
   load: () => Promise<Doc<T>[]>;
   save: (doc: Doc<T>) => Promise<void>;
+  clear: () => Promise<void>;
 };
 
 export type Store<T> = ReturnType<typeof createStore<T>>;
@@ -37,6 +38,11 @@ export function createStore<T>(adapter: Adapter<T>, now = Date.now) {
     put: (data: T, id = newId()) => merge([{ id, updatedAt: now(), data }]),
     remove: ({ id, data }: Doc<T>) => merge([{ id, updatedAt: now(), deleted: true, data }]),
     merge,
+    clear: () => {
+      docs.clear();
+      apply([]);
+      return adapter.clear();
+    },
     pending: () => [...docs.values()].filter((doc) => doc.seq === undefined),
     cursor: () => Math.max(0, ...[...docs.values()].map((doc) => doc.seq ?? 0)),
   };

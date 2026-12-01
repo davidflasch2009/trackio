@@ -7,6 +7,7 @@ const memory = (initial: Doc<string>[] = []) => {
   const adapter: Adapter<string> = {
     load: () => loaded.then(() => [...saved.values()]),
     save: async (doc) => void saved.set(doc.id, doc),
+    clear: async () => saved.clear(),
   };
   return { adapter, saved, release };
 };

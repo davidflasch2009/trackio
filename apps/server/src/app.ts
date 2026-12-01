@@ -4,6 +4,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { bearer } from "better-auth/plugins";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
 
 const isDoc = (doc: unknown): doc is Doc<unknown> =>
@@ -32,6 +33,8 @@ export async function createApp(db: Kysely<unknown>) {
     database: { db, type: "postgres" },
     emailAndPassword: { enabled: true },
     user: { deleteUser: { enabled: true } },
+    session: { expiresIn: 365 * 24 * 60 * 60 },
+    advanced: { disableOriginCheck: true, disableCSRFCheck: true },
     databaseHooks: {
       user: { create: { before: async (user) => ({ data: { ...user, name: user.email } }) } },
     },
@@ -53,6 +56,7 @@ export async function createApp(db: Kysely<unknown>) {
   const auth = betterAuth(options);
 
   return new Hono()
+    .use("/api/*", cors({ origin: "*", exposeHeaders: ["set-auth-token"] }))
     .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
     .post("/api/sync", async (c) => {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
