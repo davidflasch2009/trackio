@@ -1,8 +1,17 @@
 import type { Settings } from "./settings.ts";
 import type { Doc } from "./store.ts";
 
-export type Entry = { day: string; kind: "water"; ml: number };
+export const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
+export const nutrients = ["kcal", "protein", "carbs", "fat"] as const;
+
+export type Meal = (typeof meals)[number];
+export type Nutrients = Record<(typeof nutrients)[number], number>;
+export type Food = { name: string; per100g: Nutrients; source?: string };
+export type Entry =
+  | { day: string; kind: "water"; ml: number }
+  | { day: string; kind: "food"; meal: Meal; food: Food; grams: number };
 export type Data = Entry | Settings;
+type Of<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -30,8 +39,36 @@ export const weekOf = (day: string) => daysFromMonday(day, 7);
 
 export const monthGrid = (day: string) => daysFromMonday(`${day.slice(0, 8)}01`, 42);
 
-export const onDay = (docs: Doc<Data>[], day: string) =>
-  docs.filter((doc): doc is Doc<Entry> => doc.data.kind === "water" && doc.data.day === day);
+export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, kind: K) =>
+  docs.filter(
+    (doc): doc is Of<K> => doc.data.kind === kind && "day" in doc.data && doc.data.day === day,
+  );
 
-export const waterMl = (docs: Doc<Entry>[]) =>
-  docs.reduce((sum, doc) => sum + (doc.data.kind === "water" ? doc.data.ml : 0), 0);
+export const waterMl = (docs: Of<"water">[]) => docs.reduce((sum, doc) => sum + doc.data.ml, 0);
+
+export const nutrientsOf = (food: Food, grams: number) =>
+  Object.fromEntries(nutrients.map((n) => [n, (food.per100g[n] * grams) / 100])) as Nutrients;
+
+export const total = (docs: Of<"food">[]) =>
+  Object.fromEntries(
+    nutrients.map((n) => [
+      n,
+      docs.reduce((sum, { data }) => sum + nutrientsOf(data.food, data.grams)[n], 0),
+    ]),
+  ) as Nutrients;
+
+export const recentFoods = (docs: Doc<Data>[], query = "") => {
+  const seen = new Map<string, Food>();
+  const needle = query.trim().toLowerCase();
+  for (const { data } of [...docs].sort((a, b) => b.updatedAt - a.updatedAt)) {
+    if (data.kind !== "food" || !data.food.name.toLowerCase().includes(needle)) continue;
+    const key = data.food.source ?? data.food.name.toLowerCase();
+    if (!seen.has(key)) seen.set(key, data.food);
+  }
+  return [...seen.values()];
+};
+
+export const parseAmount = (text: string) => {
+  const value = Number(text.trim().replace(",", "."));
+  return text.trim() && Number.isFinite(value) && value >= 0 ? value : undefined;
+};
