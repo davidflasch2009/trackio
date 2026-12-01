@@ -34,8 +34,8 @@ const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const root = document.documentElement;
 root.lang = language;
 for (const [name, [size, line]] of Object.entries(type)) {
-  root.style.setProperty(`--fs-${name}`, `${size}px`);
-  root.style.setProperty(`--lh-${name}`, `${line}px`);
+  root.style.setProperty(`--fs-${name}`, `${size / 16}rem`);
+  root.style.setProperty(`--lh-${name}`, `${line / 16}rem`);
 }
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -455,9 +455,9 @@ function Ring({
   return (
     <div
       className="relative grid shrink-0 place-items-center"
-      style={{ width: size, height: size }}
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
     >
-      <svg width={size} height={size} className="absolute inset-0 -rotate-90">
+      <svg viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 size-full -rotate-90">
         <linearGradient id={gradient} x1="0" y1="1" x2="1" y2="0">
           <stop offset="0" stopColor="var(--accent-soft)" />
           <stop offset="1" stopColor="var(--accent)" />
@@ -499,8 +499,7 @@ const Bar = ({ value, color }: { value: number; color: string }) => (
 
 const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
   <svg
-    width={size}
-    height={size}
+    style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"

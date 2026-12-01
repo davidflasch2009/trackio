@@ -37,3 +37,9 @@ body {
     sans-serif;
   font-variant-numeric: tabular-nums;
 }
+
+@media (min-width: 64rem) {
+  html {
+    font-size: min(1.25vw, 2vh);
+  }
+}
