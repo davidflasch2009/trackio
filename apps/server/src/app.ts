@@ -1,8 +1,31 @@
+import type { Doc } from "@trackio/core/store";
+import type { SyncRequest } from "@trackio/core/sync";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { bearer } from "better-auth/plugins";
 import { Hono } from "hono";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
+
+const isDoc = (doc: unknown): doc is Doc<unknown> =>
+  typeof doc === "object" &&
+  doc !== null &&
+  "id" in doc &&
+  typeof doc.id === "string" &&
+  "updatedAt" in doc &&
+  Number.isSafeInteger(doc.updatedAt) &&
+  (!("deleted" in doc) || doc.deleted === true) &&
+  "data" in doc &&
+  typeof doc.data === "object" &&
+  doc.data !== null;
+
+const isRequest = (body: unknown): body is SyncRequest<unknown> =>
+  typeof body === "object" &&
+  body !== null &&
+  "since" in body &&
+  Number.isSafeInteger(body.since) &&
+  "docs" in body &&
+  Array.isArray(body.docs) &&
+  body.docs.every(isDoc);
 
 export async function createApp(db: Kysely<unknown>) {
   const options = {
@@ -15,6 +38,48 @@ export async function createApp(db: Kysely<unknown>) {
     plugins: [bearer()],
   } satisfies BetterAuthOptions;
   await (await getMigrations(options)).runMigrations();
+  await sql`create sequence if not exists docs_seq`.execute(db);
+  await sql`
+    create table if not exists docs (
+      user_id text not null references "user" (id) on delete cascade,
+      id text not null,
+      updated_at bigint not null,
+      seq bigint not null,
+      doc jsonb not null,
+      primary key (user_id, id)
+    )
+  `.execute(db);
+  await sql`create index if not exists docs_user_seq on docs (user_id, seq)`.execute(db);
   const auth = betterAuth(options);
-  return new Hono().on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  return new Hono()
+    .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+    .post("/api/sync", async (c) => {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!session) return c.body(null, 401);
+      const body: unknown = await c.req.json().catch(() => null);
+      if (!isRequest(body)) return c.body(null, 400);
+      const user = session.user.id;
+      const docs = body.docs.map(({ id, updatedAt, deleted, data }) => ({
+        id,
+        updatedAt,
+        ...(deleted && { deleted }),
+        data,
+      }));
+      const rows = await db.transaction().execute(async (tx) => {
+        await sql`select pg_advisory_xact_lock(hashtext(${user}))`.execute(tx);
+        await sql`
+          insert into docs (user_id, id, updated_at, seq, doc)
+          select ${user}, e ->> 'id', (e ->> 'updatedAt')::bigint, nextval('docs_seq'), e
+          from jsonb_array_elements(${JSON.stringify(docs)}::jsonb) e
+          on conflict (user_id, id) do update
+          set updated_at = excluded.updated_at, seq = excluded.seq, doc = excluded.doc
+          where excluded.updated_at >= docs.updated_at
+        `.execute(tx);
+        return sql<{ doc: Doc<unknown>; seq: string | number | bigint }>`
+          select doc, seq from docs where user_id = ${user} and seq > ${body.since} order by seq
+        `.execute(tx);
+      });
+      return c.json(rows.rows.map(({ doc, seq }) => Object.assign(doc, { seq: Number(seq) })));
+    });
 }
