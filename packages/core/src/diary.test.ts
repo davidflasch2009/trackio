@@ -55,7 +55,10 @@ test("shiftMonth lands on the 1st of the target month from any day", () => {
   expect(shiftMonth("2026-12-15", 1)).toBe("2027-01-01");
 });
 
-const oats: Food = { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } };
+const oats: Food = {
+  name: "Oats",
+  per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7, fiber: 10 },
+};
 const milk: Food = { name: "Milk", per100g: { kcal: 64, protein: 3.4, carbs: 4.8, fat: 3.5 } };
 const doc = (id: string, updatedAt: number, data: Data): Doc<Data> => ({ id, updatedAt, data });
 const docs = [
@@ -63,10 +66,10 @@ const docs = [
   doc("b", 2, { day: "2026-12-01", kind: "water", ml: 250 }),
   doc("c", 3, { day: "2026-12-01", kind: "food", meal: "breakfast", food: milk, grams: 200 }),
   doc("d", 4, { day: "2026-12-02", kind: "food", meal: "lunch", food: oats, grams: 80 }),
-  doc("e", 5, { kind: "settings", theme: "auto", accent: "#000000" }),
+  doc("e", 5, { kind: "settings", theme: "auto", accent: "#000000", hidden: [] }),
 ];
 
-test("onDay picks one kind of entry on one day; totals scale per 100 g to the logged grams", () => {
+test("onDay picks one kind of entry on one day; totals scale per 100 g to the logged grams and sum the extras foods have", () => {
   expect(onDay(docs, "2026-12-01", "food").map((d) => d.id)).toEqual(["a", "c"]);
   expect(waterMl(onDay(docs, "2026-12-01", "water"))).toBe(250);
   expect(total(onDay(docs, "2026-12-01", "food"))).toEqual({
@@ -74,6 +77,7 @@ test("onDay picks one kind of entry on one day; totals scale per 100 g to the lo
     protein: 6.5 + 6.8,
     carbs: 29.5 + 9.6,
     fat: 3.5 + 7,
+    fiber: 5,
   });
   expect(total([])).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
 });

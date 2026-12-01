@@ -1,10 +1,23 @@
 import type { Food } from "./diary.ts";
 import type { Language } from "./i18n.ts";
+import { all, nutrients, type Nutrient, type Nutrients } from "./nutrients.ts";
 
-export type BlsRow = [string, string, string, number, number, number, number];
+export type BlsRow = [string, string, string, ...(number | null)[]];
 
-const isRow = (row: (string | number)[]): row is BlsRow =>
-  row.length === 7 && row.every((value, i) => typeof value === (i < 3 ? "string" : "number"));
+const isRow = (row: (string | number | null)[]): row is BlsRow =>
+  row.length === 3 + all.length &&
+  row.every((value, i) =>
+    i < 3 ? typeof value === "string" : value === null || typeof value === "number",
+  );
+
+const per100g = (value: (n: Nutrient) => number | undefined) => {
+  const out: Nutrients = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  for (const n of all) {
+    const v = value(n);
+    if (v !== undefined && Number.isFinite(v)) out[n] = Number(v.toPrecision(3));
+  }
+  return out;
+};
 
 export const loadBls = async () => (await import("./bls.json")).default.filter(isRow);
 
@@ -25,10 +38,13 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
     })
     .toSorted((a, b) => a.rank - b.rank)
     .slice(0, limit)
-    .map(({ row: [code, , , kcal, protein, carbs, fat], row }): Food => ({
+    .map(({ row }): Food => ({
       name: row[column],
-      per100g: { kcal, protein, carbs, fat },
-      source: `bls:${code}`,
+      per100g: per100g((n) => {
+        const value = row[3 + all.indexOf(n)];
+        return typeof value === "number" ? value : undefined;
+      }),
+      source: `bls:${row[0]}`,
     }));
 };
 
@@ -58,22 +74,19 @@ export const parseOffHits = (body: unknown) => {
   });
 };
 
+const fromGrams = { kcal: 1, g: 1, mg: 1e3, µg: 1e6 };
+
 export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | undefined => {
   const n = record(record(record(body).product).nutriments);
   const kcal = Number(n["energy-kcal_100g"] ?? Number(n["energy-kj_100g"]) / 4.184);
-  const macro = (field: string) => Math.round(Number(n[`${field}_100g`] ?? 0) * 10) / 10 || 0;
-  return Number.isFinite(kcal)
-    ? {
-        name,
-        per100g: {
-          kcal: Math.round(kcal),
-          protein: macro("proteins"),
-          carbs: macro("carbohydrates"),
-          fat: macro("fat"),
-        },
-        source,
-      }
-    : undefined;
+  const value = (nutrient: Nutrient) => {
+    const raw = n[`${nutrients[nutrient].off}_100g`];
+    if (nutrient === "kcal") return kcal;
+    return typeof raw === "number" || (typeof raw === "string" && raw)
+      ? Number(raw) * fromGrams[nutrients[nutrient].unit]
+      : undefined;
+  };
+  return Number.isFinite(kcal) ? { name, per100g: per100g(value), source } : undefined;
 };
 
 type Request = (url: string, init: RequestInit) => Promise<Response>;

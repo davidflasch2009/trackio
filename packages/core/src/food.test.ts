@@ -8,15 +8,22 @@ import {
   uniqueFoods,
   type BlsRow,
 } from "./food.ts";
+import { all } from "./nutrients.ts";
 
-const rows: BlsRow[] = [
-  ["A1", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1],
-  ["A2", "Apfel roh", "Apple raw", 54, 0.3, 12.4, 0.2],
-  ["B1", "Bratapfel", "Baked apple", 80, 0.4, 18, 0.2],
-  ["K1", "Käse Gouda", "Cheese gouda", 356, 25, 0, 28],
+const row = (code: string, de: string, en: string, ...values: (number | null)[]): BlsRow => [
+  code,
+  de,
+  en,
+  ...all.map((_, i) => values[i] ?? null),
+];
+const rows = [
+  row("A1", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1),
+  row("A2", "Apfel roh", "Apple raw", 54, 0.3, 12.4, 0.2),
+  row("B1", "Bratapfel", "Baked apple", 80, 0.4, 18, 0.2),
+  row("K1", "Käse Gouda", "Cheese gouda", 356, 25, null, 28, 0, null, 18.7),
 ];
 
-test("searchBls matches every word, umlaut-insensitive, prefix matches and short names first", () => {
+test("searchBls matches every word, umlaut-insensitive, prefix matches and short names first; a missing main value is 0, a missing extra is left out", () => {
   expect(searchBls(rows, "apfel", "de").map((food) => food.name)).toEqual([
     "Apfelsaft",
     "Apfel roh",
@@ -25,7 +32,7 @@ test("searchBls matches every word, umlaut-insensitive, prefix matches and short
   expect(searchBls(rows, "kase GOU", "de")).toEqual([
     {
       name: "Käse Gouda",
-      per100g: { kcal: 356, protein: 25, carbs: 0, fat: 28 },
+      per100g: { kcal: 356, protein: 25, carbs: 0, fat: 28, sugar: 0, saturatedFat: 18.7 },
       source: "bls:K1",
     },
   ]);
@@ -61,7 +68,7 @@ test("parseOffHits adds the first brand once and skips hits without name or code
 
 const product = (nutriments: object) => ({ product: { nutriments } });
 
-test("parseOffFood reads kcal or kJ, rounds macros and rejects a product without energy", () => {
+test("parseOffFood reads kcal or kJ, converts grams to each nutrient's unit, rounds to 3 digits and rejects a product without energy", () => {
   const hit = { name: "Nutella", source: "off:1" };
   expect(
     parseOffFood(
@@ -71,9 +78,25 @@ test("parseOffFood reads kcal or kJ, rounds macros and rejects a product without
         proteins_100g: 6.300000190734863,
         carbohydrates_100g: "57.5",
         fat_100g: 30.9,
+        salt_100g: "0.107",
+        sodium_100g: 0.0428,
+        "vitamin-b12_100g": 4.444e-7,
+        "vitamin-c_100g": "",
+        fiber_100g: null,
       }),
     ),
-  ).toEqual({ ...hit, per100g: { kcal: 539, protein: 6.3, carbs: 57.5, fat: 30.9 } });
+  ).toEqual({
+    ...hit,
+    per100g: {
+      kcal: 539,
+      protein: 6.3,
+      carbs: 57.5,
+      fat: 30.9,
+      salt: 0.107,
+      sodium: 42.8,
+      vitaminB12: 0.444,
+    },
+  });
   expect(parseOffFood(hit, product({ "energy-kj_100g": 2092 }))?.per100g).toEqual({
     kcal: 500,
     protein: 0,
