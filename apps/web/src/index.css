@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+@custom-variant wide {
+  @media (min-width: 64rem) and (orientation: landscape) {
+    @slot;
+  }
+}
+
+@custom-variant narrow {
+  @media not all and (min-width: 64rem) and (orientation: landscape) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -39,8 +51,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 64rem) and (orientation: landscape) {
   html {
-    font-size: min(1.25vw, 2vh);
+    font-size: min(1.25vw, 2svh);
+  }
+  body {
+    background: linear-gradient(to right, var(--surface) 50%, var(--bg) 50%);
+  }
+}
+
+@media (min-width: 46rem) and (orientation: portrait) {
+  html {
+    font-size: min(2.5vw, 1.45svh);
   }
 }
