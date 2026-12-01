@@ -63,7 +63,7 @@ export const total = (docs: Of<"food">[]) =>
 export const recentFoods = (docs: Doc<Data>[], query = "") => {
   const seen = new Map<string, Food>();
   const needle = query.trim().toLowerCase();
-  for (const { data } of [...docs].sort((a, b) => b.updatedAt - a.updatedAt)) {
+  for (const { data } of docs.toSorted((a, b) => b.updatedAt - a.updatedAt)) {
     if (data.kind !== "food" || !data.food.name.toLowerCase().includes(needle)) continue;
     const key = data.food.source ?? data.food.name.toLowerCase();
     if (!seen.has(key)) seen.set(key, data.food);
