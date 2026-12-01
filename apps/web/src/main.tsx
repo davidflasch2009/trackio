@@ -711,9 +711,9 @@ function Details({ values, settings }: { values: Nutrients; settings: Settings }
           {t("nutrients.all")}
           <Icon d="M9 6l6 6-6 6" size={16} />
         </summary>
-        <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 wide:grid-cols-[1fr_auto_1fr_auto]">
+        <dl className="mt-2">
           {known.map((n) => (
-            <div key={n} className="col-span-2 grid grid-cols-subgrid border-b border-line py-2">
+            <div key={n} className="flex justify-between gap-4 border-b border-line py-2">
               <dt className="text-dim">{t(`nutrient.${n}`)}</dt>
               <dd className="text-right">{nutrientText(language, n, values[n])}</dd>
             </div>
