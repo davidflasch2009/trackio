@@ -115,7 +115,9 @@ test("parseFood needs a name, reads blank nutrients as 0, energy in the chosen u
   ).toBeCloseTo(100);
   expect(parseFood(" ", { kcal: "1", protein: "", carbs: "", fat: "" }, metric)).toBeUndefined();
   expect(parseFood("Tea", { kcal: "x", protein: "", carbs: "", fat: "" }, metric)).toBeUndefined();
-  expect(parseFood("Tea", { kcal: "", protein: "", carbs: "", fat: "" }, metric, "40084107")).toEqual({
+  expect(
+    parseFood("Tea", { kcal: "", protein: "", carbs: "", fat: "" }, metric, "40084107"),
+  ).toEqual({
     name: "Tea",
     per100g: { kcal: 0, protein: 0, carbs: 0, fat: 0 },
     source: "barcode:40084107",
