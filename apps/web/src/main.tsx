@@ -29,6 +29,7 @@ import {
   type Meal,
 } from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
+import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
@@ -68,6 +69,7 @@ const calendarIcon =
 type Panel =
   | "calendar"
   | "profile"
+  | "weight"
   | null
   | { meal: Meal; step: "list" | "add" }
   | { meal: Meal; step: "new"; name: string }
@@ -89,6 +91,7 @@ function App() {
   const eaten = total(foods);
   const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
   const open = panel && typeof panel === "object" ? panel : undefined;
+  const weight = latestWeight(docs, day);
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -287,12 +290,13 @@ function App() {
             ))}
           </div>
         </div>
-        <div>
+        <button className="self-start text-left" onClick={() => setPanel("weight")}>
           <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
           <p className="text-number font-semibold">
-            – <span className="text-body font-normal text-dim">kg</span>
+            {weight ? kg(weight.kg) : "–"}{" "}
+            <span className="text-body font-normal text-dim">kg</span>
           </p>
-        </div>
+        </button>
         <div>
           <h3 className="mb-1 text-dim">{t("week.title", { kcal: 0 })}</h3>
           <div className="relative mt-3 flex h-12 items-end gap-1 wide:h-18">
@@ -359,6 +363,11 @@ function App() {
             </label>
           </div>
           {configured && <Account account={configured} />}
+        </Sheet>
+      )}
+      {panel === "weight" && (
+        <Sheet title={t("weight.title")} onClose={close}>
+          <Weight key={day} docs={docs} day={day} onPick={setDay} />
         </Sheet>
       )}
       {open?.step === "list" && (
@@ -594,6 +603,118 @@ function Amount({
         )}
       </div>
     </form>
+  );
+}
+
+const kg = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 });
+
+function Weight({
+  docs,
+  day,
+  onPick,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  onPick: (day: string) => void;
+}) {
+  const entry = onDay(docs, day, "weight")[0];
+  const [text, setText] = useState(entry ? String(entry.data.kg) : "");
+  const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
+  const value = parseAmount(text);
+  const shown = chart(weighIns(docs), day, range[1]);
+  return (
+    <>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (value) void store.put({ day, kind: "weight", kg: value }, weightId(day));
+        }}
+      >
+        <label className="flex w-full flex-col gap-1 text-caption text-dim">
+          {t("weight.kg", { day: date(day) })}
+          <input
+            autoFocus
+            inputMode="decimal"
+            className={`${field} text-body text-ink`}
+            placeholder={latestWeight(docs, day)?.kg.toLocaleString(language)}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </label>
+        <button className={primary} disabled={!value || value === entry?.data.kg}>
+          {t("food.save")}
+        </button>
+        {entry && (
+          <button
+            type="button"
+            className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+            onClick={() => {
+              void store.remove(entry);
+              setText("");
+            }}
+          >
+            {t("food.delete")}
+          </button>
+        )}
+      </form>
+      <div className="mt-8 flex rounded-full bg-surface p-1">
+        {ranges.map((r) => (
+          <button
+            key={r[0]}
+            className={`flex-1 rounded-full py-2 ${range === r ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
+            aria-pressed={range === r}
+            onClick={() => setRange(r)}
+          >
+            {t(`weight.${r[0]}`)}
+          </button>
+        ))}
+      </div>
+      {shown ? (
+        <>
+          <div className="relative mt-6 mr-10 h-40 border-y border-line">
+            <span className="absolute -top-2.5 -right-10 text-caption text-dim">{shown.hi}</span>
+            <span className="absolute -right-10 -bottom-2.5 text-caption text-dim">{shown.lo}</span>
+            <svg
+              viewBox="0 0 1 1"
+              preserveAspectRatio="none"
+              className="absolute inset-0 size-full overflow-visible"
+            >
+              <polyline
+                points={shown.points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            {shown.points.map((p) => (
+              <i
+                key={p.day}
+                className="absolute size-2 -translate-1/2 rounded-full bg-accent"
+                style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }}
+              />
+            ))}
+          </div>
+          <ul className="mt-6">
+            {shown.points.toReversed().map((p) => (
+              <li key={p.day}>
+                <button
+                  className={`flex w-full items-baseline gap-3 border-b border-line py-3 text-left ${p.day === day ? "font-semibold" : ""}`}
+                  onClick={() => onPick(p.day)}
+                >
+                  <span className="flex-1">{date(p.day)}</span>
+                  {kg(p.kg)} kg
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="mt-6 text-dim">{t("weight.empty")}</p>
+      )}
+    </>
   );
 }
 
