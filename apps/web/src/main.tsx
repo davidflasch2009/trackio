@@ -10,18 +10,30 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   dayOf,
+  meals,
   monthGrid,
+  nutrients,
+  nutrientsOf,
   onDay,
+  parseAmount,
+  parseFood,
+  recentFoods,
   shiftDay,
   shiftMonth,
+  total,
   waterMl,
   weekOf,
+  type Data,
+  type EntryDoc,
+  type Food,
+  type Meal,
 } from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
+import type { Doc } from "@trackio/core/store";
 import { account as configured, store } from "./store.ts";
 import "./index.css";
 
@@ -46,16 +58,20 @@ const subscribeDark = (onChange: () => void) => {
   return () => dark.removeEventListener("change", onChange);
 };
 
-const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
-const eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
 const glass = 250;
 
 const calendarIcon =
   "M6.5 5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4";
 
-type Panel = { meal: (typeof meals)[number]; add?: true } | "calendar" | "profile" | null;
+type Panel =
+  | "calendar"
+  | "profile"
+  | null
+  | { meal: Meal; step: "list" | "add" }
+  | { meal: Meal; step: "new"; name: string }
+  | { meal: Meal; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
 
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
@@ -66,9 +82,13 @@ function App() {
   const [day, setDay] = useState(today);
   const [panel, setPanel] = useState<Panel>(null);
   const touch = useRef({ x: 0, y: 0 });
-  const entries = onDay(docs, day);
+  const entries = onDay(docs, day, "water");
   const last = entries.at(-1);
   const water = waterMl(entries);
+  const foods = onDay(docs, day, "food");
+  const eaten = total(foods);
+  const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
+  const open = panel && typeof panel === "object" ? panel : undefined;
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -91,6 +111,8 @@ function App() {
   }, [panel]);
 
   const close = () => setPanel(null);
+  const edit = (entry: EntryDoc<"food">) =>
+    setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
   const save = (patch: { theme?: Theme; accent?: string }) =>
     void store.put({ ...settings, ...patch }, settingsId);
 
@@ -160,7 +182,7 @@ function App() {
       <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
         <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
           <span className="text-hero font-bold tracking-[-0.035em]">
-            {(goals.kcal - eaten.kcal).toLocaleString(language)}
+            {Math.round(goals.kcal - eaten.kcal).toLocaleString(language)}
           </span>
           <span className="text-dim">
             {t("kcal.left", { goal: goals.kcal.toLocaleString(language) })}
@@ -172,7 +194,7 @@ function App() {
               <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between">
                 <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
                 <span>
-                  <b className="text-title font-semibold">{eaten[m]}</b>{" "}
+                  <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
                   <small className="text-caption text-dim">/ {goals[m]} g</small>
                 </span>
               </div>
@@ -188,10 +210,14 @@ function App() {
             <h2 className="flex items-center gap-2 text-title font-semibold wide:mb-3 wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
               <button
                 className="flex flex-1 items-center gap-2 text-left"
-                onClick={() => setPanel({ meal })}
+                onClick={() => setPanel({ meal, step: "list" })}
               >
                 {t(`meal.${meal}`)}
-                <span className="ml-auto text-body font-normal text-dim wide:hidden">–</span>
+                <span className="ml-auto text-body font-normal text-dim wide:hidden">
+                  {inMeal(meal).length
+                    ? t("food.kcal", { kcal: Math.round(total(inMeal(meal)).kcal) })
+                    : "–"}
+                </span>
                 <span className="text-dim wide:hidden">
                   <Icon d="M9 6l6 6-6 6" size={16} />
                 </span>
@@ -199,17 +225,23 @@ function App() {
               <button
                 className="grid size-8 place-items-center rounded-full bg-ink text-title text-bg"
                 aria-label={t("meal.add", { meal: t(`meal.${meal}`) })}
-                onClick={() => setPanel({ meal, add: true })}
+                onClick={() => setPanel({ meal, step: "add" })}
               >
                 +
               </button>
             </h2>
-            <button
-              className="w-full rounded-xl border-[1.5px] border-dashed border-line px-4 py-3 text-left text-dim narrow:hidden"
-              onClick={() => setPanel({ meal, add: true })}
-            >
-              {t("meal.empty")}
-            </button>
+            {inMeal(meal).length ? (
+              <div className="narrow:hidden">
+                <Entries docs={inMeal(meal)} onPick={edit} />
+              </div>
+            ) : (
+              <button
+                className="w-full rounded-xl border-[1.5px] border-dashed border-line px-4 py-3 text-left text-dim narrow:hidden"
+                onClick={() => setPanel({ meal, step: "add" })}
+              >
+                {t("meal.empty")}
+              </button>
+            )}
           </section>
         ))}
       </main>
@@ -329,29 +361,239 @@ function App() {
           {configured && <Account account={configured} />}
         </Sheet>
       )}
-      {panel && typeof panel === "object" && !panel.add && (
-        <Sheet title={t(`meal.${panel.meal}`)} back={weekday(day)} onClose={close}>
-          <p className="text-dim">{t("meal.empty")}</p>
+      {open?.step === "list" && (
+        <Sheet title={t(`meal.${open.meal}`)} back={weekday(day)} onClose={close}>
+          {inMeal(open.meal).length ? (
+            <Entries docs={inMeal(open.meal)} onPick={edit} />
+          ) : (
+            <p className="text-dim">{t("meal.empty")}</p>
+          )}
           <button
             className="mt-8 rounded-full bg-ink px-6 py-3 font-semibold text-bg"
-            onClick={() => setPanel({ ...panel, add: true })}
+            onClick={() => setPanel({ ...open, step: "add" })}
           >
-            + {t("meal.add", { meal: t(`meal.${panel.meal}`) })}
+            + {t("meal.add", { meal: t(`meal.${open.meal}`) })}
           </button>
         </Sheet>
       )}
-      {panel && typeof panel === "object" && panel.add && (
-        <Sheet title={t("meal.add", { meal: t(`meal.${panel.meal}`) })} onClose={close}>
-          <input
-            type="search"
-            autoFocus
-            className="w-full rounded-xl bg-surface px-4 py-3 outline-accent"
-            placeholder={t("food.search")}
+      {open?.step === "add" && (
+        <Sheet title={t("meal.add", { meal: t(`meal.${open.meal}`) })} onClose={close}>
+          <AddFood
+            docs={docs}
+            onPick={(food) => setPanel({ ...open, step: "amount", food })}
+            onNew={(name) => setPanel({ ...open, step: "new", name })}
           />
-          <p className="mt-6 text-dim">{t("food.recent")}</p>
+        </Sheet>
+      )}
+      {open?.step === "new" && (
+        <Sheet title={t("food.new")} onClose={close}>
+          <NewFood
+            name={open.name}
+            onDone={(food) => setPanel({ ...open, step: "amount", food })}
+          />
+        </Sheet>
+      )}
+      {open?.step === "amount" && (
+        <Sheet title={open.food.name} onClose={close}>
+          <Amount
+            food={open.food}
+            grams={open.entry?.data.grams}
+            onSave={(grams) => {
+              const { meal, food, entry } = open;
+              void store.put({ day, kind: "food", meal, food, ...entry?.data, grams }, entry?.id);
+              close();
+            }}
+            onDelete={
+              open.entry &&
+              (() => {
+                void store.remove(open.entry!);
+                close();
+              })
+            }
+          />
         </Sheet>
       )}
     </div>
+  );
+}
+
+function Entries({
+  docs,
+  onPick,
+}: {
+  docs: EntryDoc<"food">[];
+  onPick: (entry: EntryDoc<"food">) => void;
+}) {
+  return (
+    <ul>
+      {docs.map((doc) => (
+        <li key={doc.id}>
+          <button
+            className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+            onClick={() => onPick(doc)}
+          >
+            <span className="min-w-0 flex-1 truncate">{doc.data.food.name}</span>
+            <span className="text-dim">{doc.data.grams.toLocaleString(language)} g</span>
+            <span className="w-20 text-right">
+              {t("food.kcal", {
+                kcal: Math.round(nutrientsOf(doc.data.food, doc.data.grams).kcal),
+              })}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const field = "w-full rounded-xl bg-surface px-4 py-3 outline-accent";
+const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
+
+function AddFood({
+  docs,
+  onPick,
+  onNew,
+}: {
+  docs: Doc<Data>[];
+  onPick: (food: Food) => void;
+  onNew: (name: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const found = recentFoods(docs, query);
+  return (
+    <>
+      <input
+        type="search"
+        autoFocus
+        className={field}
+        aria-label={t("food.search")}
+        placeholder={t("food.search")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {found.length ? (
+        <ul className="mt-4">
+          {found.map((food) => (
+            <li key={food.source ?? food.name}>
+              <button
+                className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+                onClick={() => onPick(food)}
+              >
+                <span className="min-w-0 flex-1 truncate">{food.name}</span>
+                <span className="text-dim">
+                  {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-6 text-dim">{t("food.recent")}</p>
+      )}
+      <button className={`mt-6 ${primary}`} onClick={() => onNew(query.trim())}>
+        + {t("food.new")}
+      </button>
+    </>
+  );
+}
+
+function NewFood({ name: initial, onDone }: { name: string; onDone: (food: Food) => void }) {
+  const [name, setName] = useState(initial);
+  const [values, setValues] = useState({ kcal: "", protein: "", carbs: "", fat: "" });
+  const food = parseFood(name, values);
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (food) onDone(food);
+      }}
+    >
+      <input
+        autoFocus
+        className={field}
+        aria-label={t("food.name")}
+        placeholder={t("food.name")}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <h3 className="mt-3 text-dim">{t("food.per100g")}</h3>
+      <div className="grid grid-cols-2 gap-3">
+        {nutrients.map((n) => (
+          <label key={n} className="flex flex-col gap-1 text-caption text-dim">
+            {n === "kcal" ? "kcal" : `${t(`macro.${n}`)} (g)`}
+            <input
+              inputMode="decimal"
+              className={`${field} text-body text-ink`}
+              placeholder="0"
+              value={values[n]}
+              onChange={(event) => setValues({ ...values, [n]: event.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+      <button className={`mt-3 self-start ${primary}`} disabled={!food}>
+        {t("food.add")}
+      </button>
+    </form>
+  );
+}
+
+function Amount({
+  food,
+  grams,
+  onSave,
+  onDelete,
+}: {
+  food: Food;
+  grams: number | undefined;
+  onSave: (grams: number) => void;
+  onDelete: (() => void) | undefined;
+}) {
+  const [text, setText] = useState(String(grams ?? 100));
+  const value = parseAmount(text);
+  const n = nutrientsOf(food, value ?? 0);
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (value) onSave(value);
+      }}
+    >
+      <label className="flex flex-col gap-1 text-caption text-dim">
+        {t("food.grams")}
+        <input
+          autoFocus
+          inputMode="decimal"
+          className={`${field} text-body text-ink`}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
+      <p className="text-title font-semibold">{t("food.kcal", { kcal: Math.round(n.kcal) })}</p>
+      <p className="flex gap-4 text-dim">
+        {macros.map((m) => (
+          <span key={m}>
+            {t(`macro.${m}`)} {Math.round(n[m]).toLocaleString(language)} g
+          </span>
+        ))}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button className={primary} disabled={!value}>
+          {t(onDelete ? "food.save" : "food.add")}
+        </button>
+        {onDelete && (
+          <button
+            type="button"
+            className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+            onClick={onDelete}
+          >
+            {t("food.delete")}
+          </button>
+        )}
+      </div>
+    </form>
   );
 }
 
@@ -375,8 +617,6 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
     setBusy(false);
   };
   const error = failed ?? state.error;
-  const field = "w-full rounded-2xl bg-surface px-4 py-3";
-  const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
   const secondary = "rounded-full bg-surface px-6 py-3 font-semibold disabled:opacity-50";
 
   return (

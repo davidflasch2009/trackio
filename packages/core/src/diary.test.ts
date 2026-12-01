@@ -1,5 +1,20 @@
 import { expect, test } from "vite-plus/test";
-import { dayOf, monthGrid, shiftDay, shiftMonth, weekOf } from "./diary.ts";
+import {
+  dayOf,
+  monthGrid,
+  onDay,
+  parseAmount,
+  parseFood,
+  recentFoods,
+  shiftDay,
+  shiftMonth,
+  total,
+  waterMl,
+  weekOf,
+  type Data,
+  type Food,
+} from "./diary.ts";
+import type { Doc } from "./store.ts";
 
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
@@ -38,4 +53,56 @@ test("shiftMonth lands on the 1st of the target month from any day", () => {
   expect(shiftMonth("2026-11-30", -1)).toBe("2026-10-01");
   expect(shiftMonth("2027-01-31", 1)).toBe("2027-02-01");
   expect(shiftMonth("2026-12-15", 1)).toBe("2027-01-01");
+});
+
+const oats: Food = { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } };
+const milk: Food = { name: "Milk", per100g: { kcal: 64, protein: 3.4, carbs: 4.8, fat: 3.5 } };
+const doc = (id: string, updatedAt: number, data: Data): Doc<Data> => ({ id, updatedAt, data });
+const docs = [
+  doc("a", 1, { day: "2026-12-01", kind: "food", meal: "breakfast", food: oats, grams: 50 }),
+  doc("b", 2, { day: "2026-12-01", kind: "water", ml: 250 }),
+  doc("c", 3, { day: "2026-12-01", kind: "food", meal: "breakfast", food: milk, grams: 200 }),
+  doc("d", 4, { day: "2026-12-02", kind: "food", meal: "lunch", food: oats, grams: 80 }),
+  doc("e", 5, { kind: "settings", theme: "auto", accent: "#000000" }),
+];
+
+test("onDay picks one kind of entry on one day; totals scale per 100 g to the logged grams", () => {
+  expect(onDay(docs, "2026-12-01", "food").map((d) => d.id)).toEqual(["a", "c"]);
+  expect(waterMl(onDay(docs, "2026-12-01", "water"))).toBe(250);
+  expect(total(onDay(docs, "2026-12-01", "food"))).toEqual({
+    kcal: 185 + 128,
+    protein: 6.5 + 6.8,
+    carbs: 29.5 + 9.6,
+    fat: 3.5 + 7,
+  });
+  expect(total([])).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
+});
+
+test("recentFoods lists each logged food once, last logged first, filtered by name", () => {
+  expect(recentFoods(docs)).toEqual([oats, milk]);
+  expect(recentFoods(docs, " MIL")).toEqual([milk]);
+  const branded = { ...oats, source: "off:1" };
+  const more = [
+    ...docs,
+    doc("f", 6, { day: "2026-12-02", kind: "food", meal: "lunch", food: branded, grams: 1 }),
+  ];
+  expect(recentFoods(more)).toEqual([branded, oats, milk]);
+});
+
+test("parseAmount reads a decimal comma or point and rejects blanks and negatives", () => {
+  expect(parseAmount("1,5")).toBe(1.5);
+  expect(parseAmount(" 120 ")).toBe(120);
+  expect(parseAmount("0")).toBe(0);
+  expect(parseAmount("")).toBeUndefined();
+  expect(parseAmount("-1")).toBeUndefined();
+  expect(parseAmount("abc")).toBeUndefined();
+});
+
+test("parseFood needs a name, reads blank nutrients as 0 and rejects text that is no amount", () => {
+  expect(parseFood(" Tea ", { kcal: "1,5", protein: "", carbs: "0.3", fat: "" })).toEqual({
+    name: "Tea",
+    per100g: { kcal: 1.5, protein: 0, carbs: 0.3, fat: 0 },
+  });
+  expect(parseFood(" ", { kcal: "1", protein: "", carbs: "", fat: "" })).toBeUndefined();
+  expect(parseFood("Tea", { kcal: "x", protein: "", carbs: "", fat: "" })).toBeUndefined();
 });

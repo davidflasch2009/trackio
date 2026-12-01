@@ -19,17 +19,29 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import {
   dayOf,
+  meals,
   monthGrid,
+  nutrients,
+  nutrientsOf,
   onDay,
+  parseAmount,
+  parseFood,
+  recentFoods,
   shiftDay,
   shiftMonth,
+  total,
   waterMl,
   weekOf,
+  type Data,
+  type EntryDoc,
+  type Food,
+  type Meal,
 } from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
+import type { Doc } from "@trackio/core/store";
 import { account as configured, store } from "./store";
 
 const language = pickLanguage(getLocales().map((locale) => locale.languageTag));
@@ -40,17 +52,21 @@ const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 
-const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
-const eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
 const glass = 250;
 const font = (name: keyof typeof type): TextStyle => ({
   fontSize: type[name][0],
   lineHeight: type[name][1],
 });
 
-type Panel = { meal: (typeof meals)[number]; add?: true } | "calendar" | "profile" | null;
+type Panel =
+  | "calendar"
+  | "profile"
+  | null
+  | { meal: Meal; step: "list" | "add" }
+  | { meal: Meal; step: "new"; name: string }
+  | { meal: Meal; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
 type Palette = (typeof palettes)["light"] & { accent: string };
 
 export default function App() {
@@ -71,10 +87,16 @@ function Day() {
   const [day, setDay] = useState(today);
   const [panel, setPanel] = useState<Panel>(null);
   const [hex, setHex] = useState("");
-  const entries = onDay(docs, day);
+  const entries = onDay(docs, day, "water");
   const last = entries.at(-1);
   const water = waterMl(entries);
+  const foods = onDay(docs, day, "food");
+  const eaten = total(foods);
+  const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
+  const open = panel && typeof panel === "object" ? panel : undefined;
   const close = () => setPanel(null);
+  const edit = (entry: EntryDoc<"food">) =>
+    setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
   const save = (patch: { theme?: Theme; accent?: string }) =>
     void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
@@ -135,7 +157,7 @@ function Day() {
         <View style={{ alignItems: "center", gap: 32 }}>
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal} c={c}>
             <Text style={[font("hero"), ink, { fontWeight: "700", letterSpacing: -2 }]}>
-              {(goals.kcal - eaten.kcal).toLocaleString(language)}
+              {Math.round(goals.kcal - eaten.kcal).toLocaleString(language)}
             </Text>
             <Text style={[font("body"), dim]}>
               {t("kcal.left", { goal: goals.kcal.toLocaleString(language) })}
@@ -146,7 +168,7 @@ function Day() {
               <View key={m} style={{ flex: 1 }}>
                 <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
                 <Text style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}>
-                  {eaten[m]} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
+                  {Math.round(eaten[m])} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
                 </Text>
                 <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
               </View>
@@ -168,19 +190,23 @@ function Day() {
               }}
             >
               <Pressable
-                onPress={() => setPanel({ meal })}
+                onPress={() => setPanel({ meal, step: "list" })}
                 style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
               >
                 <Text style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}>
                   {t(`meal.${meal}`)}
                 </Text>
-                <Text style={[font("body"), dim]}>–</Text>
+                <Text style={[font("body"), dim]}>
+                  {inMeal(meal).length
+                    ? t("food.kcal", { kcal: Math.round(total(inMeal(meal)).kcal) })
+                    : "–"}
+                </Text>
                 <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
               </Pressable>
               <Plus
                 label={t("meal.add", { meal: t(`meal.${meal}`) })}
                 c={c}
-                onPress={() => setPanel({ meal, add: true })}
+                onPress={() => setPanel({ meal, step: "add" })}
               />
             </View>
           ))}
@@ -358,16 +384,20 @@ function Day() {
         {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet
-        open={!!panel && typeof panel === "object" && !panel.add}
-        title={panel && typeof panel === "object" ? t(`meal.${panel.meal}`) : ""}
+        open={open?.step === "list"}
+        title={open ? t(`meal.${open.meal}`) : ""}
         back={weekday(day)}
         c={c}
         onClose={close}
       >
-        <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
-        {panel && typeof panel === "object" && (
+        {open && inMeal(open.meal).length ? (
+          <Entries docs={inMeal(open.meal)} c={c} onPick={edit} />
+        ) : (
+          <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
+        )}
+        {open && (
           <Pressable
-            onPress={() => setPanel({ ...panel, add: true })}
+            onPress={() => setPanel({ ...open, step: "add" })}
             style={{
               alignSelf: "flex-start",
               marginTop: 32,
@@ -378,37 +408,297 @@ function Day() {
             }}
           >
             <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>
-              + {t("meal.add", { meal: t(`meal.${panel.meal}`) })}
+              + {t("meal.add", { meal: t(`meal.${open.meal}`) })}
             </Text>
           </Pressable>
         )}
       </Sheet>
       <Sheet
-        open={!!panel && typeof panel === "object" && !!panel.add}
+        open={open?.step === "add" || open?.step === "new" || open?.step === "amount"}
         title={
-          panel && typeof panel === "object" ? t("meal.add", { meal: t(`meal.${panel.meal}`) }) : ""
+          open?.step === "amount"
+            ? open.food.name
+            : open?.step === "new"
+              ? t("food.new")
+              : open
+                ? t("meal.add", { meal: t(`meal.${open.meal}`) })
+                : ""
         }
         c={c}
         onClose={close}
       >
-        <TextInput
-          autoFocus
-          placeholder={t("food.search")}
-          placeholderTextColor={c.dim}
-          style={[
-            font("body"),
-            ink,
-            {
-              borderRadius: 12,
-              backgroundColor: c.surface,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-            },
-          ]}
-        />
-        <Text style={[font("body"), dim, { marginTop: 24 }]}>{t("food.recent")}</Text>
+        {open?.step === "add" && (
+          <AddFood
+            docs={docs}
+            c={c}
+            onPick={(food) => setPanel({ ...open, step: "amount", food })}
+            onNew={(name) => setPanel({ ...open, step: "new", name })}
+          />
+        )}
+        {open?.step === "new" && (
+          <NewFood
+            name={open.name}
+            c={c}
+            onDone={(food) => setPanel({ ...open, step: "amount", food })}
+          />
+        )}
+        {open?.step === "amount" && (
+          <Amount
+            food={open.food}
+            grams={open.entry?.data.grams}
+            c={c}
+            onSave={(grams) => {
+              const { meal, food, entry } = open;
+              void store.put({ day, kind: "food", meal, food, ...entry?.data, grams }, entry?.id);
+              close();
+            }}
+            onDelete={
+              open.entry &&
+              (() => {
+                void store.remove(open.entry!);
+                close();
+              })
+            }
+          />
+        )}
       </Sheet>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+    </View>
+  );
+}
+
+const fieldStyle = (c: Palette) => [
+  font("body"),
+  {
+    color: c.ink,
+    borderRadius: 12,
+    backgroundColor: c.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+];
+
+const Row = ({
+  onPress,
+  c,
+  children,
+}: {
+  onPress: () => void;
+  c: Palette;
+  children: ReactNode;
+}) => (
+  <Pressable
+    onPress={onPress}
+    style={{
+      flexDirection: "row",
+      alignItems: "baseline",
+      gap: 12,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderColor: c.line,
+    }}
+  >
+    {children}
+  </Pressable>
+);
+
+const Button = ({
+  label,
+  c,
+  kind = "primary",
+  disabled,
+  onPress,
+}: {
+  label: string;
+  c: Palette;
+  kind?: "primary" | "secondary";
+  disabled?: boolean;
+  onPress: () => void;
+}) => (
+  <Pressable
+    disabled={disabled}
+    onPress={onPress}
+    style={{
+      alignSelf: "flex-start",
+      opacity: disabled ? 0.5 : 1,
+      borderRadius: 999,
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+      backgroundColor: kind === "primary" ? c.ink : c.surface,
+    }}
+  >
+    <Text
+      style={[
+        font("body"),
+        { fontWeight: "600", color: kind === "primary" ? c.bg : colors.danger },
+      ]}
+    >
+      {label}
+    </Text>
+  </Pressable>
+);
+
+function Entries({
+  docs,
+  c,
+  onPick,
+}: {
+  docs: EntryDoc<"food">[];
+  c: Palette;
+  onPick: (entry: EntryDoc<"food">) => void;
+}) {
+  return docs.map((doc) => (
+    <Row key={doc.id} c={c} onPress={() => onPick(doc)}>
+      <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+        {doc.data.food.name}
+      </Text>
+      <Text style={[font("body"), { color: c.dim }]}>
+        {doc.data.grams.toLocaleString(language)} g
+      </Text>
+      <Text style={[font("body"), { color: c.ink, width: 80, textAlign: "right" }]}>
+        {t("food.kcal", { kcal: Math.round(nutrientsOf(doc.data.food, doc.data.grams).kcal) })}
+      </Text>
+    </Row>
+  ));
+}
+
+function AddFood({
+  docs,
+  c,
+  onPick,
+  onNew,
+}: {
+  docs: Doc<Data>[];
+  c: Palette;
+  onPick: (food: Food) => void;
+  onNew: (name: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const found = recentFoods(docs, query);
+  return (
+    <>
+      <TextInput
+        autoFocus
+        accessibilityLabel={t("food.search")}
+        placeholder={t("food.search")}
+        placeholderTextColor={c.dim}
+        value={query}
+        onChangeText={setQuery}
+        style={fieldStyle(c)}
+      />
+      <View style={{ marginVertical: 16 }}>
+        {found.length ? (
+          found.map((food) => (
+            <Row key={food.source ?? food.name} c={c} onPress={() => onPick(food)}>
+              <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                {food.name}
+              </Text>
+              <Text style={[font("body"), { color: c.dim }]}>
+                {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
+              </Text>
+            </Row>
+          ))
+        ) : (
+          <Text style={[font("body"), { color: c.dim, marginTop: 8 }]}>{t("food.recent")}</Text>
+        )}
+      </View>
+      <Button label={`+ ${t("food.new")}`} c={c} onPress={() => onNew(query.trim())} />
+    </>
+  );
+}
+
+function NewFood({
+  name: initial,
+  c,
+  onDone,
+}: {
+  name: string;
+  c: Palette;
+  onDone: (food: Food) => void;
+}) {
+  const [name, setName] = useState(initial);
+  const [values, setValues] = useState({ kcal: "", protein: "", carbs: "", fat: "" });
+  const food = parseFood(name, values);
+  return (
+    <View style={{ gap: 12 }}>
+      <TextInput
+        autoFocus
+        accessibilityLabel={t("food.name")}
+        placeholder={t("food.name")}
+        placeholderTextColor={c.dim}
+        value={name}
+        onChangeText={setName}
+        style={fieldStyle(c)}
+      />
+      <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>{t("food.per100g")}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {nutrients.map((n) => (
+          <View key={n} style={{ width: "47%", gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {n === "kcal" ? "kcal" : `${t(`macro.${n}`)} (g)`}
+            </Text>
+            <TextInput
+              accessibilityLabel={n === "kcal" ? "kcal" : t(`macro.${n}`)}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor={c.dim}
+              value={values[n]}
+              onChangeText={(text) => setValues({ ...values, [n]: text })}
+              style={fieldStyle(c)}
+            />
+          </View>
+        ))}
+      </View>
+      <Button label={t("food.add")} c={c} disabled={!food} onPress={() => food && onDone(food)} />
+    </View>
+  );
+}
+
+function Amount({
+  food,
+  grams,
+  c,
+  onSave,
+  onDelete,
+}: {
+  food: Food;
+  grams: number | undefined;
+  c: Palette;
+  onSave: (grams: number) => void;
+  onDelete: (() => void) | undefined;
+}) {
+  const [text, setText] = useState(String(grams ?? 100));
+  const value = parseAmount(text);
+  const n = nutrientsOf(food, value ?? 0);
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("food.grams")}</Text>
+      <TextInput
+        autoFocus
+        accessibilityLabel={t("food.grams")}
+        keyboardType="decimal-pad"
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={() => value && onSave(value)}
+        style={fieldStyle(c)}
+      />
+      <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+        {t("food.kcal", { kcal: Math.round(n.kcal) })}
+      </Text>
+      <Text style={[font("body"), { color: c.dim }]}>
+        {macros
+          .map((m) => `${t(`macro.${m}`)} ${Math.round(n[m]).toLocaleString(language)} g`)
+          .join("   ")}
+      </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
+        <Button
+          label={t(onDelete ? "food.save" : "food.add")}
+          c={c}
+          disabled={!value}
+          onPress={() => value && onSave(value)}
+        />
+        {onDelete && <Button label={t("food.delete")} c={c} kind="secondary" onPress={onDelete} />}
+      </View>
     </View>
   );
 }
@@ -433,16 +723,7 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
     setBusy(false);
   };
   const error = failed ?? state.error;
-  const field = [
-    font("body"),
-    {
-      color: c.ink,
-      borderRadius: 12,
-      backgroundColor: c.surface,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-    },
-  ];
+  const field = fieldStyle(c);
   const button = (label: Key, onPress: () => void, kind: "primary" | "secondary" | "danger") => (
     <Pressable
       disabled={busy}
