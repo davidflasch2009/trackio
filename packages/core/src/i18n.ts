@@ -113,6 +113,12 @@ const en = {
   "theme.dark": "Dark",
   "accent.title": "Color",
   "accent.custom": "Custom color",
+  "data.title": "Data",
+  "data.hint": "Save everything on this device to a file, or load such a file. Newer entries win.",
+  "data.export": "Export",
+  "data.import": "Import",
+  "data.imported": { one: "{count} entry imported.", other: "{count} entries imported." },
+  "data.invalid": "This file is not a Trackio export.",
   "account.title": "Account",
   "account.intro":
     "Sign up to sync your diary across devices. Without an account it stays on this device.",
@@ -248,6 +254,13 @@ const de: Record<Key, Message> = {
   "theme.dark": "Dunkel",
   "accent.title": "Farbe",
   "accent.custom": "Eigene Farbe",
+  "data.title": "Daten",
+  "data.hint":
+    "Speichere alles auf diesem Gerät in eine Datei oder lade so eine Datei. Neuere Einträge gewinnen.",
+  "data.export": "Exportieren",
+  "data.import": "Importieren",
+  "data.imported": { one: "{count} Eintrag importiert.", other: "{count} Einträge importiert." },
+  "data.invalid": "Diese Datei ist kein Trackio-Export.",
   "account.title": "Konto",
   "account.intro":
     "Registriere dich, um dein Tagebuch zwischen Geräten zu synchronisieren. Ohne Konto bleibt es auf diesem Gerät.",
