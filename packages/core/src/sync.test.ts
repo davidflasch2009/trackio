@@ -6,7 +6,11 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 const setup = async () => {
-  const store = createStore<string>({ load: async () => [], save: async () => {} });
+  const store = createStore<string>({
+    load: async () => [],
+    save: async () => {},
+    clear: async () => {},
+  });
   await store.ready;
   const requests: SyncRequest<string>[] = [];
   let seq = 0;
@@ -34,7 +38,7 @@ test("syncs on start, 1 s after the last local change, and every 30 s", async ()
   await vi.advanceTimersByTimeAsync(30_000);
   expect(requests.at(-1)).toEqual({ since: 2, docs: [] });
 
-  sync.stop();
+  await sync.stop();
   const count = requests.length;
   await store.put("c");
   await vi.advanceTimersByTimeAsync(60_000);

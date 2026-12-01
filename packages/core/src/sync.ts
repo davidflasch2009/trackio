@@ -6,7 +6,12 @@ export type Send<T> = (request: SyncRequest<T>) => Promise<Doc<T>[]>;
 const debounceMs = 1000;
 const everyMs = 30_000;
 
-export function startSync<T>(store: Store<T>, send: Send<T>) {
+export function startSync<T>(
+  store: Store<T>,
+  send: Send<T>,
+  report: (error?: unknown) => void = () => {},
+) {
+  let stopped = false;
   let tail = Promise.resolve();
   let queued: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -15,9 +20,11 @@ export function startSync<T>(store: Store<T>, send: Send<T>) {
     (queued ??= tail = tail
       .then(async () => {
         queued = undefined;
+        if (stopped) return;
         await store.merge(await send({ since: store.cursor(), docs: store.pending() }));
+        report();
       })
-      .catch(() => {}));
+      .catch(report));
 
   const unsubscribe = store.subscribe(() => {
     if (store.pending().length === 0) return;
@@ -30,9 +37,11 @@ export function startSync<T>(store: Store<T>, send: Send<T>) {
   return {
     run,
     stop: () => {
+      stopped = true;
       unsubscribe();
       clearTimeout(timer);
       clearInterval(interval);
+      return tail;
     },
   };
 }

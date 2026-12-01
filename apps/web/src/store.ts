@@ -25,4 +25,5 @@ const request = async <R>(
 export const store = createStore<Data>({
   load: () => request<Doc<Data>[]>("readonly", (docs) => docs.getAll()),
   save: async (doc) => void (await request("readwrite", (docs) => docs.put(doc))),
+  clear: async () => await request("readwrite", (docs) => docs.clear()),
 });

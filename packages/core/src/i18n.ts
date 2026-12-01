@@ -34,6 +34,23 @@ const en = {
   "theme.dark": "Dark",
   "accent.title": "Color",
   "accent.custom": "Custom color",
+  "account.title": "Account",
+  "account.intro":
+    "Sign up to sync your diary across devices. Without an account it stays on this device.",
+  "account.email": "Email",
+  "account.password": "Password",
+  "account.logIn": "Log in",
+  "account.signUp": "Sign up",
+  "account.synced": "Synced {time}",
+  "account.logOut": "Log out",
+  "account.delete": "Delete account",
+  "account.deleteConfirm": "Enter your password to delete the account and all its data.",
+  "account.wrong": "Wrong email or password.",
+  "account.taken": "This email already has an account.",
+  "account.invalid": "Check the email; the password needs 8 characters.",
+  "account.offline": "No connection to the server.",
+  "account.failed": "Something went wrong. Try again.",
+  "account.unsynced": "Some changes are not synced yet. Go online and try again.",
 } satisfies Record<string, Message>;
 
 export type Key = keyof typeof en;
@@ -71,6 +88,24 @@ const de: Record<Key, Message> = {
   "theme.dark": "Dunkel",
   "accent.title": "Farbe",
   "accent.custom": "Eigene Farbe",
+  "account.title": "Konto",
+  "account.intro":
+    "Registriere dich, um dein Tagebuch zwischen Geräten zu synchronisieren. Ohne Konto bleibt es auf diesem Gerät.",
+  "account.email": "E-Mail",
+  "account.password": "Passwort",
+  "account.logIn": "Anmelden",
+  "account.signUp": "Registrieren",
+  "account.synced": "Synchronisiert {time}",
+  "account.logOut": "Abmelden",
+  "account.delete": "Konto löschen",
+  "account.deleteConfirm": "Gib dein Passwort ein, um das Konto und alle Daten zu löschen.",
+  "account.wrong": "E-Mail oder Passwort falsch.",
+  "account.taken": "Für diese E-Mail gibt es schon ein Konto.",
+  "account.invalid": "Prüfe die E-Mail; das Passwort braucht 8 Zeichen.",
+  "account.offline": "Keine Verbindung zum Server.",
+  "account.failed": "Etwas ist schiefgelaufen. Versuch es nochmal.",
+  "account.unsynced":
+    "Manche Änderungen sind noch nicht synchronisiert. Geh online und versuch es nochmal.",
 };
 
 const messages = { en, de };

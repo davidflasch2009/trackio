@@ -20,4 +20,5 @@ export const store = createStore<Data>({
       doc.id,
       JSON.stringify(doc),
     )),
+  clear: async () => void (await (await db).runAsync("DELETE FROM docs")),
 });
