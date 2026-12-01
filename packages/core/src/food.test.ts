@@ -120,3 +120,28 @@ test("searchOff and offFood ask Open Food Facts and fail on an error status", as
   expect(new URL(urls[1] ?? "").pathname).toBe("/api/v2/product/0042");
   await expect(searchOff("x", "de", request)).rejects.toThrow("429");
 });
+
+test("searchOff looks a barcode up as a product and finds nothing for an unknown one", async () => {
+  const urls: string[] = [];
+  const request = async (url: string) => {
+    urls.push(url);
+    return urls.length === 1
+      ? Response.json({
+          product: {
+            product_name: "Nutella",
+            brands: "Ferrero, Nutella",
+            nutriments: { "energy-kcal_100g": 539, fat_100g: 30.9 },
+          },
+        })
+      : Response.json({ status: 0 }, { status: 404 });
+  };
+  expect(await searchOff(" 3017620422003 ", "de", request)).toEqual([
+    {
+      name: "Nutella, Ferrero",
+      per100g: { kcal: 539, protein: 0, carbs: 0, fat: 30.9 },
+      source: "off:3017620422003",
+    },
+  ]);
+  expect(new URL(urls[0] ?? "").pathname).toBe("/api/v2/product/3017620422003");
+  expect(await searchOff("40084107", "de", request)).toEqual([]);
+});
