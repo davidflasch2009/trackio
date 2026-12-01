@@ -1,0 +1,41 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  trackio:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: ssh
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          install -m 600 <(printf '%s\n' "$KEY") ~/.ssh/id_ed25519
+          echo 'trackio.tail22f6f8.ts.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGHjGSX0R2OfykYJHUxKr9PBSL58h7kx2l1FtlGnNEoV' > ~/.ssh/known_hosts
+      - run: >
+          nix run '.#nixosConfigurations.trackio.config.system.build.nixos-rebuild' --
+          switch --flake .#trackio --sudo
+          --target-host deploy@trackio.tail22f6f8.ts.net
+          --build-host deploy@trackio.tail22f6f8.ts.net

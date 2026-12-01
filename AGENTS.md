@@ -14,7 +14,7 @@ One pnpm workspace, 2 surfaces and a server, shared logic.
 
 There is no desktop app; the web app covers the desktop.
 
-`nix/trackio.nix` is the whole production host (`nixosConfigurations.trackio`, lakape's VM, Tailscale only until #46). Deploy from `main` with `nixos-rebuild switch --flake .#trackio --target-host leonhard@100.109.166.104 --sudo`; never edit the host by hand. The only state outside git is `/etc/trackio.env` (`BETTER_AUTH_SECRET`, root-only) and the Postgres data. After a dependency change, `nix build .#nixosConfigurations.trackio.config.system.build.toplevel` prints the new `pnpmDeps` hash for `nix/package.nix`.
+`nix/trackio.nix` is the whole production host (`nixosConfigurations.trackio`, lakape's VM, Tailscale only until #46). Every green CI run on `main` deploys it (`.github/workflows/deploy.yml`, over Tailscale as `deploy`); by hand: `nixos-rebuild switch --flake .#trackio --target-host leonhard@100.109.166.104 --sudo`, rollback with `--rollback`. Never edit the host by hand. The only state outside git is `/etc/trackio.env` (`BETTER_AUTH_SECRET`, root-only) and the Postgres data. After a dependency change, `nix build .#nixosConfigurations.trackio.config.system.build.toplevel` prints the new `pnpmDeps` hash for `nix/package.nix`.
 
 Every UI string is a key in `@trackio/core/i18n`, in English and German. Everything a user records is a doc in `@trackio/core/store`: saved on the device first, never hard-deleted (a tombstone, for sync), newest `updatedAt` wins. Only the server sets `seq`; a doc without it still has to be pushed.
 
