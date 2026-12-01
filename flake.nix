@@ -9,7 +9,6 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           packages = [ pkgs.nodejs_24 pkgs.pnpm_12 ];
-          ELECTRON_OVERRIDE_DIST_PATH = "${pkgs.electron_45}/libexec/electron";
           pnpm_config_manage_package_manager_versions = "false";
         };
       });
