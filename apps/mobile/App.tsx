@@ -74,7 +74,7 @@ import {
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
-import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
+import { accents, colors, fit, mix, palettes, type } from "@trackio/core/theme";
 import {
   dimensions,
   fromUnit,
@@ -145,6 +145,7 @@ function Day() {
   const weight = latestWeight(docs, day);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
+  const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
   const close = () => setPanel(null);
   const edit = (entry: EntryDoc<"food">) =>
     setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
@@ -212,10 +213,16 @@ function Day() {
 
         <View style={{ alignItems: "center", gap: 32 }}>
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal} c={c}>
-            <Text style={[font("hero"), ink, { fontWeight: "700", letterSpacing: -2 }]}>
-              {unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal))}
+            <Text
+              style={[
+                font("hero"),
+                ink,
+                { fontWeight: "700", letterSpacing: -2, fontSize: type.hero[0] * fit(left, 6) },
+              ]}
+            >
+              {left}
             </Text>
-            <Text style={[font("body"), dim]}>
+            <Text style={[font("body"), dim, { textAlign: "center" }]}>
               {t(eaten.kcal > goals.kcal ? "kcal.over" : "kcal.left", {
                 unit: units.energy,
                 goal: unitNumber(language, units, "energy", goals.kcal),
@@ -226,7 +233,10 @@ function Day() {
             {macros.map((m) => (
               <View key={m} style={{ flex: 1 }}>
                 <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
-                <Text style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}
+                >
                   {Math.round(eaten[m])} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
                 </Text>
                 <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
@@ -253,7 +263,10 @@ function Day() {
                 onPress={() => setPanel({ meal, step: "list" })}
                 style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
               >
-                <Text style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}
+                >
                   {t(`meal.${meal}`)}
                 </Text>
                 <Text style={[font("body"), dim]}>
@@ -276,7 +289,7 @@ function Day() {
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
             <View style={{ flex: 1 }}>
               <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("water.title")}</Text>
-              <Text style={[font("number"), ink, { fontWeight: "600" }]}>
+              <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
                 {unitNumber(language, units, "volume", water)}{" "}
                 <Text style={[font("body"), dim, { fontWeight: "400" }]}>
                   {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
@@ -317,7 +330,7 @@ function Day() {
         <View style={{ flexDirection: "row", gap: 32 }}>
           <Pressable style={{ flex: 1 }} onPress={() => setPanel("weight")}>
             <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
-            <Text style={[font("number"), ink, { fontWeight: "600" }]}>
+            <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
               {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
               <Text style={[font("body"), dim, { fontWeight: "400" }]}>{units.weight}</Text>
             </Text>
@@ -840,7 +853,7 @@ function Entries({
       <Text style={[font("body"), { color: c.dim }]}>
         {unitText(language, units, "mass", doc.data.grams)}
       </Text>
-      <Text style={[font("body"), { color: c.ink, width: 80, textAlign: "right" }]}>
+      <Text style={[font("body"), { color: c.ink, minWidth: 80, textAlign: "right" }]}>
         {unitText(language, units, "energy", nutrientsOf(doc.data.food, doc.data.grams).kcal)}
       </Text>
     </Row>
@@ -1440,6 +1453,7 @@ function Sheet({
             <Text style={[font("body"), { color: c.accent }]}>{back}</Text>
           </Pressable>
           <Text
+            numberOfLines={2}
             style={[
               font("number"),
               { color: c.ink, fontWeight: "700", marginTop: 16, marginBottom: 24 },
@@ -1474,8 +1488,11 @@ function Sheet({
             paddingBottom: insets.bottom + 48,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 24 }}>
-            <Text style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24 }}>
+            <Text
+              numberOfLines={2}
+              style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}
+            >
               {title}
             </Text>
             <Round label={t("close")} c={c} onPress={onClose}>
