@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
 import { getDocumentAsync } from "expo-document-picker";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import {
   KeyboardAvoidingView,
@@ -1254,11 +1254,33 @@ function Backup({ today, c }: { today: string; c: Palette }) {
     await file.write(toJson(store.all()));
     await shareAsync(file.uri, { mimeType: "application/json", UTI: "public.json" });
   };
-  const pick = async () => {
-    const picked = await getDocumentAsync({ type: "application/json" });
-    if (picked.canceled) return;
+  const save = async () => {
     try {
-      const text = await new File(picked.assets[0].uri).text();
+      const file = (await Directory.pickDirectoryAsync()).createFile(
+        `trackio-${today}.json`,
+        "application/json",
+      );
+      await file.write(toJson(store.all()));
+      setNote({ text: t("data.saved", { name: file.name }) });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ERR_PICKER_CANCELLED")
+        return;
+      setNote({ text: t("data.failed"), failed: true });
+    }
+  };
+  const pick = async () => {
+    const picked = await getDocumentAsync({
+      type: "application/json",
+      copyToCacheDirectory: false,
+    });
+    if (picked.canceled) return;
+    let text: string;
+    try {
+      text = await new File(picked.assets[0].uri).text();
+    } catch {
+      return setNote({ text: t("data.failed"), failed: true });
+    }
+    try {
       const count = await importJson(store, text);
       setNote({ text: t("data.imported", { count }) });
     } catch {
@@ -1272,6 +1294,9 @@ function Backup({ today, c }: { today: string; c: Palette }) {
       <Text style={[font("body"), { color: c.dim }]}>{t("data.hint")}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button label={t("data.export")} kind="primary" c={c} onPress={() => void share()} />
+        {Platform.OS === "android" && (
+          <Button label={t("data.save")} kind="secondary" c={c} onPress={() => void save()} />
+        )}
         <Button label={t("data.import")} kind="secondary" c={c} onPress={() => void pick()} />
       </View>
       {note && (

@@ -127,6 +127,9 @@ const en = {
   "data.import": "Import",
   "data.imported": { one: "{count} entry imported.", other: "{count} entries imported." },
   "data.invalid": "This file is not a Trackio export.",
+  "data.save": "Save to folder",
+  "data.saved": "Saved as {name}.",
+  "data.failed": "The file could not be read or saved.",
   "account.title": "Account",
   "account.intro":
     "Sign up to sync your diary across devices. Without an account it stays on this device.",
@@ -277,6 +280,9 @@ const de: Record<Key, Message> = {
   "data.import": "Importieren",
   "data.imported": { one: "{count} Eintrag importiert.", other: "{count} Einträge importiert." },
   "data.invalid": "Diese Datei ist kein Trackio-Export.",
+  "data.save": "In Ordner speichern",
+  "data.saved": "Gespeichert als {name}.",
+  "data.failed": "Die Datei konnte nicht gelesen oder gespeichert werden.",
   "account.title": "Konto",
   "account.intro":
     "Registriere dich, um dein Tagebuch zwischen Geräten zu synchronisieren. Ohne Konto bleibt es auf diesem Gerät.",
