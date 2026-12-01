@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { getLocales } from "expo-localization";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
 import {
   KeyboardAvoidingView,
@@ -47,6 +47,14 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import {
+  loadBls,
+  offMinLength,
+  searchBls,
+  searchOff,
+  uniqueFoods,
+  type BlsRow,
+} from "@trackio/core/food";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
@@ -703,6 +711,8 @@ function Entries({
   ));
 }
 
+let blsRows: BlsRow[] | undefined;
+
 function AddFood({
   docs,
   c,
@@ -715,7 +725,33 @@ function AddFood({
   onNew: (name: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const found = recentFoods(docs, query);
+  const [rows, setRows] = useState(blsRows);
+  const [off, setOff] = useState<{ query: string; foods?: Food[] }>();
+  const q = query.trim();
+  useEffect(() => {
+    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
+  }, [rows]);
+  useEffect(() => {
+    const timer =
+      q.length >= offMinLength &&
+      setTimeout(
+        () =>
+          searchOff(q).then(
+            (foods) => setOff({ query: q, foods }),
+            () => setOff({ query: q }),
+          ),
+        800,
+      );
+    return () => clearTimeout(timer || undefined);
+  }, [q]);
+  const searching = q.length >= offMinLength && off?.query !== q;
+  const offFoods = off?.query === q ? off.foods : [];
+  const found = uniqueFoods([
+    ...recentFoods(docs, q),
+    ...(rows ? searchBls(rows, q, language) : []),
+    ...(offFoods ?? []),
+  ]);
+  const note = [font("caption"), { color: c.dim, marginTop: 16 }];
   return (
     <>
       <TextInput
@@ -728,22 +764,28 @@ function AddFood({
         style={fieldStyle(c)}
       />
       <View style={{ marginVertical: 16 }}>
-        {found.length ? (
-          found.map((food) => (
-            <Row key={food.source ?? food.name} c={c} onPress={() => onPick(food)}>
-              <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
-                {food.name}
+        {found.length
+          ? found.map((food) => (
+              <Row key={food.source ?? food.name} c={c} onPress={() => onPick(food)}>
+                <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                  {food.name}
+                </Text>
+                <Text style={[font("body"), { color: c.dim }]}>
+                  {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
+                </Text>
+              </Row>
+            ))
+          : !searching && (
+              <Text style={[font("body"), { color: c.dim, marginTop: 8 }]}>
+                {t(q ? "food.none" : "food.recent")}
               </Text>
-              <Text style={[font("body"), { color: c.dim }]}>
-                {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
-              </Text>
-            </Row>
-          ))
-        ) : (
-          <Text style={[font("body"), { color: c.dim, marginTop: 8 }]}>{t("food.recent")}</Text>
+            )}
+        {(searching || !offFoods) && (
+          <Text style={note}>{t(searching ? "food.offSearching" : "food.offFailed")}</Text>
         )}
       </View>
-      <Button label={`+ ${t("food.new")}`} c={c} onPress={() => onNew(query.trim())} />
+      <Button label={`+ ${t("food.new")}`} c={c} onPress={() => onNew(q)} />
+      <Text style={note}>{t("food.sources")}</Text>
     </>
   );
 }

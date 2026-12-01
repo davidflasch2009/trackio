@@ -38,6 +38,14 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import {
+  loadBls,
+  offMinLength,
+  searchBls,
+  searchOff,
+  uniqueFoods,
+  type BlsRow,
+} from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
@@ -462,6 +470,8 @@ function Entries({
 const field = "w-full rounded-xl bg-surface px-4 py-3 outline-accent";
 const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
 
+let blsRows: BlsRow[] | undefined;
+
 function AddFood({
   docs,
   onPick,
@@ -472,7 +482,32 @@ function AddFood({
   onNew: (name: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const found = recentFoods(docs, query);
+  const [rows, setRows] = useState(blsRows);
+  const [off, setOff] = useState<{ query: string; foods?: Food[] }>();
+  const q = query.trim();
+  useEffect(() => {
+    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
+  }, [rows]);
+  useEffect(() => {
+    const timer =
+      q.length >= offMinLength &&
+      setTimeout(
+        () =>
+          searchOff(q).then(
+            (foods) => setOff({ query: q, foods }),
+            () => setOff({ query: q }),
+          ),
+        800,
+      );
+    return () => clearTimeout(timer || undefined);
+  }, [q]);
+  const searching = q.length >= offMinLength && off?.query !== q;
+  const offFoods = off?.query === q ? off.foods : [];
+  const found = uniqueFoods([
+    ...recentFoods(docs, q),
+    ...(rows ? searchBls(rows, q, language) : []),
+    ...(offFoods ?? []),
+  ]);
   return (
     <>
       <input
@@ -493,7 +528,7 @@ function AddFood({
                 onClick={() => onPick(food)}
               >
                 <span className="min-w-0 flex-1 truncate">{food.name}</span>
-                <span className="text-dim">
+                <span className="shrink-0 text-dim">
                   {t("food.kcal", { kcal: Math.round(food.per100g.kcal) })} / 100 g
                 </span>
               </button>
@@ -501,11 +536,17 @@ function AddFood({
           ))}
         </ul>
       ) : (
-        <p className="mt-6 text-dim">{t("food.recent")}</p>
+        !searching && <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
       )}
-      <button className={`mt-6 ${primary}`} onClick={() => onNew(query.trim())}>
+      {(searching || !offFoods) && (
+        <p className="mt-4 text-caption text-dim">
+          {t(searching ? "food.offSearching" : "food.offFailed")}
+        </p>
+      )}
+      <button className={`mt-6 ${primary}`} onClick={() => onNew(q)}>
         + {t("food.new")}
       </button>
+      <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
     </>
   );
 }
