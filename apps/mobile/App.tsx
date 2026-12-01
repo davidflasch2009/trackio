@@ -107,6 +107,7 @@ const font = (name: keyof typeof type): TextStyle => ({
 type Panel =
   | "calendar"
   | "profile"
+  | "settings"
   | "weight"
   | null
   | { meal: Meal; step: "list" | "add" }
@@ -176,6 +177,12 @@ function Day() {
               <Icon
                 c={c.dim}
                 d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+              />
+            </Round>
+            <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
+              <Icon
+                c={c.dim}
+                d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
               />
             </Round>
             <Round label={t("profile.title")} c={c} onPress={() => setPanel("profile")}>
@@ -360,9 +367,10 @@ function Day() {
       </Sheet>
       <Sheet open={panel === "profile"} title={t("profile.title")} c={c} onClose={close}>
         <Goals key={Object.values(units).join()} docs={docs} day={day} units={units} c={c} />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-          {t("units.title")}
-        </Text>
+        {configured && <Account account={configured} c={c} />}
+      </Sheet>
+      <Sheet open={panel === "settings"} title={t("settings.title")} c={c} onClose={close}>
+        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("units.title")}</Text>
         <View style={{ gap: 8 }}>
           {dimensions.map((d) => (
             <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -468,7 +476,6 @@ function Day() {
           })}
         </View>
         <Backup today={today} c={c} />
-        {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
         <Weight
