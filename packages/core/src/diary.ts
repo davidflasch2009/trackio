@@ -5,7 +5,8 @@ export const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
 export const nutrients = ["kcal", "protein", "carbs", "fat"] as const;
 
 export type Meal = (typeof meals)[number];
-export type Nutrients = Record<(typeof nutrients)[number], number>;
+export type Nutrient = (typeof nutrients)[number];
+export type Nutrients = Record<Nutrient, number>;
 export type Food = { name: string; per100g: Nutrients; source?: string };
 export type Entry =
   | { day: string; kind: "water"; ml: number }
@@ -46,16 +47,18 @@ export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, k
 
 export const waterMl = (docs: Of<"water">[]) => docs.reduce((sum, doc) => sum + doc.data.ml, 0);
 
+const each = (f: (n: Nutrient) => number): Nutrients => ({
+  kcal: f("kcal"),
+  protein: f("protein"),
+  carbs: f("carbs"),
+  fat: f("fat"),
+});
+
 export const nutrientsOf = (food: Food, grams: number) =>
-  Object.fromEntries(nutrients.map((n) => [n, (food.per100g[n] * grams) / 100])) as Nutrients;
+  each((n) => (food.per100g[n] * grams) / 100);
 
 export const total = (docs: Of<"food">[]) =>
-  Object.fromEntries(
-    nutrients.map((n) => [
-      n,
-      docs.reduce((sum, { data }) => sum + nutrientsOf(data.food, data.grams)[n], 0),
-    ]),
-  ) as Nutrients;
+  each((n) => docs.reduce((sum, { data }) => sum + nutrientsOf(data.food, data.grams)[n], 0));
 
 export const recentFoods = (docs: Doc<Data>[], query = "") => {
   const seen = new Map<string, Food>();
