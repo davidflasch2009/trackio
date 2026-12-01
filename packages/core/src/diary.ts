@@ -1,7 +1,7 @@
 import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
-import type { Doc } from "./store.ts";
+import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, type Main, type Nutrients } from "./nutrients.ts";
 import { fromUnit, type Units } from "./units.ts";
 
@@ -13,7 +13,8 @@ export type Entry =
   | { day: string; kind: "water"; ml: number }
   | { day: string; kind: "food"; meal: Meal; food: Food; grams: number }
   | { day: string; kind: "weight"; kg: number };
-export type Data = Entry | Settings | Profile;
+export type Product = { kind: "product"; food: Food };
+export type Data = Entry | Product | Settings | Profile;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -88,4 +89,12 @@ export const parseFood = (
   return name.trim() && !Object.values(values).some(Number.isNaN)
     ? { name: name.trim(), per100g: values, ...(barcode && { source: `barcode:${barcode}` }) }
     : undefined;
+};
+
+export const shareFood = (store: Store<Data>, food: Food) => {
+  if (food.source) return food;
+  const id = newId();
+  const shared = { ...food, source: `trackio:${id}` };
+  void store.put({ kind: "product", food: shared }, id);
+  return shared;
 };

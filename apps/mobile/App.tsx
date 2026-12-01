@@ -30,6 +30,7 @@ import {
   onDay,
   parseAmount,
   parseFood,
+  shareFood,
   recentFoods,
   shiftDay,
   shiftMonth,
@@ -58,7 +59,7 @@ import {
   offMinLength,
   searchBls,
   offFood,
-  searchOff,
+  searchOnline,
   uniqueFoods,
   type BlsRow,
   type OffHit,
@@ -85,7 +86,7 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
-import { account as configured, store } from "./store";
+import { account as configured, server, store } from "./store";
 
 const language = pickLanguage(getLocales().map((locale) => locale.languageTag));
 const t = translator(language);
@@ -537,7 +538,7 @@ function Day() {
             name={open.name}
             units={units}
             c={c}
-            onDone={(food) => setPanel({ ...open, step: "amount", food })}
+            onDone={(food) => setPanel({ ...open, step: "amount", food: shareFood(store, food) })}
           />
         )}
         {open?.step === "amount" && (
@@ -868,7 +869,7 @@ function AddFood({
       q.length >= offMinLength &&
       setTimeout(
         () =>
-          searchOff(q, language).then(
+          searchOnline(q, language, server).then(
             (hits) => setOff({ query: q, hits }),
             () => setOff({ query: q }),
           ),
@@ -1003,6 +1004,9 @@ function NewFood({
         ))}
       </View>
       <Button label={t("food.add")} c={c} disabled={!food} onPress={() => food && onDone(food)} />
+      {server && !code && (
+        <Text style={[font("caption"), { color: c.dim }]}>{t("food.shared")}</Text>
+      )}
     </View>
   );
 }
