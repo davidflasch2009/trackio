@@ -6,3 +6,4 @@ dist/
 result
 apps/mobile/android/
 apps/mobile/ios/
+.pglite/
