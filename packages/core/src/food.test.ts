@@ -5,6 +5,7 @@ import {
   parseOffHits,
   searchBls,
   searchOff,
+  searchOnline,
   uniqueFoods,
   type BlsRow,
 } from "./food.ts";
@@ -144,4 +145,40 @@ test("searchOff looks a barcode up as a product and finds nothing for an unknown
   ]);
   expect(new URL(urls[0] ?? "").pathname).toBe("/api/v2/product/3017620422003");
   expect(await searchOff("40084107", "de", request)).toEqual([]);
+});
+
+test("searchOnline puts valid products from our server before Open Food Facts and skips the server for barcodes or when it fails", async () => {
+  const urls: string[] = [];
+  let shared: unknown = [
+    {
+      name: "Haferdrink",
+      per100g: { kcal: 46, protein: 1, carbs: 7, fat: 1.5, x: 1 },
+      source: "trackio:a",
+    },
+    { name: "Broken", per100g: { kcal: "lots" }, source: "trackio:b" },
+    { name: "Foreign", per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0 }, source: "bls:A1" },
+  ];
+  const request = async (url: string) => {
+    urls.push(url);
+    if (!url.startsWith("https://srv"))
+      return Response.json({ hits: [{ code: "1", product_name: "Oat" }] });
+    return shared ? Response.json(shared) : new Response(null, { status: 500 });
+  };
+  expect(await searchOnline("hafer", "de", "https://srv", request)).toEqual([
+    {
+      name: "Haferdrink",
+      per100g: { kcal: 46, protein: 1, carbs: 7, fat: 1.5 },
+      source: "trackio:a",
+    },
+    { name: "Oat", source: "off:1" },
+  ]);
+  expect(urls[0]).toBe("https://srv/api/products?q=hafer");
+  shared = undefined;
+  expect(await searchOnline("hafer", "de", "https://srv", request)).toEqual([
+    { name: "Oat", source: "off:1" },
+  ]);
+  urls.length = 0;
+  await searchOnline("40084107", "de", "https://srv", request);
+  await searchOnline("hafer", "de", undefined, request);
+  expect(urls.some((url) => url.startsWith("https://srv"))).toBe(false);
 });

@@ -63,6 +63,8 @@ const en = {
   "food.offMissing": "No nutrition data",
   "food.sources":
     "Nutrition data: BLS 4.0, Max Rubner-Institut (CC BY 4.0), and Open Food Facts (ODbL).",
+  "food.shared":
+    "Foods without a barcode are shared with everyone on Trackio once you are signed in.",
   "food.new": "New food",
   "food.name": "Name",
   "food.per100g": "Per 100 g",
@@ -208,6 +210,8 @@ const de: Record<Key, Message> = {
   "food.off": "Open Food Facts",
   "food.offMissing": "Keine Nährwerte",
   "food.sources": "Nährwerte: BLS 4.0, Max Rubner-Institut (CC BY 4.0) und Open Food Facts (ODbL).",
+  "food.shared":
+    "Lebensmittel ohne Barcode werden mit allen auf Trackio geteilt, sobald du angemeldet bist.",
   "food.new": "Neues Lebensmittel",
   "food.name": "Name",
   "food.per100g": "Pro 100 g",

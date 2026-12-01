@@ -53,11 +53,35 @@ export async function createApp(db: Kysely<unknown>) {
     )
   `.execute(db);
   await sql`create index if not exists docs_user_seq on docs (user_id, seq)`.execute(db);
+  await sql`
+    create index if not exists docs_products on docs (updated_at)
+    where doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
+  `.execute(db);
   const auth = betterAuth(options);
 
   return new Hono()
     .use("/api/*", cors({ origin: "*", exposeHeaders: ["set-auth-token"] }))
     .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+    .get("/api/products", async (c) => {
+      const words = (c.req.query("q") ?? "").split(/\s+/).filter(Boolean);
+      if (words.length === 0) return c.json([]);
+      const patterns = words.map((word) => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
+      const rows = await sql<{ food: unknown }>`
+        select jsonb_build_object(
+          'name', doc -> 'data' -> 'food' -> 'name',
+          'per100g', doc -> 'data' -> 'food' -> 'per100g',
+          'source', 'trackio:' || id
+        ) as food
+        from docs
+        where doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
+          and doc -> 'data' -> 'food' ->> 'name' ilike all (
+            select jsonb_array_elements_text(${JSON.stringify(patterns)}::jsonb)
+          )
+        order by updated_at desc
+        limit 20
+      `.execute(db);
+      return c.json(rows.rows.map((row) => row.food));
+    })
     .post("/api/sync", async (c) => {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
       if (!session) return c.body(null, 401);

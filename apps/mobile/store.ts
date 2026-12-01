@@ -26,7 +26,7 @@ export const store = createStore<Data>({
   clear: async () => void (await (await db).runAsync("DELETE FROM docs")),
 });
 
-const server = process.env.EXPO_PUBLIC_SERVER_URL;
+export const server = process.env.EXPO_PUBLIC_SERVER_URL || undefined;
 
 export const account = server
   ? createAccount(store, server, {

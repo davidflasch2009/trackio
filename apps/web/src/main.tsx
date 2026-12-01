@@ -16,6 +16,7 @@ import {
   onDay,
   parseAmount,
   parseFood,
+  shareFood,
   recentFoods,
   shiftDay,
   shiftMonth,
@@ -44,7 +45,7 @@ import {
   offMinLength,
   searchBls,
   offFood,
-  searchOff,
+  searchOnline,
   uniqueFoods,
   type BlsRow,
   type OffHit,
@@ -73,7 +74,7 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
-import { account as configured, store } from "./store.ts";
+import { account as configured, server, store } from "./store.ts";
 import "./index.css";
 
 const language = pickLanguage(navigator.languages);
@@ -488,7 +489,7 @@ function App() {
           <NewFood
             name={open.name}
             units={units}
-            onDone={(food) => setPanel({ ...open, step: "amount", food })}
+            onDone={(food) => setPanel({ ...open, step: "amount", food: shareFood(store, food) })}
           />
         </Sheet>
       )}
@@ -576,7 +577,7 @@ function AddFood({
       q.length >= offMinLength &&
       setTimeout(
         () =>
-          searchOff(q, language).then(
+          searchOnline(q, language, server).then(
             (hits) => setOff({ query: q, hits }),
             () => setOff({ query: q }),
           ),
@@ -693,6 +694,7 @@ function NewFood({
       <button className={`mt-3 self-start ${primary}`} disabled={!food}>
         {t("food.add")}
       </button>
+      {server && !code && <p className="text-caption text-dim">{t("food.shared")}</p>}
     </form>
   );
 }
