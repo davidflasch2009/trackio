@@ -2,13 +2,11 @@ import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
 import type { Doc } from "./store.ts";
+import { addUp, type Main, type Nutrients } from "./nutrients.ts";
 
 export const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
-export const nutrients = ["kcal", "protein", "carbs", "fat"] as const;
 
 export type Meal = (typeof meals)[number];
-export type Nutrient = (typeof nutrients)[number];
-export type Nutrients = Record<Nutrient, number>;
 export type Food = { name: string; per100g: Nutrients; source?: string };
 export type Entry =
   | { day: string; kind: "water"; ml: number }
@@ -52,18 +50,10 @@ export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, k
 export const waterMl = (docs: EntryDoc<"water">[]) =>
   docs.reduce((sum, doc) => sum + doc.data.ml, 0);
 
-const each = <T>(f: (n: Nutrient) => T): Record<Nutrient, T> => ({
-  kcal: f("kcal"),
-  protein: f("protein"),
-  carbs: f("carbs"),
-  fat: f("fat"),
-});
-
-export const nutrientsOf = (food: Food, grams: number) =>
-  each((n) => (food.per100g[n] * grams) / 100);
+export const nutrientsOf = (food: Food, grams: number) => addUp([[food.per100g, grams]]);
 
 export const total = (docs: EntryDoc<"food">[]) =>
-  each((n) => docs.reduce((sum, { data }) => sum + nutrientsOf(data.food, data.grams)[n], 0));
+  addUp(docs.map(({ data }) => [data.food.per100g, data.grams]));
 
 export const recentFoods = (docs: Doc<Data>[], query = "") => {
   const needle = query.trim().toLowerCase();
@@ -81,8 +71,9 @@ export const parseAmount = (text: string) => {
   return text.trim() && Number.isFinite(value) && value >= 0 ? value : undefined;
 };
 
-export const parseFood = (name: string, per100g: Record<Nutrient, string>): Food | undefined => {
-  const values = each((n) => parseAmount(per100g[n] || "0") ?? Number.NaN);
+export const parseFood = (name: string, per100g: Record<Main, string>): Food | undefined => {
+  const n = (key: Main) => parseAmount(per100g[key] || "0") ?? Number.NaN;
+  const values = { kcal: n("kcal"), protein: n("protein"), carbs: n("carbs"), fat: n("fat") };
   return name.trim() && !Object.values(values).some(Number.isNaN)
     ? { name: name.trim(), per100g: values }
     : undefined;

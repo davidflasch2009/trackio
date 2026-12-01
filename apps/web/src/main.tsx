@@ -12,7 +12,6 @@ import {
   dayOf,
   meals,
   monthGrid,
-  nutrients,
   nutrientsOf,
   onDay,
   parseAmount,
@@ -50,7 +49,15 @@ import {
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
-import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
+import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
+import {
+  schemeOf,
+  settingsId,
+  settingsOf,
+  shownExtras,
+  type Settings,
+  type Theme,
+} from "@trackio/core/settings";
 import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
 import type { Doc } from "@trackio/core/store";
 import { account as configured, store } from "./store.ts";
@@ -136,8 +143,7 @@ function App() {
   const close = () => setPanel(null);
   const edit = (entry: EntryDoc<"food">) =>
     setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
-  const save = (patch: { theme?: Theme; accent?: string }) =>
-    void store.put({ ...settings, ...patch }, settingsId);
+  const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
 
   return (
     <div
@@ -211,19 +217,22 @@ function App() {
             {t("kcal.left", { goal: goals.kcal.toLocaleString(language) })}
           </span>
         </Ring>
-        <div className="grid w-full flex-1 grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
-          {macros.map((m) => (
-            <div key={m}>
-              <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between">
-                <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
-                <span>
-                  <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
-                  <small className="text-caption text-dim">/ {goals[m]} g</small>
-                </span>
+        <div className="w-full flex-1">
+          <div className="grid grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
+            {macros.map((m) => (
+              <div key={m}>
+                <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between">
+                  <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
+                  <span>
+                    <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
+                    <small className="text-caption text-dim">/ {goals[m]} g</small>
+                  </span>
+                </div>
+                <Bar value={eaten[m] / goals[m]} color={`var(--${m})`} />
               </div>
-              <Bar value={eaten[m] / goals[m]} color={`var(--${m})`} />
-            </div>
-          ))}
+            ))}
+          </div>
+          <Details values={eaten} settings={settings} />
         </div>
       </section>
 
@@ -378,6 +387,29 @@ function App() {
               />
             </label>
           </div>
+          <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
+          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+          <div className="flex flex-wrap gap-2">
+            {extras.map((n) => {
+              const shown = !settings.hidden.includes(n);
+              return (
+                <button
+                  key={n}
+                  className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
+                  aria-pressed={shown}
+                  onClick={() =>
+                    save({
+                      hidden: shown
+                        ? [...settings.hidden, n]
+                        : settings.hidden.filter((h) => h !== n),
+                    })
+                  }
+                >
+                  {t(`nutrient.${n}`)}
+                </button>
+              );
+            })}
+          </div>
           {configured && <Account account={configured} />}
         </Sheet>
       )}
@@ -422,6 +454,7 @@ function App() {
         <Sheet title={open.food.name} onClose={close}>
           <Amount
             food={open.food}
+            settings={settings}
             grams={open.entry?.data.grams}
             onSave={(grams) => {
               const { meal, food, entry } = open;
@@ -590,7 +623,7 @@ function NewFood({ name: initial, onDone }: { name: string; onDone: (food: Food)
       />
       <h3 className="mt-3 text-dim">{t("food.per100g")}</h3>
       <div className="grid grid-cols-2 gap-3">
-        {nutrients.map((n) => (
+        {main.map((n) => (
           <label key={n} className="flex flex-col gap-1 text-caption text-dim">
             {n === "kcal" ? "kcal" : `${t(`macro.${n}`)} (g)`}
             <input
@@ -612,11 +645,13 @@ function NewFood({ name: initial, onDone }: { name: string; onDone: (food: Food)
 
 function Amount({
   food,
+  settings,
   grams,
   onSave,
   onDelete,
 }: {
   food: Food;
+  settings: Settings;
   grams: number | undefined;
   onSave: (grams: number) => void;
   onDelete: (() => void) | undefined;
@@ -650,6 +685,7 @@ function Amount({
           </span>
         ))}
       </p>
+      <Details values={n} settings={settings} />
       <div className="mt-3 flex flex-wrap gap-3">
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
@@ -665,6 +701,28 @@ function Amount({
         )}
       </div>
     </form>
+  );
+}
+
+function Details({ values, settings }: { values: Nutrients; settings: Settings }) {
+  const known = shownExtras(settings).filter((n) => values[n] !== undefined);
+  return (
+    known.length > 0 && (
+      <details className="mt-4 [&[open]>summary>svg]:rotate-90">
+        <summary className="flex cursor-pointer list-none items-center gap-1 text-dim [&::-webkit-details-marker]:hidden">
+          {t("nutrients.all")}
+          <Icon d="M9 6l6 6-6 6" size={16} />
+        </summary>
+        <dl className="mt-2">
+          {known.map((n) => (
+            <div key={n} className="flex justify-between gap-4 border-b border-line py-2">
+              <dt className="text-dim">{t(`nutrient.${n}`)}</dt>
+              <dd className="text-right">{nutrientText(language, n, values[n])}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    )
   );
 }
 
