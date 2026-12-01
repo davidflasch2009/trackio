@@ -61,7 +61,11 @@ export const recentFoods = (docs: Doc<Data>[], query = "") => {
     docs
       .toSorted((a, b) => b.updatedAt - a.updatedAt)
       .flatMap(({ data }) =>
-        data.kind === "food" && data.food.name.toLowerCase().includes(needle) ? [data.food] : [],
+        data.kind === "food" &&
+        (data.food.name.toLowerCase().includes(needle) ||
+          data.food.source?.split(":")[1] === needle)
+          ? [data.food]
+          : [],
       ),
   );
 };
@@ -71,10 +75,14 @@ export const parseAmount = (text: string) => {
   return text.trim() && Number.isFinite(value) && value >= 0 ? value : undefined;
 };
 
-export const parseFood = (name: string, per100g: Record<Main, string>): Food | undefined => {
+export const parseFood = (
+  name: string,
+  per100g: Record<Main, string>,
+  barcode?: string,
+): Food | undefined => {
   const n = (key: Main) => parseAmount(per100g[key] || "0") ?? Number.NaN;
   const values = { kcal: n("kcal"), protein: n("protein"), carbs: n("carbs"), fat: n("fat") };
   return name.trim() && !Object.values(values).some(Number.isNaN)
-    ? { name: name.trim(), per100g: values }
+    ? { name: name.trim(), per100g: values, ...(barcode && { source: `barcode:${barcode}` }) }
     : undefined;
 };

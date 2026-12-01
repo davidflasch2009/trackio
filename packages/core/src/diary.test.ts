@@ -91,6 +91,7 @@ test("recentFoods lists each logged food once, last logged first, filtered by na
     doc("f", 6, { day: "2026-12-02", kind: "food", meal: "lunch", food: branded, grams: 1 }),
   ];
   expect(recentFoods(more)).toEqual([branded, oats, milk]);
+  expect(recentFoods(more, "1")).toEqual([branded]);
 });
 
 test("parseAmount reads a decimal comma or point and rejects blanks and negatives", () => {
@@ -109,4 +110,9 @@ test("parseFood needs a name, reads blank nutrients as 0 and rejects text that i
   });
   expect(parseFood(" ", { kcal: "1", protein: "", carbs: "", fat: "" })).toBeUndefined();
   expect(parseFood("Tea", { kcal: "x", protein: "", carbs: "", fat: "" })).toBeUndefined();
+  expect(parseFood("Tea", { kcal: "", protein: "", carbs: "", fat: "" }, "40084107")).toEqual({
+    name: "Tea",
+    per100g: { kcal: 0, protein: 0, carbs: 0, fat: 0 },
+    source: "barcode:40084107",
+  });
 });
