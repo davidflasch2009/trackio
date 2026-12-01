@@ -26,3 +26,13 @@ export const type = {
   day: [46, 48],
   hero: [57, 64],
 } as const;
+
+export const mix = (a: string, b: string, t: number) =>
+  "#" +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("");

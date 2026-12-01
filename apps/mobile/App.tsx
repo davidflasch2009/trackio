@@ -13,7 +13,7 @@ import {
   type TextStyle,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import {
   dayOf,
   monthGrid,
@@ -26,7 +26,7 @@ import {
 import { goals } from "@trackio/core/goals";
 import { dayFormat, pickLanguage, translator } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
-import { accents, colors, palettes, type } from "@trackio/core/theme";
+import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
 import { store } from "./store";
 
 const language = pickLanguage(getLocales().map((locale) => locale.languageTag));
@@ -46,7 +46,7 @@ const font = (name: keyof typeof type): TextStyle => ({
   lineHeight: type[name][1],
 });
 
-type Panel = { meal: (typeof meals)[number] } | "calendar" | "profile" | null;
+type Panel = { meal: (typeof meals)[number]; add?: true } | "calendar" | "profile" | null;
 type Palette = (typeof palettes)["light"] & { accent: string };
 
 export default function App() {
@@ -93,67 +93,40 @@ function Day() {
           paddingTop: insets.top + 24,
           paddingBottom: insets.bottom + 64,
           paddingHorizontal: 16,
-          gap: 48,
+          gap: 32,
         }}
       >
-        <View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <View style={{ flex: 1 }}>
             <Text style={[font("day"), ink, { fontWeight: "700", letterSpacing: -1.4 }]}>
               {weekday(day)}
             </Text>
-            {day !== today && (
-              <Pressable onPress={() => setDay(today)}>
-                <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>
-                  {t("day.today")}
-                </Text>
-              </Pressable>
-            )}
-            <Round label={t("profile.title")} c={c} onPress={() => setPanel("profile")}>
-              <Icon
-                c={c.dim}
-                d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5"
-              />
-            </Round>
+            <View style={{ flexDirection: "row", gap: 16 }}>
+              <Text style={[font("title"), dim]}>{date(day)}</Text>
+              {day !== today && (
+                <Pressable onPress={() => setDay(today)}>
+                  <Text style={[font("title"), { color: c.accent, fontWeight: "600" }]}>
+                    {t("day.today")}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
-          <Text style={[font("title"), dim, { marginTop: 4 }]}>{date(day)}</Text>
-          <View style={{ flexDirection: "row", gap: 4, marginTop: 24, marginHorizontal: -8 }}>
-            {weekOf(day).map((d) => (
-              <Pressable
-                key={d}
-                accessibilityState={{ selected: d === day }}
-                onPress={() => setDay(d)}
-                style={{
-                  flex: 1,
-                  alignItems: "center",
-                  gap: 4,
-                  paddingVertical: 8,
-                  borderRadius: 16,
-                  backgroundColor: d === day ? c.surface : undefined,
-                }}
-              >
-                <Ring size={32} stroke={4} value={0} c={c} />
-                <Text
-                  numberOfLines={1}
-                  style={[font("caption"), d === day ? { ...ink, fontWeight: "600" } : dim]}
-                >
-                  {short(d)} {Number(d.slice(8))}
-                </Text>
-              </Pressable>
-            ))}
-            <Pressable
-              accessibilityLabel={t("day.calendar")}
-              onPress={() => setPanel("calendar")}
-              style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-            >
-              <Icon
-                c={c.dim}
-                d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
-              />
-            </Pressable>
-          </View>
+          <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
+            <Icon
+              c={c.dim}
+              d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+            />
+          </Round>
+          <Round label={t("profile.title")} c={c} onPress={() => setPanel("profile")}>
+            <Icon
+              c={c.dim}
+              d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5"
+            />
+          </Round>
         </View>
 
-        <View style={{ alignItems: "center", gap: 48 }}>
+        <View style={{ alignItems: "center", gap: 32 }}>
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal} c={c}>
             <Text style={[font("hero"), ink, { fontWeight: "700", letterSpacing: -2 }]}>
               {(goals.kcal - eaten.kcal).toLocaleString(language)}
@@ -165,7 +138,7 @@ function Day() {
           <View style={{ flexDirection: "row", gap: 24, alignSelf: "stretch" }}>
             {macros.map((m) => (
               <View key={m} style={{ flex: 1 }}>
-                <Text style={[font("body"), ink]}>{t(`macro.${m}`)}</Text>
+                <Text style={[font("body"), dim]}>{t(`macro.${m}`)}</Text>
                 <Text style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}>
                   {eaten[m]} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
                 </Text>
@@ -175,117 +148,112 @@ function Day() {
           </View>
         </View>
 
-        {meals.map((meal) => (
-          <View key={meal}>
-            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-              <Text style={[font("heading"), ink, { fontWeight: "600", flex: 1 }]}>
-                {t(`meal.${meal}`)}
-              </Text>
-              <Pressable
-                accessibilityLabel={t("meal.add", { meal: t(`meal.${meal}`) })}
-                onPress={() => setPanel({ meal })}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  backgroundColor: c.ink,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={[font("title"), { color: c.bg }]}>+</Text>
-              </Pressable>
-            </View>
-            <Pressable
-              onPress={() => setPanel({ meal })}
+        <View style={{ borderTopWidth: 1, borderColor: c.line }}>
+          {meals.map((meal) => (
+            <View
+              key={meal}
               style={{
-                borderWidth: 1.5,
-                borderStyle: "dashed",
-                borderColor: c.line,
-                borderRadius: 12,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
                 paddingVertical: 12,
-                paddingHorizontal: 16,
+                borderBottomWidth: 1,
+                borderColor: c.line,
               }}
             >
-              <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
-            </Pressable>
-          </View>
-        ))}
+              <Pressable
+                onPress={() => setPanel({ meal })}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Text style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}>
+                  {t(`meal.${meal}`)}
+                </Text>
+                <Text style={[font("body"), dim]}>–</Text>
+                <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+              </Pressable>
+              <Plus
+                label={t("meal.add", { meal: t(`meal.${meal}`) })}
+                c={c}
+                onPress={() => setPanel({ meal, add: true })}
+              />
+            </View>
+          ))}
+        </View>
 
         <View>
-          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("water.title")}</Text>
-          <Text style={[font("number"), ink, { fontWeight: "600" }]}>
-            {(water / 1000).toLocaleString(language)}{" "}
-            <Text style={[font("body"), dim, { fontWeight: "400" }]}>
-              {t("water.of", { l: goals.waterMl / 1000 })}
-            </Text>
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("water.title")}</Text>
+              <Text style={[font("number"), ink, { fontWeight: "600" }]}>
+                {(water / 1000).toLocaleString(language)}{" "}
+                <Text style={[font("body"), dim, { fontWeight: "400" }]}>
+                  {t("water.of", { l: goals.waterMl / 1000 })}
+                </Text>
+              </Text>
+            </View>
+            <Pressable
+              disabled={!last}
+              onPress={() => last && void store.remove(last)}
+              style={{ paddingHorizontal: 8, paddingVertical: 4, opacity: last ? 1 : 0.4 }}
+            >
+              <Text style={[font("body"), dim]}>{t("water.undo")}</Text>
+            </Pressable>
+            <Plus
+              label={t("water.add", { ml: glass })}
+              c={c}
+              onPress={() => void store.put({ day, kind: "water", ml: glass })}
+            />
+          </View>
           <View
             accessibilityLabel={t("water.entries", { count: entries.length })}
-            style={{ flexDirection: "row", gap: 4, height: 24, marginTop: 12 }}
+            style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
           >
             {Array.from({ length: goals.waterMl / glass }, (_, i) => (
               <View
                 key={i}
                 style={{
-                  width: 12,
+                  flex: 1,
                   borderRadius: 8,
                   backgroundColor: i < water / glass ? colors.water : c.line,
                 }}
               />
             ))}
           </View>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-            <Pressable
-              onPress={() => void store.put({ day, kind: "water", ml: glass })}
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 32 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
+            <Text style={[font("number"), ink, { fontWeight: "600" }]}>
+              – <Text style={[font("body"), dim, { fontWeight: "400" }]}>kg</Text>
+            </Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[font("body"), dim]}>{t("week.title", { kcal: 0 })}</Text>
+            <View
               style={{
-                backgroundColor: c.ink,
-                borderRadius: 999,
-                paddingHorizontal: 16,
-                paddingVertical: 4,
+                flexDirection: "row",
+                alignItems: "flex-end",
+                gap: 4,
+                height: 48,
+                marginTop: 12,
+                borderTopWidth: 1.5,
+                borderStyle: "dashed",
+                borderColor: c.line,
               }}
             >
-              <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>
-                {t("water.add", { ml: glass })}
-              </Text>
-            </Pressable>
-            <Pressable
-              disabled={!last}
-              onPress={() => last && void store.remove(last)}
-              style={{ paddingHorizontal: 16, paddingVertical: 4, opacity: last ? 1 : 0.4 }}
-            >
-              <Text style={[font("body"), dim]}>{t("water.undo")}</Text>
-            </Pressable>
-          </View>
-        </View>
-        <View>
-          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
-          <Text style={[font("number"), ink, { fontWeight: "600" }]}>
-            – <Text style={[font("body"), dim, { fontWeight: "400" }]}>kg</Text>
-          </Text>
-        </View>
-        <View>
-          <Text style={[font("body"), dim]}>{t("week.title", { kcal: 0 })}</Text>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: 4,
-              height: 72,
-              marginTop: 12,
-            }}
-          >
-            {weekOf(day).map((d) => (
-              <View
-                key={d}
-                style={{
-                  flex: 1,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: d === day ? c.accent : c.line,
-                }}
-              />
-            ))}
+              {weekOf(day).map((d) => (
+                <View
+                  key={d}
+                  style={{
+                    flex: 1,
+                    height: 4,
+                    borderRadius: 2,
+                    backgroundColor: d === day ? c.accent : c.line,
+                  }}
+                />
+              ))}
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -382,7 +350,33 @@ function Day() {
         />
       </Sheet>
       <Sheet
-        open={typeof panel === "object" && panel !== null}
+        open={!!panel && typeof panel === "object" && !panel.add}
+        title={panel && typeof panel === "object" ? t(`meal.${panel.meal}`) : ""}
+        back={weekday(day)}
+        c={c}
+        onClose={close}
+      >
+        <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
+        {panel && typeof panel === "object" && (
+          <Pressable
+            onPress={() => setPanel({ ...panel, add: true })}
+            style={{
+              alignSelf: "flex-start",
+              marginTop: 32,
+              borderRadius: 999,
+              backgroundColor: c.ink,
+              paddingHorizontal: 24,
+              paddingVertical: 12,
+            }}
+          >
+            <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>
+              + {t("meal.add", { meal: t(`meal.${panel.meal}`) })}
+            </Text>
+          </Pressable>
+        )}
+      </Sheet>
+      <Sheet
+        open={!!panel && typeof panel === "object" && !!panel.add}
         title={
           panel && typeof panel === "object" ? t("meal.add", { meal: t(`meal.${panel.meal}`) }) : ""
         }
@@ -414,17 +408,42 @@ function Day() {
 function Sheet({
   open,
   title,
+  back,
   c,
   onClose,
   children,
 }: {
   open: boolean;
   title: string;
+  back?: string;
   c: Palette;
   onClose: () => void;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  if (back)
+    return (
+      <Modal visible={open} animationType="slide" onRequestClose={onClose}>
+        <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 16, padding: 16 }}>
+          <Pressable
+            onPress={onClose}
+            style={{ flexDirection: "row", alignItems: "center", marginLeft: -4 }}
+          >
+            <Icon c={c.accent} d="M15 5l-7 7 7 7" />
+            <Text style={[font("body"), { color: c.accent }]}>{back}</Text>
+          </Pressable>
+          <Text
+            style={[
+              font("number"),
+              { color: c.ink, fontWeight: "700", marginTop: 16, marginBottom: 24 },
+            ]}
+          >
+            {title}
+          </Text>
+          {children}
+        </View>
+      </Modal>
+    );
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
@@ -551,6 +570,12 @@ function Ring({
         height={size}
         style={{ position: "absolute", transform: [{ rotate: "-90deg" }] }}
       >
+        <Defs>
+          <LinearGradient id="ring" x1="0" y1="1" x2="1" y2="0">
+            <Stop offset="0" stopColor={mix(c.accent, c.bg, 0.45)} />
+            <Stop offset="1" stopColor={c.accent} />
+          </LinearGradient>
+        </Defs>
         <Circle
           cx={size / 2}
           cy={size / 2}
@@ -565,7 +590,7 @@ function Ring({
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={c.accent}
+            stroke="url(#ring)"
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={`${Math.min(value, 1) * length} ${length}`}
@@ -605,7 +630,6 @@ const Round = ({
     accessibilityLabel={label}
     onPress={onPress}
     style={{
-      marginLeft: "auto",
       width: 40,
       height: 40,
       borderRadius: 20,
@@ -618,10 +642,27 @@ const Round = ({
   </Pressable>
 );
 
-const Icon = ({ d, c }: { d: string; c: string }) => (
+const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
+  <Pressable
+    accessibilityLabel={label}
+    onPress={onPress}
+    style={{
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: c.ink,
+      alignItems: "center",
+      justifyContent: "center",
+    }}
+  >
+    <Text style={[font("title"), { color: c.bg }]}>+</Text>
+  </Pressable>
+);
+
+const Icon = ({ d, c, size = 20 }: { d: string; c: string; size?: number }) => (
   <Svg
-    width={20}
-    height={20}
+    width={size}
+    height={size}
     viewBox="0 0 24 24"
     fill="none"
     stroke={c}
