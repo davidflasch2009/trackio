@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { dayOf, monthGrid, shiftDay, weekOf } from "./diary.ts";
+import { dayOf, monthGrid, shiftDay, shiftMonth, weekOf } from "./diary.ts";
 
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
@@ -32,4 +32,10 @@ test("monthGrid is 6 weeks starting on the Monday on or before the 1st", () => {
   expect(grid[0]).toBe("2026-11-30");
   expect(grid[41]).toBe("2027-01-10");
   expect(monthGrid("2026-06-09")[0]).toBe("2026-06-01");
+});
+
+test("shiftMonth lands on the 1st of the target month from any day", () => {
+  expect(shiftMonth("2026-11-30", -1)).toBe("2026-10-01");
+  expect(shiftMonth("2027-01-31", 1)).toBe("2027-02-01");
+  expect(shiftMonth("2026-12-15", 1)).toBe("2027-01-01");
 });

@@ -1,6 +1,14 @@
 import { StrictMode, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { dayOf, monthGrid, onDay, shiftDay, waterMl, weekOf } from "@trackio/core/diary";
+import {
+  dayOf,
+  monthGrid,
+  onDay,
+  shiftDay,
+  shiftMonth,
+  waterMl,
+  weekOf,
+} from "@trackio/core/diary";
 import { goals } from "@trackio/core/goals";
 import { dayFormat, pickLanguage, translator } from "@trackio/core/i18n";
 import { schemeOf, settingsId, settingsOf, type Theme } from "@trackio/core/settings";
@@ -328,16 +336,16 @@ function Calendar({
   today: string;
   onPick: (day: string) => void;
 }) {
-  const [month, setMonth] = useState(day.slice(0, 8) + "01");
+  const [month, setMonth] = useState(shiftMonth(day, 0));
   const grid = monthGrid(month);
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <button aria-label={t("month.previous")} onClick={() => setMonth(shiftDay(month, -1))}>
+        <button aria-label={t("month.previous")} onClick={() => setMonth(shiftMonth(month, -1))}>
           <Icon d="M15 5l-7 7 7 7" />
         </button>
         <span className="font-semibold">{monthName(month)}</span>
-        <button aria-label={t("month.next")} onClick={() => setMonth(shiftDay(month, 31))}>
+        <button aria-label={t("month.next")} onClick={() => setMonth(shiftMonth(month, 1))}>
           <Icon d="M9 5l7 7-7 7" />
         </button>
       </div>

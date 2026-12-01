@@ -15,6 +15,12 @@ export const shiftDay = (day: string, days: number) => {
   return dayOf(date);
 };
 
+export const shiftMonth = (day: string, months: number) => {
+  const date = new Date(`${day.slice(0, 8)}01T00:00`);
+  date.setMonth(date.getMonth() + months);
+  return dayOf(date);
+};
+
 const daysFromMonday = (day: string, length: number) => {
   const start = shiftDay(day, -((new Date(`${day}T00:00`).getDay() + 6) % 7));
   return Array.from({ length }, (_, i) => shiftDay(start, i));
