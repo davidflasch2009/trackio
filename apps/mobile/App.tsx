@@ -85,7 +85,21 @@ import {
   type Theme,
 } from "@trackio/core/settings";
 import { newId } from "@trackio/core/store";
-import { accents, colors, fit, mix, palettes, type } from "@trackio/core/theme";
+import {
+  accents,
+  channels,
+  colors,
+  fit,
+  held,
+  hex,
+  hslMax,
+  hslOf,
+  mix,
+  palettes,
+  tracks,
+  type,
+  type Hsl,
+} from "@trackio/core/theme";
 import {
   dimensions,
   fromUnit,
@@ -145,7 +159,6 @@ function Day() {
   const [today] = useState(() => dayOf(new Date()));
   const [day, setDay] = useState(today);
   const [panel, setPanel] = useState<Panel>(null);
-  const [hex, setHex] = useState("");
   const entries = onDay(docs, day, "water");
   const last = entries.at(-1);
   const water = waterMl(entries);
@@ -419,48 +432,7 @@ function Day() {
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
           {t("accent.title")}
         </Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {accents.map((accent) => (
-            <Pressable
-              key={accent}
-              accessibilityLabel={accent}
-              accessibilityState={{ selected: settings.accent === accent }}
-              onPress={() => save({ accent })}
-              style={{
-                flex: 1,
-                aspectRatio: 1,
-                borderRadius: 999,
-                backgroundColor: accent,
-                borderWidth: settings.accent === accent ? 3 : 0,
-                borderColor: c.ink,
-              }}
-            />
-          ))}
-        </View>
-        <TextInput
-          accessibilityLabel={t("accent.custom")}
-          placeholder={settings.accent}
-          placeholderTextColor={c.dim}
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={7}
-          value={hex}
-          onChangeText={(text) => {
-            setHex(text);
-            if (/^#[0-9a-f]{6}$/i.test(text)) save({ accent: text.toLowerCase() });
-          }}
-          style={[
-            font("body"),
-            ink,
-            {
-              marginTop: 16,
-              borderRadius: 12,
-              backgroundColor: c.surface,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-            },
-          ]}
-        />
+        <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
           {t("nutrients.title")}
         </Text>
@@ -818,6 +790,146 @@ function Segmented<T>({
           </Text>
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+function Accent({
+  color,
+  onPick,
+  c,
+}: {
+  color: string;
+  onPick: (color: string) => void;
+  c: Palette;
+}) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState(() => hslOf(color));
+  const [text, setText] = useState<string>();
+  const hsl = held(state, color);
+  const swatch = (selected: boolean) => ({
+    flex: 1,
+    aspectRatio: 1,
+    borderRadius: 999,
+    borderWidth: selected ? 3 : 0,
+    borderColor: c.ink,
+  });
+  return (
+    <>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {accents.map((accent) => (
+          <Pressable
+            key={accent}
+            accessibilityLabel={accent}
+            accessibilityState={{ selected: color === accent }}
+            onPress={() => onPick(accent)}
+            style={[swatch(color === accent), { backgroundColor: accent }]}
+          />
+        ))}
+        <Pressable
+          accessibilityLabel={t("accent.custom")}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(!open)}
+          style={[
+            swatch(!accents.some((a) => a === color)),
+            { backgroundImage: tracks([0, 100, 50]).hue },
+          ]}
+        />
+      </View>
+      {open && (
+        <View style={{ marginTop: 16, gap: 16 }}>
+          {channels.map((channel, i) => (
+            <Track
+              key={channel}
+              label={t(`accent.${channel}`)}
+              track={tracks(hsl)[channel]}
+              value={hsl[i] ?? 0}
+              max={hslMax[i] ?? 100}
+              onChange={(value) => {
+                const next: Hsl = [...hsl];
+                next[i] = value;
+                setState(next);
+                onPick(hex(next));
+              }}
+            />
+          ))}
+          <TextInput
+            accessibilityLabel={t("accent.custom")}
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={7}
+            value={text ?? color}
+            onChangeText={(value) => {
+              setText(value);
+              if (/^#[0-9a-f]{6}$/i.test(value)) onPick(value.toLowerCase());
+            }}
+            onBlur={() => setText(undefined)}
+            style={fieldStyle(c)}
+          />
+        </View>
+      )}
+    </>
+  );
+}
+
+const thumb = 32;
+
+function Track({
+  label,
+  track,
+  value,
+  max,
+  onChange,
+}: {
+  label: string;
+  track: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const [width, setWidth] = useState(thumb);
+  const [origin, setOrigin] = useState(0);
+  const span = Math.max(width - thumb, 1);
+  const move = (pageX: number, from = origin) =>
+    onChange(Math.round(Math.min(Math.max((pageX - from - thumb / 2) / span, 0), 1) * max));
+  const step = (by: number) => onChange(Math.min(Math.max(value + by, 0), max));
+  const { panHandlers } = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: ({ nativeEvent }) => {
+      const from = nativeEvent.pageX - nativeEvent.locationX;
+      setOrigin(from);
+      move(nativeEvent.pageX, from);
+    },
+    onPanResponderMove: ({ nativeEvent }) => move(nativeEvent.pageX),
+  });
+  return (
+    <View
+      {...panHandlers}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max, now: value }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ nativeEvent }) =>
+        step(nativeEvent.actionName === "increment" ? max / 20 : -max / 20)
+      }
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+      style={{ height: thumb, borderRadius: 999, backgroundImage: track }}
+    >
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          left: (value / max) * span,
+          width: thumb,
+          height: thumb,
+          borderRadius: 999,
+          borderWidth: 3,
+          borderColor: "#fff",
+          boxShadow: "0 1px 4px rgba(0, 0, 0, 0.4)",
+        }}
+      />
     </View>
   );
 }

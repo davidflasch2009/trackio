@@ -73,7 +73,21 @@ import {
   type Theme,
 } from "@trackio/core/settings";
 import { newId } from "@trackio/core/store";
-import { accents, colors, fit, mix, palettes, type } from "@trackio/core/theme";
+import {
+  accents,
+  channels,
+  colors,
+  fit,
+  held,
+  hex,
+  hslMax,
+  hslOf,
+  mix,
+  palettes,
+  tracks,
+  type,
+  type Hsl,
+} from "@trackio/core/theme";
 import {
   dimensions,
   fromUnit,
@@ -429,29 +443,7 @@ function App() {
             onPick={(theme) => save({ theme })}
           />
           <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
-          <div className="grid grid-cols-9 gap-2">
-            {accents.map((accent) => (
-              <button
-                key={accent}
-                className="aspect-square rounded-full outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-ink"
-                style={{ background: accent }}
-                aria-label={accent}
-                aria-pressed={settings.accent === accent}
-                onClick={() => save({ accent })}
-              />
-            ))}
-            <label
-              className={`relative aspect-square rounded-full bg-[conic-gradient(#ff375f,#ff9f0a,#ffd60a,#30d158,#30b0c7,#0a84ff,#bf5af2,#ff375f)] outline-offset-2 has-focus-visible:outline-2 ${accents.some((a) => a === settings.accent) ? "" : "outline-2 outline-ink"}`}
-            >
-              <input
-                type="color"
-                className="absolute inset-0 size-full cursor-pointer opacity-0"
-                aria-label={t("accent.custom")}
-                value={settings.accent}
-                onChange={(event) => save({ accent: event.target.value })}
-              />
-            </label>
-          </div>
+          <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
           <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
           <div className="flex flex-wrap gap-2">
@@ -616,6 +608,75 @@ function Entries({
         </li>
       ))}
     </ul>
+  );
+}
+
+function Accent({ color, onPick }: { color: string; onPick: (color: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState(() => hslOf(color));
+  const [text, setText] = useState<string>();
+  const hsl = held(state, color);
+  const custom = !accents.some((a) => a === color);
+  const pick = (next: Hsl) => {
+    setState(next);
+    onPick(hex(next));
+  };
+  return (
+    <>
+      <div className="grid grid-cols-9 gap-2">
+        {accents.map((accent) => (
+          <button
+            key={accent}
+            className="aspect-square rounded-full outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-ink"
+            style={{ background: accent }}
+            aria-label={accent}
+            aria-pressed={color === accent}
+            onClick={() => onPick(accent)}
+          />
+        ))}
+        <button
+          className={`aspect-square rounded-full bg-[conic-gradient(#ff375f,#ff9f0a,#ffd60a,#30d158,#30b0c7,#0a84ff,#bf5af2,#ff375f)] outline-offset-2 ${custom ? "outline-2 outline-ink" : ""}`}
+          aria-label={t("accent.custom")}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        />
+      </div>
+      {open && (
+        <div className="mt-4 flex flex-col gap-4">
+          {channels.map((channel, i) => (
+            <input
+              key={channel}
+              type="range"
+              className="track"
+              style={{ background: tracks(hsl)[channel] }}
+              aria-label={t(`accent.${channel}`)}
+              min={0}
+              max={hslMax[i]}
+              value={hsl[i]}
+              onChange={(event) => {
+                const next: Hsl = [...hsl];
+                next[i] = Number(event.target.value);
+                pick(next);
+              }}
+            />
+          ))}
+          <input
+            className={field}
+            aria-label={t("accent.custom")}
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={7}
+            value={text ?? color}
+            onChange={(event) => {
+              setText(event.target.value);
+              if (/^#[0-9a-f]{6}$/i.test(event.target.value))
+                onPick(event.target.value.toLowerCase());
+            }}
+            onBlur={() => setText(undefined)}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
