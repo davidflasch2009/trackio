@@ -75,3 +75,20 @@ body {
     font-size: min(2.5vw, 1.45svh);
   }
 }
+
+@layer base {
+  body {
+    user-select: none;
+  }
+  p,
+  dd,
+  input,
+  textarea {
+    user-select: text;
+  }
+  svg,
+  :is(button, label, summary),
+  :is(button, label, summary) :not(input, textarea) {
+    user-select: none;
+  }
+}
