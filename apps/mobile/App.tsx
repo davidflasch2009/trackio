@@ -43,6 +43,7 @@ import {
   activities,
   aims,
   goalsOf,
+  kcalOn,
   profileId,
   sexes,
   targetDimension,
@@ -204,16 +205,7 @@ function Day() {
           >
             {weekday(day)}
           </Text>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
-            <Text style={[font("title"), dim]}>{date(day)}</Text>
-            {day !== today && (
-              <Pressable onPress={() => setDay(today)}>
-                <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>
-                  {t("day.today")}
-                </Text>
-              </Pressable>
-            )}
-          </View>
+          <Text style={[font("title"), dim]}>{date(day)}</Text>
         </View>
 
         <View style={{ alignItems: "center", gap: 32 }}>
@@ -375,6 +367,7 @@ function Day() {
 
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
         <Calendar
+          docs={docs}
           day={day}
           today={today}
           c={c}
@@ -1591,11 +1584,13 @@ function Sheet({
 }
 
 function Calendar({
+  docs,
   day,
   today,
   c,
   onPick,
 }: {
+  docs: Doc<Data>[];
   day: string;
   today: string;
   c: Palette;
@@ -1603,12 +1598,7 @@ function Calendar({
 }) {
   const [month, setMonth] = useState(shiftMonth(day, 0));
   const grid = monthGrid(month);
-  const cell = {
-    width: `${100 / 7}%`,
-    aspectRatio: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  } as const;
+  const cell = { width: `${100 / 7}%`, alignItems: "center", gap: 4, paddingVertical: 4 } as const;
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
@@ -1636,33 +1626,54 @@ function Calendar({
             <Text style={[font("caption"), { color: c.dim }]}>{short(d)}</Text>
           </View>
         ))}
-        {grid.map((d) => (
-          <Pressable key={d} style={cell} onPress={() => onPick(d)}>
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: d === day ? c.accent : undefined,
-              }}
+        {grid
+          .map((d) => kcalOn(docs, d))
+          .map(({ day: d, kcal, goal }) => (
+            <Pressable
+              key={d}
+              style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
+              accessibilityState={{ selected: d === day }}
+              onPress={() => onPick(d)}
             >
-              <Text
-                style={[
-                  font("body"),
-                  {
-                    color:
-                      d === day ? "#ffffff" : d.slice(0, 7) === month.slice(0, 7) ? c.ink : c.dim,
-                    fontWeight: d === today || d === day ? "700" : "400",
-                  },
-                ]}
-              >
-                {Number(d.slice(8))}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
+              <Ring size={40} stroke={3} value={kcal / goal} c={c}>
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: d === day ? c.accent : undefined,
+                  }}
+                >
+                  <Text
+                    style={[
+                      font("body"),
+                      {
+                        color:
+                          d === day
+                            ? "#ffffff"
+                            : d.slice(0, 7) === month.slice(0, 7)
+                              ? c.ink
+                              : c.dim,
+                        fontWeight: d === day ? "600" : "400",
+                      },
+                    ]}
+                  >
+                    {Number(d.slice(8))}
+                  </Text>
+                </View>
+              </Ring>
+              <View
+                style={{
+                  width: 4,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: d === today ? c.accent : undefined,
+                }}
+              />
+            </Pressable>
+          ))}
       </View>
     </>
   );
