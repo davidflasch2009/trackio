@@ -33,6 +33,8 @@ export const type = {
   hero: [57, 64],
 } as const;
 
+export const fit = (text: string, chars: number) => Math.min(1, chars / text.length);
+
 export const mix = (a: string, b: string, t: number) =>
   "#" +
   [1, 3, 5]
