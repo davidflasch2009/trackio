@@ -62,7 +62,7 @@ import {
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
-import { accents, colors, mix, palettes, type } from "@trackio/core/theme";
+import { accents, colors, fit, mix, palettes, type } from "@trackio/core/theme";
 import {
   dimensions,
   fromUnit,
@@ -135,6 +135,7 @@ function App() {
   const weight = latestWeight(docs, day);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
+  const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -210,8 +211,11 @@ function App() {
 
         <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
-            <span className="text-hero font-bold tracking-[-0.035em]">
-              {unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal))}
+            <span
+              className="text-hero font-bold tracking-[-0.035em]"
+              style={{ fontSize: `calc(var(--fs-hero) * ${fit(left, 6)})` }}
+            >
+              {left}
             </span>
             <span className="text-dim">
               {t(eaten.kcal > goals.kcal ? "kcal.over" : "kcal.left", {
@@ -223,10 +227,10 @@ function App() {
           <div className="w-full flex-1">
             <div className="grid grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
               {macros.map((m) => (
-                <div key={m}>
-                  <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between">
+                <div key={m} className="min-w-0">
+                  <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between wide:gap-3">
                     <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
-                    <span>
+                    <span className="truncate">
                       <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
                       <small className="text-caption text-dim">/ {goals[m]} g</small>
                     </span>
@@ -244,7 +248,7 @@ function App() {
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <h3 className="mb-1 text-dim">{t("water.title")}</h3>
-                <p className="text-number font-semibold tracking-[-0.02em] whitespace-nowrap">
+                <p className="truncate text-number font-semibold tracking-[-0.02em]">
                   {unitNumber(language, units, "volume", water)}{" "}
                   <span className="text-body font-normal tracking-normal text-dim">
                     {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
@@ -252,7 +256,7 @@ function App() {
                 </p>
               </div>
               <button
-                className="mb-0.5 grid size-8 place-items-center text-dim disabled:opacity-40"
+                className="mb-0.5 grid size-8 shrink-0 place-items-center text-dim disabled:opacity-40"
                 aria-label={t("water.undo")}
                 disabled={!last}
                 onClick={() => last && void store.remove(last)}
@@ -260,7 +264,7 @@ function App() {
                 <Icon d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
               </button>
               <button
-                className="mb-0.5 grid size-8 place-items-center rounded-full bg-ink text-title text-bg"
+                className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
                 aria-label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
                 onClick={() => void store.put({ day, kind: "water", ml: glass })}
               >
@@ -280,14 +284,14 @@ function App() {
               ))}
             </div>
           </div>
-          <button className="self-start text-left" onClick={() => setPanel("weight")}>
+          <button className="min-w-0 self-start text-left" onClick={() => setPanel("weight")}>
             <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
-            <p className="text-number font-semibold">
+            <p className="truncate text-number font-semibold">
               {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
               <span className="text-body font-normal text-dim">{units.weight}</span>
             </p>
           </button>
-          <div>
+          <div className="min-w-0">
             <h3 className="mb-1 text-dim">
               {t("week.title", { energy: unitText(language, units, "energy", average) })}
             </h3>
@@ -335,11 +339,11 @@ function App() {
             <section key={meal} className="narrow:border-b narrow:border-line narrow:py-3">
               <h2 className="flex items-center gap-2 text-title font-semibold wide:mb-3 wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
                 <button
-                  className="flex flex-1 items-center gap-2 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   onClick={() => setPanel({ meal, step: "list" })}
                 >
-                  {t(`meal.${meal}`)}
-                  <span className="ml-auto text-body font-normal text-dim wide:hidden">
+                  <span className="truncate">{t(`meal.${meal}`)}</span>
+                  <span className="ml-auto shrink-0 text-body font-normal text-dim wide:hidden">
                     {inMeal(meal).length
                       ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
                       : "–"}
@@ -349,7 +353,7 @@ function App() {
                   </span>
                 </button>
                 <button
-                  className="grid size-8 place-items-center rounded-full bg-ink text-title text-bg"
+                  className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
                   aria-label={t("meal.add", { meal: t(`meal.${meal}`) })}
                   onClick={() => setPanel({ meal, step: "add" })}
                 >
@@ -548,8 +552,10 @@ function Entries({
             onClick={() => onPick(doc)}
           >
             <span className="min-w-0 flex-1 truncate">{doc.data.food.name}</span>
-            <span className="text-dim">{unitText(language, units, "mass", doc.data.grams)}</span>
-            <span className="w-20 text-right">
+            <span className="shrink-0 text-dim">
+              {unitText(language, units, "mass", doc.data.grams)}
+            </span>
+            <span className="min-w-20 shrink-0 text-right">
               {unitText(language, units, "energy", nutrientsOf(doc.data.food, doc.data.grams).kcal)}
             </span>
           </button>
@@ -637,7 +643,7 @@ function AddFood({
                 className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
                 onClick={() => pick(item)}
               >
-                <span className="line-clamp-2 min-w-0 flex-1">{item.name}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 break-words">{item.name}</span>
                 <span className="shrink-0 text-dim">{detail(item)}</span>
               </button>
             </li>
@@ -747,7 +753,7 @@ function Amount({
         />
       </label>
       <p className="text-title font-semibold">{unitText(language, units, "energy", n.kcal)}</p>
-      <p className="flex gap-4 text-dim">
+      <p className="flex flex-wrap gap-x-4 text-dim">
         {macros.map((m) => (
           <span key={m}>
             {t(`macro.${m}`)} {Math.round(n[m]).toLocaleString(language)} g
@@ -1116,7 +1122,7 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
       {state.session ? (
         <div className="flex flex-col gap-3">
           <p>
-            <span className="font-semibold">{state.session.email}</span>
+            <span className="font-semibold break-all">{state.session.email}</span>
             {state.syncedAt && (
               <span className="block text-dim">
                 {t("account.synced", { time: clock.format(state.syncedAt) })}
@@ -1242,14 +1248,14 @@ function Sheet({
             {back}
           </button>
         )}
-        <header className="mb-6 flex items-center justify-between">
+        <header className="mb-6 flex items-center justify-between gap-4">
           <h2
-            className={`font-semibold ${back ? "text-number font-bold tracking-[-0.02em]" : "text-heading"}`}
+            className={`line-clamp-2 min-w-0 font-semibold break-words ${back ? "text-number font-bold tracking-[-0.02em]" : "text-heading"}`}
           >
             {title}
           </h2>
           <button
-            className={`grid size-10 place-items-center rounded-full bg-surface text-dim ${back ? "narrow:hidden" : ""}`}
+            className={`grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim ${back ? "narrow:hidden" : ""}`}
             aria-label={t("close")}
             onClick={onClose}
           >
@@ -1361,7 +1367,9 @@ function Ring({
           />
         )}
       </svg>
-      {children && <div className="relative flex flex-col items-center">{children}</div>}
+      {children && (
+        <div className="relative flex flex-col items-center text-center">{children}</div>
+      )}
     </div>
   );
 }
