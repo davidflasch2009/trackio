@@ -104,7 +104,7 @@ test("parseAmount reads a decimal comma or point and rejects blanks and negative
   expect(parseAmount("abc")).toBeUndefined();
 });
 
-test("parseFood needs a name, reads blank nutrients as 0, energy in the chosen unit and rejects text that is no amount", () => {
+test("parseFood needs a name, reads blank macros as 0, leaves blank extras out, energy in the chosen unit and rejects text that is no amount", () => {
   expect(parseFood(" Tea ", { kcal: "1,5", protein: "", carbs: "0.3", fat: "" }, metric)).toEqual({
     name: "Tea",
     per100g: { kcal: 1.5, protein: 0, carbs: 0.3, fat: 0 },
@@ -122,4 +122,14 @@ test("parseFood needs a name, reads blank nutrients as 0, energy in the chosen u
     per100g: { kcal: 0, protein: 0, carbs: 0, fat: 0 },
     source: "barcode:40084107",
   });
+  expect(
+    parseFood(
+      "Tea",
+      { kcal: "1", protein: "", carbs: "", fat: "", fiber: "0,5", iron: " " },
+      metric,
+    )?.per100g,
+  ).toEqual({ kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0.5 });
+  expect(
+    parseFood("Tea", { kcal: "1", protein: "", carbs: "", fat: "", iron: "x" }, metric),
+  ).toBeUndefined();
 });

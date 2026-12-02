@@ -2,7 +2,7 @@ import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
-import { addUp, type Main, type Nutrients } from "./nutrients.ts";
+import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
 import { fromUnit, type Units } from "./units.ts";
 
 export const meals = ["breakfast", "lunch", "dinner", "snacks"] as const;
@@ -79,15 +79,20 @@ export const parseAmount = (text: string) => {
 
 export const parseFood = (
   name: string,
-  per100g: Record<Main, string>,
+  text: { [N in Nutrient]?: string },
   units: Units,
   barcode?: string,
 ): Food | undefined => {
-  const n = (key: Main) => parseAmount(per100g[key] || "0") ?? Number.NaN;
-  const kcal = fromUnit(units, "energy", n("kcal"));
-  const values = { kcal, protein: n("protein"), carbs: n("carbs"), fat: n("fat") };
-  return name.trim() && !Object.values(values).some(Number.isNaN)
-    ? { name: name.trim(), per100g: values, ...(barcode && { source: `barcode:${barcode}` }) }
+  const per100g: Nutrients = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  for (const n of all) {
+    const raw = text[n]?.trim();
+    if (!raw && !main.some((m) => m === n)) continue;
+    const value = parseAmount(raw || "0");
+    if (value === undefined) return undefined;
+    per100g[n] = n === "kcal" ? fromUnit(units, "energy", value) : value;
+  }
+  return name.trim()
+    ? { name: name.trim(), per100g, ...(barcode && { source: `barcode:${barcode}` }) }
     : undefined;
 };
 
