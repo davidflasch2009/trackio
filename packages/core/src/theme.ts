@@ -44,3 +44,47 @@ export const mix = (a: string, b: string, t: number) =>
         .padStart(2, "0"),
     )
     .join("");
+
+export type Hsl = [hue: number, saturation: number, lightness: number];
+
+export const hslMax: Hsl = [360, 100, 100];
+
+export const hex = ([h, s, l]: Hsl) => {
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const v = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return "#" + channel(0) + channel(8) + channel(4);
+};
+
+export const hslOf = (color: string): Hsl => {
+  const channel = (i: number) => parseInt(color.slice(i, i + 2), 16) / 255;
+  const [r, g, b] = [channel(1), channel(3), channel(5)];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  const l = max - d / 2;
+  const s = d && d / (1 - Math.abs(2 * l - 1));
+  const h = !d ? 0 : max === r ? (g - b) / d + 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60) % 360), Math.round(s * 100), Math.round(l * 100)];
+};
+
+const gradient = (stops: Hsl[]) => `linear-gradient(to right, ${stops.map(hex).join(", ")})`;
+
+export const tracks = ([h, s, l]: Hsl) => [
+  gradient([0, 60, 120, 180, 240, 300, 360].map((x): Hsl => [x, s, l])),
+  gradient([
+    [h, 0, l],
+    [h, 100, l],
+  ]),
+  gradient([
+    [h, s, 0],
+    [h, s, 50],
+    [h, s, 100],
+  ]),
+];
+
+export const held = (state: Hsl, color: string) => (hex(state) === color ? state : hslOf(color));
