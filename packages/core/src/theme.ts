@@ -74,17 +74,19 @@ export const hslOf = (color: string): Hsl => {
 
 const gradient = (stops: Hsl[]) => `linear-gradient(to right, ${stops.map(hex).join(", ")})`;
 
-export const tracks = ([h, s, l]: Hsl) => [
-  gradient([0, 60, 120, 180, 240, 300, 360].map((x): Hsl => [x, s, l])),
-  gradient([
+export const channels = ["hue", "saturation", "lightness"] as const;
+
+export const tracks = ([h, s, l]: Hsl) => ({
+  hue: gradient([0, 60, 120, 180, 240, 300, 360].map((x): Hsl => [x, s, l])),
+  saturation: gradient([
     [h, 0, l],
     [h, 100, l],
   ]),
-  gradient([
+  lightness: gradient([
     [h, s, 0],
     [h, s, 50],
     [h, s, 100],
   ]),
-];
+});
 
 export const held = (state: Hsl, color: string) => (hex(state) === color ? state : hslOf(color));

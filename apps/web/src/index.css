@@ -46,6 +46,37 @@
   --page-surface: var(--surface);
 }
 
+.track {
+  appearance: none;
+  height: 2rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.track::-webkit-slider-thumb {
+  appearance: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+.track::-moz-range-thumb {
+  width: 2rem;
+  height: 2rem;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 3px solid #fff;
+  background: transparent;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+.track:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
