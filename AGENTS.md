@@ -19,7 +19,7 @@ There is no desktop app; the web app covers the desktop.
 Every UI string is a key in `@trackio/core/i18n`, in English and German. Everything a user records is a doc in `@trackio/core/store`: saved on the device first, never hard-deleted (a tombstone, for sync), newest `updatedAt` wins. Only the server sets `seq`; a doc without it still has to be pushed.
 
 A feature is done when it works on web and mobile, or the issue says why one is left out.
-Every UI change is checked on a phone and on a desktop: the web app with touch emulation at 390 px and at 1280 px, the native app on a device or simulator.
+Every UI change is checked in the web app with touch emulation at 390 px and at 1280 px. A PR does not wait for a native check: from time to time one session walks through `main` on the emulator and files what it finds as issues. Only one session uses the emulator at a time.
 Add mobile dependencies with `pnpm exec expo install <pkg>` in `apps/mobile`, so they match the Expo SDK.
 
 ## Checks
