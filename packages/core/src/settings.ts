@@ -1,4 +1,5 @@
-import type { Data } from "./diary.ts";
+import type { Data, EntryDoc } from "./diary.ts";
+import type { Key } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { extras, type Extra } from "./nutrients.ts";
 import { accents } from "./theme.ts";
@@ -11,7 +12,11 @@ export type Settings = {
   accent: string;
   hidden: Extra[];
   units: Units;
+  meals: Meal[];
 };
+export type Meal = { id: string; name?: string; removed?: true };
+
+const builtIn = ["breakfast", "lunch", "dinner", "snacks"] as const;
 
 export const settingsId = "settings";
 
@@ -22,6 +27,7 @@ export const settingsOf = (docs: Doc<Data>[]): Settings => {
     theme: "auto",
     accent: accents[0],
     hidden: [],
+    meals: builtIn.map((id) => ({ id })),
     ...saved,
     units: { ...metric, ...saved?.units },
   };
@@ -31,3 +37,27 @@ export const shownExtras = ({ hidden }: Settings) => extras.filter((n) => !hidde
 
 export const schemeOf = (theme: Theme, systemDark: boolean) =>
   theme === "auto" ? (systemDark ? "dark" : "light") : theme;
+
+export const mealsOn = ({ meals }: Settings, foods: EntryDoc<"food">[]) => {
+  const used = new Set(foods.map((doc) => doc.data.meal));
+  return [
+    ...meals.filter((m) => !m.removed || used.has(m.id)).map((m) => m.id),
+    ...[...used].filter((id) => !meals.some((m) => m.id === id)),
+  ];
+};
+
+export const mealName = (t: (key: Key) => string, { meals }: Settings, id: string) => {
+  const name = meals.find((m) => m.id === id)?.name;
+  const known = builtIn.find((b) => b === id);
+  return name || t(known ? `meal.${known}` : "meals.new");
+};
+
+export const moveMeal = (meals: Meal[], from: number, to: number) => {
+  const shown = meals.filter((m) => !m.removed);
+  shown.splice(to, 0, ...shown.splice(from, 1));
+  let next = 0;
+  return meals.map((m) => (m.removed ? m : shown[next++]!));
+};
+
+export const patchMeal = (meals: Meal[], id: string, patch: Partial<Meal>) =>
+  meals.map((m) => (m.id === id ? { ...m, ...patch } : m));
