@@ -136,11 +136,14 @@ in
 
   services.caddy = {
     enable = true;
-    virtualHosts.${domain}.extraConfig = ''
-      encode
-      reverse_proxy /api/* localhost:3000
-      root ${app}/apps/web/dist
-      file_server
-    '';
+    virtualHosts.${domain} = {
+      serverAliases = [ "trackio.anien.me" ];
+      extraConfig = ''
+        encode
+        reverse_proxy /api/* localhost:3000
+        root ${app}/apps/web/dist
+        file_server
+      '';
+    };
   };
 }
