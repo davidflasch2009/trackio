@@ -169,6 +169,7 @@ function Day() {
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
+  const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
   const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
@@ -346,11 +347,27 @@ function Day() {
 
         <View style={{ flexDirection: "row", gap: 32 }}>
           <Pressable style={{ flex: 1 }} onPress={() => setPanel("weight")}>
-            <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
-            <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
-              {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
-              <Text style={[font("body"), dim, { fontWeight: "400" }]}>{units.weight}</Text>
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
+                <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
+                  {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
+                  <Text style={[font("body"), dim, { fontWeight: "400" }]}>{units.weight}</Text>
+                </Text>
+              </View>
+              <Plus label={t("weight.log")} c={c} onPress={() => setPanel("weight")} />
+            </View>
+            <View
+              style={{
+                height: 32,
+                marginTop: 16,
+                borderBottomWidth: 1.5,
+                borderStyle: "dashed",
+                borderColor: c.line,
+              }}
+            >
+              {trend && <Line points={trend.points} color={c.accent} />}
+            </View>
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={[font("body"), dim]}>
@@ -1384,20 +1401,7 @@ function Weight({
         <>
           <View style={{ flexDirection: "row", gap: 8, height: 160, marginTop: 12 }}>
             <View style={{ flex: 1, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}>
-              <Svg
-                viewBox="0 0 1 1"
-                preserveAspectRatio="none"
-                style={{ position: "absolute", width: "100%", height: "100%" }}
-              >
-                <Polyline
-                  points={shown.points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
-                  fill="none"
-                  stroke={c.accent}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </Svg>
+              <Line points={shown.points} color={c.accent} />
               {shown.points.map((p) => (
                 <View
                   key={p.day}
@@ -1919,6 +1923,23 @@ const Round = ({
   >
     {children}
   </Pressable>
+);
+
+const Line = ({ points, color }: { points: { x: number; y: number }[]; color: string }) => (
+  <Svg
+    viewBox="0 0 1 1"
+    preserveAspectRatio="none"
+    style={{ position: "absolute", width: "100%", height: "100%" }}
+  >
+    <Polyline
+      points={points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinejoin="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  </Svg>
 );
 
 const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
