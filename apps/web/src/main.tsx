@@ -10,7 +10,6 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   dayOf,
-  meals,
   monthGrid,
   nutrientsOf,
   onDay,
@@ -25,7 +24,6 @@ import {
   type Data,
   type EntryDoc,
   type Food,
-  type Meal,
 } from "@trackio/core/diary";
 import {
   activities,
@@ -55,6 +53,10 @@ import { importJson, toJson } from "@trackio/core/backup";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
 import {
+  mealName,
+  mealsOn,
+  moveMeal,
+  patchMeal,
   schemeOf,
   settingsId,
   settingsOf,
@@ -62,6 +64,7 @@ import {
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
+import { newId } from "@trackio/core/store";
 import { accents, colors, fit, mix, palettes, type } from "@trackio/core/theme";
 import {
   dimensions,
@@ -111,9 +114,9 @@ type Panel =
   | "settings"
   | "weight"
   | null
-  | { meal: Meal; step: "list" | "add" }
-  | { meal: Meal; step: "new"; name: string }
-  | { meal: Meal; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
+  | { meal: string; step: "list" | "add" }
+  | { meal: string; step: "new"; name: string }
+  | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
 
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
@@ -130,7 +133,9 @@ function App() {
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
   const eaten = total(foods);
-  const inMeal = (meal: Meal) => foods.filter((doc) => doc.data.meal === meal);
+  const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
+  const nameOf = (meal: string) => mealName(t, settings, meal);
+  const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
   const { goals } = goalsOf(docs, day);
@@ -335,14 +340,14 @@ function App() {
         </div>
 
         <main className="mx-4 mt-8 flex flex-col border-t border-line wide:mt-10 wide:mb-16 wide:mx-16 wide:gap-12 wide:border-0">
-          {meals.map((meal) => (
+          {mealsOn(settings, foods).map((meal) => (
             <section key={meal} className="narrow:border-b narrow:border-line narrow:py-3">
               <h2 className="flex items-center gap-2 text-title font-semibold wide:mb-3 wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
                 <button
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   onClick={() => setPanel({ meal, step: "list" })}
                 >
-                  <span className="truncate">{t(`meal.${meal}`)}</span>
+                  <span className="truncate">{nameOf(meal)}</span>
                   <span className="ml-auto shrink-0 text-body font-normal text-dim wide:hidden">
                     {inMeal(meal).length
                       ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
@@ -354,7 +359,7 @@ function App() {
                 </button>
                 <button
                   className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
-                  aria-label={t("meal.add", { meal: t(`meal.${meal}`) })}
+                  aria-label={t("meal.add", { meal: nameOf(meal) })}
                   onClick={() => setPanel({ meal, step: "add" })}
                 >
                   +
@@ -467,6 +472,52 @@ function App() {
               );
             })}
           </div>
+          <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
+          <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
+          <div className="flex flex-col gap-2">
+            {shownMeals.map(({ id }, i) => (
+              <div key={id} className="flex items-center gap-1">
+                <input
+                  className={field}
+                  aria-label={t("food.name")}
+                  defaultValue={nameOf(id)}
+                  onChange={(event) =>
+                    save({ meals: patchMeal(settings.meals, id, { name: event.target.value }) })
+                  }
+                />
+                {(
+                  [
+                    ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                    ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+                  ] as const
+                ).map(([label, d, to, disabled]) => (
+                  <button
+                    key={label}
+                    className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
+                    aria-label={t(label, { meal: nameOf(id) })}
+                    disabled={disabled}
+                    onClick={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                  >
+                    <Icon d={d} />
+                  </button>
+                ))}
+                <button
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
+                  aria-label={t("meals.remove", { meal: nameOf(id) })}
+                  disabled={shownMeals.length === 1}
+                  onClick={() => save({ meals: patchMeal(settings.meals, id, { removed: true }) })}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <button
+            className="mt-3 rounded-full bg-surface px-4 py-2 font-semibold"
+            onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
+          >
+            + {t("meals.add")}
+          </button>
           <Backup today={today} />
         </Sheet>
       )}
@@ -476,7 +527,7 @@ function App() {
         </Sheet>
       )}
       {open?.step === "list" && (
-        <Sheet title={t(`meal.${open.meal}`)} back={weekday(day)} onClose={close}>
+        <Sheet title={nameOf(open.meal)} back={weekday(day)} onClose={close}>
           {inMeal(open.meal).length ? (
             <Entries docs={inMeal(open.meal)} units={units} onPick={edit} />
           ) : (
@@ -486,12 +537,12 @@ function App() {
             className="mt-8 rounded-full bg-ink px-6 py-3 font-semibold text-bg"
             onClick={() => setPanel({ ...open, step: "add" })}
           >
-            + {t("meal.add", { meal: t(`meal.${open.meal}`) })}
+            + {t("meal.add", { meal: nameOf(open.meal) })}
           </button>
         </Sheet>
       )}
       {open?.step === "add" && (
-        <Sheet title={t("meal.add", { meal: t(`meal.${open.meal}`) })} onClose={close}>
+        <Sheet title={t("meal.add", { meal: nameOf(open.meal) })} onClose={close}>
           <AddFood
             docs={docs}
             units={units}
