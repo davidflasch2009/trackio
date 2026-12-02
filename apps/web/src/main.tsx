@@ -160,6 +160,7 @@ function App() {
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
+  const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
   const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
@@ -305,13 +306,32 @@ function App() {
               ))}
             </div>
           </div>
-          <button className="min-w-0 self-start text-left" onClick={() => setPanel("weight")}>
-            <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
-            <p className="truncate text-number font-semibold">
-              {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
-              <span className="text-body font-normal text-dim">{units.weight}</span>
-            </p>
-          </button>
+          <div className="min-w-0">
+            <div className="flex items-end gap-2">
+              <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("weight")}>
+                <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
+                <p className="truncate text-number font-semibold">
+                  {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
+                  <span className="text-body font-normal text-dim">{units.weight}</span>
+                </p>
+              </button>
+              <button
+                className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
+                aria-label={t("weight.log")}
+                onClick={() => setPanel("weight")}
+              >
+                +
+              </button>
+            </div>
+            <button
+              className="relative mt-4 block h-8 w-full border-b-[1.5px] border-dashed border-line wide:mt-3 wide:h-6"
+              tabIndex={-1}
+              aria-hidden
+              onClick={() => setPanel("weight")}
+            >
+              {trend && <Line points={trend.points} />}
+            </button>
+          </div>
           <div className="min-w-0">
             <h3 className="mb-1 text-dim">
               {t("week.title", { energy: unitText(language, units, "energy", average) })}
@@ -997,20 +1017,7 @@ function Weight({
           <div className="relative mt-6 mr-10 h-40 border-y border-line">
             <span className="absolute -top-2.5 -right-10 text-caption text-dim">{shown.hi}</span>
             <span className="absolute -right-10 -bottom-2.5 text-caption text-dim">{shown.lo}</span>
-            <svg
-              viewBox="0 0 1 1"
-              preserveAspectRatio="none"
-              className="absolute inset-0 size-full overflow-visible"
-            >
-              <polyline
-                points={shown.points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth="2"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+            <Line points={shown.points} />
             {shown.points.map((p) => (
               <i
                 key={p.day}
@@ -1039,6 +1046,23 @@ function Weight({
     </>
   );
 }
+
+const Line = ({ points }: { points: { x: number; y: number }[] }) => (
+  <svg
+    viewBox="0 0 1 1"
+    preserveAspectRatio="none"
+    className="absolute inset-0 size-full overflow-visible"
+  >
+    <polyline
+      points={points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
+      fill="none"
+      stroke="var(--accent)"
+      strokeWidth="2"
+      strokeLinejoin="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  </svg>
+);
 
 function Goals({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
   const { profile, suggested, personal } = goalsOf(docs, day);
