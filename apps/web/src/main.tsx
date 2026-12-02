@@ -29,6 +29,7 @@ import {
   activities,
   aims,
   goalsOf,
+  kcalOn,
   profileId,
   sexes,
   targetDimension,
@@ -184,14 +185,7 @@ function App() {
       <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr_auto] wide:overflow-y-auto">
         <header className="px-4 pt-2 wide:px-16 wide:pt-16">
           <h1 className="text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
-          <p className="mt-1 flex items-baseline gap-3 text-title text-dim">
-            {date(day)}
-            {day !== today && (
-              <button className="text-body font-semibold text-accent" onClick={() => setDay(today)}>
-                {t("day.today")}
-              </button>
-            )}
-          </p>
+          <p className="mt-1 text-title text-dim">{date(day)}</p>
           <nav className="-mx-3 mt-6 flex gap-2 narrow:hidden">
             {days.map(({ day: d, kcal, goal }) => (
               <button
@@ -202,6 +196,7 @@ function App() {
               >
                 <Ring size={32} stroke={4} value={kcal / goal} />
                 {short(d)} {Number(d.slice(8))}
+                <Today on={d === today} />
               </button>
             ))}
             <button
@@ -385,6 +380,7 @@ function App() {
       {panel === "calendar" && (
         <Sheet title={t("day.calendar")} onClose={close}>
           <Calendar
+            docs={docs}
             day={day}
             today={today}
             onPick={(d) => {
@@ -1320,10 +1316,12 @@ function Sheet({
 }
 
 function Calendar({
+  docs,
   day,
   today,
   onPick,
 }: {
+  docs: Doc<Data>[];
   day: string;
   today: string;
   onPick: (day: string) => void;
@@ -1347,15 +1345,25 @@ function Calendar({
             {short(d)}
           </span>
         ))}
-        {grid.map((d) => (
-          <button
-            key={d}
-            className={`aspect-square rounded-full ${d === day ? "bg-accent font-semibold text-white" : d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"} ${d === today ? "font-bold" : ""}`}
-            onClick={() => onPick(d)}
-          >
-            {Number(d.slice(8))}
-          </button>
-        ))}
+        {grid
+          .map((d) => kcalOn(docs, d))
+          .map(({ day: d, kcal, goal }) => (
+            <button
+              key={d}
+              className={`flex flex-col items-center gap-1 py-1 ${d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"}`}
+              aria-current={d === day ? "date" : undefined}
+              onClick={() => onPick(d)}
+            >
+              <Ring size={40} stroke={3} value={kcal / goal}>
+                <span
+                  className={`grid size-7 place-items-center rounded-full ${d === day ? "bg-accent font-semibold text-white" : ""}`}
+                >
+                  {Number(d.slice(8))}
+                </span>
+              </Ring>
+              <Today on={d === today} />
+            </button>
+          ))}
       </div>
     </>
   );
@@ -1424,6 +1432,10 @@ function Ring({
     </div>
   );
 }
+
+const Today = ({ on }: { on: boolean }) => (
+  <i className={`size-1 rounded-full ${on ? "bg-accent" : ""}`} />
+);
 
 const Bar = ({ value, color }: { value: number; color: string }) => (
   <div className="h-2 rounded-sm bg-line">

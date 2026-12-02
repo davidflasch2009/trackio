@@ -3,7 +3,6 @@ type Message = string | Plural;
 
 const en = {
   close: "Close",
-  "day.today": "Today",
   "day.calendar": "Calendar",
   "month.previous": "Previous month",
   "month.next": "Next month",
@@ -162,7 +161,6 @@ export type Key = keyof typeof en;
 
 const de: Record<Key, Message> = {
   close: "Schließen",
-  "day.today": "Heute",
   "day.calendar": "Kalender",
   "month.previous": "Voriger Monat",
   "month.next": "Nächster Monat",
