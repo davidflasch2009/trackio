@@ -219,7 +219,7 @@ function App() {
         <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
             <span
-              className="text-hero font-bold tracking-[-0.035em]"
+              className="text-hero font-bold tracking-[-0.035em] select-text"
               style={{ fontSize: `calc(var(--fs-hero) * ${fit(left, 6)})` }}
             >
               {left}
@@ -237,7 +237,7 @@ function App() {
                 <div key={m} className="min-w-0">
                   <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between wide:gap-3">
                     <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
-                    <span className="truncate">
+                    <span className="truncate select-text">
                       <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
                       <small className="text-caption text-dim">/ {goals[m]} g</small>
                     </span>
