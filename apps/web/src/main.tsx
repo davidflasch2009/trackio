@@ -52,7 +52,14 @@ import {
 import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
-import { extras, main, nutrientText, type Nutrients } from "@trackio/core/nutrients";
+import {
+  extras,
+  main,
+  nutrients,
+  nutrientText,
+  type Nutrient,
+  type Nutrients,
+} from "@trackio/core/nutrients";
 import {
   mealName,
   mealsOn,
@@ -723,8 +730,20 @@ function NewFood({
 }) {
   const code = barcodeOf(initial);
   const [name, setName] = useState(code ? "" : initial);
-  const [values, setValues] = useState({ kcal: "", protein: "", carbs: "", fat: "" });
+  const [values, setValues] = useState<{ [N in Nutrient]?: string }>({});
   const food = parseFood(name, values, units, code);
+  const input = (n: Nutrient, label: string) => (
+    <label key={n} className="flex flex-col gap-1 text-caption text-dim">
+      {label}
+      <input
+        inputMode="decimal"
+        className={`${field} text-body text-ink`}
+        placeholder={main.some((m) => m === n) ? "0" : "–"}
+        value={values[n] ?? ""}
+        onChange={(event) => setValues({ ...values, [n]: event.target.value })}
+      />
+    </label>
+  );
   return (
     <form
       className="flex flex-col gap-3"
@@ -743,19 +762,17 @@ function NewFood({
       />
       <h3 className="mt-3 text-dim">{t("food.per100g")}</h3>
       <div className="grid grid-cols-2 gap-3">
-        {main.map((n) => (
-          <label key={n} className="flex flex-col gap-1 text-caption text-dim">
-            {n === "kcal" ? units.energy : `${t(`macro.${n}`)} (g)`}
-            <input
-              inputMode="decimal"
-              className={`${field} text-body text-ink`}
-              placeholder="0"
-              value={values[n]}
-              onChange={(event) => setValues({ ...values, [n]: event.target.value })}
-            />
-          </label>
-        ))}
+        {main.map((n) => input(n, n === "kcal" ? units.energy : `${t(`macro.${n}`)} (g)`))}
       </div>
+      <details className="[&[open]>summary>svg]:rotate-90">
+        <summary className="flex cursor-pointer list-none items-center gap-1 text-dim [&::-webkit-details-marker]:hidden">
+          {t("food.more")}
+          <Icon d="M9 6l6 6-6 6" size={16} />
+        </summary>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {extras.map((n) => input(n, `${t(`nutrient.${n}`)} (${nutrients[n].unit})`))}
+        </div>
+      </details>
       <button className={`mt-3 self-start ${primary}`} disabled={!food}>
         {t("food.add")}
       </button>
