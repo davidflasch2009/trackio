@@ -3305,7 +3305,7 @@ function Sheet({
         role="dialog"
         aria-modal
         aria-label={title}
-        className={`sheet ${side === "left" ? "wide:col-start-1" : "pane wide:col-start-2"} mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:row-start-1 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
+        className={`sheet ${side === "left" ? "wide:col-start-1" : "pane wide:col-start-2"} relative mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:row-start-1 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
         onClick={(event) => event.stopPropagation()}
       >
         {back && (
