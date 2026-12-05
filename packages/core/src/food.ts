@@ -31,10 +31,13 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
   const column = language === "de" ? 1 : 2;
   return rows
     .flatMap((row) => {
-      const text = fold(row[column]);
-      return words.every((word) => text.includes(word))
-        ? [{ row, rank: (text.startsWith(first) ? 0 : 1000) + text.length }]
-        : [];
+      const ranks = [row[column], row[column === 1 ? 2 : 1]].flatMap((name) => {
+        const text = fold(name);
+        return words.every((word) => text.includes(word))
+          ? [(text.startsWith(first) ? 0 : 1000) + text.length]
+          : [];
+      });
+      return ranks.length ? [{ row, rank: Math.min(...ranks) }] : [];
     })
     .sort((a, b) => a.rank - b.rank)
     .slice(0, limit)
@@ -91,8 +94,28 @@ export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | un
       ? Number(raw) * fromGrams[nutrients[nutrient].unit]
       : undefined;
   };
-  return Number.isFinite(kcal) ? { name, per100g: per100g(value), source } : undefined;
+  const product = record(record(body).product);
+  const serving = Number(product.serving_quantity);
+  const liquid = [product.serving_quantity_unit, product.product_quantity_unit].includes("ml");
+  return Number.isFinite(kcal)
+    ? {
+        name,
+        per100g: per100g(value),
+        source,
+        ...(serving > 0 && { serving: Number(serving.toPrecision(3)) }),
+        ...(liquid && { liquid: true as const }),
+      }
+    : undefined;
 };
+
+export const amountDimension = (food: Food) => (food.liquid ? "volume" : "mass");
+
+export const quickAmounts = (food: Food) => [
+  ...new Set([
+    ...(food.serving ? [food.serving] : []),
+    ...(food.liquid ? [250, 330, 500] : [50, 100, 150, 200]),
+  ]),
+];
 
 export const parseOffProduct = (code: string, body: unknown) => {
   const product = record(record(body).product);
@@ -116,6 +139,8 @@ const get = async (url: string, request: Request): Promise<unknown> => {
 
 export const offMinLength = 3;
 
+const foodFields = "nutriments,serving_quantity,serving_quantity_unit,product_quantity_unit";
+
 const productUrl = (code: string, fields: string) =>
   `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fields}`;
 
@@ -128,7 +153,7 @@ export const searchOff = async (
   if (code) {
     const food = parseOffProduct(
       code,
-      await get(productUrl(code, "product_name,brands,nutriments"), request),
+      await get(productUrl(code, `product_name,brands,${foodFields}`), request),
     );
     return food ? [food] : [];
   }
@@ -170,4 +195,4 @@ export const searchOnline = async (
 };
 
 export const offFood = async (hit: OffHit, request: Request = fetch) =>
-  parseOffFood(hit, await get(productUrl(hit.source.slice(4), "nutriments"), request));
+  parseOffFood(hit, await get(productUrl(hit.source.slice(4), foodFields), request));
