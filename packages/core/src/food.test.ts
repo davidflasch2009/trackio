@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   offFood,
+  quickAmounts,
   parseOffFood,
   parseOffHits,
   searchBls,
@@ -24,7 +25,7 @@ const rows = [
   row("K1", "Käse Gouda", "Cheese gouda", 356, 25, null, 28, 0, null, 18.7),
 ];
 
-test("searchBls matches every word, umlaut-insensitive, prefix matches and short names first; a missing main value is 0, a missing extra is left out", () => {
+test("searchBls matches every word in either language, umlaut-insensitive, prefix matches and short names first; a missing main value is 0, a missing extra is left out", () => {
   expect(searchBls(rows, "apfel", "de").map((food) => food.name)).toEqual([
     "Apfelsaft",
     "Apfel roh",
@@ -38,6 +39,8 @@ test("searchBls matches every word, umlaut-insensitive, prefix matches and short
     },
   ]);
   expect(searchBls(rows, "apple raw", "en").map((food) => food.name)).toEqual(["Apple raw"]);
+  expect(searchBls(rows, "apfel roh", "en").map((food) => food.name)).toEqual(["Apple raw"]);
+  expect(searchBls(rows, "cheese", "de").map((food) => food.name)).toEqual(["Käse Gouda"]);
   expect(searchBls(rows, "  ", "de")).toEqual([]);
   expect(searchBls(rows, "apfel", "de", 1)).toHaveLength(1);
 });
@@ -104,6 +107,15 @@ test("parseOffFood reads kcal or kJ, converts grams to each nutrient's unit, rou
     carbs: 0,
     fat: 0,
   });
+  expect(
+    parseOffFood(hit, {
+      product: {
+        nutriments: { "energy-kcal_100g": 42 },
+        serving_quantity: "330",
+        product_quantity_unit: "ml",
+      },
+    }),
+  ).toMatchObject({ serving: 330, liquid: true });
   expect(parseOffFood(hit, product({}))).toBeUndefined();
   expect(parseOffFood(hit, { status: 0 })).toBeUndefined();
 });
@@ -181,4 +193,11 @@ test("searchOnline puts valid products from our server before Open Food Facts an
   await searchOnline("40084107", "de", "https://srv", request);
   await searchOnline("hafer", "de", undefined, request);
   expect(urls.some((url) => url.startsWith("https://srv"))).toBe(false);
+});
+
+test("quickAmounts offer a known serving first, millilitres for drinks", () => {
+  const food = { name: "Cola", per100g: { kcal: 42, protein: 0, carbs: 10.6, fat: 0 } };
+  expect(quickAmounts(food)).toEqual([50, 100, 150, 200]);
+  expect(quickAmounts({ ...food, serving: 330, liquid: true })).toEqual([330, 250, 500]);
+  expect(quickAmounts({ ...food, serving: 100 })).toEqual([100, 50, 150, 200]);
 });
