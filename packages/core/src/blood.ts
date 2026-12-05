@@ -259,13 +259,3 @@ export const history = (docs: Doc<Data>[], id: MarkerId) => {
     })),
   };
 };
-
-export const parseDay = (text: string) => {
-  const day = text.trim();
-  const date = new Date(`${day}T00:00`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
-    !Number.isNaN(date.getTime()) &&
-    date.getDate() === Number(day.slice(8))
-    ? day
-    : undefined;
-};

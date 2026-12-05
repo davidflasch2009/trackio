@@ -17,6 +17,12 @@ const checkin = (day: string, status: CheckIn["status"], energy?: number): Doc<D
   data: { kind: "checkin", day, status, scales: { energy }, plan: {} },
 });
 
+const stress = (day: string, value: number): Doc<Data> => ({
+  id: checkinId(day),
+  updatedAt: 1,
+  data: { kind: "checkin", day, status: "done", scales: { stress: value }, plan: {} },
+});
+
 const weighIn = (day: string): Doc<Data> => ({
   id: `weight:${day}`,
   updatedAt: 1,
@@ -51,11 +57,6 @@ test("scaleHistory places done check-ins on one shared axis, scaled 1â€“10 to 0â
     { day: "2026-11-22", value: 1, x: 0.5, y: 0 },
     { day: "2026-12-06", value: 8, x: 1, y: 7 / 9 },
   ]);
-  const stress = (day: string, value: number): Doc<Data> => ({
-    id: checkinId(day),
-    updatedAt: 1,
-    data: { kind: "checkin", day, status: "done", scales: { stress: value }, plan: {} },
-  });
   expect(scaleHistory([stress("2026-11-29", 10)], "stress")).toEqual([
     { day: "2026-11-29", value: 10, x: 0.5, y: 0 },
   ]);

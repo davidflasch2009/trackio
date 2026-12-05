@@ -58,9 +58,10 @@ export const pendingCheckin = (docs: Doc<Data>[], now: Date, weekday: number) =>
 export const doneCheckins = (docs: Doc<Data>[]) =>
   checkinsOf(docs).filter((c) => c.status === "done");
 
+const level = (value: number) => (value - 1) / (ratings.length - 1);
+
 export const scaleHistory = (docs: Doc<Data>[], scale: (typeof scales)[number]) => {
   const done = doneCheckins(docs);
-  const y = (value: number) => (value - 1) / (ratings.length - 1);
   return done.flatMap((c, i) => {
     const value = c.scales[scale];
     return value === undefined
@@ -70,7 +71,7 @@ export const scaleHistory = (docs: Doc<Data>[], scale: (typeof scales)[number]) 
             day: c.day,
             value,
             x: done.length > 1 ? i / (done.length - 1) : 0.5,
-            y: lowIsGood.includes(scale) ? 1 - y(value) : y(value),
+            y: lowIsGood.includes(scale) ? 1 - level(value) : level(value),
           },
         ];
   });
