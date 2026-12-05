@@ -77,6 +77,14 @@ import {
   type WeighIn,
 } from "@trackio/core/weight";
 import {
+  healthId,
+  healthOn,
+  parseClocks,
+  sleptHours,
+  statuses,
+  type Health,
+} from "@trackio/core/health";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -169,6 +177,7 @@ type Panel =
   | "digestion"
   | "nutrients"
   | "nutrientInfo"
+  | "health"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -209,6 +218,13 @@ function Day() {
   const weight = weekTrend(docs, day);
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
+  const health = healthOn(docs, day);
+  const slept = health.sleepHours ?? sleptHours(health);
+  const healthLine = [
+    slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
+    health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
+    health.status && t(`health.${health.status}`),
+  ].filter(Boolean);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -458,6 +474,15 @@ function Day() {
           </Pressable>
           <Plus label={t("bowel.log")} c={c} onPress={() => setPanel("digestion")} />
         </View>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setPanel("health")}>
+            <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("health.title")}</Text>
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
+            </Text>
+          </Pressable>
+          <Plus label={t("health.log")} c={c} onPress={() => setPanel("health")} />
+        </View>
       </ScrollView>
 
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
@@ -654,6 +679,9 @@ function Day() {
       </Sheet>
       <Sheet open={panel === "digestion"} title={t("bowel.title")} c={c} onClose={close}>
         <Digestion docs={docs} day={day} c={c} />
+      </Sheet>
+      <Sheet open={panel === "health"} title={t("health.title")} c={c} onClose={close}>
+        <HealthForm key={day} health={health} units={units} c={c} />
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -1371,6 +1399,150 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+function HealthForm({ health, units, c }: { health: Health; units: Units; c: Palette }) {
+  const put = (patch: Partial<Health>) =>
+    void store.put({ ...health, ...patch }, healthId(health.day));
+  const slept = sleptHours(health);
+  const heading = (text: string) => (
+    <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
+  );
+  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+  const chip = (selected: boolean) => ({
+    backgroundColor: selected ? c.ink : c.surface,
+    borderRadius: 999,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  });
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("health.sleep")}</Text>
+      <View style={grid}>
+        <TextField
+          label={t("health.bed")}
+          value={health.bed}
+          parse={parseClock}
+          c={c}
+          onChange={(bed) => put({ bed })}
+        />
+        <TextField
+          label={t("health.wake")}
+          value={health.wake}
+          parse={parseClock}
+          c={c}
+          onChange={(wake) => put({ wake })}
+        />
+        <NumberField
+          label={t("health.hours")}
+          units={units}
+          value={health.sleepHours}
+          {...(slept !== undefined && { placeholder: Math.round(slept * 10) / 10 })}
+          onChange={(sleepHours) => put({ sleepHours })}
+          c={c}
+        />
+        <NumberField
+          label={t("health.score")}
+          units={units}
+          value={health.sleepScore}
+          onChange={(sleepScore) => put({ sleepScore })}
+          c={c}
+        />
+      </View>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("health.rested")}</Text>
+      <View style={{ flexDirection: "row", gap: 4 }}>
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <Pressable
+            key={n}
+            accessibilityState={{ selected: health.rested === n }}
+            onPress={() => put({ rested: health.rested === n ? undefined : n })}
+            style={[chip(health.rested === n), { flex: 1, aspectRatio: 1 }]}
+          >
+            <Text style={[font("body"), { color: health.rested === n ? c.bg : c.dim }]}>{n}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {heading(t("health.steps"))}
+      <View style={grid}>
+        <NumberField
+          label={t("health.steps")}
+          units={units}
+          value={health.steps}
+          onChange={(steps) => put({ steps })}
+          c={c}
+        />
+      </View>
+      {heading(t("health.status"))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {statuses.map((s) => (
+          <Pressable
+            key={s}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: health.status === s }}
+            onPress={() => put({ status: health.status === s ? undefined : s })}
+            style={[chip(health.status === s), { paddingHorizontal: 12, paddingVertical: 6 }]}
+          >
+            <Text style={[font("caption"), { color: health.status === s ? c.bg : c.dim }]}>
+              {t(`health.${s}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextField
+        label={t("health.symptoms")}
+        value={health.symptoms}
+        parse={(text) => text.trim()}
+        c={c}
+        onChange={(symptoms) => put({ symptoms })}
+      />
+      <TextField
+        label={t("health.medication")}
+        value={health.medication}
+        parse={(text) => text.trim()}
+        c={c}
+        onChange={(medication) => put({ medication })}
+      />
+      <TextField
+        label={t("health.caffeine")}
+        value={health.caffeine?.join(", ")}
+        parse={(text) => parseClocks(text)?.join(", ")}
+        c={c}
+        onChange={(text) => put({ caffeine: text ? parseClocks(text) : undefined })}
+      />
+    </View>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  c,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  c: Palette;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={text}
+        onChangeText={(next) => {
+          setText(next);
+          const parsed = next.trim() ? parse(next) : undefined;
+          if (parsed || !next.trim()) onChange(parsed);
+        }}
+        style={[fieldStyle(c), { color: invalid ? colors.danger : c.ink }]}
+      />
     </View>
   );
 }
