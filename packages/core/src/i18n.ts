@@ -117,6 +117,8 @@ const en = {
   "water.remove": "Remove {entry}",
   "urine.title": "Urine check",
   "urine.hint": "Log amount and colour next to your drinks, to tell water retention from flushing.",
+  "urine.off": "Off",
+  "urine.on": "On",
   "urine.entry": "Urine: {amount}, {color}",
   "urine.log": "Log check",
   "urine.amount": "Amount",
@@ -484,6 +486,8 @@ const de: Record<Key, Message> = {
   "urine.title": "Urin-Check",
   "urine.hint":
     "Menge und Farbe neben den Getränken eintragen, um Wassereinlagerung von Ausschwemmen zu unterscheiden.",
+  "urine.off": "Aus",
+  "urine.on": "An",
   "urine.entry": "Urin: {amount}, {color}",
   "urine.log": "Check eintragen",
   "urine.amount": "Menge",

@@ -720,13 +720,12 @@ function App() {
           </button>
           <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
-          <button
-            className={chip}
-            aria-pressed={settings.urineCheck}
-            onClick={() => save({ urineCheck: !settings.urineCheck })}
-          >
-            {t("urine.title")}
-          </button>
+          <Segmented
+            options={[false, true]}
+            value={settings.urineCheck}
+            label={(on) => t(on ? "urine.on" : "urine.off")}
+            onPick={(urineCheck) => save({ urineCheck })}
+          />
           <Summary today={today} />
           <h3 className="mt-8 mb-3 text-dim">{t("checkin.day")}</h3>
           <Segmented
@@ -3133,8 +3132,8 @@ function Backup({ today }: { today: string }) {
 
   return (
     <>
-      <h3 className="mt-8 mb-3 text-dim">{t("data.title")}</h3>
-      <p className="mb-3 text-dim">{t("data.hint")}</p>
+      <h3 className="mt-8 mb-1 text-dim">{t("data.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("data.hint")}</p>
       <div className="flex flex-wrap gap-3">
         <button className={primary} onClick={download}>
           {t("data.export")}
