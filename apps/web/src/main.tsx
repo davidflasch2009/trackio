@@ -1476,7 +1476,7 @@ function BloodForm({
         <div className="flex flex-col gap-1 text-caption text-dim">
           {t("blood.day")}
           <button
-            className={`${field} text-left text-ink`}
+            className={`${field} text-left text-body text-ink`}
             aria-expanded={picking}
             onClick={() => setPicking(!picking)}
           >
@@ -2167,11 +2167,9 @@ function Onboarding({
           <span className="text-caption text-dim">
             {t("onboarding.step", { step: step + 1, steps: steps.length })}
           </span>
-          {!last && (
-            <button className="text-dim" onClick={finish}>
-              {t("onboarding.skip")}
-            </button>
-          )}
+          <button className={`text-dim ${last ? "invisible" : ""}`} onClick={finish}>
+            {t("onboarding.skip")}
+          </button>
         </div>
         {step === 0 && (
           <>
