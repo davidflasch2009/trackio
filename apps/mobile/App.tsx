@@ -10,6 +10,12 @@ import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
+import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+  type GlassViewProps,
+} from "expo-glass-effect";
 import { shareAsync } from "expo-sharing";
 import {
   Animated,
@@ -28,12 +34,13 @@ import {
   View,
   useColorScheme,
   type PressableProps,
+  type PressableStateCallbackType,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
   clockOn,
   pickDay,
@@ -290,11 +297,27 @@ type MealPanel = { meal: string; back?: MealPanel } & (
   | { step: "recipe"; id: string; draft?: Recipe }
   | { step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> }
 );
-type Palette = (typeof palettes)["light"] & { accent: string };
+type Palette = (typeof palettes)["light"] & { accent: string; scheme: "light" | "dark" };
 
+const liquid = Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 const Tap = ({ style, ...props }: PressableProps & { style?: StyleProp<ViewStyle> }) => (
   <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: 0.55 }]} />
 );
+const squeeze = ({ pressed }: PressableStateCallbackType) =>
+  pressed && { transform: [{ scale: 0.94 }] };
+const tools = [
+  ["blood.title", "blood", "M8.5 3h7M10 3v15a2 2 0 0 0 4 0V3M10 12h4"],
+  [
+    "settings.title",
+    "settings",
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z",
+  ],
+  [
+    "profile.title",
+    "profile",
+    "M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5",
+  ],
+] as const;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
@@ -315,7 +338,7 @@ function Day() {
   const settings = settingsOf(docs);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, useColorScheme() === "dark");
-  const c = { ...palettes[scheme], accent: settings.accent };
+  const c = { ...palettes[scheme], accent: settings.accent, scheme };
   const insets = useSafeAreaInsets();
   const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
   const today = dayOf(now);
@@ -404,41 +427,17 @@ function Day() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }} {...swipe.panHandlers}>
+    <View style={{ flex: 1, backgroundColor: c.bg }} {...swipe.panHandlers}>
       <ScrollView
         contentContainerStyle={{
-          paddingTop: 16,
+          paddingTop: insets.top + 68,
           paddingBottom: insets.bottom + 64,
           paddingHorizontal: 16,
           gap: 32,
         }}
       >
         <View>
-          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-            {ai && coaching && (
-              <Round label={t("coach.title")} c={c} onPress={() => setPanel("coach")}>
-                <Icon c={c.dim} d={chatIcon} />
-              </Round>
-            )}
-            <Round label={t("blood.title")} c={c} onPress={() => setPanel("blood")}>
-              <Icon c={c.dim} d="M8.5 3h7M10 3v15a2 2 0 0 0 4 0V3M10 12h4" />
-            </Round>
-            <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
-              <Icon
-                c={c.dim}
-                d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
-              />
-            </Round>
-            <Round label={t("profile.title")} c={c} onPress={() => setPanel("profile")}>
-              <Icon
-                c={c.dim}
-                d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5"
-              />
-            </Round>
-          </View>
-          <Text
-            style={[font("day"), ink, { fontWeight: "700", letterSpacing: -1.4, marginTop: 8 }]}
-          >
+          <Text style={[font("day"), ink, { fontWeight: "700", letterSpacing: -1.4 }]}>
             {weekday(day)}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
@@ -730,6 +729,39 @@ function Day() {
           </Text>
         </Tap>
       </ScrollView>
+      <EdgeFade top={insets.top} c={c} />
+      <Glass
+        c={c}
+        isInteractive
+        style={{
+          position: "absolute",
+          top: insets.top + 8,
+          right: 16,
+          flexDirection: "row",
+          borderRadius: 22,
+          paddingHorizontal: 4,
+        }}
+      >
+        {ai && coaching && (
+          <Tap
+            accessibilityLabel={t("coach.title")}
+            onPress={() => setPanel("coach")}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon c={c.ink} d={chatIcon} />
+          </Tap>
+        )}
+        {tools.map(([label, tool, d]) => (
+          <Tap
+            key={tool}
+            accessibilityLabel={t(label)}
+            onPress={() => setPanel(tool)}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon c={c.ink} d={d} />
+          </Tap>
+        ))}
+      </Glass>
 
       {coaching && (
         <Sheet open={panel === "coach"} title={t("coach.title")} c={c} onClose={close}>
@@ -1075,6 +1107,12 @@ function Day() {
         open={open?.step === "list"}
         title={open ? nameOf(open.meal) : ""}
         back={weekday(day)}
+        action={
+          open && {
+            label: `+ ${t("meal.add", { meal: nameOf(open.meal) })}`,
+            onPress: () => setPanel({ meal: open.meal, step: "add", back: open }),
+          }
+        }
         c={c}
         onClose={close}
       >
@@ -1095,23 +1133,6 @@ function Day() {
           />
         ) : (
           <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
-        )}
-        {open && (
-          <Tap
-            onPress={() => setPanel({ meal: open.meal, step: "add", back: open })}
-            style={{
-              alignSelf: "flex-start",
-              marginTop: 32,
-              borderRadius: 999,
-              backgroundColor: c.ink,
-              paddingHorizontal: 24,
-              paddingVertical: 12,
-            }}
-          >
-            <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>
-              + {t("meal.add", { meal: nameOf(open.meal) })}
-            </Text>
-          </Tap>
         )}
       </Sheet>
       <Sheet
@@ -2933,7 +2954,7 @@ function Onboarding({
         contentContainerStyle={{
           padding: 16,
           paddingTop: insets.top + 24,
-          paddingBottom: insets.bottom + 48,
+          paddingBottom: insets.bottom + 96,
           gap: 12,
         }}
       >
@@ -3066,22 +3087,31 @@ function Onboarding({
         {(name === "diet" || name === "eating" || name === "health") && (
           <About profile={profile} part={name} c={c} />
         )}
-        <View style={{ flexDirection: "row", gap: 12, marginTop: 32 }}>
-          {step > 0 && (
-            <Button
-              label={t("onboarding.back")}
-              kind="secondary"
-              c={c}
-              onPress={() => setStep(step - 1)}
-            />
-          )}
-          <Button
-            label={t(last ? "onboarding.finish" : "onboarding.next")}
-            c={c}
-            onPress={() => (last ? finish() : setStep(step + 1))}
-          />
-        </View>
       </ScrollView>
+      <EdgeFade top={insets.top} c={c} />
+      <View
+        style={{
+          position: "absolute",
+          left: 16,
+          right: 16,
+          bottom: insets.bottom + 8,
+          flexDirection: "row",
+          justifyContent: "space-between",
+        }}
+      >
+        {step > 0 ? (
+          <Round label={t("onboarding.back")} c={c} onPress={() => setStep(step - 1)}>
+            <Icon c={c.ink} d="M15 5l-7 7 7 7" />
+          </Round>
+        ) : (
+          <View />
+        )}
+        <Prominent
+          label={t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
+          c={c}
+          onPress={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
+        />
+      </View>
     </Modal>
   );
 }
@@ -4476,6 +4506,7 @@ function Sheet({
   title,
   back,
   autosave,
+  action,
   c,
   onBack,
   onClose,
@@ -4485,6 +4516,7 @@ function Sheet({
   title: string;
   back?: string;
   autosave?: boolean;
+  action?: { label: string; onPress: () => void };
   c: Palette;
   onBack?: () => void;
   onClose: () => void;
@@ -4499,25 +4531,34 @@ function Sheet({
   if (back && !onBack)
     return (
       <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
-        <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 16, padding: 16 }}>
-          <Tap
-            onPress={onClose}
-            style={{ flexDirection: "row", alignItems: "center", marginLeft: -4 }}
+        <View style={{ flex: 1, backgroundColor: c.bg }}>
+          <ScrollView
+            contentContainerStyle={{
+              paddingTop: insets.top + 68,
+              paddingHorizontal: 16,
+              paddingBottom: insets.bottom + 96,
+            }}
           >
-            <Icon c={c.accent} d="M15 5l-7 7 7 7" />
-            <Text style={[font("body"), { color: c.accent }]}>{back}</Text>
-          </Tap>
-          <Text
-            numberOfLines={2}
-            style={[
-              font("number"),
-              { color: c.ink, fontWeight: "700", marginTop: 16, marginBottom: 24 },
-            ]}
-          >
-            {title}
-          </Text>
-          {note}
-          {children}
+            <Text
+              numberOfLines={2}
+              style={[font("number"), { color: c.ink, fontWeight: "700", marginBottom: 24 }]}
+            >
+              {title}
+            </Text>
+            {note}
+            {children}
+          </ScrollView>
+          <EdgeFade top={insets.top} c={c} />
+          <View style={{ position: "absolute", top: insets.top + 8, left: 16 }}>
+            <Round label={back} c={c} onPress={onClose}>
+              <Icon c={c.ink} d="M15 5l-7 7 7 7" />
+            </Round>
+          </View>
+          {action && (
+            <View style={{ position: "absolute", left: 16, right: 16, bottom: insets.bottom + 8 }}>
+              <Prominent label={action.label} c={c} onPress={action.onPress} />
+            </View>
+          )}
         </View>
         <UndoBar c={c} />
       </Modal>
@@ -4535,14 +4576,17 @@ function Sheet({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <Tap style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
-        <View
+        <Glass
+          c={c}
+          solid={c.bg}
           style={{
+            margin: 8,
+            marginTop: 0,
             maxHeight: "85%",
-            backgroundColor: c.bg,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
+            borderRadius: 40,
+            overflow: "hidden",
             padding: 24,
-            paddingBottom: insets.bottom + 48,
+            paddingBottom: Math.max(insets.bottom - 8, 0) + 24,
           }}
         >
           {back && onBack && (
@@ -4569,16 +4613,16 @@ function Sheet({
               {title}
             </Text>
             <Round label={t("close")} c={c} onPress={onClose}>
-              <Icon c={c.dim} d="M6 6l12 12M18 6 6 18" />
+              <Icon c={c.ink} d="M6 6l12 12M18 6 6 18" />
             </Round>
           </View>
           {note}
           <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {children}
           </ScrollView>
-          <UndoBar c={c} />
-        </View>
+        </Glass>
       </KeyboardAvoidingView>
+      <UndoBar c={c} />
     </Modal>
   );
 }
@@ -4794,22 +4838,76 @@ const Round = ({
   onPress: () => void;
   children: ReactNode;
 }) => (
-  <Tap
+  <Pressable
     accessibilityLabel={label}
     disabled={disabled}
     onPress={onPress}
-    style={{
-      opacity: disabled ? 0.4 : 1,
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: c.surface,
-      alignItems: "center",
-      justifyContent: "center",
-    }}
+    style={(state) => [squeeze(state), { opacity: disabled ? 0.4 : 1 }]}
   >
-    {children}
-  </Tap>
+    <Glass
+      c={c}
+      isInteractive
+      style={{
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {children}
+    </Glass>
+  </Pressable>
+);
+
+const Prominent = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" onPress={onPress} style={squeeze}>
+    <Glass
+      c={c}
+      isInteractive
+      tintColor={c.accent}
+      style={{
+        minHeight: 48,
+        borderRadius: 24,
+        paddingHorizontal: 24,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text numberOfLines={1} style={[font("body"), { color: "#ffffff", fontWeight: "600" }]}>
+        {label}
+      </Text>
+    </Glass>
+  </Pressable>
+);
+
+const Glass = ({
+  c,
+  solid = c.surface,
+  style,
+  ...props
+}: GlassViewProps & { c: Palette; solid?: string }) =>
+  liquid ? (
+    <GlassView {...props} colorScheme={c.scheme} style={style} />
+  ) : (
+    <View {...props} style={[{ backgroundColor: props.tintColor ?? solid }, style]} />
+  );
+
+const EdgeFade = ({ top, c }: { top: number; c: Palette }) => (
+  <Svg
+    pointerEvents="none"
+    width="100%"
+    height={top + 32}
+    style={{ position: "absolute", top: 0, left: 0 }}
+  >
+    <Defs>
+      <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+        <Stop offset={top / (top + 32)} stopColor={c.bg} stopOpacity={0.9} />
+        <Stop offset="1" stopColor={c.bg} stopOpacity={0} />
+      </LinearGradient>
+    </Defs>
+    <Rect width="100%" height="100%" fill="url(#edge)" />
+  </Svg>
 );
 
 const WeightValue = ({
