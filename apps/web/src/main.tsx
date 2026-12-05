@@ -39,6 +39,17 @@ import {
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import {
+  checkinId,
+  checkinOn,
+  checkinsOf,
+  dueDay,
+  pendingCheckin,
+  plans,
+  scaleHistory,
+  scales,
+  type CheckIn,
+} from "@trackio/core/checkin";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -135,6 +146,8 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "checkin"
+  | "checkinHistory"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -146,8 +159,11 @@ function App() {
   const settings = settingsOf(docs);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
-  const [today] = useState(() => dayOf(new Date()));
+  const [now] = useState(() => new Date());
+  const today = dayOf(now);
+  const due = dueDay(now, settings.checkinDay);
   const [day, setDay] = useState(today);
+  const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
   const [panel, setPanel] = useState<Panel>(null);
   const touch = useRef({ x: 0, y: 0 });
   const entries = onDay(docs, day, "water");
@@ -230,6 +246,32 @@ function App() {
             </button>
           </nav>
         </header>
+
+        {pending && (
+          <div className="mx-4 mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-4 wide:mx-16">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{t("checkin.title")}</p>
+              <p className="text-caption text-dim">{t("checkin.prompt")}</p>
+            </div>
+            <button
+              className="rounded-full px-4 py-2 text-dim"
+              onClick={() =>
+                void store.put(
+                  { ...checkinOn(docs, pending), status: "skipped" },
+                  checkinId(pending),
+                )
+              }
+            >
+              {t("checkin.skip")}
+            </button>
+            <button
+              className="rounded-full bg-ink px-4 py-2 font-semibold text-bg"
+              onClick={() => setPanel("checkin")}
+            >
+              {t("checkin.start")}
+            </button>
+          </div>
+        )}
 
         <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
@@ -533,12 +575,37 @@ function App() {
           >
             + {t("meals.add")}
           </button>
+          <h3 className="mt-8 mb-3 text-dim">{t("checkin.day")}</h3>
+          <Segmented
+            options={weekdays}
+            value={settings.checkinDay}
+            label={weekdayOf}
+            onPick={(checkinDay) => save({ checkinDay })}
+          />
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button className={secondary} onClick={() => setPanel("checkin")}>
+              {t("checkin.now")}
+            </button>
+            <button className={secondary} onClick={() => setPanel("checkinHistory")}>
+              {t("checkin.history")}
+            </button>
+          </div>
           <Backup today={today} />
         </Sheet>
       )}
       {panel === "weight" && (
         <Sheet title={t("weight.title")} onClose={close}>
           <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
+        </Sheet>
+      )}
+      {panel === "checkin" && (
+        <Sheet title={t("checkin.title")} onClose={close}>
+          <CheckInForm key={due} checkin={checkinOn(docs, due)} onDone={close} />
+        </Sheet>
+      )}
+      {panel === "checkinHistory" && (
+        <Sheet title={t("checkin.history")} onClose={close}>
+          <CheckInHistory docs={docs} />
         </Sheet>
       )}
       {open?.step === "list" && (
@@ -597,6 +664,123 @@ function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+const chip =
+  "rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg";
+const weekdays = [1, 2, 3, 4, 5, 6, 0];
+const weekdayOf = (n: number) => short(shiftDay("2026-11-29", n));
+
+function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void }) {
+  const put = (patch: Partial<CheckIn>) =>
+    void store.put({ ...checkin, ...patch }, checkinId(checkin.day));
+  return (
+    <>
+      <h3 className="mb-3 text-dim">{t("checkin.week")}</h3>
+      <div className="flex flex-col gap-4">
+        {scales.map((scale) => (
+          <div key={scale}>
+            <p className="mb-1.5">{t(`scale.${scale}`)}</p>
+            <div className="grid grid-cols-10 gap-1">
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  className={`${chip} aspect-square px-0 text-body`}
+                  aria-label={`${t(`scale.${scale}`)} ${n}`}
+                  aria-pressed={checkin.scales[scale] === n}
+                  onClick={() =>
+                    put({
+                      scales: {
+                        ...checkin.scales,
+                        [scale]: checkin.scales[scale] === n ? undefined : n,
+                      },
+                    })
+                  }
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <h3 className="mt-8 mb-3 text-dim">{t("checkin.ahead")}</h3>
+      <div className="flex flex-col gap-3">
+        {plans.map((plan) => (
+          <TextField
+            key={plan}
+            label={t(`plan.${plan}`)}
+            value={checkin.plan[plan]}
+            parse={(text) => text.trim()}
+            onChange={(text) => put({ plan: { ...checkin.plan, [plan]: text } })}
+          />
+        ))}
+      </div>
+      <button
+        className={`mt-8 ${primary}`}
+        onClick={() => {
+          put({ status: "done" });
+          onDone();
+        }}
+      >
+        {t("checkin.done")}
+      </button>
+    </>
+  );
+}
+
+function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
+  const done = checkinsOf(docs).filter((c) => c.status === "done");
+  return done.length ? (
+    <div className="flex flex-col gap-6">
+      {scales.map((scale) => {
+        const points = scaleHistory(docs, scale);
+        return (
+          <div key={scale}>
+            <div className="mb-2 flex items-baseline gap-3">
+              <span className="min-w-0 flex-1 truncate">{t(`scale.${scale}`)}</span>
+              <span className="text-dim select-text">{points.at(-1)?.value ?? "–"}</span>
+            </div>
+            <div className="relative h-12 border-y border-line">
+              {points.length > 0 && <Line points={points} />}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  ) : (
+    <p className="text-dim">{t("checkin.empty")}</p>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <label className="flex flex-col gap-1 text-caption text-dim">
+      {label}
+      <input
+        className={`${field} text-body text-ink aria-invalid:text-danger`}
+        aria-invalid={invalid}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = event.target.value.trim() ? parse(event.target.value) : undefined;
+          if (next || !event.target.value.trim()) onChange(next);
+        }}
+      />
+    </label>
   );
 }
 

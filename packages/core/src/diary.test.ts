@@ -74,6 +74,7 @@ const docs = [
     hidden: [],
     units: metric,
     meals: [],
+    checkinDay: 0,
   }),
 ];
 

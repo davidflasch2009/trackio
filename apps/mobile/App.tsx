@@ -53,6 +53,17 @@ import {
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import {
+  checkinId,
+  checkinOn,
+  checkinsOf,
+  dueDay,
+  pendingCheckin,
+  plans,
+  scaleHistory,
+  scales,
+  type CheckIn,
+} from "@trackio/core/checkin";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -135,6 +146,8 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "checkin"
+  | "checkinHistory"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -156,8 +169,11 @@ function Day() {
   const scheme = schemeOf(settings.theme, useColorScheme() === "dark");
   const c = { ...palettes[scheme], accent: settings.accent };
   const insets = useSafeAreaInsets();
-  const [today] = useState(() => dayOf(new Date()));
+  const [now] = useState(() => new Date());
+  const today = dayOf(now);
   const [day, setDay] = useState(today);
+  const due = dueDay(now, settings.checkinDay);
+  const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
   const [panel, setPanel] = useState<Panel>(null);
   const entries = onDay(docs, day, "water");
   const last = entries.at(-1);
@@ -227,6 +243,37 @@ function Day() {
             {weekday(day)}
           </Text>
           <Text style={[font("title"), dim]}>{date(day)}</Text>
+          {pending && (
+            <View
+              style={{
+                marginTop: 24,
+                padding: 16,
+                borderRadius: 16,
+                backgroundColor: c.surface,
+                flexDirection: "row",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 12,
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={[font("body"), ink, { fontWeight: "600" }]}>{t("checkin.title")}</Text>
+                <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
+              </View>
+              <Pressable
+                onPress={() =>
+                  void store.put(
+                    { ...checkinOn(docs, pending), status: "skipped" },
+                    checkinId(pending),
+                  )
+                }
+                style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+              >
+                <Text style={[font("body"), dim]}>{t("checkin.skip")}</Text>
+              </Pressable>
+              <Button label={t("checkin.start")} c={c} onPress={() => setPanel("checkin")} />
+            </View>
+          )}
         </View>
 
         <View style={{ alignItems: "center", gap: 32 }}>
@@ -537,6 +584,30 @@ function Day() {
         >
           <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
         </Pressable>
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+          {t("checkin.day")}
+        </Text>
+        <Segmented
+          options={weekdays}
+          value={settings.checkinDay}
+          label={weekdayOf}
+          onPick={(checkinDay) => save({ checkinDay })}
+          c={c}
+        />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
+          <Button
+            label={t("checkin.now")}
+            kind="secondary"
+            c={c}
+            onPress={() => setPanel("checkin")}
+          />
+          <Button
+            label={t("checkin.history")}
+            kind="secondary"
+            c={c}
+            onPress={() => setPanel("checkinHistory")}
+          />
+        </View>
         <Backup today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
@@ -548,6 +619,12 @@ function Day() {
           c={c}
           onPick={setDay}
         />
+      </Sheet>
+      <Sheet open={panel === "checkin"} title={t("checkin.title")} c={c} onClose={close}>
+        <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
+      </Sheet>
+      <Sheet open={panel === "checkinHistory"} title={t("checkin.history")} c={c} onClose={close}>
+        <CheckInHistory docs={docs} c={c} />
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -1021,6 +1098,129 @@ const Button = ({
     <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
   </Pressable>
 );
+
+const weekdays = [1, 2, 3, 4, 5, 6, 0];
+const weekdayOf = (n: number) => short(shiftDay("2026-11-29", n));
+
+function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onDone: () => void }) {
+  const put = (patch: Partial<CheckIn>) =>
+    void store.put({ ...checkin, ...patch }, checkinId(checkin.day));
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("checkin.week")}</Text>
+      {scales.map((scale) => (
+        <View key={scale} style={{ gap: 6 }}>
+          <Text style={[font("body"), { color: c.ink }]}>{t(`scale.${scale}`)}</Text>
+          <View style={{ flexDirection: "row", gap: 4 }}>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+              const on = checkin.scales[scale] === n;
+              return (
+                <Pressable
+                  key={n}
+                  accessibilityLabel={`${t(`scale.${scale}`)} ${n}`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() =>
+                    put({ scales: { ...checkin.scales, [scale]: on ? undefined : n } })
+                  }
+                  style={{
+                    flex: 1,
+                    aspectRatio: 1,
+                    borderRadius: 999,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: on ? c.ink : c.surface,
+                  }}
+                >
+                  <Text style={[font("caption"), { color: on ? c.bg : c.dim }]}>{n}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+      <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("checkin.ahead")}</Text>
+      {plans.map((plan) => (
+        <TextField
+          key={plan}
+          label={t(`plan.${plan}`)}
+          value={checkin.plan[plan]}
+          parse={(text) => text.trim()}
+          c={c}
+          onChange={(text) => put({ plan: { ...checkin.plan, [plan]: text } })}
+        />
+      ))}
+      <View style={{ marginTop: 20 }}>
+        <Button
+          label={t("checkin.done")}
+          c={c}
+          onPress={() => {
+            put({ status: "done" });
+            onDone();
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
+  if (!checkinsOf(docs).some((x) => x.status === "done"))
+    return <Text style={[font("body"), { color: c.dim }]}>{t("checkin.empty")}</Text>;
+  return (
+    <View style={{ gap: 24 }}>
+      {scales.map((scale) => {
+        const points = scaleHistory(docs, scale);
+        return (
+          <View key={scale} style={{ gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                {t(`scale.${scale}`)}
+              </Text>
+              <Text style={[font("body"), { color: c.dim }]}>{points.at(-1)?.value ?? "–"}</Text>
+            </View>
+            <View
+              style={{ height: 48, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}
+            >
+              {points.length > 0 && <Line points={points} color={c.accent} />}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  c,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  c: Palette;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={text}
+        onChangeText={(next) => {
+          setText(next);
+          const parsed = next.trim() ? parse(next) : undefined;
+          if (parsed || !next.trim()) onChange(parsed);
+        }}
+        style={[fieldStyle(c), { color: invalid ? colors.danger : c.ink }]}
+      />
+    </View>
+  );
+}
 
 function Entries({
   docs,

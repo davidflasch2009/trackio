@@ -1,3 +1,4 @@
+import type { CheckIn } from "./checkin.ts";
 import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
@@ -11,7 +12,7 @@ export type Entry =
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
   | { day: string; kind: "weight"; kg: number };
 export type Product = { kind: "product"; food: Food };
-export type Data = Entry | Product | Settings | Profile;
+export type Data = Entry | Product | Settings | Profile | CheckIn;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
