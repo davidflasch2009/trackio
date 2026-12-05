@@ -19,6 +19,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
+export const parseClock = (text: string) => {
+  const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
+  const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
+  return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
+};
+
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);
   date.setDate(date.getDate() + days);

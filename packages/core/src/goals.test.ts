@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { goalsOf, profileId, week, type Profile } from "./goals.ts";
+import { goalsOf, needsOnboarding, profileId, week, type Profile } from "./goals.ts";
 import type { Doc } from "./store.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
@@ -57,4 +57,10 @@ test("week shows each day's kcal against its goal and averages the days with foo
   expect(days[0]).toEqual({ day: "2026-11-30", kcal: 1000, goal: 2000 });
   expect(average).toBe(2000);
   expect(week([], "2026-12-03").average).toBe(0);
+});
+
+test("needsOnboarding only on a device without any data", () => {
+  expect(needsOnboarding([])).toBe(true);
+  expect(needsOnboarding(weighed)).toBe(false);
+  expect(needsOnboarding([doc(profileId, { ...profile, onboarded: true })])).toBe(false);
 });

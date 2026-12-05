@@ -28,6 +28,7 @@ import {
   nutrientsOf,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   shareFood,
   recentFoods,
@@ -40,9 +41,13 @@ import {
   type Food,
 } from "@trackio/core/diary";
 import {
+  about,
   activities,
   aims,
+  diets,
   goalsOf,
+  needsOnboarding,
+  patterns,
   kcalOn,
   profileId,
   sexes,
@@ -159,6 +164,11 @@ function Day() {
   const [today] = useState(() => dayOf(new Date()));
   const [day, setDay] = useState(today);
   const [panel, setPanel] = useState<Panel>(null);
+  const [onboarding, setOnboarding] = useState(false);
+
+  useEffect(() => {
+    void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
+  }, []);
   const entries = onDay(docs, day, "water");
   const last = entries.at(-1);
   const water = waterMl(entries);
@@ -170,7 +180,7 @@ function Day() {
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
-  const { goals } = goalsOf(docs, day);
+  const { goals, profile } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
   const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
   const close = () => setPanel(null);
@@ -416,6 +426,22 @@ function Day() {
       </Sheet>
       <Sheet open={panel === "profile"} title={t("profile.title")} c={c} onClose={close}>
         <Goals key={Object.values(units).join()} docs={docs} day={day} units={units} c={c} />
+        <View key={`about${Object.values(units).join()}`} style={{ gap: 24, marginTop: 32 }}>
+          <Text style={[font("body"), dim]}>{t("profile.about")}</Text>
+          <View style={{ flexDirection: "row" }}>
+            <NumberField
+              label={t("profile.targetWeight", { unit: units.weight })}
+              units={units}
+              dimension="weight"
+              value={profile.targetWeight}
+              onChange={(targetWeight) => void store.put({ ...profile, targetWeight }, profileId)}
+              c={c}
+            />
+          </View>
+          {(["diet", "eating", "health"] as const).map((part) => (
+            <About key={part} profile={profile} units={units} part={part} c={c} />
+          ))}
+        </View>
         {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet open={panel === "settings"} title={t("settings.title")} c={c} onClose={close}>
@@ -631,6 +657,15 @@ function Day() {
           />
         )}
       </Sheet>
+      {onboarding && (
+        <Onboarding
+          docs={docs}
+          day={today}
+          units={units}
+          c={c}
+          onDone={() => setOnboarding(false)}
+        />
+      )}
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
@@ -1021,6 +1056,302 @@ const Button = ({
     <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
   </Pressable>
 );
+
+const Chip = ({
+  label,
+  pressed,
+  c,
+  onPress,
+}: {
+  label: string;
+  pressed: boolean;
+  c: Palette;
+  onPress: () => void;
+}) => (
+  <Pressable
+    accessibilityRole="switch"
+    accessibilityState={{ checked: pressed }}
+    onPress={onPress}
+    style={{
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: pressed ? c.ink : c.surface,
+    }}
+  >
+    <Text style={[font("caption"), { color: pressed ? c.bg : c.dim }]}>{label}</Text>
+  </Pressable>
+);
+
+function About({
+  profile,
+  units,
+  part,
+  c,
+}: {
+  profile: Profile;
+  units: Units;
+  part: "diet" | "eating" | "health";
+  c: Palette;
+}) {
+  const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
+  const text = (key: (typeof about)[number]) => (
+    <TextField
+      key={key}
+      label={t(`about.${key}`)}
+      value={profile.about?.[key]}
+      parse={(value) => value.trim()}
+      c={c}
+      onChange={(value) => put({ about: { ...profile.about, [key]: value } })}
+    />
+  );
+  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+  if (part === "diet")
+    return (
+      <View style={{ gap: 12 }}>
+        <Segmented
+          options={diets}
+          value={profile.diet}
+          label={(diet) => t(`diet.${diet}`)}
+          onPick={(diet) => put({ diet })}
+          c={c}
+        />
+        {text("allergies")}
+        {text("dislikes")}
+      </View>
+    );
+  if (part === "eating")
+    return (
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {patterns.map((pattern) => (
+            <Chip
+              key={pattern}
+              label={t(`pattern.${pattern}`)}
+              pressed={profile.pattern === pattern}
+              c={c}
+              onPress={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+            />
+          ))}
+        </View>
+        <View style={grid}>
+          <NumberField
+            label={t("profile.mealsPerDay")}
+            units={units}
+            value={profile.mealsPerDay}
+            onChange={(mealsPerDay) => put({ mealsPerDay })}
+            c={c}
+          />
+          <TextField
+            label={t("profile.windowFrom")}
+            value={profile.windowFrom}
+            parse={parseClock}
+            c={c}
+            onChange={(windowFrom) => put({ windowFrom })}
+          />
+          <TextField
+            label={t("profile.windowTo")}
+            value={profile.windowTo}
+            parse={parseClock}
+            c={c}
+            onChange={(windowTo) => put({ windowTo })}
+          />
+        </View>
+      </View>
+    );
+  return (
+    <View style={{ gap: 12 }}>
+      {text("deficiencies")}
+      {text("sleep")}
+      {text("routine")}
+    </View>
+  );
+}
+
+const steps = ["body", "aim", "diet", "eating", "health"] as const;
+
+function Onboarding({
+  docs,
+  day,
+  units,
+  c,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  c: Palette;
+  onDone: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [step, setStep] = useState(0);
+  const { profile } = goalsOf(docs, day);
+  const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
+  const weight = onDay(docs, day, "weight")[0];
+  const finish = () => {
+    put({ onboarded: true });
+    onDone();
+  };
+  const name = steps[step] ?? "body";
+  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+  return (
+    <Modal visible animationType="fade" onRequestClose={finish} {...edgeToEdge}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: c.bg }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          padding: 16,
+          paddingTop: insets.top + 24,
+          paddingBottom: insets.bottom + 48,
+          gap: 12,
+        }}
+      >
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {t("onboarding.step", { step: step + 1, steps: steps.length })}
+          </Text>
+          <Pressable onPress={finish}>
+            <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.skip")}</Text>
+          </Pressable>
+        </View>
+        {step === 0 && (
+          <>
+            <Text style={[font("day"), { color: c.ink, fontWeight: "700", marginTop: 16 }]}>
+              {t("onboarding.welcome")}
+            </Text>
+            <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.intro")}</Text>
+          </>
+        )}
+        <Text style={[font("heading"), { color: c.ink, fontWeight: "600", marginTop: 20 }]}>
+          {t(`onboarding.${name}`)}
+        </Text>
+        {name === "body" && (
+          <>
+            <View style={grid}>
+              <NumberField
+                label={t("body.height", { unit: units.height })}
+                units={units}
+                dimension="height"
+                value={profile.height}
+                onChange={(height) => put({ height })}
+                c={c}
+              />
+              <NumberField
+                label={t("body.born")}
+                units={units}
+                value={profile.born}
+                onChange={(born) => put({ born })}
+                c={c}
+              />
+            </View>
+            <Segmented
+              options={sexes}
+              value={profile.sex}
+              label={(sex) => t(`sex.${sex}`)}
+              onPick={(sex) => put({ sex })}
+              c={c}
+            />
+            <View style={grid}>
+              <NumberField
+                label={t("onboarding.weight", { unit: units.weight })}
+                units={units}
+                dimension="weight"
+                value={weight?.data.kg}
+                onChange={(kg) =>
+                  kg
+                    ? void store.put({ day, kind: "weight", kg }, weightId(day))
+                    : weight && void store.remove(weight)
+                }
+                c={c}
+              />
+            </View>
+            <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>
+              {t("activity.title")}
+            </Text>
+            <Segmented
+              options={activities}
+              value={profile.activity}
+              label={(activity) => t(`activity.${activity}`)}
+              onPick={(activity) => put({ activity })}
+              c={c}
+            />
+          </>
+        )}
+        {name === "aim" && (
+          <>
+            <Segmented
+              options={aims}
+              value={profile.aim}
+              label={(aim) => t(`aim.${aim}`)}
+              onPick={(aim) => put({ aim })}
+              c={c}
+            />
+            <View style={grid}>
+              <NumberField
+                label={t("profile.targetWeight", { unit: units.weight })}
+                units={units}
+                dimension="weight"
+                value={profile.targetWeight}
+                onChange={(targetWeight) => put({ targetWeight })}
+                c={c}
+              />
+            </View>
+          </>
+        )}
+        {(name === "diet" || name === "eating" || name === "health") && (
+          <About profile={profile} units={units} part={name} c={c} />
+        )}
+        <View style={{ flexDirection: "row", gap: 12, marginTop: 32 }}>
+          {step > 0 && (
+            <Button
+              label={t("onboarding.back")}
+              kind="secondary"
+              c={c}
+              onPress={() => setStep(step - 1)}
+            />
+          )}
+          <Button
+            label={t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
+            c={c}
+            onPress={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
+          />
+        </View>
+      </ScrollView>
+    </Modal>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  c,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  c: Palette;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={text}
+        onChangeText={(next) => {
+          setText(next);
+          const parsed = next.trim() ? parse(next) : undefined;
+          if (parsed || !next.trim()) onChange(parsed);
+        }}
+        style={[fieldStyle(c), { color: invalid ? colors.danger : c.ink }]}
+      />
+    </View>
+  );
+}
 
 function Entries({
   docs,
