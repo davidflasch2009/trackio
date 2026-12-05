@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { AccountError, type Chat } from "./account.ts";
 import { coachChat, createCoach, entryOf, messagesOf, parseReply, type Message } from "./coach.ts";
 import type { Data } from "./diary.ts";
+import { uniqueFoods } from "./food.ts";
 import { createStore, type Doc } from "./store.ts";
 
 const doc = (id: string, data: Data, updatedAt = 1): Doc<Data> => ({ id, updatedAt, data });
@@ -63,7 +64,6 @@ test("a confirmed proposal becomes a diary entry for the whole portion", () => {
     grams: 250,
     food: {
       name: "Yogurt",
-      source: "coach",
       per100g: { kcal: 84, protein: 8, carbs: 10, fat: 1.2 },
     },
   });
@@ -73,6 +73,8 @@ test("a confirmed proposal becomes a diary entry for the whole portion", () => {
     ml: 500,
     time: "18:30",
   });
+  const foods = [yogurt, { ...yogurt, name: "Apple" }].map((a) => entryOf(a, now));
+  expect(uniqueFoods(foods.flatMap((e) => (e.kind === "food" ? [e.food] : [])))).toHaveLength(2);
 });
 
 test("the chat sends the day's data, the meals and the last messages with their proposals", () => {

@@ -132,7 +132,6 @@ export const entryOf = (action: Action, now: Date): Entry =>
         grams: action.grams,
         food: {
           name: action.name,
-          source: "coach",
           per100g: {
             kcal: (action.kcal * 100) / action.grams,
             protein: (action.protein * 100) / action.grams,
