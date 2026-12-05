@@ -1,3 +1,4 @@
+import type { Food } from "./diary.ts";
 import type { Key } from "./i18n.ts";
 import type { Store } from "./store.ts";
 import { startSync } from "./sync.ts";
@@ -110,6 +111,13 @@ export function createAccount<T>(
       const body: unknown = await (await post("ai", { messages }, state.session?.token)).json();
       if (typeof body !== "object" || body === null || !("content" in body)) return "";
       return typeof body.content === "string" ? body.content : "";
+    },
+    editProduct: async ({ name, per100g, source = "" }: Food) => {
+      await post(
+        `products/${encodeURIComponent(source.replace(/^trackio:/, ""))}`,
+        { name, per100g },
+        state.session?.token,
+      );
     },
     deleteAccount: async (password: string) => {
       await post("auth/delete-user", { password }, state.session?.token);
