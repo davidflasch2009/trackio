@@ -4,6 +4,7 @@ import { getLocales } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
+import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
@@ -14,6 +15,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   Text,
   TextInput,
   View,
@@ -536,6 +538,27 @@ function Day() {
         >
           <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
         </Pressable>
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+          {t("summary.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("summary.shareHint")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {(["Markdown", "JSON"] as const).map((format) => (
+            <Button
+              key={format}
+              label={format}
+              kind="secondary"
+              c={c}
+              onPress={() => {
+                const data = summary(store.docs(), today, new Date());
+                void Share.share({
+                  message:
+                    format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
+                });
+              }}
+            />
+          ))}
+        </View>
         <Backup today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
