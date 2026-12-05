@@ -17,15 +17,30 @@ const checkin = (day: string, status: CheckIn["status"], energy?: number): Doc<D
   data: { kind: "checkin", day, status, scales: { energy }, plan: {} },
 });
 
-test("pendingCheckin offers the due check-in until it is done or skipped", () => {
-  const sunday = new Date(2026, 11, 6, 19, 0);
-  expect(pendingCheckin([], sunday, 0)).toBe("2026-12-06");
-  expect(pendingCheckin([checkin("2026-12-06", "open", 5)], sunday, 0)).toBe("2026-12-06");
-  expect(pendingCheckin([checkin("2026-12-06", "done")], sunday, 0)).toBeUndefined();
-  expect(pendingCheckin([checkin("2026-12-06", "skipped")], sunday, 0)).toBeUndefined();
+const weighIn = (day: string): Doc<Data> => ({
+  id: `weight:${day}`,
+  updatedAt: 1,
+  data: { kind: "weight", day, kg: 80 },
 });
 
-test("scaleHistory lists done check-ins in order, scaled 1–10 to 0–1", () => {
+test("pendingCheckin offers the due check-in until it is done or skipped", () => {
+  const sunday = new Date(2026, 11, 6, 19, 0);
+  const tracked = weighIn("2026-12-01");
+  expect(pendingCheckin([tracked], sunday, 0)).toBe("2026-12-06");
+  expect(pendingCheckin([tracked, checkin("2026-12-06", "open", 5)], sunday, 0)).toBe("2026-12-06");
+  expect(pendingCheckin([tracked, checkin("2026-12-06", "done")], sunday, 0)).toBeUndefined();
+  expect(pendingCheckin([tracked, checkin("2026-12-06", "skipped")], sunday, 0)).toBeUndefined();
+});
+
+test("pendingCheckin waits until a day before the due day was tracked", () => {
+  const sunday = new Date(2026, 11, 6, 19, 0);
+  expect(pendingCheckin([], sunday, 0)).toBeUndefined();
+  expect(pendingCheckin([weighIn("2026-12-06")], sunday, 0)).toBeUndefined();
+  expect(pendingCheckin([checkin("2026-11-29", "done", 5)], sunday, 0)).toBeUndefined();
+  expect(pendingCheckin([weighIn("2026-12-05")], sunday, 0)).toBe("2026-12-06");
+});
+
+test("scaleHistory places done check-ins on one shared axis, scaled 1–10 to 0–1 with better up", () => {
   const docs = [
     checkin("2026-12-06", "done", 8),
     checkin("2026-11-22", "done", 1),
@@ -33,7 +48,15 @@ test("scaleHistory lists done check-ins in order, scaled 1–10 to 0–1", () =>
     checkin("2026-11-15", "done"),
   ];
   expect(scaleHistory(docs, "energy")).toEqual([
-    { day: "2026-11-22", value: 1, x: 0, y: 0 },
+    { day: "2026-11-22", value: 1, x: 0.5, y: 0 },
     { day: "2026-12-06", value: 8, x: 1, y: 7 / 9 },
+  ]);
+  const stress = (day: string, value: number): Doc<Data> => ({
+    id: checkinId(day),
+    updatedAt: 1,
+    data: { kind: "checkin", day, status: "done", scales: { stress: value }, plan: {} },
+  });
+  expect(scaleHistory([stress("2026-11-29", 10)], "stress")).toEqual([
+    { day: "2026-11-29", value: 10, x: 0.5, y: 0 },
   ]);
 });

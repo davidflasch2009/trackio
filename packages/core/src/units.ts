@@ -27,6 +27,13 @@ export const unitChoices = {
 export type Units = { [D in Dimension]: (typeof unitChoices)[D][number] };
 
 export const metric: Units = { mass: "g", volume: "l", energy: "kcal", height: "cm", weight: "kg" };
+export const imperial: Units = {
+  mass: "oz",
+  volume: "fl oz",
+  energy: "kcal",
+  height: "in",
+  weight: "lb",
+};
 
 export const inUnit = (units: Units, d: Dimension, base: number) => base / factors[units[d]][0];
 
