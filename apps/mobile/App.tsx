@@ -4555,7 +4555,15 @@ function Sheet({
             </Round>
           </View>
           {action && (
-            <View style={{ position: "absolute", left: 16, right: 16, bottom: insets.bottom + 8 }}>
+            <View
+              style={{
+                position: "absolute",
+                left: 16,
+                right: 16,
+                bottom: insets.bottom + 8,
+                alignItems: "center",
+              }}
+            >
               <Prominent label={action.label} c={c} onPress={action.onPress} />
             </View>
           )}
@@ -4572,10 +4580,10 @@ function Sheet({
       {...edgeToEdge}
     >
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Tap style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
+        <Pressable style={{ flex: 1 }} onPress={onClose} />
         <Glass
           c={c}
           solid={c.bg}
