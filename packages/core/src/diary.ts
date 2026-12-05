@@ -3,7 +3,7 @@ import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
-import { fromUnit, type Units } from "./units.ts";
+import { fromUnit, unitInput, type Units } from "./units.ts";
 
 export type Food = { name: string; per100g: Nutrients; source?: string };
 export const urineAmounts = ["little", "normal", "much"] as const;
@@ -140,6 +140,15 @@ export const parseFood = (
     ? { name: name.trim(), per100g, ...(barcode && { source: `barcode:${barcode}` }) }
     : undefined;
 };
+
+export const foodInput = ({ per100g }: Food, units: Units) =>
+  Object.fromEntries(
+    all.flatMap((n) => {
+      const value = per100g[n];
+      if (value === undefined) return [];
+      return [[n, n === "kcal" ? unitInput(units, "energy", value) : String(value)]];
+    }),
+  );
 
 export const shareFood = (store: Store<Data>, food: Food) => {
   if (food.source) return food;

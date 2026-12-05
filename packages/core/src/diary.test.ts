@@ -8,6 +8,7 @@ import {
   onDay,
   parseAmount,
   parseClock,
+  foodInput,
   parseFood,
   recentFoods,
   shiftDay,
@@ -204,4 +205,21 @@ test("parseFood needs a name, reads blank macros as 0, leaves blank extras out, 
   expect(
     parseFood("Tea", { kcal: "1", protein: "", carbs: "", fat: "", iron: "x" }, metric),
   ).toBeUndefined();
+});
+
+test("foodInput fills the new-food form so parseFood gives the same food back, energy in the chosen unit", () => {
+  const food = {
+    name: "Oats",
+    per100g: { kcal: 372, protein: 13.5, carbs: 58.7, fat: 7, fiber: 10 },
+  };
+  expect(foodInput(food, metric)).toEqual({
+    kcal: "372",
+    protein: "13.5",
+    carbs: "58.7",
+    fat: "7",
+    fiber: "10",
+  });
+  const kj = { ...metric, energy: "kJ" } as const;
+  expect(parseFood(food.name, foodInput(food, kj), kj)?.per100g.kcal).toBeCloseTo(372, 1);
+  expect(parseFood(food.name, foodInput(food, metric), metric)).toEqual(food);
 });
