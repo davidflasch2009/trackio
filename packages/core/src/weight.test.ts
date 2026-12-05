@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 import { metric } from "./units.ts";
-import { chart, latestWeight, weighIns, weightId } from "./weight.ts";
+import { chart, flagsOf, latestWeight, sameWeighIn, weighIns, weightId } from "./weight.ts";
 
 const weigh = (day: string, kg: number): Doc<Data> => ({
   id: weightId(day),
@@ -34,4 +34,17 @@ test("chart keeps the range ending on a day, places days by date and pads the un
   const lb = chart(weighIns(docs), "2026-12-01", 30, { ...metric, weight: "lb" })!;
   expect([lb.lo, lb.hi]).toEqual([176, 181]);
   expect(lb.points[1]!.y).toBeCloseTo((80.4 / 0.45359237 - 176) / 5);
+});
+
+test("flagsOf names the set flags; sameWeighIn treats a missing fasted flag as not fasted", () => {
+  const old = { day: "2026-12-01", kind: "weight", kg: 80 } as const;
+  expect(flagsOf(old)).toEqual([]);
+  expect(flagsOf({ ...old, fasted: true, bowel: "after" })).toEqual([
+    "weight.fasted",
+    "weight.after",
+  ]);
+  expect(sameWeighIn(old, { ...old, fasted: false })).toBe(true);
+  expect(sameWeighIn(old, { ...old, time: "07:00" })).toBe(false);
+  expect(sameWeighIn({ ...old, bowel: "before" }, { ...old, bowel: "after" })).toBe(false);
+  expect(sameWeighIn(undefined, old)).toBe(false);
 });

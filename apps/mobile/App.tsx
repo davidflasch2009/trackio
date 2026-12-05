@@ -23,11 +23,13 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
+  clockOf,
   dayOf,
   monthGrid,
   nutrientsOf,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   shareFood,
   recentFoods,
@@ -51,7 +53,16 @@ import {
   week,
   type Profile,
 } from "@trackio/core/goals";
-import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import {
+  chart,
+  flagsOf,
+  latestWeight,
+  ranges,
+  sameWeighIn,
+  weighIns,
+  weightId,
+  type WeighIn,
+} from "@trackio/core/weight";
 import {
   barcodeOf,
   loadBls,
@@ -1347,13 +1358,42 @@ function Weight({
   const entry = onDay(docs, day, "weight")[0];
   const saved = entry && unitInput(units, "weight", entry.data.kg);
   const [text, setText] = useState(saved ?? "");
+  const [time, setTime] = useState(() => entry?.data.time ?? clockOf(new Date()));
+  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
+  const [bowel, setBowel] = useState(entry?.data.bowel);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const value = parseAmount(text);
+  const at = parseClock(time);
+  const next: WeighIn | undefined =
+    value && at
+      ? {
+          day,
+          kind: "weight",
+          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+          time: at,
+          ...(fasted && { fasted }),
+          ...(bowel && { bowel }),
+        }
+      : undefined;
+  const chip = (key: Key, pressed: boolean, onPress: () => void) => (
+    <Pressable
+      key={key}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: pressed }}
+      onPress={onPress}
+      style={{
+        borderRadius: 999,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        backgroundColor: pressed ? c.ink : c.surface,
+      }}
+    >
+      <Text style={[font("caption"), { color: pressed ? c.bg : c.dim }]}>{t(key)}</Text>
+    </Pressable>
+  );
   const shown = chart(weighIns(docs), day, range[1], units);
   const latest = latestWeight(docs, day);
-  const save = () =>
-    value &&
-    void store.put({ day, kind: "weight", kg: fromUnit(units, "weight", value) }, weightId(day));
+  const save = () => next && void store.put(next, weightId(day));
   const label = [font("caption"), { color: c.dim }];
   const title = t("weight.in", { unit: units.weight, day: date(day) });
   return (
@@ -1369,11 +1409,26 @@ function Weight({
         onSubmitEditing={save}
         style={fieldStyle(c)}
       />
+      <Text style={label}>{t("weight.time")}</Text>
+      <TextInput
+        accessibilityLabel={t("weight.time")}
+        keyboardType="numbers-and-punctuation"
+        value={time}
+        onChangeText={setTime}
+        style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
+      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {chip("weight.fasted", fasted, () => setFasted(!fasted))}
+        {(["before", "after"] as const).map((b) =>
+          chip(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
+        )}
+      </View>
+      <Text style={label}>{t("weight.flags")}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button
           label={t("food.save")}
           c={c}
-          disabled={!value || value === Number(saved)}
+          disabled={!next || sameWeighIn(entry?.data, next)}
           onPress={save}
         />
         {entry && (
@@ -1426,14 +1481,23 @@ function Weight({
           <View style={{ marginTop: 12 }}>
             {[...shown.points].reverse().map((p) => (
               <Row key={p.day} c={c} onPress={() => onPick(p.day)}>
-                <Text
-                  style={[
-                    font("body"),
-                    { color: c.ink, flex: 1, fontWeight: p.day === day ? "600" : "400" },
-                  ]}
-                >
-                  {date(p.day)}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      font("body"),
+                      { color: c.ink, fontWeight: p.day === day ? "600" : "400" },
+                    ]}
+                  >
+                    {date(p.day)}
+                  </Text>
+                  {(p.weighIn.time || flagsOf(p.weighIn).length > 0) && (
+                    <Text numberOfLines={1} style={label}>
+                      {[p.weighIn.time, ...flagsOf(p.weighIn).map((key) => t(key))]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  )}
+                </View>
                 <Text
                   style={[
                     font("body"),

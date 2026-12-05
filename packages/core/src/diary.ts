@@ -9,7 +9,14 @@ export type Food = { name: string; per100g: Nutrients; source?: string };
 export type Entry =
   | { day: string; kind: "water"; ml: number }
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
-  | { day: string; kind: "weight"; kg: number };
+  | {
+      day: string;
+      kind: "weight";
+      kg: number;
+      time?: string;
+      fasted?: boolean;
+      bowel?: "before" | "after";
+    };
 export type Product = { kind: "product"; food: Food };
 export type Data = Entry | Product | Settings | Profile;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
@@ -18,6 +25,14 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const clockOf = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+export const parseClock = (text: string) => {
+  const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
+  const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
+  return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
+};
 
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);

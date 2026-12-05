@@ -32,8 +32,17 @@ export const chart = (ins: WeighIn[], end: string, days: number, units: Units) =
   const points = shown.map((w, i) => ({
     day: w.day,
     kg: w.kg,
+    weighIn: w,
     x: 1 - (Date.parse(end) - Date.parse(w.day)) / 864e5 / days,
     y: (values[i]! - lo) / (hi - lo),
   }));
   return { lo, hi, points };
 };
+
+export const flagsOf = (w: WeighIn) =>
+  [w.fasted && "weight.fasted", w.bowel && `weight.${w.bowel}`].filter(
+    (key): key is "weight.fasted" | "weight.before" | "weight.after" => !!key,
+  );
+
+export const sameWeighIn = (a: WeighIn | undefined, b: WeighIn) =>
+  !!a && a.kg === b.kg && a.time === b.time && !!a.fasted === !!b.fasted && a.bowel === b.bowel;

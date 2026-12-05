@@ -1,9 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import {
+  clockOf,
   dayOf,
   monthGrid,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   recentFoods,
   shiftDay,
@@ -20,6 +22,20 @@ import { metric } from "./units.ts";
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   expect(dayOf(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31");
+});
+
+test("clockOf is the zero-padded local time; parseClock reads typed times and rejects impossible ones", () => {
+  expect(clockOf(new Date(2026, 0, 5, 7, 3))).toBe("07:03");
+  expect(["7:05", "07.05", " 0705 ", "705"].map(parseClock)).toEqual([
+    "07:05",
+    "07:05",
+    "07:05",
+    "07:05",
+  ]);
+  expect(parseClock("23:59")).toBe("23:59");
+  expect(["24:00", "7:60", "7", "", "ab:cd", "12345"].map(parseClock)).toEqual(
+    Array(6).fill(undefined),
+  );
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {
