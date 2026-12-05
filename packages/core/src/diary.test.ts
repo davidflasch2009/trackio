@@ -1,9 +1,13 @@
 import { expect, test } from "vite-plus/test";
 import {
+  bowelsOn,
+  clockOf,
+  consistencyOf,
   dayOf,
   monthGrid,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   recentFoods,
   shiftDay,
@@ -20,6 +24,45 @@ import { metric } from "./units.ts";
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   expect(dayOf(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31");
+});
+
+test("clockOf is the zero-padded local time; parseClock reads typed times and rejects impossible ones", () => {
+  expect(clockOf(new Date(2026, 0, 5, 7, 3))).toBe("07:03");
+  expect(["7:05", "07.05", " 0705 ", "705"].map(parseClock)).toEqual([
+    "07:05",
+    "07:05",
+    "07:05",
+    "07:05",
+  ]);
+  expect(parseClock("23:59")).toBe("23:59");
+  expect(["24:00", "7:60", "7", "", "ab:cd", "12345"].map(parseClock)).toEqual(
+    Array(6).fill(undefined),
+  );
+});
+
+const bowel = (id: string, day: string, time: string): Doc<Data> => ({
+  id,
+  updatedAt: 1,
+  data: { day, kind: "bowel", time, consistency: "normal" },
+});
+
+test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft; bowelsOn sorts a day by time", () => {
+  expect(([1, 2, 3, 4, 5, 6, 7] as const).map(consistencyOf)).toEqual([
+    "hard",
+    "hard",
+    "normal",
+    "normal",
+    "normal",
+    "soft",
+    "soft",
+  ]);
+  const day = "2026-12-01";
+  const entries = [
+    bowel("b", day, "19:00"),
+    bowel("x", "2026-12-02", "06:00"),
+    bowel("a", day, "07:30"),
+  ];
+  expect(bowelsOn(entries, day).map((d) => d.id)).toEqual(["a", "b"]);
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {

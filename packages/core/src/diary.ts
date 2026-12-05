@@ -6,10 +6,22 @@ import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts"
 import { fromUnit, type Units } from "./units.ts";
 
 export type Food = { name: string; per100g: Nutrients; source?: string };
+export const consistencies = ["hard", "normal", "soft"] as const;
+export const bristols = [1, 2, 3, 4, 5, 6, 7] as const;
+export const stomachs = ["empty", "normal", "full", "bloated"] as const;
+
+export type Bowel = {
+  day: string;
+  kind: "bowel";
+  time: string;
+  consistency: (typeof consistencies)[number];
+  bristol?: (typeof bristols)[number];
+};
 export type Entry =
+  | Bowel
   | { day: string; kind: "water"; ml: number }
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
-  | { day: string; kind: "weight"; kg: number };
+  | { day: string; kind: "weight"; kg: number; stomach?: (typeof stomachs)[number] };
 export type Product = { kind: "product"; food: Food };
 export type Data = Entry | Product | Settings | Profile;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
@@ -18,6 +30,20 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const clockOf = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+export const parseClock = (text: string) => {
+  const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
+  const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
+  return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
+};
+
+export const consistencyOf = (bristol: (typeof bristols)[number]) =>
+  bristol <= 2 ? "hard" : bristol <= 5 ? "normal" : "soft";
+
+export const bowelsOn = (docs: Doc<Data>[], day: string) =>
+  onDay(docs, day, "bowel").sort((a, b) => a.data.time.localeCompare(b.data.time));
 
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);
