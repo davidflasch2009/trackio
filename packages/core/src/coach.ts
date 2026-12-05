@@ -58,12 +58,13 @@ export const coachChat = (docs: Doc<Data>[], now: Date, language: Language): Cha
 - Doctor's advice and blood values in the data win over your own ideas: never tell the user to stop or change what a doctor recommended. You do not replace a doctor; for symptoms that need one, say so. No diagnoses, no medication doses.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>
-  Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion) and "water" (ml, e.g. {"type":"water","ml":500}). Leave the line out when there is nothing to log.
+  Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion) and "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food). Leave the line out when there is nothing to log.
 - You cannot log anything yourself: the user taps a button under your answer to log each proposal. Never write that something is logged, tracked or added.
 Now: ${weekday}, ${day}, ${clockOf(now)}.
 Meals (id: name): ${meals}.
 Today so far: ${eaten.calories_kcal} of ${targets.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${targets.water_ml} ml water.
-User data (JSON): ${JSON.stringify(data)}`;
+User data (JSON): ${JSON.stringify(data)}
+Remember: whenever you suggest a dish or the user reports food or drink, end with the <actions> line.`;
   return [
     { role: "system", content: system },
     ...messagesOf(docs)
