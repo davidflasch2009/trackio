@@ -373,28 +373,6 @@ function App() {
               ? t("food.edit")
               : p.food.name;
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
-  const weekStrip = (
-    <>
-      <h2 className="text-dim">
-        {t("week.title", { energy: unitText(language, units, "energy", average) })}
-      </h2>
-      <nav className="-mx-3 mt-2 flex gap-2">
-        {days.map(({ day: d, kcal, goal }) => (
-          <button
-            key={d}
-            className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption disabled:opacity-40 ${d === day ? "bg-surface font-semibold text-ink" : "text-dim"}`}
-            aria-current={d === day ? "date" : undefined}
-            disabled={d > today}
-            onClick={() => setDay(d)}
-          >
-            <Ring size={32} stroke={4} value={kcal / goal} />
-            {short(d)} {Number(d.slice(8))}
-            <Today on={d === today} />
-          </button>
-        ))}
-      </nav>
-    </>
-  );
 
   return (
     <main
@@ -458,7 +436,26 @@ function App() {
               </button>
             ))}
           </div>
-          <div className="mt-6 narrow:hidden">{weekStrip}</div>
+          <div className="mt-6">
+            <h2 className="text-dim">
+              {t("week.title", { energy: unitText(language, units, "energy", average) })}
+            </h2>
+            <nav className="mt-2 flex gap-2">
+              {days.map(({ day: d, kcal, goal }) => (
+                <button
+                  key={d}
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption disabled:opacity-40 ${d === day ? "bg-surface font-semibold text-ink" : "text-dim"}`}
+                  aria-current={d === day ? "date" : undefined}
+                  disabled={d > today}
+                  onClick={() => setDay(d)}
+                >
+                  <Ring size={32} stroke={4} value={kcal / goal} />
+                  {short(d)} {Number(d.slice(8))}
+                  <Today on={d === today} />
+                </button>
+              ))}
+            </nav>
+          </div>
         </header>
 
         <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
@@ -605,7 +602,6 @@ function App() {
               {trend && <Line points={trend.points} />}
             </span>
           </button>
-          <div className="wide:hidden">{weekStrip}</div>
           <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
             <h2 className="mb-1 text-dim">{t("bowel.title")}</h2>
             <p className="truncate">

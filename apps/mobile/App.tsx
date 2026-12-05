@@ -451,6 +451,43 @@ function Day() {
               <Icon c={c.dim} d="M9 5l7 7-7 7" />
             </Round>
           </View>
+          <View style={{ marginTop: 24 }}>
+            <Text accessibilityRole="header" style={[font("body"), dim]}>
+              {t("week.title", { energy: unitText(language, units, "energy", average) })}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              {days.map(({ day: d, kcal, goal }) => (
+                <Tap
+                  key={d}
+                  disabled={d > today}
+                  accessibilityState={{ selected: d === day, disabled: d > today }}
+                  onPress={() => setDay(d)}
+                  style={{
+                    flex: 1,
+                    alignItems: "center",
+                    gap: 4,
+                    paddingVertical: 8,
+                    borderRadius: 16,
+                    opacity: d > today ? 0.4 : 1,
+                    backgroundColor: d === day ? c.surface : undefined,
+                  }}
+                >
+                  <Ring size={32} stroke={4} value={kcal / goal} c={c} />
+                  <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
+                    {short(d)} {Number(d.slice(8))}
+                  </Text>
+                  <View
+                    style={{
+                      width: 4,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: d === today ? c.accent : undefined,
+                    }}
+                  />
+                </Tap>
+              ))}
+            </View>
+          </View>
         </View>
 
         <View style={{ alignItems: "center", gap: 32 }}>
@@ -619,43 +656,6 @@ function Day() {
             {trend && <Line points={trend.points} color={c.accent} />}
           </View>
         </Tap>
-        <View>
-          <Text accessibilityRole="header" style={[font("body"), dim]}>
-            {t("week.title", { energy: unitText(language, units, "energy", average) })}
-          </Text>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 8, marginHorizontal: -12 }}>
-            {days.map(({ day: d, kcal, goal }) => (
-              <Tap
-                key={d}
-                disabled={d > today}
-                accessibilityState={{ selected: d === day, disabled: d > today }}
-                onPress={() => setDay(d)}
-                style={{
-                  flex: 1,
-                  alignItems: "center",
-                  gap: 4,
-                  paddingVertical: 8,
-                  borderRadius: 16,
-                  opacity: d > today ? 0.4 : 1,
-                  backgroundColor: d === day ? c.surface : undefined,
-                }}
-              >
-                <Ring size={32} stroke={4} value={kcal / goal} c={c} />
-                <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
-                  {short(d)} {Number(d.slice(8))}
-                </Text>
-                <View
-                  style={{
-                    width: 4,
-                    height: 4,
-                    borderRadius: 2,
-                    backgroundColor: d === today ? c.accent : undefined,
-                  }}
-                />
-              </Tap>
-            ))}
-          </View>
-        </View>
 
         <Tap onPress={() => setPanel("digestion")}>
           <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("bowel.title")}</Text>
