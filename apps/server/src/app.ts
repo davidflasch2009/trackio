@@ -6,6 +6,7 @@ import { bearer } from "better-auth/plugins";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
+import { isChat, type Model } from "./ai.ts";
 
 const isDoc = (doc: unknown): doc is Doc<unknown> =>
   typeof doc === "object" &&
@@ -28,7 +29,7 @@ const isRequest = (body: unknown): body is SyncRequest<unknown> =>
   Array.isArray(body.docs) &&
   body.docs.every(isDoc);
 
-export async function createApp(db: Kysely<unknown>) {
+export async function createApp(db: Kysely<unknown>, model?: Model) {
   const options = {
     database: { db, type: "postgres" },
     emailAndPassword: { enabled: true },
@@ -81,6 +82,20 @@ export async function createApp(db: Kysely<unknown>) {
         limit 20
       `.execute(db);
       return c.json(rows.rows.map((row) => row.food));
+    })
+    .get("/api/ai", (c) => c.body(null, model ? 204 : 404))
+    .post("/api/ai", async (c) => {
+      if (!model) return c.body(null, 404);
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!session) return c.body(null, 401);
+      const body: unknown = await c.req.json().catch(() => null);
+      const messages =
+        typeof body === "object" && body !== null && "messages" in body && body.messages;
+      if (!isChat(messages)) return c.body(null, 400);
+      const answer = await model(messages.map((m) => ({ role: m.role, content: m.content }))).catch(
+        () => undefined,
+      );
+      return answer === undefined ? c.body(null, 502) : c.json({ content: answer });
     })
     .post("/api/sync", async (c) => {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
