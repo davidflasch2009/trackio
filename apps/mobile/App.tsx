@@ -4477,27 +4477,30 @@ function UndoBar({ c }: { c: Palette }) {
   const insets = useSafeAreaInsets();
   if (!pending) return null;
   return (
-    <View
+    <Glass
+      c={c}
       accessibilityLiveRegion="polite"
       style={{
         position: "absolute",
         left: 16,
         right: 16,
-        bottom: insets.bottom + 16,
+        bottom: insets.bottom + 8,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        borderRadius: 999,
+        borderRadius: 24,
         paddingLeft: 20,
-        padding: 6,
-        backgroundColor: c.ink,
+        padding: 4,
       }}
     >
-      <Text style={[font("body"), { color: c.bg }]}>{t("undo.removed")}</Text>
-      <Tap onPress={undo.undo} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-        <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>{t("undo.undo")}</Text>
+      <Text style={[font("body"), { color: c.ink }]}>{t("undo.removed")}</Text>
+      <Tap
+        onPress={undo.undo}
+        style={{ paddingHorizontal: 16, minHeight: 40, justifyContent: "center" }}
+      >
+        <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>{t("undo.undo")}</Text>
       </Tap>
-    </View>
+    </Glass>
   );
 }
 
