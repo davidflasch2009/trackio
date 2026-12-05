@@ -140,6 +140,7 @@ const docs = [
     units: metric,
     meals: [],
     urineCheck: false,
+    checkinDay: 0,
   }),
 ];
 
