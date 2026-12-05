@@ -175,7 +175,7 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     urine: [{ time: "07:30", amount: "normal", color: "dark" }],
     sleep_and_health: {
       sleep_hours: 7.5,
-      rested_1_to_5: 3,
+      rested_1_to_10: 3,
       status: "cold",
       symptoms: "sore throat",
       caffeine_at: ["08:00"],
@@ -201,7 +201,7 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
   });
   expect(s.latest_checkin).toEqual({
     date: "2026-11-29",
-    scales_1_to_5: { energy: 2, stress: 4 },
+    scales_1_to_10: { energy: 2, stress: 4 },
     plans: { travel: "Vienna on Friday" },
   });
   expect(summaryMarkdown(s)).toContain("## Latest blood test\n\n- Date: 2026-11-20\n");

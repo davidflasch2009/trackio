@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import {
   bowelsOn,
   clockOf,
+  clockOn,
   consistencyOf,
   dayOf,
   monthGrid,
@@ -10,10 +11,12 @@ import {
   parseClock,
   foodInput,
   parseFood,
+  pickDay,
   recentFoods,
   shiftDay,
   shiftMonth,
   timeline,
+  timeOn,
   total,
   waterMl,
   weekOf,
@@ -30,6 +33,9 @@ test("dayOf uses the local calendar day, zero-padded", () => {
 
 test("clockOf is the zero-padded local time; timeline sorts a day's drinks and urine checks by time, old drinks without one first", () => {
   expect(clockOf(new Date(2026, 0, 5, 7, 3))).toBe("07:03");
+  expect(clockOn("2026-01-05", new Date(2026, 0, 5, 7, 3))).toBe("07:03");
+  expect(clockOn("2026-01-04", new Date(2026, 0, 5, 7, 3))).toBeUndefined();
+  expect(timeOn("2026-01-04", new Date(2026, 0, 5, 7, 3))).toEqual({});
   const day = "2026-12-01";
   const entries: Doc<Data>[] = [
     { id: "late", updatedAt: 1, data: { day, kind: "water", ml: 250, time: "22:15" } },
@@ -85,6 +91,16 @@ test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft; 
     bowel("a", day, "07:30"),
   ];
   expect(bowelsOn(entries, day).map((d) => d.id)).toEqual(["a", "b"]);
+});
+
+const next = (d: string) => shiftDay(d, 1);
+
+test("pickDay keeps a past day, follows today otherwise and never picks the future", () => {
+  expect(pickDay(undefined, "2026-12-01", "2026-12-05")).toBe("2026-12-01");
+  expect(pickDay("2026-12-01", next, "2026-12-05")).toBe("2026-12-02");
+  expect(pickDay("2026-12-04", next, "2026-12-05")).toBeUndefined();
+  expect(pickDay("2026-12-05", next, "2026-12-06")).toBeUndefined();
+  expect(pickDay(undefined, (d) => shiftDay(d, -1), "2026-12-05")).toBe("2026-12-04");
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {

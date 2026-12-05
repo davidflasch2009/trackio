@@ -10,6 +10,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import {
   Animated,
+  AppState,
   Easing,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -31,7 +32,9 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
-  clockOf,
+  clockOn,
+  pickDay,
+  timeOn,
   bowelsOn,
   bristols,
   consistencies,
@@ -90,6 +93,7 @@ import {
   healthId,
   healthOn,
   parseClocks,
+  ratings,
   sleptHours,
   statuses,
   type Health,
@@ -213,6 +217,15 @@ const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
 const glass = 250;
+const minuteOf = () => Math.floor(Date.now() / 60_000);
+const subscribeClock = (onTick: () => void) => {
+  const timer = setInterval(onTick, 15_000);
+  const state = AppState.addEventListener("change", onTick);
+  return () => {
+    clearInterval(timer);
+    state.remove();
+  };
+};
 const noSubscribe = () => () => {};
 const edgeToEdge = { statusBarTranslucent: true, navigationBarTranslucent: true };
 const font = (name: keyof typeof type): TextStyle => ({
@@ -231,16 +244,16 @@ type Panel =
   | "nutrientInfo"
   | "health"
   | "blood"
-  | { blood: string }
+  | { blood: string; draft?: BloodTest }
   | { marker: MarkerId }
   | "supplements"
-  | { supplement: string }
+  | { supplement: string; draft?: Supplement }
   | "checkin"
   | "checkinHistory"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
-  | { meal: string; step: "recipe"; id: string }
+  | { meal: string; step: "recipe"; id: string; draft?: Recipe }
   | { meal: string; step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> };
 type Palette = (typeof palettes)["light"] & { accent: string };
 
@@ -269,9 +282,12 @@ function Day() {
   const scheme = schemeOf(settings.theme, useColorScheme() === "dark");
   const c = { ...palettes[scheme], accent: settings.accent };
   const insets = useSafeAreaInsets();
-  const [now] = useState(() => new Date());
+  const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
   const today = dayOf(now);
-  const [day, setDay] = useState(today);
+  const [picked, setPicked] = useState<string>();
+  const day = picked && picked < today ? picked : today;
+  const setDay = (next: string | ((day: string) => string)) =>
+    setPicked((old) => pickDay(old, next, dayOf(new Date())));
   const due = dueDay(now, settings.checkinDay);
   const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
   const [panel, setPanel] = useState<Panel>(null);
@@ -291,11 +307,13 @@ function Day() {
   const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
   const bloodDoc =
     panel && typeof panel === "object" && "blood" in panel
-      ? bloodTests(docs).find((doc) => doc.id === panel.blood)
+      ? (bloodTests(docs).find((doc) => doc.id === panel.blood) ??
+        (panel.draft && { id: panel.blood, updatedAt: 0, data: panel.draft }))
       : undefined;
   const supplement =
     panel && typeof panel === "object" && "supplement" in panel
-      ? supplementsOf(docs).find((doc) => doc.id === panel.supplement)
+      ? (supplementsOf(docs).find((doc) => doc.id === panel.supplement) ??
+        (panel.draft && { id: panel.supplement, updatedAt: 0, data: panel.draft }))
       : undefined;
   const marker = panel && typeof panel === "object" && "marker" in panel ? panel.marker : undefined;
   const weight = weekTrend(docs, day);
@@ -845,7 +863,12 @@ function Day() {
         <HealthForm key={day} health={health} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "blood"} title={t("blood.title")} c={c} onClose={close}>
-        <BloodTests docs={docs} today={today} c={c} onOpen={(blood) => setPanel({ blood })} />
+        <BloodTests
+          docs={docs}
+          today={today}
+          c={c}
+          onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
+        />
       </Sheet>
       <Sheet
         open={!!bloodDoc}
@@ -873,7 +896,12 @@ function Day() {
         {marker && <MarkerHistory docs={docs} marker={marker} c={c} />}
       </Sheet>
       <Sheet open={panel === "supplements"} title={t("supp.title")} c={c} onClose={close}>
-        <Supplements docs={docs} day={day} c={c} onOpen={(id) => setPanel({ supplement: id })} />
+        <Supplements
+          docs={docs}
+          day={day}
+          c={c}
+          onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
+        />
       </Sheet>
       <Sheet
         open={!!supplement}
@@ -959,14 +987,14 @@ function Day() {
             c={c}
             onPick={(food) => setPanel({ ...open, step: "amount", food })}
             onNew={(name) => setPanel({ ...open, step: "new", name })}
-            onRecipe={(name) => {
-              const id = `recipe:${newId()}`;
-              void store.put(
-                { kind: "recipe", name: name || t("recipe.new"), items: [], servings: 1 },
-                id,
-              );
-              setPanel({ meal: open.meal, step: "recipe", id });
-            }}
+            onRecipe={(name) =>
+              setPanel({
+                meal: open.meal,
+                step: "recipe",
+                id: `recipe:${newId()}`,
+                draft: { kind: "recipe", name: name || t("recipe.new"), items: [], servings: 1 },
+              })
+            }
           />
         )}
         {open?.step === "new" && (
@@ -990,8 +1018,11 @@ function Day() {
           />
         )}
         {open?.step === "recipe" &&
-          recipesOf(docs)
-            .filter((doc) => doc.id === open.id)
+          [
+            recipesOf(docs).find((doc) => doc.id === open.id) ??
+              (open.draft && { id: open.id, updatedAt: 0, data: open.draft }),
+          ]
+            .filter((doc) => doc !== undefined)
             .map((doc) => (
               <RecipeForm
                 key={doc.id}
@@ -1135,6 +1166,7 @@ function Goals({
 
 function NumberField({
   label,
+  zero,
   units,
   dimension,
   value,
@@ -1143,6 +1175,7 @@ function NumberField({
   c,
 }: {
   label: string;
+  zero?: boolean;
   units: Units;
   dimension?: Dimension | undefined;
   value: number | undefined;
@@ -1170,8 +1203,9 @@ function NumberField({
         value={text}
         onChangeText={(next) => {
           setText(next);
-          const parsed = parseAmount(next) || undefined;
-          onChange(parsed && dimension ? fromUnit(units, dimension, parsed) : parsed);
+          const amount = parseAmount(next);
+          const parsed = amount === 0 && !zero ? undefined : amount;
+          onChange(parsed !== undefined && dimension ? fromUnit(units, dimension, parsed) : parsed);
         }}
         style={fieldStyle(c)}
       />
@@ -1436,7 +1470,7 @@ const Button = ({
 );
 
 const addWater = (day: string) =>
-  void store.put({ day, kind: "water", ml: glass, time: clockOf(new Date()) });
+  void store.put({ day, kind: "water", ml: glass, ...timeOn(day, new Date()) });
 
 function Water({
   docs,
@@ -1525,7 +1559,7 @@ function Water({
             kind="secondary"
             c={c}
             onPress={() =>
-              void store.put({ day, kind: "urine", time: clockOf(new Date()), amount, color })
+              void store.put({ day, kind: "urine", ...timeOn(day, new Date()), amount, color })
             }
           />
         </>
@@ -1561,7 +1595,7 @@ const Chip = ({
 );
 
 function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
-  const [time, setTime] = useState(() => clockOf(new Date()));
+  const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
   const [consistency, setConsistency] = useState<Bowel["consistency"]>("normal");
   const [bristol, setBristol] = useState<Bowel["bristol"]>();
   const at = parseClock(time);
@@ -1708,7 +1742,7 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
       </View>
       <Text style={[font("caption"), { color: c.dim }]}>{t("health.rested")}</Text>
       <View style={{ flexDirection: "row", gap: 4 }}>
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+        {ratings.map((n) => (
           <Tap
             key={n}
             accessibilityState={{ selected: health.rested === n }}
@@ -1782,7 +1816,7 @@ function BloodTests({
   docs: Doc<Data>[];
   today: string;
   c: Palette;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, draft?: BloodTest) => void;
 }) {
   const tests = bloodTests(docs);
   return (
@@ -1791,9 +1825,7 @@ function BloodTests({
         label={`+ ${t("blood.new")}`}
         c={c}
         onPress={() => {
-          const id = `blood:${newId()}`;
-          void store.put({ kind: "blood", day: today, results: [] }, id);
-          onOpen(id);
+          onOpen(`blood:${newId()}`, { kind: "blood", day: today, results: [] });
         }}
       />
       {tests.length ? (
@@ -1892,6 +1924,7 @@ function BloodForm({
             <View style={grid}>
               <NumberField
                 label={t("blood.value")}
+                zero
                 units={units}
                 value={r.value}
                 onChange={(value) => patch(i, { value })}
@@ -1899,6 +1932,7 @@ function BloodForm({
               />
               <NumberField
                 label={t("blood.from")}
+                zero
                 units={units}
                 value={r.low}
                 onChange={(low) => patch(i, { low })}
@@ -1906,6 +1940,7 @@ function BloodForm({
               />
               <NumberField
                 label={t("blood.to")}
+                zero
                 units={units}
                 value={r.high}
                 onChange={(high) => patch(i, { high })}
@@ -2035,7 +2070,7 @@ function Supplements({
   docs: Doc<Data>[];
   day: string;
   c: Palette;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, draft?: Supplement) => void;
 }) {
   const stack = supplementsOf(docs);
   const taken = (id: string) => docs.find((doc) => doc.id === intakeId(id, day));
@@ -2129,21 +2164,16 @@ function Supplements({
         label={`+ ${t("supp.add")}`}
         c={c}
         onPress={() => {
-          const id = `supplement:${newId()}`;
-          void store.put(
-            {
-              kind: "supplement",
-              name: t("supp.new"),
-              dose: 1,
-              form: "",
-              timing: "any",
-              every: 1,
-              ingredients: [],
-              periods: [{ from: day }],
-            },
-            id,
-          );
-          onOpen(id);
+          onOpen(`supplement:${newId()}`, {
+            kind: "supplement",
+            name: t("supp.new"),
+            dose: 1,
+            form: "",
+            timing: "any",
+            every: 1,
+            ingredients: [],
+            periods: [{ from: day }],
+          });
         }}
       />
     </View>
@@ -2236,6 +2266,7 @@ function SupplementForm({
       <View style={grid}>
         <NumberField
           label={t("supp.stock")}
+          zero
           units={units}
           value={stockLeft(s, intakesOf(store.docs(), doc.id))}
           onChange={(count) =>
@@ -2245,6 +2276,7 @@ function SupplementForm({
         />
         <NumberField
           label={t("supp.lowAt")}
+          zero
           units={units}
           value={s.lowAt}
           placeholder={s.dose * (7 / s.every)}
@@ -2363,7 +2395,7 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
         <View key={scale} style={{ gap: 6 }}>
           <Text style={[font("body"), { color: c.ink }]}>{t(`scale.${scale}`)}</Text>
           <View style={{ flexDirection: "row", gap: 4 }}>
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+            {ratings.map((n) => {
               const on = checkin.scales[scale] === n;
               return (
                 <Tap
@@ -3416,7 +3448,7 @@ function Weight({
   const entry = onDay(docs, day, "weight")[0];
   const saved = entry && unitInput(units, "weight", entry.data.kg);
   const [text, setText] = useState(saved ?? "");
-  const [time, setTime] = useState(() => entry?.data.time ?? clockOf(new Date()));
+  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
   const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
   const [bowel, setBowel] = useState(entry?.data.bowel);
   const [stomach, setStomach] = useState(entry?.data.stomach);
@@ -3424,12 +3456,12 @@ function Weight({
   const value = parseAmount(text);
   const at = parseClock(time);
   const next: WeighIn | undefined =
-    value && at
+    value && (at || !time)
       ? {
           day,
           kind: "weight",
           kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
-          time: at,
+          ...(at && { time: at }),
           ...(fasted && { fasted }),
           ...(bowel && { bowel }),
           ...(stomach && { stomach }),
@@ -3466,7 +3498,7 @@ function Weight({
         keyboardType="numbers-and-punctuation"
         value={time}
         onChangeText={setTime}
-        style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
+        style={[fieldStyle(c), { width: 112, color: at || !time ? c.ink : colors.danger }]}
       />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {chip("weight.fasted", fasted, () => setFasted(!fasted))}
@@ -3893,8 +3925,12 @@ function Calendar({
           .map(({ day: d, kcal, goal }) => (
             <Tap
               key={d}
-              style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
-              accessibilityState={{ selected: d === day }}
+              style={[
+                cell,
+                { opacity: d > today ? 0.3 : d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 },
+              ]}
+              disabled={d > today}
+              accessibilityState={{ selected: d === day, disabled: d > today }}
               onPress={() => onPick(d)}
             >
               <Ring size={40} stroke={3} value={kcal / goal} c={c}>
