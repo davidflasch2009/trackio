@@ -1,4 +1,5 @@
 import type { BloodTest } from "./blood.ts";
+import type { CheckIn } from "./checkin.ts";
 import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Health } from "./health.ts";
@@ -53,7 +54,8 @@ export type Data =
   | BloodTest
   | Supplement
   | Intake
-  | Recipe;
+  | Recipe
+  | CheckIn;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
