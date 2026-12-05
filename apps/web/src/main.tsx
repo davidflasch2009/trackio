@@ -132,6 +132,7 @@ import {
   all,
   extras,
   limits,
+  macroSplit,
   main,
   nutrients,
   nutrientText,
@@ -575,21 +576,22 @@ function App() {
           </button>
         </div>
 
-        <main className="mx-4 mt-8 flex flex-col border-t border-line wide:mt-10 wide:mb-16 wide:mx-16 wide:gap-12 wide:border-0">
+        <main className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:mt-10 wide:mb-16">
           {mealsOn(settings, foods).map((meal) => (
-            <section key={meal} className="narrow:border-b narrow:border-line narrow:py-3">
-              <h2 className="flex items-center gap-2 text-title font-semibold wide:mb-3 wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
+            <section key={meal} className="border-b border-line py-3 wide:py-4">
+              <h2 className="flex items-center gap-2 text-title font-semibold wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
                 <button
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left aria-[current]:text-accent"
+                  aria-current={open?.step === "list" && open.meal === meal ? "true" : undefined}
                   onClick={() => setPanel({ meal, step: "list" })}
                 >
                   <span className="truncate">{nameOf(meal)}</span>
-                  <span className="ml-auto shrink-0 text-body font-normal text-dim wide:hidden">
+                  <span className="ml-auto shrink-0 text-body font-normal text-dim">
                     {inMeal(meal).length
                       ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
                       : "–"}
                   </span>
-                  <span className="text-dim wide:hidden">
+                  <span className="text-dim">
                     <Icon d="M9 6l6 6-6 6" size={16} />
                   </span>
                 </button>
@@ -601,18 +603,6 @@ function App() {
                   +
                 </button>
               </h2>
-              {inMeal(meal).length ? (
-                <div className="narrow:hidden">
-                  <Entries docs={inMeal(meal)} units={units} onPick={edit} />
-                </div>
-              ) : (
-                <button
-                  className="w-full rounded-xl border-[1.5px] border-dashed border-line px-4 py-3 text-left text-dim narrow:hidden"
-                  onClick={() => setPanel({ meal, step: "add" })}
-                >
-                  {t("meal.empty")}
-                </button>
-              )}
             </section>
           ))}
         </main>
@@ -866,7 +856,7 @@ function App() {
         <Onboarding docs={docs} day={today} units={units} onDone={() => setOnboarding(false)} />
       )}
       {open?.step === "list" && (
-        <Sheet title={nameOf(open.meal)} back={weekday(day)} onClose={close}>
+        <Sheet title={nameOf(open.meal)} back={weekday(day)} side="left" onClose={close}>
           {inMeal(open.meal).length ? (
             <Entries docs={inMeal(open.meal)} units={units} onPick={edit} />
           ) : (
@@ -2205,53 +2195,89 @@ function AddFood({
   }, [q]);
   const searching = q.length >= offMinLength && off?.query !== q;
   const offHits = off?.query === q ? off.hits : [];
+  const recent = recentFoods(docs, q);
   const found = uniqueFoods<Food | OffHit>([
+    ...recent,
     ...recipeFoods(docs, q),
-    ...recentFoods(docs, q),
     ...(rows ? searchBls(rows, q, language) : []),
     ...(offHits ?? []),
   ]);
+  const groups = [
+    ["food.recentTitle", found.slice(0, recent.length)],
+    ["food.resultsTitle", found.slice(recent.length)],
+  ] as const;
   const pick = (item: Food | OffHit) => {
     if ("per100g" in item) return onPick(item);
     const failed = () => setPicked({ source: item.source, failed: true });
     setPicked({ source: item.source });
     offFood(item).then((food) => (food ? onPick(food) : failed()), failed);
   };
-  const detail = (item: Food | OffHit) =>
-    "per100g" in item
-      ? `${unitText(language, units, "energy", item.per100g.kcal)} / 100 g`
-      : picked?.source !== item.source
-        ? t("food.off")
-        : picked.failed
-          ? t("food.offMissing")
-          : "…";
+  const detail = (item: OffHit) =>
+    picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
   return (
     <>
-      <input
-        type="search"
-        autoFocus
-        className={field}
-        aria-label={t("food.search")}
-        placeholder={t("food.search")}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {found.length ? (
-        <ul className="mt-4">
-          {found.map((item) => (
-            <li key={item.source ?? item.name}>
-              <button
-                className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
-                onClick={() => pick(item)}
-              >
-                <span className="line-clamp-2 min-w-0 flex-1 break-words">{item.name}</span>
-                <span className="shrink-0 text-dim">{detail(item)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        !searching && <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
+      <div className="relative">
+        <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-dim">
+          <Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" />
+        </span>
+        <input
+          type="search"
+          autoFocus
+          className={`${field} pl-12 [&::-webkit-search-cancel-button]:hidden`}
+          aria-label={t("food.search")}
+          placeholder={t("food.search")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {query && (
+          <button
+            className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-dim"
+            aria-label={t("food.clear")}
+            onClick={() => setQuery("")}
+          >
+            <Icon d="M6 6l12 12M18 6 6 18" size={18} />
+          </button>
+        )}
+      </div>
+      {groups.map(
+        ([title, items]) =>
+          items.length > 0 && (
+            <section key={title} className="mt-6">
+              <h3 className="mb-1 text-caption text-dim">{t(title)}</h3>
+              <ul>
+                {items.map((item) => (
+                  <li key={item.source ?? item.name}>
+                    <button
+                      className="flex w-full items-center gap-4 border-b border-line py-3 text-left"
+                      onClick={() => pick(item)}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 break-words">{item.name}</span>
+                        {"per100g" in item ? (
+                          <MacroSplit values={item.per100g} />
+                        ) : (
+                          <small className="text-caption text-dim">{detail(item)}</small>
+                        )}
+                      </span>
+                      {"per100g" in item && (
+                        <span className="shrink-0 text-right">
+                          <span className="font-semibold">
+                            {unitNumber(language, units, "energy", item.per100g.kcal)}
+                          </span>
+                          <small className="block text-caption text-dim">
+                            {units.energy} / 100 g
+                          </small>
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+      )}
+      {!found.length && !searching && (
+        <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
       )}
       {(searching || !offHits) && (
         <p className="mt-4 text-caption text-dim">
@@ -2537,7 +2563,7 @@ function Amount({
         <input
           autoFocus
           inputMode="decimal"
-          className={`${field} text-body text-ink`}
+          className={`${field} text-title font-semibold text-ink`}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
@@ -2547,10 +2573,28 @@ function Amount({
           {t("recipe.serving", { amount: unitText(language, units, "mass", food.serving) })}
         </p>
       )}
-      <p className="text-title font-semibold">{unitText(language, units, "energy", n.kcal)}</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t("food.quick")}>
+        {quick.map((amount) => (
+          <button
+            key={amount}
+            type="button"
+            className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
+            aria-pressed={value !== undefined && fromUnit(units, "mass", value) === amount}
+            onClick={() => setText(unitInput(units, "mass", amount))}
+          >
+            {unitText(language, units, "mass", amount)}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-number font-semibold tracking-[-0.02em] select-text">
+        {unitNumber(language, units, "energy", n.kcal)}{" "}
+        <span className="text-body font-normal tracking-normal text-dim">{units.energy}</span>
+      </p>
+      <MacroSplit values={n} wide />
       <p className="flex flex-wrap gap-x-4 text-dim">
         {macros.map((m) => (
-          <span key={m}>
+          <span key={m} className="flex items-center gap-1.5">
+            <i className="size-2 rounded-full" style={{ background: `var(--${m})` }} />
             {t(`macro.${m}`)} {Math.round(n[m]).toLocaleString(language)} g
           </span>
         ))}
@@ -2665,6 +2709,30 @@ function NutrientBar({
     </div>
   );
 }
+
+const quick = [50, 100, 150, 200];
+
+const MacroSplit = ({ values, wide }: { values: Nutrients; wide?: boolean }) => {
+  const split = macroSplit(values);
+  return (
+    split && (
+      <span
+        className={`mt-1.5 flex gap-0.5 overflow-hidden rounded-full ${wide ? "h-2 w-full" : "h-1.5 w-24"}`}
+        aria-hidden
+      >
+        {macros
+          .filter((m) => split[m] > 0.005)
+          .map((m) => (
+            <i
+              key={m}
+              className="h-full"
+              style={{ width: `${split[m] * 100}%`, background: `var(--${m})` }}
+            />
+          ))}
+      </span>
+    )
+  );
+};
 
 function Details({ values }: { values: Nutrients }) {
   const known = extras.filter((n) => values[n] !== undefined);
@@ -3218,11 +3286,13 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
 function Sheet({
   title,
   back,
+  side = "right",
   onClose,
   children,
 }: {
   title: string;
   back?: string;
+  side?: "left" | "right";
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -3235,7 +3305,7 @@ function Sheet({
         role="dialog"
         aria-modal
         aria-label={title}
-        className={`pane sheet mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:col-start-2 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
+        className={`sheet ${side === "left" ? "wide:col-start-1" : "pane wide:col-start-2"} mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:row-start-1 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
         onClick={(event) => event.stopPropagation()}
       >
         {back && (
