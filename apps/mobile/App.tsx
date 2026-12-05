@@ -51,7 +51,7 @@ import {
   week,
   type Profile,
 } from "@trackio/core/goals";
-import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import { chart, latestWeight, ranges, weekTrend, weighIns, weightId } from "@trackio/core/weight";
 import {
   barcodeOf,
   loadBls,
@@ -168,7 +168,7 @@ function Day() {
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
-  const weight = latestWeight(docs, day);
+  const weight = weekTrend(docs, day);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -349,11 +349,10 @@ function Day() {
           <Pressable style={{ flex: 1 }} onPress={() => setPanel("weight")}>
             <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
               <View style={{ flex: 1 }}>
-                <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
-                <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
-                  {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
-                  <Text style={[font("body"), dim, { fontWeight: "400" }]}>{units.weight}</Text>
+                <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
+                  {t("weight.average")}
                 </Text>
+                <WeightValue {...weight} units={units} c={c} />
               </View>
               <Plus label={t("weight.log")} c={c} onPress={() => setPanel("weight")} />
             </View>
@@ -1358,6 +1357,10 @@ function Weight({
   const title = t("weight.in", { unit: units.weight, day: date(day) });
   return (
     <View style={{ gap: 12 }}>
+      <View style={{ marginBottom: 20 }}>
+        <WeightValue {...weekTrend(docs, day)} units={units} c={c} />
+        <Text style={[label, { marginTop: 4 }]}>{t("weight.trend")}</Text>
+      </View>
       <Text style={label}>{title}</Text>
       <TextInput
         accessibilityLabel={title}
@@ -1923,6 +1926,29 @@ const Round = ({
   >
     {children}
   </Pressable>
+);
+
+const WeightValue = ({
+  kg,
+  delta,
+  units,
+  c,
+}: {
+  kg: number | undefined;
+  delta: number | undefined;
+  units: Units;
+  c: Palette;
+}) => (
+  <Text numberOfLines={1} style={[font("number"), { color: c.ink, fontWeight: "600" }]}>
+    {kg === undefined ? "–" : unitNumber(language, units, "weight", kg)}{" "}
+    <Text style={[font("body"), { color: c.dim, fontWeight: "400" }]}>{units.weight}</Text>
+    {delta !== undefined && (
+      <Text style={[font("caption"), { color: c.dim, fontWeight: "400" }]}>
+        {" "}
+        {unitNumber(language, units, "weight", delta, { signDisplay: "exceptZero" })}
+      </Text>
+    )}
+  </Text>
 );
 
 const Line = ({ points, color }: { points: { x: number; y: number }[]; color: string }) => (
