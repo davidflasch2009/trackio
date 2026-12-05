@@ -27,6 +27,15 @@ const signUp = async (email: string) => {
   return login;
 };
 
+const tokenOf = async (name: string) =>
+  (
+    await post("auth/sign-up/email", {
+      email: `${name}@example.com`,
+      password: "correct horse",
+      name: "",
+    })
+  ).headers.get("set-auth-token");
+
 const device = async (
   login?: { email: string; password: string },
   now?: () => number,
@@ -218,6 +227,36 @@ test("the ai route passes signed-in chats to the model and tells clients whether
   expect(await (await device()).account.aiAvailable()).toBe(false);
   expect((await post("ai", { messages: [question] }, token)).status).toBe(404);
   await me.account.logOut();
+});
+
+test("the ai route lets each user ask one question at a time, 50 a day, and 3 users at once", async () => {
+  const gate = Promise.withResolvers<void>();
+  const threeBusy = Promise.withResolvers<void>();
+  let started = 0;
+  const slow = await createApp(db, async () => {
+    if (++started === 3) threeBusy.resolve();
+    await gate.promise;
+    return "ok";
+  });
+  const ask = async (token?: string | null) =>
+    (
+      await slow.request("http://localhost/api/ai", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ messages: [{ role: "user", content: "Lunch?" }] }),
+      })
+    ).status;
+  const asks = async (token: string | null | undefined, n: number): Promise<number[]> =>
+    n === 0 ? [] : [await ask(token), ...(await asks(token, n - 1))];
+  const [a, b, c, d] = await Promise.all(["j", "k", "l", "m"].map(tokenOf));
+  const first = Promise.all([ask(a), ask(b), ask(c)]);
+  await threeBusy.promise;
+  expect(await ask(a)).toBe(429);
+  expect(await ask(d)).toBe(429);
+  gate.resolve();
+  expect(await first).toEqual([200, 200, 200]);
+  expect(await asks(a, 50)).toEqual([...Array.from({ length: 49 }, () => 200), 429]);
+  expect(await ask(d)).toBe(200);
 });
 
 test("any signed-in user edits a shared product; the owner gets the change, the latest edit wins", async () => {
