@@ -3415,7 +3415,7 @@ function Goals({
               </div>
               <button
                 className="rounded-full bg-surface px-4 py-2"
-                onClick={() => void store.remove({ id })}
+                onClick={() => undo.change({ id, data })}
               >
                 {t("change.undo")}
               </button>

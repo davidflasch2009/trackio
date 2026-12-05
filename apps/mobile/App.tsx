@@ -1389,7 +1389,7 @@ function Goals({
                 label={t("change.undo")}
                 kind="secondary"
                 c={c}
-                onPress={() => void store.remove({ id })}
+                onPress={() => undo.change({ id, data })}
               />
             </View>
           ))}
