@@ -2,7 +2,15 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 import { metric } from "./units.ts";
-import { chart, latestWeight, weekTrend, weighIns, weightId } from "./weight.ts";
+import {
+  chart,
+  flagsOf,
+  latestWeight,
+  sameWeighIn,
+  weekTrend,
+  weighIns,
+  weightId,
+} from "./weight.ts";
 
 const weigh = (day: string, kg: number): Doc<Data> => ({
   id: weightId(day),
@@ -51,4 +59,17 @@ test("weekTrend averages the 7 days up to a day and compares them with the 7 day
   expect(weekTrend(ins, "2026-11-19")).toEqual({ kg: 82, delta: undefined });
   expect(weekTrend(ins, "2026-12-07")).toEqual({ kg: undefined, delta: undefined });
   expect(weekTrend(ins, "2026-11-15")).toEqual({ kg: undefined, delta: undefined });
+});
+
+test("flagsOf names the set flags; sameWeighIn treats a missing fasted flag as not fasted", () => {
+  const old = { day: "2026-12-01", kind: "weight", kg: 80 } as const;
+  expect(flagsOf(old)).toEqual([]);
+  expect(flagsOf({ ...old, fasted: true, bowel: "after" })).toEqual([
+    "weight.fasted",
+    "weight.after",
+  ]);
+  expect(sameWeighIn(old, { ...old, fasted: false })).toBe(true);
+  expect(sameWeighIn(old, { ...old, time: "07:00" })).toBe(false);
+  expect(sameWeighIn({ ...old, bowel: "before" }, { ...old, bowel: "after" })).toBe(false);
+  expect(sameWeighIn(undefined, old)).toBe(false);
 });
