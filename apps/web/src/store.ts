@@ -1,6 +1,7 @@
 import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
+import { createUndo } from "@trackio/core/undo";
 
 const db = new Promise<IDBDatabase>((resolve, reject) => {
   const open = indexedDB.open("trackio", 1);
@@ -28,6 +29,8 @@ export const store = createStore<Data>({
   save: async (doc) => void (await request("readwrite", (docs) => docs.put(doc))),
   clear: async () => await request("readwrite", (docs) => docs.clear()),
 });
+
+export const undo = createUndo(store);
 
 const url: unknown = import.meta.env.VITE_SERVER_URL;
 export const server = typeof url === "string" && url ? url : undefined;
