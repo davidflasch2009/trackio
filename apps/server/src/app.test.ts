@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { createAccount, type Session } from "@trackio/core/account";
-import { createStore, type Doc } from "@trackio/core/store";
+import { createStore, type Stored } from "@trackio/core/store";
 import { Kysely, PGliteDialect, sql } from "kysely";
 import { expect, test } from "vite-plus/test";
 import type { Chat } from "./ai.ts";
@@ -41,7 +41,7 @@ const device = async (
   now?: () => number,
   server = app,
 ) => {
-  let saved: Doc<{ ml: number }>[] = [];
+  let saved: Stored<{ ml: number }>[] = [];
   let session: Session | null = null;
   let online = true;
   const store = createStore<{ ml: number }>(
@@ -76,7 +76,8 @@ const device = async (
 const search = async (q: string) =>
   (await app.request(`http://localhost/api/products?${new URLSearchParams({ q })}`)).json();
 
-const byId = (docs: { id: string }[]) => docs.toSorted((x, y) => x.id.localeCompare(y.id));
+const byId = <T extends { id: string }>(docs: T[]) =>
+  docs.toSorted((x, y) => x.id.localeCompare(y.id));
 
 test("signing up moves local docs into the account, deleting it empties server and device", async () => {
   const me = await device();
@@ -131,6 +132,8 @@ test("2 devices converge on the newest change per doc, deletes included", async 
   await a.account.sync();
   expect(a.store.docs().map((doc) => doc.id)).toEqual(["older"]);
   expect(a.store.pending()).toEqual([]);
+  const tomb = await sql<{ doc: object }>`select doc from docs where id = 'water'`.execute(db);
+  expect(tomb.rows[0]?.doc).not.toHaveProperty("data");
 
   await a.account.logOut();
   expect(a.store.docs()).toEqual([]);
@@ -141,6 +144,35 @@ test("2 devices converge on the newest change per doc, deletes included", async 
   await other.account.sync();
   expect(other.store.docs()).toEqual([]);
   await other.account.logOut();
+});
+
+test("logging in keeps the account's version of docs the device also has, pushes the rest", async () => {
+  const login = await signUp("p@example.com");
+  const old = await device(login, () => 100);
+  await old.store.put({ ml: 1 }, "profile");
+  await old.account.sync();
+
+  const fresh = await device(undefined, () => 500);
+  await fresh.store.put({ ml: 2 }, "profile");
+  await fresh.store.put({ ml: 3 }, "mine");
+  await fresh.account.logIn(login.email, login.password);
+  await fresh.account.sync();
+  await old.account.sync();
+  for (const one of [old, fresh])
+    expect(byId(one.store.docs()).map((doc) => [doc.id, doc.data.ml])).toEqual([
+      ["mine", 3],
+      ["profile", 1],
+    ]);
+});
+
+test("sync moves more docs than fit in one request or answer", async () => {
+  const login = await signUp("q@example.com");
+  const a = await device(login);
+  await Promise.all(Array.from({ length: 620 }, (_, i) => a.store.put({ ml: i }, `w${i}`)));
+  await a.account.sync();
+  expect(a.store.pending()).toEqual([]);
+  const b = await device(login);
+  expect(b.store.docs()).toHaveLength(620);
 });
 
 test("logging out offline keeps unsynced changes, a lost session ends it", async () => {
@@ -159,11 +191,35 @@ test("logging out offline keeps unsynced changes, a lost session ends it", async
   expect(me.store.docs()).toEqual([]);
 });
 
+test("auth sets no cookie and sync takes none", async () => {
+  const res = await post("auth/sign-up/email", {
+    email: "r@example.com",
+    password: "correct horse",
+    name: "",
+  });
+  expect(res.headers.get("set-cookie")).toBeNull();
+  const token = res.headers.get("set-auth-token");
+  expect(token).toBeTruthy();
+  const withCookie = await app.request("http://localhost/api/sync", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: `better-auth.session_token=${token}`,
+    },
+    body: JSON.stringify({ since: 0, docs: [] }),
+  });
+  expect(withCookie.status).toBe(401);
+});
+
 test("sync refuses requests without a session or with a bad body", async () => {
   const me = await device(await signUp("e@example.com"));
   const token = me.session()?.token;
   expect((await post("sync", { since: 0, docs: [] })).status).toBe(401);
   expect((await post("sync", { since: 0, docs: [{ id: 1 }] }, token)).status).toBe(400);
+  const many = Array.from({ length: 51 }, (_, i) => ({ id: `${i}`, updatedAt: 1, data: {} }));
+  expect((await post("sync", { since: 0, docs: many }, token)).status).toBe(400);
+  const huge = [{ id: "x", updatedAt: 1, data: { note: "x".repeat(6_000_000) } }];
+  expect((await post("sync", { since: 0, docs: huge }, token)).status).toBe(413);
   await me.account.logOut();
 });
 

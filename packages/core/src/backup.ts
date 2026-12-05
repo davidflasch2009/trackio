@@ -1,27 +1,14 @@
-import type { Doc, Store } from "./store.ts";
+import { isStored, type Store, type Stored } from "./store.ts";
 
 const format = "trackio";
 
-const withoutSeq = <T>({ id, updatedAt, deleted, data }: Doc<T>): Doc<T> => ({
-  id,
-  updatedAt,
-  ...(deleted && { deleted }),
-  data,
-});
+const withoutSeq = <T>(doc: Stored<T>): Stored<T> =>
+  doc.deleted
+    ? { id: doc.id, updatedAt: doc.updatedAt, deleted: true }
+    : { id: doc.id, updatedAt: doc.updatedAt, data: doc.data };
 
-export const toJson = <T>(docs: Doc<T>[]) => JSON.stringify({ format, docs: docs.map(withoutSeq) });
-
-const isDoc = <T>(value: unknown): value is Doc<T> => {
-  if (typeof value !== "object" || value === null) return false;
-  const doc: Partial<Record<keyof Doc<unknown>, unknown>> = value;
-  return (
-    typeof doc.id === "string" &&
-    Number.isFinite(doc.updatedAt) &&
-    (doc.deleted === undefined || doc.deleted === true) &&
-    typeof doc.data === "object" &&
-    doc.data !== null
-  );
-};
+export const toJson = <T>(docs: Stored<T>[]) =>
+  JSON.stringify({ format, docs: docs.map(withoutSeq) });
 
 function fromJson<T>(text: string) {
   const file: unknown = JSON.parse(text);
@@ -29,7 +16,7 @@ function fromJson<T>(text: string) {
     typeof file === "object" && file !== null && "format" in file && file.format === format
       ? "docs" in file && file.docs
       : undefined;
-  if (!Array.isArray(docs) || !docs.every(isDoc<T>)) throw new Error("not a trackio export");
+  if (!Array.isArray(docs) || !docs.every(isStored<T>)) throw new Error("not a trackio export");
   return docs.map(withoutSeq<T>);
 }
 
