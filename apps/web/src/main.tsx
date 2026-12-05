@@ -136,7 +136,7 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
-import { createCoach, messagesOf, type Action } from "@trackio/core/coach";
+import { actionText, createCoach, messagesOf } from "@trackio/core/coach";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
@@ -3505,15 +3505,10 @@ function Coach({
   const state = useSyncExternalStore(coach.subscribe, coach.state);
   const [text, setText] = useState("");
   const messages = messagesOf(docs);
-  const { units } = settings;
   const ask = (question: string) => {
     setText("");
     void coach.ask(question);
   };
-  const label = (action: Action) =>
-    action.type === "water"
-      ? `${t("water.title")} · ${unitText(language, units, "volume", action.ml)}`
-      : `${action.name} · ${unitText(language, units, "mass", action.grams)} · ${unitText(language, units, "energy", action.kcal)} · ${mealName(t, settings, action.meal)}`;
 
   if (!signedIn)
     return (
@@ -3558,7 +3553,7 @@ function Coach({
               data.done?.includes(i) ? (
                 <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
                   <Icon d="M5 12l5 5L20 7" size={16} />
-                  {t("coach.logged")} · {label(action)}
+                  {t("coach.logged")} · {actionText(action, settings, language)}
                 </p>
               ) : (
                 <button
@@ -3567,7 +3562,7 @@ function Coach({
                   onClick={() => void coach.confirm(id, i)}
                 >
                   <span className="font-semibold text-accent">{t("coach.log")}</span> ·{" "}
-                  {label(action)}
+                  {actionText(action, settings, language)}
                 </button>
               ),
             )}

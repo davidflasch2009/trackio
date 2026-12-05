@@ -1,7 +1,17 @@
 import { expect, test } from "vite-plus/test";
 import { AccountError, type Chat } from "./account.ts";
-import { coachChat, createCoach, entryOf, messagesOf, parseReply, type Message } from "./coach.ts";
-import type { Data } from "./diary.ts";
+import {
+  actionText,
+  coachChat,
+  createCoach,
+  entryOf,
+  messagesOf,
+  parseReply,
+  type Message,
+} from "./coach.ts";
+import { goalsOf, overridesFrom } from "./goals.ts";
+import { settingsOf } from "./settings.ts";
+import { dayOf, type Data } from "./diary.ts";
 import { uniqueFoods } from "./food.ts";
 import { createStore, type Doc } from "./store.ts";
 
@@ -184,4 +194,39 @@ test("confirming logs each proposal once, even when tapped twice, and clearing r
   await coach.clear();
   expect(messagesOf(store.docs())).toEqual([]);
   expect(store.docs()).toHaveLength(2);
+});
+
+test("a goal proposal changes the goal until its last day, or for good without one", async () => {
+  const store = await memoryStore();
+  const coach = createCoach(store, async () => "", "en");
+  const reply = parseReply(
+    `Enjoy.\n<actions>[{"type":"goal","target":"kcal","value":2400,"until":"2999-12-10"},{"type":"goal","target":"protein","value":150},{"type":"goal","target":"kcal","value":90000},{"type":"goal","target":"sugar","value":10}]</actions>`,
+    [],
+  );
+  expect(reply.actions).toEqual([
+    { type: "goal", target: "kcal", value: 2400, until: "2999-12-10" },
+    { type: "goal", target: "protein", value: 150 },
+  ]);
+  await store.put(
+    { kind: "message", role: "user", text: "Vacation for 5 days", at: 1 },
+    "message:q",
+  );
+  await store.put({ kind: "message", role: "assistant", at: 2, ...reply }, "message:a");
+  await coach.confirm("message:a", 0);
+  await coach.confirm("message:a", 1);
+  const today = dayOf(new Date());
+  expect(overridesFrom(store.docs(), today).map(({ data }) => data)).toEqual([
+    {
+      kind: "override",
+      target: "kcal",
+      value: 2400,
+      from: today,
+      until: "2999-12-10",
+      reason: "Vacation for 5 days",
+    },
+  ]);
+  expect(goalsOf(store.docs(), today).goals).toMatchObject({ kcal: 2400, protein: 150 });
+  expect(actionText(reply.actions![0]!, settingsOf([]), "en")).toBe(
+    "Energy goal 2,400 kcal · until December 10",
+  );
 });
