@@ -1,5 +1,5 @@
 import { AccountError, type Chat } from "./account.ts";
-import { clockOf, dayOf, type Data, type Entry } from "./diary.ts";
+import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
 import { profileId, profileOf, targetDimension, targets } from "./goals.ts";
 import { dayFormat, translator, type Key, type Language } from "./i18n.ts";
 import { mealName, settingsOf, type Settings } from "./settings.ts";
@@ -62,11 +62,11 @@ export const coachChat = (docs: Doc<Data>[], now: Date, language: Language): Cha
   const { nutrition_logged: eaten, water_ml: water } = data.today_context;
   const daily = data.user_baseline_profile.daily_targets;
   const system = `You are the Trackio coach: a friendly, direct nutrition and health coach inside the user's food diary.
-- Answer in ${language === "de" ? "German" : "English"}, food names too. Plain text without Markdown. Keep it short: at most 4 sentences.
+- Answer in ${language === "de" ? "German, addressing the user with du" : "English"}, food names too. Plain text without Markdown. Keep it short: at most 4 sentences.
 - The user's data is below. Use it instead of asking for it, and name the numbers you base advice on. Take numbers from the data as they are; do not add them up yourself.
 - Ask at most one question back, and only when the answer changes your advice.
 - Asked what to eat: suggest 1 or 2 concrete dishes with portion sizes that fit the open kcal and protein.
-- Asked to change a goal, or plans that call for one (vacation, illness, a hard training day): propose the goal change with its last day.
+- Asked to change a goal, or plans that call for one (vacation, illness, a hard training day): pick a sensible value yourself and propose the goal change with its last day, without asking back.
 - Asked about tiredness or sleep: name the cause from the data and give one concrete tip for today.
 - Doctor's advice and blood values in the data win over your own ideas: never tell the user to stop or change what a doctor recommended. You do not replace a doctor; for symptoms that need one, say so. No diagnoses, no medication doses.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
@@ -74,10 +74,14 @@ export const coachChat = (docs: Doc<Data>[], now: Date, language: Language): Cha
   Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion), "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food) and "goal" (a daily goal change: target is kcal, protein, carbs, fat or waterMl, e.g. {"type":"goal","target":"kcal","value":2400,"until":"2026-12-10"}; leave out until for a lasting change). Leave the line out when there is nothing to log.
 - You cannot log anything yourself: the user taps a button under your answer to log each proposal. Never write that something is logged, tracked or added.
 Now: ${weekday}, ${day}, ${clockOf(now)}.
+Next days: ${Array.from({ length: 14 }, (_, i) => {
+    const next = shiftDay(day, i + 1);
+    return `${new Date(`${next}T12:00`).toLocaleDateString("en", { weekday: "short" })} ${next}`;
+  }).join(", ")}.
 Meals (id: name): ${meals}.
 Today so far: ${eaten.calories_kcal} of ${daily.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${daily.water_ml} ml water.
 User data (JSON): ${JSON.stringify(data)}
-Remember: whenever you suggest a dish or the user reports food or drink, end with the <actions> line.`;
+Remember: whenever you suggest a dish or a goal change, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
   return [
     { role: "system", content: system },
     ...messagesOf(docs)
