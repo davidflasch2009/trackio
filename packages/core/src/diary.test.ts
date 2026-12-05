@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import {
+  clockOf,
   dayOf,
   monthGrid,
   onDay,
@@ -8,6 +9,7 @@ import {
   recentFoods,
   shiftDay,
   shiftMonth,
+  timeline,
   total,
   waterMl,
   weekOf,
@@ -20,6 +22,27 @@ import { metric } from "./units.ts";
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   expect(dayOf(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31");
+});
+
+test("clockOf is the zero-padded local time; timeline sorts a day's drinks and urine checks by time, old drinks without one first", () => {
+  expect(clockOf(new Date(2026, 0, 5, 7, 3))).toBe("07:03");
+  const day = "2026-12-01";
+  const entries: Doc<Data>[] = [
+    { id: "late", updatedAt: 1, data: { day, kind: "water", ml: 250, time: "22:15" } },
+    {
+      id: "check",
+      updatedAt: 2,
+      data: { day, kind: "urine", time: "08:00", amount: "little", color: "dark" },
+    },
+    { id: "old", updatedAt: 3, data: { day, kind: "water", ml: 250 } },
+    {
+      id: "other",
+      updatedAt: 4,
+      data: { day: "2026-12-02", kind: "water", ml: 250, time: "01:00" },
+    },
+    { id: "noon", updatedAt: 5, data: { day, kind: "water", ml: 500, time: "12:30" } },
+  ];
+  expect(timeline(entries, day).map((d) => d.id)).toEqual(["old", "check", "noon", "late"]);
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {
@@ -74,6 +97,7 @@ const docs = [
     hidden: [],
     units: metric,
     meals: [],
+    urineCheck: false,
   }),
 ];
 

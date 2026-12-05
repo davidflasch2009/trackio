@@ -6,8 +6,18 @@ import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts"
 import { fromUnit, type Units } from "./units.ts";
 
 export type Food = { name: string; per100g: Nutrients; source?: string };
+export const urineAmounts = ["little", "normal", "much"] as const;
+export const urineColors = ["clear", "yellow", "dark"] as const;
+
 export type Entry =
-  | { day: string; kind: "water"; ml: number }
+  | { day: string; kind: "water"; ml: number; time?: string }
+  | {
+      day: string;
+      kind: "urine";
+      time: string;
+      amount: (typeof urineAmounts)[number];
+      color: (typeof urineColors)[number];
+    }
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
   | { day: string; kind: "weight"; kg: number };
 export type Product = { kind: "product"; food: Food };
@@ -18,6 +28,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const clockOf = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);
@@ -48,6 +60,11 @@ export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, k
 
 export const waterMl = (docs: EntryDoc<"water">[]) =>
   docs.reduce((sum, doc) => sum + doc.data.ml, 0);
+
+export const timeline = (docs: Doc<Data>[], day: string) =>
+  [...onDay(docs, day, "water"), ...onDay(docs, day, "urine")].sort((a, b) =>
+    (a.data.time ?? "").localeCompare(b.data.time ?? ""),
+  );
 
 export const nutrientsOf = (food: Food, grams: number) => addUp([[food.per100g, grams]]);
 
