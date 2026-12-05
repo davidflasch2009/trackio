@@ -73,6 +73,7 @@ import {
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
+import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import {
   extras,
@@ -582,12 +583,13 @@ function App() {
           <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
           <button
-            className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
+            className={chip}
             aria-pressed={settings.urineCheck}
             onClick={() => save({ urineCheck: !settings.urineCheck })}
           >
             {t("urine.title")}
           </button>
+          <Summary today={today} />
           <Backup today={today} />
         </Sheet>
       )}
@@ -1536,6 +1538,39 @@ function Segmented<T>({
         </button>
       ))}
     </div>
+  );
+}
+
+function Summary({ today }: { today: string }) {
+  const [note, setNote] = useState<{ text: string; failed?: true }>();
+  const copy = async (format: "Markdown" | "JSON") => {
+    const data = summary(store.docs(), today, new Date());
+    try {
+      await navigator.clipboard.writeText(
+        format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
+      );
+      setNote({ text: t("summary.copied") });
+    } catch {
+      setNote({ text: t("summary.failed"), failed: true });
+    }
+  };
+  return (
+    <>
+      <h3 className="mt-8 mb-1 text-dim">{t("summary.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("summary.copyHint")}</p>
+      <div className="flex flex-wrap gap-3">
+        {(["Markdown", "JSON"] as const).map((format) => (
+          <button key={format} className={secondary} onClick={() => void copy(format)}>
+            {format}
+          </button>
+        ))}
+      </div>
+      {note && (
+        <p role="status" className={`mt-3 ${note.failed ? "text-danger" : "text-dim"}`}>
+          {note.text}
+        </p>
+      )}
+    </>
   );
 }
 

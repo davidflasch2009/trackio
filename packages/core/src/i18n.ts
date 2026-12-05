@@ -176,6 +176,13 @@ const en = {
   "accent.hue": "Hue",
   "accent.saturation": "Saturation",
   "accent.lightness": "Lightness",
+  "summary.title": "AI summary",
+  "summary.copyHint":
+    "Copy your profile, goals, weight trend and today into any AI chat, so it knows your day without asking.",
+  "summary.shareHint":
+    "Share your profile, goals, weight trend and today with any AI chat, so it knows your day without asking.",
+  "summary.copied": "Copied.",
+  "summary.failed": "Copying did not work.",
   "data.title": "Data",
   "data.hint": "Save everything on this device to a file, or load such a file. Newer entries win.",
   "data.export": "Export",
@@ -385,6 +392,13 @@ const de: Record<Key, Message> = {
   "accent.hue": "Farbton",
   "accent.saturation": "Sättigung",
   "accent.lightness": "Helligkeit",
+  "summary.title": "KI-Zusammenfassung",
+  "summary.copyHint":
+    "Kopier Profil, Ziele, Gewichtstrend und den heutigen Tag in einen beliebigen KI-Chat, damit er deinen Tag kennt, ohne nachzufragen.",
+  "summary.shareHint":
+    "Teil Profil, Ziele, Gewichtstrend und den heutigen Tag mit einem beliebigen KI-Chat, damit er deinen Tag kennt, ohne nachzufragen.",
+  "summary.copied": "Kopiert.",
+  "summary.failed": "Kopieren hat nicht geklappt.",
   "data.title": "Daten",
   "data.hint":
     "Speichere alles auf diesem Gerät in eine Datei oder lade so eine Datei. Neuere Einträge gewinnen.",
