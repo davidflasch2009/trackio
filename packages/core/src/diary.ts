@@ -1,5 +1,6 @@
 import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
+import type { Health } from "./health.ts";
 import type { Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
@@ -11,13 +12,19 @@ export type Entry =
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
   | { day: string; kind: "weight"; kg: number };
 export type Product = { kind: "product"; food: Food };
-export type Data = Entry | Product | Settings | Profile;
+export type Data = Entry | Product | Settings | Profile | Health;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const parseClock = (text: string) => {
+  const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
+  const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
+  return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
+};
 
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);

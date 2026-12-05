@@ -14,6 +14,7 @@ import {
   nutrientsOf,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   shareFood,
   recentFoods,
@@ -38,6 +39,14 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import {
+  healthId,
+  healthOn,
+  parseClocks,
+  sleptHours,
+  statuses,
+  type Health,
+} from "@trackio/core/health";
 import {
   barcodeOf,
   loadBls,
@@ -135,6 +144,7 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "health"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -160,6 +170,13 @@ function App() {
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = latestWeight(docs, day);
+  const health = healthOn(docs, day);
+  const slept = health.sleepHours ?? sleptHours(health);
+  const healthLine = [
+    slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
+    health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
+    health.status && t(`health.${health.status}`),
+  ].filter(Boolean);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -346,6 +363,21 @@ function App() {
                 />
               ))}
             </div>
+          </div>
+          <div className="col-span-2 flex min-w-0 items-end gap-2">
+            <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("health")}>
+              <h3 className="mb-1 text-dim">{t("health.title")}</h3>
+              <p className="truncate">
+                {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
+              </p>
+            </button>
+            <button
+              className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
+              aria-label={t("health.log")}
+              onClick={() => setPanel("health")}
+            >
+              +
+            </button>
           </div>
         </footer>
       </div>
@@ -541,6 +573,11 @@ function App() {
           <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
         </Sheet>
       )}
+      {panel === "health" && (
+        <Sheet title={t("health.title")} onClose={close}>
+          <HealthForm key={day} health={health} units={units} />
+        </Sheet>
+      )}
       {open?.step === "list" && (
         <Sheet title={nameOf(open.meal)} back={weekday(day)} onClose={close}>
           {inMeal(open.meal).length ? (
@@ -597,6 +634,130 @@ function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+const chip =
+  "rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg";
+
+function HealthForm({ health, units }: { health: Health; units: Units }) {
+  const put = (patch: Partial<Health>) =>
+    void store.put({ ...health, ...patch }, healthId(health.day));
+  const slept = sleptHours(health);
+  return (
+    <>
+      <h3 className="mb-3 text-dim">{t("health.sleep")}</h3>
+      <div className="grid grid-cols-2 gap-3">
+        <TextField
+          label={t("health.bed")}
+          value={health.bed}
+          parse={parseClock}
+          onChange={(bed) => put({ bed })}
+        />
+        <TextField
+          label={t("health.wake")}
+          value={health.wake}
+          parse={parseClock}
+          onChange={(wake) => put({ wake })}
+        />
+        <NumberField
+          label={t("health.hours")}
+          units={units}
+          value={health.sleepHours}
+          {...(slept !== undefined && { placeholder: Math.round(slept * 10) / 10 })}
+          onChange={(sleepHours) => put({ sleepHours })}
+        />
+        <NumberField
+          label={t("health.score")}
+          units={units}
+          value={health.sleepScore}
+          onChange={(sleepScore) => put({ sleepScore })}
+        />
+      </div>
+      <p className="mt-4 mb-2 text-caption text-dim">{t("health.rested")}</p>
+      <div className="grid grid-cols-10 gap-1">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            className={`${chip} aspect-square px-0 text-body`}
+            aria-pressed={health.rested === n}
+            onClick={() => put({ rested: health.rested === n ? undefined : n })}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <h3 className="mt-8 mb-3 text-dim">{t("health.steps")}</h3>
+      <NumberField
+        label={t("health.steps")}
+        units={units}
+        value={health.steps}
+        onChange={(steps) => put({ steps })}
+      />
+      <h3 className="mt-8 mb-3 text-dim">{t("health.status")}</h3>
+      <div className="flex flex-wrap gap-2">
+        {statuses.map((s) => (
+          <button
+            key={s}
+            className={chip}
+            aria-pressed={health.status === s}
+            onClick={() => put({ status: health.status === s ? undefined : s })}
+          >
+            {t(`health.${s}`)}
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 flex flex-col gap-3">
+        <TextField
+          label={t("health.symptoms")}
+          value={health.symptoms}
+          parse={(text) => text.trim()}
+          onChange={(symptoms) => put({ symptoms })}
+        />
+        <TextField
+          label={t("health.medication")}
+          value={health.medication}
+          parse={(text) => text.trim()}
+          onChange={(medication) => put({ medication })}
+        />
+        <TextField
+          label={t("health.caffeine")}
+          value={health.caffeine?.join(", ")}
+          parse={(text) => parseClocks(text)?.join(", ")}
+          onChange={(text) => put({ caffeine: text ? parseClocks(text) : undefined })}
+        />
+      </div>
+    </>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <label className="flex flex-col gap-1 text-caption text-dim">
+      {label}
+      <input
+        className={`${field} text-body text-ink aria-invalid:text-danger`}
+        aria-invalid={invalid}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = event.target.value.trim() ? parse(event.target.value) : undefined;
+          if (next || !event.target.value.trim()) onChange(next);
+        }}
+      />
+    </label>
   );
 }
 
