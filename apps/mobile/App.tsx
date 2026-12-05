@@ -739,14 +739,13 @@ function Day() {
           {t("urine.title")}
         </Text>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
-        <View style={{ alignSelf: "flex-start" }}>
-          <Chip
-            label={t("urine.title")}
-            pressed={settings.urineCheck}
-            c={c}
-            onPress={() => save({ urineCheck: !settings.urineCheck })}
-          />
-        </View>
+        <Segmented
+          options={[false, true]}
+          value={settings.urineCheck}
+          label={(on) => t(on ? "urine.on" : "urine.off")}
+          onPick={(urineCheck) => save({ urineCheck })}
+          c={c}
+        />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
           {t("summary.title")}
         </Text>
@@ -3618,8 +3617,12 @@ function Backup({ today, c }: { today: string; c: Palette }) {
 
   return (
     <View style={{ gap: 12 }}>
-      <Text style={[font("body"), { color: c.dim, marginTop: 32 }]}>{t("data.title")}</Text>
-      <Text style={[font("body"), { color: c.dim }]}>{t("data.hint")}</Text>
+      <View>
+        <Text style={[font("body"), { color: c.dim, marginTop: 32, marginBottom: 4 }]}>
+          {t("data.title")}
+        </Text>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("data.hint")}</Text>
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button label={t("data.export")} kind="primary" c={c} onPress={() => void share()} />
         {Platform.OS === "android" && (
