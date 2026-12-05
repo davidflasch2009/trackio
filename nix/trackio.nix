@@ -121,10 +121,12 @@ in
       DATABASE_URL = "postgres:///trackio?host=/run/postgresql";
       BETTER_AUTH_URL = url;
       PORT = "3000";
+      AI_URL = "https://ki.anien.me:8443/v1";
     };
     serviceConfig = {
       ExecStart = "${lib.getExe pkgs.nodejs_24} ${app}/apps/server/src/main.ts";
       EnvironmentFile = "/etc/trackio.env";
+      LoadCredential = "ki-api-key:/etc/ki-api-key";
       User = "trackio";
       DynamicUser = true;
       Restart = "on-failure";

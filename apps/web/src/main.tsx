@@ -9,18 +9,30 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  clockOf,
+  bowelsOn,
+  bristols,
+  consistencies,
+  consistencyOf,
   dayOf,
+  foodInput,
   monthGrid,
   nutrientsOf,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   shareFood,
   recentFoods,
   shiftDay,
   shiftMonth,
+  timeline,
+  stomachs,
   total,
+  urineAmounts,
+  urineColors,
   waterMl,
+  type Bowel,
   type Data,
   type EntryDoc,
   type Food,
@@ -37,7 +49,17 @@ import {
   week,
   type Profile,
 } from "@trackio/core/goals";
-import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import {
+  chart,
+  flagsOf,
+  latestWeight,
+  ranges,
+  sameWeighIn,
+  weekTrend,
+  weighIns,
+  weightId,
+  type WeighIn,
+} from "@trackio/core/weight";
 import {
   barcodeOf,
   loadBls,
@@ -51,12 +73,17 @@ import {
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
+import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import {
+  all,
   extras,
+  limits,
   main,
   nutrients,
   nutrientText,
+  shareOf,
+  type Main,
   type Nutrient,
   type Nutrients,
 } from "@trackio/core/nutrients";
@@ -69,6 +96,7 @@ import {
   settingsId,
   settingsOf,
   shownExtras,
+  toggleNutrient,
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
@@ -135,14 +163,24 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "water"
+  | "digestion"
+  | "nutrients"
+  | "nutrientInfo"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
-  | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
+  | { meal: string; step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> };
+
+const noSubscribe = () => () => {};
 
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
   const systemDark = useSyncExternalStore(subscribeDark, () => dark.matches);
+  const signedIn = useSyncExternalStore(
+    configured?.subscribe ?? noSubscribe,
+    () => !!configured?.state().session,
+  );
   const settings = settingsOf(docs);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
@@ -159,7 +197,9 @@ function App() {
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
-  const weight = latestWeight(docs, day);
+  const weight = weekTrend(docs, day);
+  const bowels = bowelsOn(docs, day);
+  const lastBowel = bowels.at(-1)?.data;
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -261,14 +301,20 @@ function App() {
                 </div>
               ))}
             </div>
-            <Details values={eaten} settings={settings} />
+            <Picked
+              values={eaten}
+              goals={goals}
+              settings={settings}
+              onPick={() => setPanel("nutrients")}
+              onInfo={() => setPanel("nutrientInfo")}
+            />
           </div>
         </section>
 
         <footer className="mt-8 grid narrow:order-1 grid-cols-2 gap-8 px-4 pb-16 wide:mt-0 wide:grid-cols-[3fr_2fr_2fr] wide:gap-12 wide:px-16">
           <div className="col-span-2 wide:col-span-1">
             <div className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
+              <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("water")}>
                 <h3 className="mb-1 text-dim">{t("water.title")}</h3>
                 <p className="truncate text-number font-semibold tracking-[-0.02em]">
                   {unitNumber(language, units, "volume", water)}{" "}
@@ -276,7 +322,7 @@ function App() {
                     {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
                   </span>
                 </p>
-              </div>
+              </button>
               <button
                 className="mb-0.5 grid size-8 shrink-0 place-items-center text-dim disabled:opacity-40"
                 aria-label={t("water.undo")}
@@ -288,7 +334,7 @@ function App() {
               <button
                 className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
                 aria-label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
-                onClick={() => void store.put({ day, kind: "water", ml: glass })}
+                onClick={() => addWater(day)}
               >
                 +
               </button>
@@ -309,11 +355,8 @@ function App() {
           <div className="min-w-0">
             <div className="flex items-end gap-2">
               <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("weight")}>
-                <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
-                <p className="truncate text-number font-semibold">
-                  {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
-                  <span className="text-body font-normal text-dim">{units.weight}</span>
-                </p>
+                <h3 className="mb-1 truncate text-dim">{t("weight.average")}</h3>
+                <WeightValue {...weight} units={units} />
               </button>
               <button
                 className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
@@ -346,6 +389,23 @@ function App() {
                 />
               ))}
             </div>
+          </div>
+          <div className="col-span-2 flex min-w-0 items-end gap-2 wide:col-span-1">
+            <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("digestion")}>
+              <h3 className="mb-1 text-dim">{t("bowel.title")}</h3>
+              <p className="truncate">
+                {lastBowel
+                  ? `${t("bowel.count", { count: bowels.length, time: lastBowel.time })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                  : t("bowel.none")}
+              </p>
+            </button>
+            <button
+              className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
+              aria-label={t("bowel.log")}
+              onClick={() => setPanel("digestion")}
+            >
+              +
+            </button>
           </div>
         </footer>
       </div>
@@ -466,27 +526,9 @@ function App() {
           <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
           <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
-          <div className="flex flex-wrap gap-2">
-            {extras.map((n) => {
-              const shown = !settings.hidden.includes(n);
-              return (
-                <button
-                  key={n}
-                  className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
-                  aria-pressed={shown}
-                  onClick={() =>
-                    save({
-                      hidden: shown
-                        ? [...settings.hidden, n]
-                        : settings.hidden.filter((h) => h !== n),
-                    })
-                  }
-                >
-                  {t(`nutrient.${n}`)}
-                </button>
-              );
-            })}
-          </div>
+          <button className={secondary} onClick={() => setPanel("nutrients")}>
+            {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
+          </button>
           <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
           <div className="flex flex-col gap-2">
@@ -533,12 +575,63 @@ function App() {
           >
             + {t("meals.add")}
           </button>
+          <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
+          <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
+          <button
+            className={chip}
+            aria-pressed={settings.urineCheck}
+            onClick={() => save({ urineCheck: !settings.urineCheck })}
+          >
+            {t("urine.title")}
+          </button>
+          <Summary today={today} />
           <Backup today={today} />
+        </Sheet>
+      )}
+      {panel === "nutrients" && (
+        <Sheet title={t("nutrients.pick")} onClose={close}>
+          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+          <ul>
+            {extras.map((n) => (
+              <li key={n}>
+                <button
+                  className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                  aria-pressed={settings.nutrients.includes(n)}
+                  onClick={() => save({ nutrients: toggleNutrient(settings, n) })}
+                >
+                  <span className="min-w-0 flex-1 truncate">{t(`nutrient.${n}`)}</span>
+                  <span className="text-accent">
+                    {settings.nutrients.includes(n) && <Icon d="M5 12l5 5L20 7" />}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+      {panel === "nutrientInfo" && (
+        <Sheet title={t("nutrients.title")} onClose={close}>
+          <div className="flex flex-col gap-4">
+            {all.map((n) => (
+              <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} />
+            ))}
+          </div>
+          <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
         </Sheet>
       )}
       {panel === "weight" && (
         <Sheet title={t("weight.title")} onClose={close}>
           <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
+        </Sheet>
+      )}
+      {panel === "water" && (
+        <Sheet title={t("water.title")} onClose={close}>
+          <Water docs={docs} day={day} settings={settings} />
+        </Sheet>
+      )}
+      {panel === "digestion" && (
+        <Sheet title={t("bowel.title")} onClose={close}>
+          <Digestion docs={docs} day={day} />
         </Sheet>
       )}
       {open?.step === "list" && (
@@ -575,6 +668,19 @@ function App() {
           />
         </Sheet>
       )}
+      {open?.step === "edit" && (
+        <Sheet title={t("food.edit")} onClose={close}>
+          <NewFood
+            name={open.food.name}
+            food={open.food}
+            units={units}
+            onDone={async (food) => {
+              await configured?.editProduct(food);
+              setPanel({ ...open, step: "amount", food });
+            }}
+          />
+        </Sheet>
+      )}
       {open?.step === "amount" && (
         <Sheet title={open.food.name} onClose={close}>
           <Amount
@@ -583,9 +689,14 @@ function App() {
             grams={open.entry?.data.grams}
             onSave={(grams) => {
               const { meal, food, entry } = open;
-              void store.put({ day, kind: "food", meal, food, ...entry?.data, grams }, entry?.id);
+              void store.put({ day, kind: "food", meal, ...entry?.data, food, grams }, entry?.id);
               close();
             }}
+            onEdit={
+              signedIn && open.food.source?.startsWith("trackio:")
+                ? () => setPanel({ ...open, step: "edit" })
+                : undefined
+            }
             onDelete={
               open.entry &&
               (() => {
@@ -597,6 +708,167 @@ function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+const addWater = (day: string) =>
+  void store.put({ day, kind: "water", ml: glass, time: clockOf(new Date()) });
+
+function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settings: Settings }) {
+  const [amount, setAmount] = useState<(typeof urineAmounts)[number]>("normal");
+  const [color, setColor] = useState<(typeof urineColors)[number]>("yellow");
+  const entries = timeline(docs, day);
+  return (
+    <>
+      <button className={primary} onClick={() => addWater(day)}>
+        {t("water.add", { amount: unitText(language, settings.units, "volume", glass) })}
+      </button>
+      {entries.length ? (
+        <ul className="mt-6">
+          {entries.map((doc) => {
+            const text =
+              doc.data.kind === "water"
+                ? unitText(language, settings.units, "volume", doc.data.ml)
+                : t("urine.entry", {
+                    amount: t(`urine.${doc.data.amount}`),
+                    color: t(`urine.${doc.data.color}`),
+                  });
+            return (
+              <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
+                <span className="w-14 shrink-0 text-dim tabular-nums select-text">
+                  {doc.data.time ?? "–"}
+                </span>
+                <span className="min-w-0 flex-1 truncate select-text">{text}</span>
+                <button
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  aria-label={t("water.remove", { entry: text })}
+                  onClick={() => void store.remove(doc)}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-6 text-dim">{t("water.empty")}</p>
+      )}
+      {settings.urineCheck && (
+        <>
+          <h3 className="mt-8 mb-3 text-dim">{t("urine.title")}</h3>
+          <p className="mb-2 text-caption text-dim">{t("urine.amount")}</p>
+          <Segmented
+            options={urineAmounts}
+            value={amount}
+            label={(a) => t(`urine.${a}`)}
+            onPick={setAmount}
+          />
+          <p className="mt-4 mb-2 text-caption text-dim">{t("urine.color")}</p>
+          <Segmented
+            options={urineColors}
+            value={color}
+            label={(c) => t(`urine.${c}`)}
+            onPick={setColor}
+          />
+          <button
+            className={`mt-4 ${secondary}`}
+            onClick={() =>
+              void store.put({ day, kind: "urine", time: clockOf(new Date()), amount, color })
+            }
+          >
+            {t("urine.log")}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+const chip =
+  "rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg";
+
+function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+  const [time, setTime] = useState(() => clockOf(new Date()));
+  const [consistency, setConsistency] = useState<Bowel["consistency"]>("normal");
+  const [bristol, setBristol] = useState<Bowel["bristol"]>();
+  const at = parseClock(time);
+  return (
+    <>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!at) return;
+          void store.put({
+            day,
+            kind: "bowel",
+            time: at,
+            consistency,
+            ...(bristol && { bristol }),
+          });
+          setBristol(undefined);
+        }}
+      >
+        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+          {t("bowel.time")}
+          <input
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!at}
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <p className="mt-2 text-caption text-dim">{t("bowel.consistency")}</p>
+        <Segmented
+          options={consistencies}
+          value={consistency}
+          label={(c) => t(`bowel.${c}`)}
+          onPick={(c) => {
+            setConsistency(c);
+            setBristol(undefined);
+          }}
+        />
+        <p className="mt-2 text-caption text-dim">{t("bowel.bristol")}</p>
+        <div className="grid grid-cols-7 gap-2">
+          {bristols.map((b) => (
+            <button
+              key={b}
+              type="button"
+              className={`${chip} aspect-square px-0 text-body`}
+              aria-label={t("bowel.bristolType", { type: b })}
+              aria-pressed={bristol === b}
+              onClick={() => {
+                setBristol(bristol === b ? undefined : b);
+                setConsistency(consistencyOf(b));
+              }}
+            >
+              {b}
+            </button>
+          ))}
+        </div>
+        <button className={`mt-3 self-start ${primary}`} disabled={!at}>
+          {t("bowel.log")}
+        </button>
+      </form>
+      <ul className="mt-6">
+        {bowelsOn(docs, day).map((doc) => (
+          <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
+            <span className="w-14 shrink-0 text-dim tabular-nums select-text">{doc.data.time}</span>
+            <span className="min-w-0 flex-1 truncate select-text">
+              {t(`bowel.${doc.data.consistency}`)}
+              {doc.data.bristol && ` · ${t("bowel.bristolType", { type: doc.data.bristol })}`}
+            </span>
+            <button
+              className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+              aria-label={t("bowel.remove", { time: doc.data.time })}
+              onClick={() => void store.remove(doc)}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -802,17 +1074,23 @@ function AddFood({
 
 function NewFood({
   name: initial,
+  food: editing,
   units,
   onDone,
 }: {
   name: string;
+  food?: Food;
   units: Units;
-  onDone: (food: Food) => void;
+  onDone: (food: Food) => void | Promise<void>;
 }) {
   const code = barcodeOf(initial);
   const [name, setName] = useState(code ? "" : initial);
-  const [values, setValues] = useState<{ [N in Nutrient]?: string }>({});
-  const food = parseFood(name, values, units, code);
+  const [values, setValues] = useState<{ [N in Nutrient]?: string }>(() =>
+    editing ? foodInput(editing, units) : {},
+  );
+  const [state, setState] = useState<"busy" | "failed">();
+  const parsed = parseFood(name, values, units, code);
+  const food = parsed && editing?.source ? { ...parsed, source: editing.source } : parsed;
   const input = (n: Nutrient, label: string) => (
     <label key={n} className="flex flex-col gap-1 text-caption text-dim">
       {label}
@@ -830,7 +1108,12 @@ function NewFood({
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (food) onDone(food);
+        if (!food) return;
+        setState("busy");
+        Promise.resolve(onDone(food)).then(
+          () => setState(undefined),
+          () => setState("failed"),
+        );
       }}
     >
       <input
@@ -854,10 +1137,17 @@ function NewFood({
           {extras.map((n) => input(n, `${t(`nutrient.${n}`)} (${nutrients[n].unit})`))}
         </div>
       </details>
-      <button className={`mt-3 self-start ${primary}`} disabled={!food}>
-        {t("food.add")}
+      <button className={`mt-3 self-start ${primary}`} disabled={!food || state === "busy"}>
+        {t(editing ? "food.save" : "food.add")}
       </button>
-      {server && !code && <p className="text-caption text-dim">{t("food.shared")}</p>}
+      {state === "failed" && (
+        <p role="alert" className="text-danger">
+          {t("food.editFailed")}
+        </p>
+      )}
+      {server && !code && (
+        <p className="text-caption text-dim">{t(editing ? "food.editHint" : "food.shared")}</p>
+      )}
     </form>
   );
 }
@@ -867,12 +1157,14 @@ function Amount({
   settings,
   grams,
   onSave,
+  onEdit,
   onDelete,
 }: {
   food: Food;
   settings: Settings;
   grams: number | undefined;
   onSave: (grams: number) => void;
+  onEdit: (() => void) | undefined;
   onDelete: (() => void) | undefined;
 }) {
   const { units } = settings;
@@ -905,11 +1197,16 @@ function Amount({
           </span>
         ))}
       </p>
-      <Details values={n} settings={settings} />
+      <Details values={n} />
       <div className="mt-3 flex flex-wrap gap-3">
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
         </button>
+        {onEdit && (
+          <button type="button" className={secondary} onClick={onEdit}>
+            {t("food.edit")}
+          </button>
+        )}
         {onDelete && (
           <button
             type="button"
@@ -924,8 +1221,90 @@ function Amount({
   );
 }
 
-function Details({ values, settings }: { values: Nutrients; settings: Settings }) {
-  const known = shownExtras(settings).filter((n) => values[n] !== undefined);
+function Picked({
+  values,
+  goals,
+  settings,
+  onPick,
+  onInfo,
+}: {
+  values: Nutrients;
+  goals: Record<Main, number>;
+  settings: Settings;
+  onPick: () => void;
+  onInfo: () => void;
+}) {
+  return (
+    <div className="mt-6">
+      <div className="flex items-center gap-1">
+        <h3 className="flex-1 text-dim">{t("nutrients.title")}</h3>
+        <button
+          className="grid size-10 place-items-center rounded-full text-dim"
+          aria-label={t("nutrients.info")}
+          onClick={onInfo}
+        >
+          <Icon d="M12 16v-4M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+        </button>
+        <button
+          className="grid size-10 place-items-center rounded-full text-dim"
+          aria-label={t("nutrients.pick")}
+          onClick={onPick}
+        >
+          <Icon d="M4 7h16M4 12h16M4 17h10" />
+        </button>
+      </div>
+      {settings.nutrients.length > 0 && (
+        <div className="mt-2 grid gap-x-6 gap-y-4 wide:grid-cols-2">
+          {shownExtras(settings).map((n) => (
+            <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={settings.units} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NutrientBar({
+  n,
+  value,
+  goals,
+  units,
+}: {
+  n: Nutrient;
+  value: number | undefined;
+  goals: Record<Main, number>;
+  units: Units;
+}) {
+  const share = shareOf(n, value, goals);
+  const name =
+    n === "kcal"
+      ? t("nutrient.kcal")
+      : n === "protein" || n === "carbs" || n === "fat"
+        ? t(`macro.${n}`)
+        : t(`nutrient.${n}`);
+  return (
+    <div className="min-w-0">
+      <div className="mb-1.5 flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="shrink-0 text-caption text-dim select-text">
+          {n === "kcal"
+            ? unitText(language, units, "energy", value ?? 0)
+            : nutrientText(language, n, value ?? 0)}
+        </span>
+        <span className="w-11 shrink-0 text-right text-caption tabular-nums select-text">
+          {Math.round(share * 100)} %
+        </span>
+      </div>
+      <Bar
+        value={share}
+        color={limits.includes(n) && share > 1 ? "var(--danger)" : "var(--accent)"}
+      />
+    </div>
+  );
+}
+
+function Details({ values }: { values: Nutrients }) {
+  const known = extras.filter((n) => values[n] !== undefined);
   return (
     known.length > 0 && (
       <details className="mt-4 [&[open]>summary>svg]:rotate-90">
@@ -960,21 +1339,43 @@ function Weight({
   const entry = onDay(docs, day, "weight")[0];
   const saved = entry && unitInput(units, "weight", entry.data.kg);
   const [text, setText] = useState(saved ?? "");
+  const [time, setTime] = useState(() => entry?.data.time ?? clockOf(new Date()));
+  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
+  const [bowel, setBowel] = useState(entry?.data.bowel);
+  const [stomach, setStomach] = useState(entry?.data.stomach);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const value = parseAmount(text);
+  const at = parseClock(time);
+  const next: WeighIn | undefined =
+    value && at
+      ? {
+          day,
+          kind: "weight",
+          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+          time: at,
+          ...(fasted && { fasted }),
+          ...(bowel && { bowel }),
+          ...(stomach && { stomach }),
+        }
+      : undefined;
+  const toggle = (key: Key, pressed: boolean, onClick: () => void) => (
+    <button key={key} type="button" className={chip} aria-pressed={pressed} onClick={onClick}>
+      {t(key)}
+    </button>
+  );
   const shown = chart(weighIns(docs), day, range[1], units);
   const latest = latestWeight(docs, day);
   return (
     <>
+      <div className="mb-8">
+        <WeightValue {...weekTrend(docs, day)} units={units} />
+        <p className="mt-1 text-caption text-dim">{t("weight.trend")}</p>
+      </div>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (value)
-            void store.put(
-              { day, kind: "weight", kg: fromUnit(units, "weight", value) },
-              weightId(day),
-            );
+          if (next) void store.put(next, weightId(day));
         }}
       >
         <label className="flex w-full flex-col gap-1 text-caption text-dim">
@@ -988,7 +1389,29 @@ function Weight({
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <button className={primary} disabled={!value || value === Number(saved)}>
+        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+          {t("weight.time")}
+          <input
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!at}
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <div className="flex w-full flex-wrap gap-2">
+          {toggle("weight.fasted", fasted, () => setFasted(!fasted))}
+          {(["before", "after"] as const).map((b) =>
+            toggle(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
+          )}
+        </div>
+        <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <span className="mr-1 text-caption text-dim">{t("stomach.title")}</span>
+          {stomachs.map((s) =>
+            toggle(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+          )}
+        </div>
+        <button className={primary} disabled={!next || sameWeighIn(entry?.data, next)}>
           {t("food.save")}
         </button>
         {entry && (
@@ -1033,7 +1456,16 @@ function Weight({
                   className={`flex w-full items-baseline gap-3 border-b border-line py-3 text-left ${p.day === day ? "font-semibold" : ""}`}
                   onClick={() => onPick(p.day)}
                 >
-                  <span className="flex-1">{date(p.day)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    {date(p.day)}
+                    {(p.weighIn.time || flagsOf(p.weighIn).length > 0) && (
+                      <small className="truncate text-caption font-normal text-dim">
+                        {[p.weighIn.time, ...flagsOf(p.weighIn).map((key) => t(key))]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    )}
+                  </span>
                   {unitText(language, units, "weight", p.kg)}
                 </button>
               </li>
@@ -1046,6 +1478,28 @@ function Weight({
     </>
   );
 }
+
+const WeightValue = ({
+  kg,
+  delta,
+  units,
+}: {
+  kg: number | undefined;
+  delta: number | undefined;
+  units: Units;
+}) => (
+  <p className="truncate text-number font-semibold">
+    <span className="select-text">
+      {kg === undefined ? "–" : unitNumber(language, units, "weight", kg)}
+    </span>{" "}
+    <span className="text-body font-normal text-dim">{units.weight}</span>
+    {delta !== undefined && (
+      <span className="ml-1 text-caption font-normal text-dim select-text">
+        {unitNumber(language, units, "weight", delta, { signDisplay: "exceptZero" })}
+      </span>
+    )}
+  </p>
+);
 
 const Line = ({ points }: { points: { x: number; y: number }[] }) => (
   <svg
@@ -1192,6 +1646,39 @@ function Segmented<T>({
         </button>
       ))}
     </div>
+  );
+}
+
+function Summary({ today }: { today: string }) {
+  const [note, setNote] = useState<{ text: string; failed?: true }>();
+  const copy = async (format: "Markdown" | "JSON") => {
+    const data = summary(store.docs(), today, new Date());
+    try {
+      await navigator.clipboard.writeText(
+        format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
+      );
+      setNote({ text: t("summary.copied") });
+    } catch {
+      setNote({ text: t("summary.failed"), failed: true });
+    }
+  };
+  return (
+    <>
+      <h3 className="mt-8 mb-1 text-dim">{t("summary.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("summary.copyHint")}</p>
+      <div className="flex flex-wrap gap-3">
+        {(["Markdown", "JSON"] as const).map((format) => (
+          <button key={format} className={secondary} onClick={() => void copy(format)}>
+            {format}
+          </button>
+        ))}
+      </div>
+      {note && (
+        <p role="status" className={`mt-3 ${note.failed ? "text-danger" : "text-dim"}`}>
+          {note.text}
+        </p>
+      )}
+    </>
   );
 }
 
