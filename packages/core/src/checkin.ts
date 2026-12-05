@@ -12,6 +12,7 @@ export const scales = [
   "weight",
   "routine",
 ] as const;
+export const lowIsGood: readonly (typeof scales)[number][] = ["stress", "cravings"];
 export const plans = ["workouts", "appointments", "travel", "meals", "busy", "window"] as const;
 
 export type CheckIn = {
@@ -48,18 +49,30 @@ export const checkinOn = (docs: Doc<Data>[], day: string): CheckIn =>
 
 export const pendingCheckin = (docs: Doc<Data>[], now: Date, weekday: number) => {
   const day = dueDay(now, weekday);
-  return checkinOn(docs, day).status === "open" ? day : undefined;
+  const tracked = docs.some(
+    ({ data }) => data.kind !== "checkin" && "day" in data && data.day < day,
+  );
+  return tracked && checkinOn(docs, day).status === "open" ? day : undefined;
 };
 
+export const doneCheckins = (docs: Doc<Data>[]) =>
+  checkinsOf(docs).filter((c) => c.status === "done");
+
+const level = (value: number) => (value - 1) / (ratings.length - 1);
+
 export const scaleHistory = (docs: Doc<Data>[], scale: (typeof scales)[number]) => {
-  const points = checkinsOf(docs).flatMap((c) => {
+  const done = doneCheckins(docs);
+  return done.flatMap((c, i) => {
     const value = c.scales[scale];
-    return c.status === "done" && value !== undefined ? [{ day: c.day, value }] : [];
+    return value === undefined
+      ? []
+      : [
+          {
+            day: c.day,
+            value,
+            x: done.length > 1 ? i / (done.length - 1) : 0.5,
+            y: lowIsGood.includes(scale) ? 1 - level(value) : level(value),
+          },
+        ];
   });
-  return points.map(({ day, value }, i) => ({
-    day,
-    value,
-    x: points.length > 1 ? i / (points.length - 1) : 0.5,
-    y: (value - 1) / (ratings.length - 1),
-  }));
 };
