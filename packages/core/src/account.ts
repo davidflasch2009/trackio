@@ -1,3 +1,4 @@
+import type { Food } from "./diary.ts";
 import type { Key } from "./i18n.ts";
 import type { Store } from "./store.ts";
 import { startSync } from "./sync.ts";
@@ -102,6 +103,13 @@ export function createAccount<T>(
       if (store.pending().length > 0) throw new AccountError(409);
       await post("auth/sign-out", {}, token).catch(() => {});
       await end();
+    },
+    editProduct: async ({ name, per100g, source = "" }: Food) => {
+      await post(
+        `products/${encodeURIComponent(source.replace(/^trackio:/, ""))}`,
+        { name, per100g },
+        state.session?.token,
+      );
     },
     deleteAccount: async (password: string) => {
       await post("auth/delete-user", { password }, state.session?.token);

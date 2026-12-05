@@ -24,6 +24,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
   dayOf,
+  foodInput,
   monthGrid,
   nutrientsOf,
   onDay,
@@ -124,6 +125,7 @@ const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
 const glass = 250;
+const noSubscribe = () => () => {};
 const edgeToEdge = { statusBarTranslucent: true, navigationBarTranslucent: true };
 const font = (name: keyof typeof type): TextStyle => ({
   fontSize: type[name][0],
@@ -138,7 +140,7 @@ type Panel =
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
-  | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
+  | { meal: string; step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> };
 type Palette = (typeof palettes)["light"] & { accent: string };
 
 export default function App() {
@@ -151,6 +153,10 @@ export default function App() {
 
 function Day() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
+  const signedIn = useSyncExternalStore(
+    configured?.subscribe ?? noSubscribe,
+    () => !!configured?.state().session,
+  );
   const settings = settingsOf(docs);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, useColorScheme() === "dark");
@@ -580,15 +586,22 @@ function Day() {
         )}
       </Sheet>
       <Sheet
-        open={open?.step === "add" || open?.step === "new" || open?.step === "amount"}
+        open={
+          open?.step === "add" ||
+          open?.step === "new" ||
+          open?.step === "amount" ||
+          open?.step === "edit"
+        }
         title={
-          open?.step === "amount"
-            ? open.food.name
-            : open?.step === "new"
-              ? t("food.new")
-              : open
-                ? t("meal.add", { meal: nameOf(open.meal) })
-                : ""
+          open?.step === "edit"
+            ? t("food.edit")
+            : open?.step === "amount"
+              ? open.food.name
+              : open?.step === "new"
+                ? t("food.new")
+                : open
+                  ? t("meal.add", { meal: nameOf(open.meal) })
+                  : ""
         }
         c={c}
         onClose={close}
@@ -610,6 +623,18 @@ function Day() {
             onDone={(food) => setPanel({ ...open, step: "amount", food: shareFood(store, food) })}
           />
         )}
+        {open?.step === "edit" && (
+          <NewFood
+            name={open.food.name}
+            food={open.food}
+            units={units}
+            c={c}
+            onDone={async (food) => {
+              await configured?.editProduct(food);
+              setPanel({ ...open, step: "amount", food });
+            }}
+          />
+        )}
         {open?.step === "amount" && (
           <Amount
             food={open.food}
@@ -618,9 +643,14 @@ function Day() {
             c={c}
             onSave={(grams) => {
               const { meal, food, entry } = open;
-              void store.put({ day, kind: "food", meal, food, ...entry?.data, grams }, entry?.id);
+              void store.put({ day, kind: "food", meal, ...entry?.data, food, grams }, entry?.id);
               close();
             }}
+            onEdit={
+              signedIn && open.food.source?.startsWith("trackio:")
+                ? () => setPanel({ ...open, step: "edit" })
+                : undefined
+            }
             onDelete={
               open.entry &&
               (() => {
@@ -1169,20 +1199,34 @@ function AddFood({
 
 function NewFood({
   name: initial,
+  food: editing,
   units,
   c,
   onDone,
 }: {
   name: string;
+  food?: Food;
   units: Units;
   c: Palette;
-  onDone: (food: Food) => void;
+  onDone: (food: Food) => void | Promise<void>;
 }) {
   const code = barcodeOf(initial);
   const [name, setName] = useState(code ? "" : initial);
-  const [values, setValues] = useState<{ [N in Nutrient]?: string }>({});
+  const [values, setValues] = useState<{ [N in Nutrient]?: string }>(() =>
+    editing ? foodInput(editing, units) : {},
+  );
   const [more, setMore] = useState(false);
-  const food = parseFood(name, values, units, code);
+  const [state, setState] = useState<"busy" | "failed">();
+  const parsed = parseFood(name, values, units, code);
+  const food = parsed && editing?.source ? { ...parsed, source: editing.source } : parsed;
+  const submit = () => {
+    if (!food) return;
+    setState("busy");
+    Promise.resolve(onDone(food)).then(
+      () => setState(undefined),
+      () => setState("failed"),
+    );
+  };
   const input = (n: Nutrient, label: string) => (
     <View key={n} style={{ width: "47%", gap: 4 }}>
       <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
@@ -1229,9 +1273,19 @@ function NewFood({
           {extras.map((n) => input(n, `${t(`nutrient.${n}`)} (${nutrients[n].unit})`))}
         </View>
       )}
-      <Button label={t("food.add")} c={c} disabled={!food} onPress={() => food && onDone(food)} />
+      <Button
+        label={t(editing ? "food.save" : "food.add")}
+        c={c}
+        disabled={!food || state === "busy"}
+        onPress={submit}
+      />
+      {state === "failed" && (
+        <Text style={[font("body"), { color: colors.danger }]}>{t("food.editFailed")}</Text>
+      )}
       {server && !code && (
-        <Text style={[font("caption"), { color: c.dim }]}>{t("food.shared")}</Text>
+        <Text style={[font("caption"), { color: c.dim }]}>
+          {t(editing ? "food.editHint" : "food.shared")}
+        </Text>
       )}
     </View>
   );
@@ -1243,6 +1297,7 @@ function Amount({
   grams,
   c,
   onSave,
+  onEdit,
   onDelete,
 }: {
   food: Food;
@@ -1250,6 +1305,7 @@ function Amount({
   grams: number | undefined;
   c: Palette;
   onSave: (grams: number) => void;
+  onEdit: (() => void) | undefined;
   onDelete: (() => void) | undefined;
 }) {
   const { units } = settings;
@@ -1286,6 +1342,7 @@ function Amount({
           disabled={!value}
           onPress={submit}
         />
+        {onEdit && <Button label={t("food.edit")} c={c} kind="secondary" onPress={onEdit} />}
         {onDelete && <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />}
       </View>
     </View>

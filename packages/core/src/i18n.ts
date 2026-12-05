@@ -73,6 +73,10 @@ const en = {
   "food.shared":
     "Foods without a barcode are shared with everyone on Trackio once you are signed in.",
   "food.new": "New food",
+  "food.edit": "Edit food",
+  "food.editHint":
+    "Changes show for everyone on Trackio. Foods you already logged keep their values.",
+  "food.editFailed": "The change could not be saved. Check your connection and try again.",
   "food.name": "Name",
   "food.per100g": "Per 100 g",
   "food.more": "More nutrients",
@@ -237,6 +241,10 @@ const de: Record<Key, Message> = {
   "food.shared":
     "Lebensmittel ohne Barcode werden mit allen auf Trackio geteilt, sobald du angemeldet bist.",
   "food.new": "Neues Lebensmittel",
+  "food.edit": "Lebensmittel bearbeiten",
+  "food.editHint": "Änderungen sehen alle auf Trackio. Bereits Eingetragenes behält seine Werte.",
+  "food.editFailed":
+    "Die Änderung konnte nicht gespeichert werden. Prüf die Verbindung und versuch es noch einmal.",
   "food.name": "Name",
   "food.per100g": "Pro 100 g",
   "food.more": "Weitere Nährwerte",

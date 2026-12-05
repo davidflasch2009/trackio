@@ -10,6 +10,7 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   dayOf,
+  foodInput,
   monthGrid,
   nutrientsOf,
   onDay,
@@ -138,11 +139,17 @@ type Panel =
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
-  | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
+  | { meal: string; step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> };
+
+const noSubscribe = () => () => {};
 
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
   const systemDark = useSyncExternalStore(subscribeDark, () => dark.matches);
+  const signedIn = useSyncExternalStore(
+    configured?.subscribe ?? noSubscribe,
+    () => !!configured?.state().session,
+  );
   const settings = settingsOf(docs);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
@@ -575,6 +582,19 @@ function App() {
           />
         </Sheet>
       )}
+      {open?.step === "edit" && (
+        <Sheet title={t("food.edit")} onClose={close}>
+          <NewFood
+            name={open.food.name}
+            food={open.food}
+            units={units}
+            onDone={async (food) => {
+              await configured?.editProduct(food);
+              setPanel({ ...open, step: "amount", food });
+            }}
+          />
+        </Sheet>
+      )}
       {open?.step === "amount" && (
         <Sheet title={open.food.name} onClose={close}>
           <Amount
@@ -583,9 +603,14 @@ function App() {
             grams={open.entry?.data.grams}
             onSave={(grams) => {
               const { meal, food, entry } = open;
-              void store.put({ day, kind: "food", meal, food, ...entry?.data, grams }, entry?.id);
+              void store.put({ day, kind: "food", meal, ...entry?.data, food, grams }, entry?.id);
               close();
             }}
+            onEdit={
+              signedIn && open.food.source?.startsWith("trackio:")
+                ? () => setPanel({ ...open, step: "edit" })
+                : undefined
+            }
             onDelete={
               open.entry &&
               (() => {
@@ -802,17 +827,23 @@ function AddFood({
 
 function NewFood({
   name: initial,
+  food: editing,
   units,
   onDone,
 }: {
   name: string;
+  food?: Food;
   units: Units;
-  onDone: (food: Food) => void;
+  onDone: (food: Food) => void | Promise<void>;
 }) {
   const code = barcodeOf(initial);
   const [name, setName] = useState(code ? "" : initial);
-  const [values, setValues] = useState<{ [N in Nutrient]?: string }>({});
-  const food = parseFood(name, values, units, code);
+  const [values, setValues] = useState<{ [N in Nutrient]?: string }>(() =>
+    editing ? foodInput(editing, units) : {},
+  );
+  const [state, setState] = useState<"busy" | "failed">();
+  const parsed = parseFood(name, values, units, code);
+  const food = parsed && editing?.source ? { ...parsed, source: editing.source } : parsed;
   const input = (n: Nutrient, label: string) => (
     <label key={n} className="flex flex-col gap-1 text-caption text-dim">
       {label}
@@ -830,7 +861,12 @@ function NewFood({
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (food) onDone(food);
+        if (!food) return;
+        setState("busy");
+        Promise.resolve(onDone(food)).then(
+          () => setState(undefined),
+          () => setState("failed"),
+        );
       }}
     >
       <input
@@ -854,10 +890,17 @@ function NewFood({
           {extras.map((n) => input(n, `${t(`nutrient.${n}`)} (${nutrients[n].unit})`))}
         </div>
       </details>
-      <button className={`mt-3 self-start ${primary}`} disabled={!food}>
-        {t("food.add")}
+      <button className={`mt-3 self-start ${primary}`} disabled={!food || state === "busy"}>
+        {t(editing ? "food.save" : "food.add")}
       </button>
-      {server && !code && <p className="text-caption text-dim">{t("food.shared")}</p>}
+      {state === "failed" && (
+        <p role="alert" className="text-danger">
+          {t("food.editFailed")}
+        </p>
+      )}
+      {server && !code && (
+        <p className="text-caption text-dim">{t(editing ? "food.editHint" : "food.shared")}</p>
+      )}
     </form>
   );
 }
@@ -867,12 +910,14 @@ function Amount({
   settings,
   grams,
   onSave,
+  onEdit,
   onDelete,
 }: {
   food: Food;
   settings: Settings;
   grams: number | undefined;
   onSave: (grams: number) => void;
+  onEdit: (() => void) | undefined;
   onDelete: (() => void) | undefined;
 }) {
   const { units } = settings;
@@ -910,6 +955,11 @@ function Amount({
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
         </button>
+        {onEdit && (
+          <button type="button" className={secondary} onClick={onEdit}>
+            {t("food.edit")}
+          </button>
+        )}
         {onDelete && (
           <button
             type="button"
