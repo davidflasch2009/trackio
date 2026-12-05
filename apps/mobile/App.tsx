@@ -85,6 +85,18 @@ import {
   type Health,
 } from "@trackio/core/health";
 import {
+  bloodTests,
+  findMarkers,
+  flagOf,
+  history,
+  markerName,
+  parseDay,
+  unitsOf,
+  type BloodTest,
+  type MarkerId,
+  type Result,
+} from "@trackio/core/blood";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -178,6 +190,9 @@ type Panel =
   | "nutrients"
   | "nutrientInfo"
   | "health"
+  | "blood"
+  | { blood: string }
+  | { marker: MarkerId }
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -214,7 +229,12 @@ function Day() {
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
-  const open = panel && typeof panel === "object" ? panel : undefined;
+  const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
+  const bloodDoc =
+    panel && typeof panel === "object" && "blood" in panel
+      ? bloodTests(docs).find((doc) => doc.id === panel.blood)
+      : undefined;
+  const marker = panel && typeof panel === "object" && "marker" in panel ? panel.marker : undefined;
   const weight = weekTrend(docs, day);
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
@@ -263,6 +283,9 @@ function Day() {
                 c={c.dim}
                 d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
               />
+            </Round>
+            <Round label={t("blood.title")} c={c} onPress={() => setPanel("blood")}>
+              <Icon c={c.dim} d="M12 3.5s6 6.4 6 10.8a6 6 0 0 1-12 0c0-4.4 6-10.8 6-10.8Z" />
             </Round>
             <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
               <Icon
@@ -682,6 +705,34 @@ function Day() {
       </Sheet>
       <Sheet open={panel === "health"} title={t("health.title")} c={c} onClose={close}>
         <HealthForm key={day} health={health} units={units} c={c} />
+      </Sheet>
+      <Sheet open={panel === "blood"} title={t("blood.title")} c={c} onClose={close}>
+        <BloodTests docs={docs} today={today} c={c} onOpen={(blood) => setPanel({ blood })} />
+      </Sheet>
+      <Sheet
+        open={!!bloodDoc}
+        title={bloodDoc ? longDate(bloodDoc.data.day) : ""}
+        c={c}
+        onClose={() => setPanel("blood")}
+      >
+        {bloodDoc && (
+          <BloodForm
+            key={bloodDoc.id}
+            doc={bloodDoc}
+            units={units}
+            c={c}
+            onMarker={(id) => setPanel({ marker: id })}
+            onDeleted={() => setPanel("blood")}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!marker}
+        title={marker ? markerName(language, marker) : ""}
+        c={c}
+        onClose={() => setPanel("blood")}
+      >
+        {marker && <MarkerHistory docs={docs} marker={marker} c={c} />}
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -1511,6 +1562,262 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
         c={c}
         onChange={(text) => put({ caffeine: text ? parseClocks(text) : undefined })}
       />
+    </View>
+  );
+}
+
+const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
+const amount = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function BloodTests({
+  docs,
+  today,
+  c,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  c: Palette;
+  onOpen: (id: string) => void;
+}) {
+  const tests = bloodTests(docs);
+  return (
+    <View style={{ gap: 16 }}>
+      <Button
+        label={`+ ${t("blood.new")}`}
+        c={c}
+        onPress={() => {
+          const id = `blood:${newId()}`;
+          void store.put({ kind: "blood", day: today, results: [] }, id);
+          onOpen(id);
+        }}
+      />
+      {tests.length ? (
+        <View>
+          {tests.map(({ id, data }) => {
+            const flagged = data.results.filter((r) => flagOf(r)).length;
+            return (
+              <Row key={id} c={c} onPress={() => onOpen(id)}>
+                <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                  {longDate(data.day)}
+                  {data.lab && <Text style={{ color: c.dim }}> · {data.lab}</Text>}
+                </Text>
+                <Text style={[font("body"), { color: flagged ? colors.danger : c.dim }]}>
+                  {flagged
+                    ? t("blood.flagged", { count: flagged })
+                    : t("blood.count", { count: data.results.length })}
+                </Text>
+              </Row>
+            );
+          })}
+        </View>
+      ) : (
+        <Text style={[font("body"), { color: c.dim }]}>{t("blood.empty")}</Text>
+      )}
+    </View>
+  );
+}
+
+function BloodForm({
+  doc,
+  units,
+  c,
+  onMarker,
+  onDeleted,
+}: {
+  doc: Doc<BloodTest>;
+  units: Units;
+  c: Palette;
+  onMarker: (marker: MarkerId) => void;
+  onDeleted: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const test = doc.data;
+  const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
+  const patch = (i: number, change: Partial<Result>) =>
+    put({ results: test.results.map((r, j) => (j === i ? { ...r, ...change } : r)) });
+  const found = findMarkers(query, language).filter((id) =>
+    test.results.every((r) => r.marker !== id),
+  );
+  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={grid}>
+        <TextField
+          label={t("blood.day")}
+          value={test.day}
+          parse={parseDay}
+          c={c}
+          onChange={(day) => day && put({ day })}
+        />
+        <TextField
+          label={t("blood.lab")}
+          value={test.lab}
+          parse={(text) => text.trim()}
+          c={c}
+          onChange={(lab) => put({ lab })}
+        />
+      </View>
+      {test.results.map((r, i) => {
+        const flag = flagOf(r);
+        const name = markerName(language, r.marker);
+        return (
+          <View
+            key={r.marker}
+            style={{ gap: 8, paddingVertical: 12, borderBottomWidth: 1, borderColor: c.line }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable style={{ flex: 1 }} onPress={() => onMarker(r.marker)}>
+                <Text numberOfLines={1} style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+                  {name}
+                </Text>
+              </Pressable>
+              {flag && (
+                <Text style={[font("caption"), { color: colors.danger }]}>
+                  {t(`blood.${flag}`)}
+                </Text>
+              )}
+              <Pressable
+                accessibilityLabel={t("blood.remove", { marker: name })}
+                onPress={() => put({ results: test.results.filter((_, j) => j !== i) })}
+                style={{ padding: 10 }}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+              </Pressable>
+            </View>
+            <View style={grid}>
+              <NumberField
+                label={t("blood.value")}
+                units={units}
+                value={r.value}
+                onChange={(value) => patch(i, { value })}
+                c={c}
+              />
+              <NumberField
+                label={t("blood.from")}
+                units={units}
+                value={r.low}
+                onChange={(low) => patch(i, { low })}
+                c={c}
+              />
+              <NumberField
+                label={t("blood.to")}
+                units={units}
+                value={r.high}
+                onChange={(high) => patch(i, { high })}
+                c={c}
+              />
+            </View>
+            {unitsOf(r.marker).length > 1 ? (
+              <Segmented
+                options={unitsOf(r.marker).map(([unit]) => unit)}
+                value={r.unit}
+                label={(unit) => unit}
+                onPick={(unit) => patch(i, { unit })}
+                c={c}
+              />
+            ) : (
+              <Text style={[font("caption"), { color: c.dim }]}>{r.unit}</Text>
+            )}
+          </View>
+        );
+      })}
+      <TextInput
+        accessibilityLabel={t("blood.add")}
+        placeholder={t("blood.add")}
+        placeholderTextColor={c.dim}
+        value={query}
+        onChangeText={setQuery}
+        style={fieldStyle(c)}
+      />
+      {found.length > 0 && (
+        <View>
+          {found.map((id) => (
+            <Row
+              key={id}
+              c={c}
+              onPress={() => {
+                put({ results: [...test.results, { marker: id, unit: unitsOf(id)[0][0] }] });
+                setQuery("");
+              }}
+            >
+              <Text style={[font("body"), { color: c.ink }]}>{markerName(language, id)}</Text>
+            </Row>
+          ))}
+        </View>
+      )}
+      <View style={{ marginTop: 20 }}>
+        <Button
+          label={t("blood.delete")}
+          kind="remove"
+          c={c}
+          onPress={() => {
+            void store.remove(doc);
+            onDeleted();
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+function MarkerHistory({ docs, marker, c }: { docs: Doc<Data>[]; marker: MarkerId; c: Palette }) {
+  const { lo, hi, points } = history(docs, marker);
+  const unit = unitsOf(marker)[0][0];
+  const label = [font("caption"), { color: c.dim }];
+  if (!points.length)
+    return <Text style={[font("body"), { color: c.dim }]}>{t("blood.empty")}</Text>;
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", gap: 8, height: 160 }}>
+        <View style={{ flex: 1, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}>
+          <Line points={points} color={c.accent} />
+          {points.map((p) => (
+            <View
+              key={p.day}
+              style={{
+                position: "absolute",
+                left: `${p.x * 100}%`,
+                top: `${(1 - p.y) * 100}%`,
+                width: 8,
+                height: 8,
+                margin: -4,
+                borderRadius: 4,
+                backgroundColor: p.flag ? colors.danger : c.accent,
+              }}
+            />
+          ))}
+        </View>
+        <View style={{ justifyContent: "space-between", marginVertical: -8 }}>
+          <Text style={label}>{amount(hi)}</Text>
+          <Text style={label}>{amount(lo)}</Text>
+        </View>
+      </View>
+      <View>
+        {[...points].reverse().map((p) => (
+          <View
+            key={p.day}
+            style={{
+              flexDirection: "row",
+              alignItems: "baseline",
+              gap: 12,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+            }}
+          >
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{longDate(p.day)}</Text>
+            {p.flag && (
+              <Text style={[font("caption"), { color: colors.danger }]}>
+                {t(`blood.${p.flag}`)}
+              </Text>
+            )}
+            <Text style={[font("body"), { color: c.ink }]}>
+              {amount(p.value)} {unit}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
