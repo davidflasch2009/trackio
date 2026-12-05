@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   bowelsOn,
+  bristolOf,
   clockOf,
   clockOn,
   consistencyOf,
@@ -10,6 +11,8 @@ import {
   parseAmount,
   parseClock,
   foodInput,
+  glassMl,
+  lastWaterMl,
   parseFood,
   pickDay,
   recentFoods,
@@ -74,7 +77,7 @@ const bowel = (id: string, day: string, time: string): Doc<Data> => ({
   data: { day, kind: "bowel", time, consistency: "normal" },
 });
 
-test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft; bowelsOn sorts a day by time", () => {
+test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft and bristolOf back; bowelsOn sorts a day by time", () => {
   expect(([1, 2, 3, 4, 5, 6, 7] as const).map(consistencyOf)).toEqual([
     "hard",
     "hard",
@@ -84,6 +87,9 @@ test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft; 
     "soft",
     "soft",
   ]);
+  const only = { day: "2026-12-01", kind: "bowel", time: "08:00" } as const;
+  expect(bristolOf({ ...only, consistency: "soft" })).toBe(6);
+  expect(bristolOf({ ...only, consistency: "soft", bristol: 7 })).toBe(7);
   const day = "2026-12-01";
   const entries = [
     bowel("b", day, "19:00"),
@@ -160,9 +166,12 @@ const docs = [
   }),
 ];
 
-test("onDay picks one kind of entry on one day; totals scale per 100 g to the logged grams and sum the extras foods have", () => {
+test("onDay picks one kind of entry on one day; lastWaterMl is the latest drink; totals scale per 100 g to the logged grams and sum the extras foods have", () => {
   expect(onDay(docs, "2026-12-01", "food").map((d) => d.id)).toEqual(["a", "c"]);
   expect(waterMl(onDay(docs, "2026-12-01", "water"))).toBe(250);
+  const bottle = doc("f", 6, { day: "2026-11-30", kind: "water", ml: 330 });
+  expect(lastWaterMl([...docs, bottle])).toBe(330);
+  expect(lastWaterMl([])).toBe(glassMl);
   expect(total(onDay(docs, "2026-12-01", "food"))).toEqual({
     kcal: 185 + 128,
     protein: 6.5 + 6.8,

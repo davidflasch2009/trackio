@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { healthId, healthOn, parseClocks, sleptHours } from "./health.ts";
+import { healthId, healthOn, sleptHours } from "./health.ts";
 import type { Doc } from "./store.ts";
 
 test("healthOn finds the day's entry or an empty one", () => {
@@ -20,10 +20,4 @@ test("sleptHours counts from bed to wake across midnight", () => {
   expect(sleptHours({ kind: "health", day, bed: "23:30", wake: "07:00" })).toBe(7.5);
   expect(sleptHours({ kind: "health", day, bed: "01:15", wake: "09:00" })).toBe(7.75);
   expect(sleptHours({ kind: "health", day, bed: "23:30" })).toBeUndefined();
-});
-
-test("parseClocks reads a list of times in order and rejects it if one is no time", () => {
-  expect(parseClocks("14:30, 8:00;0915")).toEqual(["08:00", "09:15", "14:30"]);
-  expect(parseClocks("")).toEqual([]);
-  expect(parseClocks("8:00, later")).toBeUndefined();
 });

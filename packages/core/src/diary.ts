@@ -15,6 +15,7 @@ export const urineAmounts = ["little", "normal", "much"] as const;
 export const urineColors = ["clear", "yellow", "dark"] as const;
 export const consistencies = ["hard", "normal", "soft"] as const;
 export const bristols = [1, 2, 3, 4, 5, 6, 7] as const;
+export type Bristol = (typeof bristols)[number];
 export const stomachs = ["empty", "normal", "full", "bloated"] as const;
 
 export type Bowel = {
@@ -22,7 +23,7 @@ export type Bowel = {
   kind: "bowel";
   time: string;
   consistency: (typeof consistencies)[number];
-  bristol?: (typeof bristols)[number];
+  bristol?: Bristol;
 };
 export type Entry =
   | Bowel
@@ -41,7 +42,6 @@ export type Entry =
       kg: number;
       time?: string;
       fasted?: boolean;
-      bowel?: "before" | "after";
       stomach?: (typeof stomachs)[number];
     };
 export type Product = { kind: "product"; food: Food };
@@ -88,8 +88,11 @@ export const parseClock = (text: string) => {
   return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
 };
 
-export const consistencyOf = (bristol: (typeof bristols)[number]) =>
+export const consistencyOf = (bristol: Bristol) =>
   bristol <= 2 ? "hard" : bristol <= 5 ? "normal" : "soft";
+
+export const bristolOf = ({ bristol, consistency }: Bowel): Bristol =>
+  bristol ?? ({ hard: 2, normal: 4, soft: 6 } as const)[consistency];
 
 export const bowelsOn = (docs: Doc<Data>[], day: string) =>
   onDay(docs, day, "bowel").sort((a, b) => a.data.time.localeCompare(b.data.time));
@@ -123,6 +126,16 @@ export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, k
 
 export const waterMl = (docs: EntryDoc<"water">[]) =>
   docs.reduce((sum, doc) => sum + doc.data.ml, 0);
+
+export const glassMl = 250;
+
+export const lastWaterMl = (docs: Doc<Data>[]) =>
+  docs
+    .filter((doc): doc is EntryDoc<"water"> => doc.data.kind === "water")
+    .reduce<EntryDoc<"water"> | undefined>(
+      (last, doc) => (last && last.updatedAt >= doc.updatedAt ? last : doc),
+      undefined,
+    )?.data.ml ?? glassMl;
 
 export const timeline = (docs: Doc<Data>[], day: string) =>
   [...onDay(docs, day, "water"), ...onDay(docs, day, "urine")].sort((a, b) =>

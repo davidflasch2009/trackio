@@ -14,8 +14,10 @@ import {
   timeOn,
   bowelsOn,
   bristols,
-  consistencies,
+  bristolOf,
   consistencyOf,
+  glassMl,
+  lastWaterMl,
   dayOf,
   foodInput,
   monthGrid,
@@ -34,7 +36,7 @@ import {
   urineAmounts,
   urineColors,
   waterMl,
-  type Bowel,
+  type Bristol,
   type Data,
   type EntryDoc,
   type Food,
@@ -57,7 +59,6 @@ import {
 } from "@trackio/core/goals";
 import {
   chart,
-  flagsOf,
   latestWeight,
   ranges,
   sameWeighIn,
@@ -69,7 +70,6 @@ import {
 import {
   healthId,
   healthOn,
-  parseClocks,
   ratings,
   sleptHours,
   statuses,
@@ -184,7 +184,7 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
-import { account as configured, server, store } from "./store.ts";
+import { account as configured, server, store, undo } from "./store.ts";
 import "./index.css";
 
 const language = pickLanguage(navigator.languages);
@@ -220,7 +220,6 @@ const subscribeClock = (onTick: () => void) => {
 
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
-const glass = 250;
 
 const calendarIcon =
   "M6.5 5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4";
@@ -550,8 +549,10 @@ function App() {
               </button>
               <button
                 className={plus}
-                aria-label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
-                onClick={() => addWater(day)}
+                aria-label={t("water.add", {
+                  amount: unitText(language, units, "volume", lastWaterMl(docs)),
+                })}
+                onClick={() => addWater(day, lastWaterMl(docs))}
               >
                 +
               </button>
@@ -561,10 +562,10 @@ function App() {
               role="img"
               aria-label={t("water.entries", { count: entries.length })}
             >
-              {Array.from({ length: Math.ceil(goals.waterMl / glass) }, (_, i) => (
+              {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
                 <i
                   key={i}
-                  className={`grow flex-1 rounded-lg ${i < water / glass ? "bg-water" : "bg-line"}`}
+                  className={`grow flex-1 rounded-lg ${i < water / glassMl ? "bg-water" : "bg-line"}`}
                 />
               ))}
             </div>
@@ -702,7 +703,12 @@ function App() {
                   className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
                   aria-label={t("meals.remove", { meal: nameOf(id) })}
                   disabled={shownMeals.length === 1}
-                  onClick={() => save({ meals: patchMeal(settings.meals, id, { removed: true }) })}
+                  onClick={() =>
+                    undo.change(
+                      { id: settingsId, data: settings },
+                      { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
+                    )
+                  }
                 >
                   <Icon d="M6 6l12 12M18 6 6 18" />
                 </button>
@@ -775,7 +781,7 @@ function App() {
       )}
       {panel === "weight" && (
         <Sheet title={t("weight.title")} onClose={close}>
-          <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
+          <Weight key={units.weight} docs={docs} start={day} units={units} />
         </Sheet>
       )}
       {panel === "water" && (
@@ -958,49 +964,97 @@ function App() {
             onDelete={
               open.entry &&
               (() => {
-                void store.remove(open.entry!);
+                undo.change(open.entry!);
                 close();
               })
             }
           />
         </Sheet>
       )}
+      <UndoBar />
     </main>
   );
 }
 
-const addWater = (day: string) =>
-  void store.put({ day, kind: "water", ml: glass, ...timeOn(day, new Date()) });
+const addWater = (day: string, ml: number) =>
+  void store.put({ day, kind: "water", ml, ...timeOn(day, new Date()) });
 
 function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settings: Settings }) {
+  const { units } = settings;
   const [amount, setAmount] = useState<(typeof urineAmounts)[number]>("normal");
   const [color, setColor] = useState<(typeof urineColors)[number]>("yellow");
+  const [editing, setEditing] = useState<EntryDoc<"water">>();
+  const [ml, setMl] = useState<number | undefined>(() => lastWaterMl(docs));
   const entries = timeline(docs, day);
   return (
     <>
-      <button className={primary} onClick={() => addWater(day)}>
-        {t("water.add", { amount: unitText(language, settings.units, "volume", glass) })}
-      </button>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!ml) return;
+          if (editing) void store.put({ ...editing.data, ml }, editing.id);
+          else addWater(day, ml);
+          setEditing(undefined);
+        }}
+      >
+        <div className="w-32">
+          <NumberField
+            key={editing?.id}
+            label={t("water.amount", { unit: units.volume })}
+            units={units}
+            dimension="volume"
+            value={ml}
+            onChange={setMl}
+          />
+        </div>
+        <button className={primary} disabled={!ml}>
+          {t(editing ? "food.save" : "water.log")}
+        </button>
+        {editing && (
+          <button type="button" className={secondary} onClick={() => setEditing(undefined)}>
+            {t("cancel")}
+          </button>
+        )}
+      </form>
       {entries.length ? (
         <ul className="mt-6">
           {entries.map((doc) => {
             const text =
               doc.data.kind === "water"
-                ? unitText(language, settings.units, "volume", doc.data.ml)
+                ? unitText(language, units, "volume", doc.data.ml)
                 : t("urine.entry", {
                     amount: t(`urine.${doc.data.amount}`),
                     color: t(`urine.${doc.data.color}`),
                   });
+            const water = doc.data.kind === "water" ? { ...doc, data: doc.data } : undefined;
             return (
               <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
                 <span className="w-14 shrink-0 text-dim tabular-nums select-text">
                   {doc.data.time ?? "–"}
                 </span>
-                <span className="min-w-0 flex-1 truncate select-text">{text}</span>
+                {water ? (
+                  <button
+                    className={`min-w-0 flex-1 truncate py-2 text-left ${editing?.id === doc.id ? "font-semibold" : ""}`}
+                    aria-label={t("water.edit", { entry: text })}
+                    aria-pressed={editing?.id === doc.id}
+                    onClick={() => {
+                      setEditing(water);
+                      setMl(water.data.ml);
+                    }}
+                  >
+                    {text}
+                  </button>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate select-text">{text}</span>
+                )}
                 <button
                   className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
                   aria-label={t("water.remove", { entry: text })}
-                  onClick={() => void store.remove(doc)}
+                  onClick={() => {
+                    if (editing?.id === doc.id) setEditing(undefined);
+                    undo.change(doc);
+                  }}
                 >
                   <Icon d="M6 6l12 12M18 6 6 18" />
                 </button>
@@ -1047,8 +1101,8 @@ const chip =
 
 function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
   const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
-  const [consistency, setConsistency] = useState<Bowel["consistency"]>("normal");
-  const [bristol, setBristol] = useState<Bowel["bristol"]>();
+  const [bristol, setBristol] = useState<Bristol>(4);
+  const [editing, setEditing] = useState<EntryDoc<"bowel">>();
   const at = parseClock(time);
   return (
     <>
@@ -1057,14 +1111,11 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!at) return;
-          void store.put({
-            day,
-            kind: "bowel",
-            time: at,
-            consistency,
-            ...(bristol && { bristol }),
-          });
-          setBristol(undefined);
+          void store.put(
+            { day, kind: "bowel", time: at, consistency: consistencyOf(bristol), bristol },
+            editing?.id,
+          );
+          setEditing(undefined);
         }}
       >
         <label className="flex w-28 flex-col gap-1 text-caption text-dim">
@@ -1076,50 +1127,59 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
             onChange={(event) => setTime(event.target.value)}
           />
         </label>
-        <p className="mt-2 text-caption text-dim">{t("bowel.consistency")}</p>
-        <Segmented
-          options={consistencies}
-          value={consistency}
-          label={(c) => t(`bowel.${c}`)}
-          onPick={(c) => {
-            setConsistency(c);
-            setBristol(undefined);
-          }}
-        />
         <p className="mt-2 text-caption text-dim">{t("bowel.bristol")}</p>
-        <div className="grid grid-cols-7 gap-2">
+        <div className="flex flex-col gap-1">
           {bristols.map((b) => (
             <button
               key={b}
               type="button"
-              className={`${chip} aspect-square px-0 text-body`}
-              aria-label={t("bowel.bristolType", { type: b })}
+              className={`${chip} flex items-center gap-3 rounded-xl text-left`}
               aria-pressed={bristol === b}
-              onClick={() => {
-                setBristol(bristol === b ? undefined : b);
-                setConsistency(consistencyOf(b));
-              }}
+              onClick={() => setBristol(b)}
             >
-              {b}
+              <span className="w-4 text-body tabular-nums">{b}</span>
+              {t(`bowel.bristol${b}`)}
             </button>
           ))}
         </div>
-        <button className={`mt-3 self-start ${primary}`} disabled={!at}>
-          {t("bowel.log")}
-        </button>
+        <div className="mt-3 flex gap-3">
+          <button className={primary} disabled={!at}>
+            {t(editing ? "food.save" : "bowel.log")}
+          </button>
+          {editing && (
+            <button type="button" className={secondary} onClick={() => setEditing(undefined)}>
+              {t("cancel")}
+            </button>
+          )}
+        </div>
       </form>
       <ul className="mt-6">
         {bowelsOn(docs, day).map((doc) => (
           <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
-            <span className="w-14 shrink-0 text-dim tabular-nums select-text">{doc.data.time}</span>
-            <span className="min-w-0 flex-1 truncate select-text">
-              {t(`bowel.${doc.data.consistency}`)}
-              {doc.data.bristol && ` · ${t("bowel.bristolType", { type: doc.data.bristol })}`}
-            </span>
+            <button
+              className={`flex min-w-0 flex-1 items-center gap-3 py-2 text-left ${editing?.id === doc.id ? "font-semibold" : ""}`}
+              aria-label={t("bowel.edit", { time: doc.data.time })}
+              aria-pressed={editing?.id === doc.id}
+              onClick={() => {
+                setEditing(doc);
+                setTime(doc.data.time);
+                setBristol(bristolOf(doc.data));
+              }}
+            >
+              <span className="w-14 shrink-0 text-dim tabular-nums">{doc.data.time}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {doc.data.bristol
+                  ? `${t("bowel.bristolType", { type: doc.data.bristol })} · ${t(`bowel.bristol${doc.data.bristol}`)}`
+                  : t(`bowel.${doc.data.consistency}`)}
+              </span>
+            </button>
             <button
               className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
               aria-label={t("bowel.remove", { time: doc.data.time })}
-              onClick={() => void store.remove(doc)}
+              onClick={() => {
+                if (editing?.id === doc.id) setEditing(undefined);
+                undo.change(doc);
+              }}
             >
               <Icon d="M6 6l12 12M18 6 6 18" />
             </button>
@@ -1134,6 +1194,9 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
+  const [time, setTime] = useState(() => clockOn(health.day, new Date()) ?? "");
+  const at = parseClock(time);
+  const caffeine = health.caffeine ?? [];
   return (
     <>
       <h3 className="mb-3 text-dim">{t("health.sleep")}</h3>
@@ -1177,13 +1240,14 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
           </button>
         ))}
       </div>
-      <h3 className="mt-8 mb-3 text-dim">{t("health.steps")}</h3>
-      <NumberField
-        label={t("health.steps")}
-        units={units}
-        value={health.steps}
-        onChange={(steps) => put({ steps })}
-      />
+      <div className="mt-8">
+        <NumberField
+          label={t("health.steps")}
+          units={units}
+          value={health.steps}
+          onChange={(steps) => put({ steps })}
+        />
+      </div>
       <h3 className="mt-8 mb-3 text-dim">{t("health.status")}</h3>
       <div className="flex flex-wrap gap-2">
         {statuses.map((s) => (
@@ -1210,13 +1274,49 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
           parse={(text) => text.trim()}
           onChange={(medication) => put({ medication })}
         />
-        <TextField
-          label={t("health.caffeine")}
-          value={health.caffeine?.join(", ")}
-          parse={(text) => parseClocks(text)?.join(", ")}
-          onChange={(text) => put({ caffeine: text ? parseClocks(text) : undefined })}
-        />
       </div>
+      <h3 className="mt-8 mb-3 text-dim">{t("health.caffeine")}</h3>
+      <form
+        className="flex items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (at) put({ caffeine: [...new Set([...caffeine, at])].sort() });
+        }}
+      >
+        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+          {t("health.caffeineAt")}
+          <input
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!at}
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <button className={secondary} disabled={!at}>
+          {t("health.caffeineLog")}
+        </button>
+      </form>
+      {caffeine.length > 0 && (
+        <ul className="mt-3">
+          {caffeine.map((when) => (
+            <li key={when} className="flex items-center gap-3 border-b border-line py-1">
+              <span className="flex-1 tabular-nums select-text">{when}</span>
+              <button
+                className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                aria-label={t("health.caffeineRemove", { time: when })}
+                onClick={() =>
+                  undo.change(
+                    { id: healthId(health.day), data: health },
+                    { ...health, caffeine: caffeine.filter((other) => other !== when) },
+                  )
+                }
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -1327,7 +1427,9 @@ function BloodForm({
                 <button
                   className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
                   aria-label={t("blood.remove", { marker: name })}
-                  onClick={() => put({ results: test.results.filter((_, j) => j !== i) })}
+                  onClick={() =>
+                    undo.change(doc, { ...test, results: test.results.filter((_, j) => j !== i) })
+                  }
                 >
                   <Icon d="M6 6l12 12M18 6 6 18" />
                 </button>
@@ -1399,7 +1501,7 @@ function BloodForm({
       <button
         className="mt-8 rounded-full bg-surface px-6 py-3 font-semibold text-danger"
         onClick={() => {
-          void store.remove(doc);
+          undo.change(doc);
           onDeleted();
         }}
       >
@@ -1729,7 +1831,7 @@ function SupplementForm({
         <button
           className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
           onClick={() => {
-            void store.remove(doc);
+            undo.change(doc);
             onDeleted();
           }}
         >
@@ -2380,7 +2482,9 @@ function RecipeForm({
             <button
               className="grid size-10 place-items-center rounded-full text-dim"
               aria-label={t("recipe.remove", { name: item.food.name })}
-              onClick={() => put({ items: recipe.items.filter((_, j) => j !== i) })}
+              onClick={() =>
+                undo.change(doc, { ...recipe, items: recipe.items.filter((_, j) => j !== i) })
+              }
             >
               <Icon d="M6 6l12 12M18 6 6 18" />
             </button>
@@ -2442,7 +2546,7 @@ function RecipeForm({
         <button
           className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
           onClick={() => {
-            void store.remove(doc);
+            undo.change(doc);
             onDeleted();
           }}
         >
@@ -2761,108 +2865,17 @@ function Details({ values }: { values: Nutrients }) {
   );
 }
 
-function Weight({
-  docs,
-  day,
-  units,
-  onPick,
-}: {
-  docs: Doc<Data>[];
-  day: string;
-  units: Units;
-  onPick: (day: string) => void;
-}) {
-  const entry = onDay(docs, day, "weight")[0];
-  const saved = entry && unitInput(units, "weight", entry.data.kg);
-  const [text, setText] = useState(saved ?? "");
-  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
-  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
-  const [bowel, setBowel] = useState(entry?.data.bowel);
-  const [stomach, setStomach] = useState(entry?.data.stomach);
+function Weight({ docs, start, units }: { docs: Doc<Data>[]; start: string; units: Units }) {
+  const [day, setDay] = useState(start);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
-  const value = parseAmount(text);
-  const at = parseClock(time);
-  const next: WeighIn | undefined =
-    value && (at || !time)
-      ? {
-          day,
-          kind: "weight",
-          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
-          ...(at && { time: at }),
-          ...(fasted && { fasted }),
-          ...(bowel && { bowel }),
-          ...(stomach && { stomach }),
-        }
-      : undefined;
-  const toggle = (key: Key, pressed: boolean, onClick: () => void) => (
-    <button key={key} type="button" className={chip} aria-pressed={pressed} onClick={onClick}>
-      {t(key)}
-    </button>
-  );
   const shown = chart(weighIns(docs), day, range[1], units);
-  const latest = latestWeight(docs, day);
   return (
     <>
       <div className="mb-8">
         <WeightValue {...weekTrend(docs, day)} units={units} />
         <p className="mt-1 text-caption text-dim">{t("weight.trend")}</p>
       </div>
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (next) void store.put(next, weightId(day));
-        }}
-      >
-        <label className="flex w-full flex-col gap-1 text-caption text-dim">
-          {t("weight.in", { unit: units.weight, day: date(day) })}
-          <input
-            autoFocus
-            inputMode="decimal"
-            className={`${field} text-body text-ink`}
-            placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
-        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
-          {t("weight.time")}
-          <input
-            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
-            aria-invalid={!!time && !at}
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </label>
-        <div className="flex w-full flex-wrap gap-2">
-          {toggle("weight.fasted", fasted, () => setFasted(!fasted))}
-          {(["before", "after"] as const).map((b) =>
-            toggle(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
-          )}
-        </div>
-        <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <span className="mr-1 text-caption text-dim">{t("stomach.title")}</span>
-          {stomachs.map((s) =>
-            toggle(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
-          )}
-        </div>
-        <button className={primary} disabled={!next || sameWeighIn(entry?.data, next)}>
-          {t("food.save")}
-        </button>
-        {entry && (
-          <button
-            type="button"
-            className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
-            onClick={() => {
-              void store.remove(entry);
-              setText("");
-            }}
-          >
-            {t("food.delete")}
-          </button>
-        )}
-      </form>
+      <WeighInForm key={day} docs={docs} day={day} units={units} />
       <div className="mt-8">
         <Segmented
           options={ranges}
@@ -2885,18 +2898,23 @@ function Weight({
               />
             ))}
           </div>
+          <p className="mt-1 mr-10 flex justify-between text-caption text-dim">
+            <span>{date(shiftDay(day, -range[1]))}</span>
+            <span>{date(day)}</span>
+          </p>
           <ul className="mt-6">
             {shown.points.toReversed().map((p) => (
               <li key={p.day}>
                 <button
                   className={`flex w-full items-baseline gap-3 border-b border-line py-3 text-left ${p.day === day ? "font-semibold" : ""}`}
-                  onClick={() => onPick(p.day)}
+                  aria-pressed={p.day === day}
+                  onClick={() => setDay(p.day)}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     {date(p.day)}
-                    {(p.weighIn.time || flagsOf(p.weighIn).length > 0) && (
+                    {(p.weighIn.time || p.weighIn.fasted) && (
                       <small className="truncate text-caption font-normal text-dim">
-                        {[p.weighIn.time, ...flagsOf(p.weighIn).map((key) => t(key))]
+                        {[p.weighIn.time, p.weighIn.fasted && t("weight.fasted")]
                           .filter(Boolean)
                           .join(" · ")}
                       </small>
@@ -2912,6 +2930,89 @@ function Weight({
         <p className="mt-6 text-dim">{t("weight.empty")}</p>
       )}
     </>
+  );
+}
+
+function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
+  const entry = onDay(docs, day, "weight")[0];
+  const saved = entry && unitInput(units, "weight", entry.data.kg);
+  const [text, setText] = useState(saved ?? "");
+  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
+  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
+  const [stomach, setStomach] = useState(entry?.data.stomach);
+  const value = parseAmount(text);
+  const at = parseClock(time);
+  const next: WeighIn | undefined =
+    value && (at || !time)
+      ? {
+          day,
+          kind: "weight",
+          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+          ...(at && { time: at }),
+          ...(fasted && { fasted }),
+          ...(stomach && { stomach }),
+        }
+      : undefined;
+  const toggle = (key: Key, pressed: boolean, onClick: () => void) => (
+    <button key={key} type="button" className={chip} aria-pressed={pressed} onClick={onClick}>
+      {t(key)}
+    </button>
+  );
+  const latest = latestWeight(docs, day);
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (next) void store.put(next, weightId(day));
+      }}
+    >
+      <label className="flex w-full flex-col gap-1 text-caption text-dim">
+        {t("weight.in", { unit: units.weight, day: date(day) })}
+        <input
+          autoFocus
+          inputMode="decimal"
+          className={`${field} text-body text-ink`}
+          placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
+      <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+        {t("weight.time")}
+        <input
+          className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+          aria-invalid={!!time && !at}
+          value={time}
+          onChange={(event) => setTime(event.target.value)}
+        />
+      </label>
+      <div className="flex w-full flex-wrap gap-2">
+        {toggle("weight.fasted", fasted, () => setFasted(!fasted))}
+      </div>
+      <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
+      <div className="flex w-full flex-wrap items-center gap-2">
+        <span className="mr-1 text-caption text-dim">{t("stomach.title")}</span>
+        {stomachs.map((s) =>
+          toggle(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+        )}
+      </div>
+      <button className={primary} disabled={!next || sameWeighIn(entry?.data, next)}>
+        {t("food.save")}
+      </button>
+      {entry && (
+        <button
+          type="button"
+          className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+          onClick={() => {
+            undo.change(entry);
+            setText("");
+          }}
+        >
+          {t("food.delete")}
+        </button>
+      )}
+    </form>
   );
 }
 
@@ -3225,7 +3326,7 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
                   {t("account.delete")}
                 </button>
                 <button className={secondary} disabled={busy} onClick={() => setDeleting(false)}>
-                  {t("account.cancel")}
+                  {t("cancel")}
                 </button>
               </div>
             </>
@@ -3291,6 +3392,22 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
   );
 }
 
+function UndoBar() {
+  const pending = useSyncExternalStore(undo.subscribe, undo.pending);
+  return (
+    <div role="status" className="fixed inset-x-4 bottom-6 z-20 mx-auto max-w-sm">
+      {pending && (
+        <p className="flex items-center justify-between gap-4 rounded-full bg-ink py-1.5 pr-1.5 pl-5 text-bg shadow-lg">
+          {t("undo.removed")}
+          <button className="rounded-full px-4 py-2 font-semibold" onClick={undo.undo}>
+            {t("undo.undo")}
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Sheet({
   title,
   back,
@@ -3316,7 +3433,12 @@ function Sheet({
         node = node.parentElement
       )
         for (const sibling of node.parentElement?.children ?? [])
-          if (sibling !== node && sibling instanceof HTMLElement && !sibling.inert) {
+          if (
+            sibling !== node &&
+            sibling instanceof HTMLElement &&
+            !sibling.inert &&
+            sibling.role !== "status"
+          ) {
             sibling.inert = true;
             blocked.push(sibling);
           }
