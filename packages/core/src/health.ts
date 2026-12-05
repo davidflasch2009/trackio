@@ -1,6 +1,8 @@
 import { parseClock, type Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 
+export const ratings = Array.from({ length: 10 }, (_, i) => i + 1);
+
 export const statuses = ["fit", "unwell", "cold", "recovering"] as const;
 
 export type Health = {

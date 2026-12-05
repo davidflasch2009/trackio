@@ -1,4 +1,5 @@
 import { dayOf, shiftDay, type Data } from "./diary.ts";
+import { ratings } from "./health.ts";
 import type { Doc } from "./store.ts";
 
 export const scales = [
@@ -59,6 +60,6 @@ export const scaleHistory = (docs: Doc<Data>[], scale: (typeof scales)[number]) 
     day,
     value,
     x: points.length > 1 ? i / (points.length - 1) : 0.5,
-    y: (value - 1) / 9,
+    y: (value - 1) / (ratings.length - 1),
   }));
 };
