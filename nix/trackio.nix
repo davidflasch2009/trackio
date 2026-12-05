@@ -121,6 +121,7 @@ in
       DATABASE_URL = "postgres:///trackio?host=/run/postgresql";
       BETTER_AUTH_URL = url;
       PORT = "3000";
+      NODE_ENV = "production";
       AI_URL = "https://ki.anien.me:8443/v1";
     };
     serviceConfig = {
