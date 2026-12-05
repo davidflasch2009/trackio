@@ -37,7 +37,7 @@ import {
   week,
   type Profile,
 } from "@trackio/core/goals";
-import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import { chart, latestWeight, ranges, weekTrend, weighIns, weightId } from "@trackio/core/weight";
 import {
   barcodeOf,
   loadBls,
@@ -159,7 +159,7 @@ function App() {
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
-  const weight = latestWeight(docs, day);
+  const weight = weekTrend(docs, day);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -309,11 +309,8 @@ function App() {
           <div className="min-w-0">
             <div className="flex items-end gap-2">
               <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("weight")}>
-                <h3 className="mb-1 text-dim">{t("weight.title")}</h3>
-                <p className="truncate text-number font-semibold">
-                  {weight ? unitNumber(language, units, "weight", weight.kg) : "–"}{" "}
-                  <span className="text-body font-normal text-dim">{units.weight}</span>
-                </p>
+                <h3 className="mb-1 truncate text-dim">{t("weight.average")}</h3>
+                <WeightValue {...weight} units={units} />
               </button>
               <button
                 className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
@@ -966,6 +963,10 @@ function Weight({
   const latest = latestWeight(docs, day);
   return (
     <>
+      <div className="mb-8">
+        <WeightValue {...weekTrend(docs, day)} units={units} />
+        <p className="mt-1 text-caption text-dim">{t("weight.trend")}</p>
+      </div>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
@@ -1046,6 +1047,28 @@ function Weight({
     </>
   );
 }
+
+const WeightValue = ({
+  kg,
+  delta,
+  units,
+}: {
+  kg: number | undefined;
+  delta: number | undefined;
+  units: Units;
+}) => (
+  <p className="truncate text-number font-semibold">
+    <span className="select-text">
+      {kg === undefined ? "–" : unitNumber(language, units, "weight", kg)}
+    </span>{" "}
+    <span className="text-body font-normal text-dim">{units.weight}</span>
+    {delta !== undefined && (
+      <span className="ml-1 text-caption font-normal text-dim select-text">
+        {unitNumber(language, units, "weight", delta, { signDisplay: "exceptZero" })}
+      </span>
+    )}
+  </p>
+);
 
 const Line = ({ points }: { points: { x: number; y: number }[] }) => (
   <svg

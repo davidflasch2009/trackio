@@ -37,3 +37,16 @@ export const chart = (ins: WeighIn[], end: string, days: number, units: Units) =
   }));
   return { lo, hi, points };
 };
+
+const average = (ins: WeighIn[], end: string) => {
+  const from = shiftDay(end, -7);
+  const kgs = ins.filter((w) => w.day > from && w.day <= end).map((w) => w.kg);
+  return kgs.length ? kgs.reduce((sum, kg) => sum + kg, 0) / kgs.length : undefined;
+};
+
+export const weekTrend = (docs: Doc<Data>[], day: string) => {
+  const ins = weighIns(docs);
+  const kg = average(ins, day);
+  const before = average(ins, shiftDay(day, -7));
+  return { kg, delta: kg !== undefined && before !== undefined ? kg - before : undefined };
+};
