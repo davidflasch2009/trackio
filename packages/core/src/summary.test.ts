@@ -122,6 +122,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   settings: undefined,
   product: undefined,
   recipe: undefined,
+  message: undefined,
 };
 
 test("summary leaves out what was never logged", () => {
