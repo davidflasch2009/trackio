@@ -38,6 +38,7 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
+import { rawGrams, recipeFood, recipeFoods, recipesOf, type Recipe } from "@trackio/core/recipes";
 import {
   barcodeOf,
   loadBls,
@@ -138,6 +139,7 @@ type Panel =
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
+  | { meal: string; step: "recipe"; id: string }
   | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
 
 function App() {
@@ -563,6 +565,14 @@ function App() {
             units={units}
             onPick={(food) => setPanel({ ...open, step: "amount", food })}
             onNew={(name) => setPanel({ ...open, step: "new", name })}
+            onRecipe={(name) => {
+              const id = `recipe:${newId()}`;
+              void store.put(
+                { kind: "recipe", name: name || t("recipe.new"), items: [], servings: 1 },
+                id,
+              );
+              setPanel({ meal: open.meal, step: "recipe", id });
+            }}
           />
         </Sheet>
       )}
@@ -573,6 +583,22 @@ function App() {
             units={units}
             onDone={(food) => setPanel({ ...open, step: "amount", food: shareFood(store, food) })}
           />
+        </Sheet>
+      )}
+      {open?.step === "recipe" && (
+        <Sheet title={t("recipe.edit")} onClose={close}>
+          {recipesOf(docs)
+            .filter((doc) => doc.id === open.id)
+            .map((doc) => (
+              <RecipeForm
+                key={doc.id}
+                doc={doc}
+                docs={docs}
+                units={units}
+                onLog={(food) => setPanel({ meal: open.meal, step: "amount", food })}
+                onDeleted={() => setPanel({ meal: open.meal, step: "add" })}
+              />
+            ))}
         </Sheet>
       )}
       {open?.step === "amount" && (
@@ -586,6 +612,12 @@ function App() {
               void store.put({ day, kind: "food", meal, food, ...entry?.data, grams }, entry?.id);
               close();
             }}
+            onRecipe={
+              open.food.source?.startsWith("recipe:")
+                ? () =>
+                    setPanel({ meal: open.meal, step: "recipe", id: open.food.source!.slice(7) })
+                : undefined
+            }
             onDelete={
               open.entry &&
               (() => {
@@ -711,11 +743,13 @@ function AddFood({
   units,
   onPick,
   onNew,
+  onRecipe,
 }: {
   docs: Doc<Data>[];
   units: Units;
   onPick: (food: Food) => void;
   onNew: (name: string) => void;
+  onRecipe: (name: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState(blsRows);
@@ -741,6 +775,7 @@ function AddFood({
   const searching = q.length >= offMinLength && off?.query !== q;
   const offHits = off?.query === q ? off.hits : [];
   const found = uniqueFoods<Food | OffHit>([
+    ...recipeFoods(docs, q),
     ...recentFoods(docs, q),
     ...(rows ? searchBls(rows, q, language) : []),
     ...(offHits ?? []),
@@ -792,11 +827,198 @@ function AddFood({
           {t(searching ? "food.offSearching" : "food.offFailed")}
         </p>
       )}
-      <button className={`mt-6 ${primary}`} onClick={() => onNew(q)}>
-        + {t("food.new")}
-      </button>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button className={primary} onClick={() => onNew(q)}>
+          + {t("food.new")}
+        </button>
+        <button className={secondary} onClick={() => onRecipe(q)}>
+          + {t("recipe.new")}
+        </button>
+      </div>
       <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
     </>
+  );
+}
+
+function RecipeForm({
+  doc,
+  docs,
+  units,
+  onLog,
+  onDeleted,
+}: {
+  doc: Doc<Recipe>;
+  docs: Doc<Data>[];
+  units: Units;
+  onLog: (food: Food) => void;
+  onDeleted: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState(blsRows);
+  const recipe = doc.data;
+  const put = (patch: Partial<Recipe>) => void store.put({ ...recipe, ...patch }, doc.id);
+  const q = query.trim();
+  useEffect(() => {
+    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
+  }, [rows]);
+  const found = q
+    ? uniqueFoods([
+        ...recipeFoods(docs, q),
+        ...recentFoods(docs, q),
+        ...(rows ? searchBls(rows, q, language, 10) : []),
+      ])
+        .filter((food) => food.source !== `recipe:${doc.id}`)
+        .slice(0, 10)
+    : [];
+  const food = recipeFood(doc.id, recipe);
+  const serving = nutrientsOf(food, food.serving ?? 0);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2">
+          <TextField
+            label={t("recipe.name")}
+            value={recipe.name}
+            parse={(text) => text.trim()}
+            onChange={(name) => name && put({ name })}
+          />
+        </div>
+        <NumberField
+          label={t("recipe.servings")}
+          units={units}
+          value={recipe.servings}
+          onChange={(servings) => servings && put({ servings })}
+        />
+        <NumberField
+          label={t("recipe.cooked", { unit: units.mass })}
+          units={units}
+          dimension="mass"
+          value={recipe.cookedGrams}
+          {...(rawGrams(recipe) > 0 && { placeholder: rawGrams(recipe) })}
+          onChange={(cookedGrams) => put({ cookedGrams })}
+        />
+      </div>
+      <h3 className="mt-8 mb-2 text-dim">{t("recipe.items")}</h3>
+      <ul>
+        {recipe.items.map((item, i) => (
+          <li
+            key={item.food.source ?? item.food.name}
+            className="grid grid-cols-[1fr_7rem_auto] items-end gap-2 border-b border-line py-2"
+          >
+            <span className="line-clamp-2 pb-3">{item.food.name}</span>
+            <NumberField
+              label={units.mass}
+              units={units}
+              dimension="mass"
+              value={item.grams}
+              onChange={(grams) =>
+                grams && put({ items: recipe.items.map((x, j) => (j === i ? { ...x, grams } : x)) })
+              }
+            />
+            <button
+              className="grid size-10 place-items-center rounded-full text-dim"
+              aria-label={t("recipe.remove", { name: item.food.name })}
+              onClick={() => put({ items: recipe.items.filter((_, j) => j !== i) })}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <input
+        type="search"
+        className={`mt-3 ${field}`}
+        aria-label={t("recipe.add")}
+        placeholder={t("recipe.add")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {found.length > 0 && (
+        <ul className="mt-2">
+          {found.map((item) => (
+            <li key={item.source ?? item.name}>
+              <button
+                className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+                disabled={recipe.items.some(
+                  (x) => (x.food.source ?? x.food.name) === (item.source ?? item.name),
+                )}
+                onClick={() => {
+                  put({ items: [...recipe.items, { food: item, grams: 100 }] });
+                  setQuery("");
+                }}
+              >
+                <span className="line-clamp-2 min-w-0 flex-1">{item.name}</span>
+                <span className="shrink-0 text-dim">
+                  {unitText(language, units, "energy", item.per100g.kcal)} / 100 g
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {food.serving !== undefined && (
+        <>
+          <h3 className="mt-8 mb-1 text-dim">
+            {t("recipe.perServing", { amount: unitText(language, units, "mass", food.serving) })}
+          </h3>
+          <p className="text-title font-semibold">
+            {unitText(language, units, "energy", serving.kcal)}
+          </p>
+          <p className="flex flex-wrap gap-x-4 text-dim">
+            {macros.map((m) => (
+              <span key={m}>
+                {t(`macro.${m}`)} {Math.round(serving[m]).toLocaleString(language)} g
+              </span>
+            ))}
+          </p>
+        </>
+      )}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button className={primary} disabled={!food.serving} onClick={() => onLog(food)}>
+          {t("recipe.log")}
+        </button>
+        <button
+          className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+          onClick={() => {
+            void store.remove(doc);
+            onDeleted();
+          }}
+        >
+          {t("recipe.delete")}
+        </button>
+      </div>
+      <p className="mt-6 text-caption text-dim">{t("recipe.hint")}</p>
+    </>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <label className="flex flex-col gap-1 text-caption text-dim">
+      {label}
+      <input
+        className={`${field} text-body text-ink aria-invalid:text-danger`}
+        aria-invalid={invalid}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = event.target.value.trim() ? parse(event.target.value) : undefined;
+          if (next || !event.target.value.trim()) onChange(next);
+        }}
+      />
+    </label>
   );
 }
 
@@ -867,16 +1089,18 @@ function Amount({
   settings,
   grams,
   onSave,
+  onRecipe,
   onDelete,
 }: {
   food: Food;
   settings: Settings;
   grams: number | undefined;
   onSave: (grams: number) => void;
+  onRecipe: (() => void) | undefined;
   onDelete: (() => void) | undefined;
 }) {
   const { units } = settings;
-  const [text, setText] = useState(unitInput(units, "mass", grams ?? 100));
+  const [text, setText] = useState(unitInput(units, "mass", grams ?? food.serving ?? 100));
   const value = parseAmount(text);
   const n = nutrientsOf(food, fromUnit(units, "mass", value ?? 0));
   return (
@@ -897,6 +1121,11 @@ function Amount({
           onChange={(event) => setText(event.target.value)}
         />
       </label>
+      {food.serving !== undefined && (
+        <p className="text-caption text-dim">
+          {t("recipe.serving", { amount: unitText(language, units, "mass", food.serving) })}
+        </p>
+      )}
       <p className="text-title font-semibold">{unitText(language, units, "energy", n.kcal)}</p>
       <p className="flex flex-wrap gap-x-4 text-dim">
         {macros.map((m) => (
@@ -910,6 +1139,11 @@ function Amount({
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
         </button>
+        {onRecipe && (
+          <button type="button" className={secondary} onClick={onRecipe}>
+            {t("recipe.edit")}
+          </button>
+        )}
         {onDelete && (
           <button
             type="button"
