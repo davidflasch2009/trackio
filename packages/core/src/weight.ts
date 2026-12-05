@@ -58,4 +58,9 @@ export const flagsOf = (w: WeighIn) =>
   );
 
 export const sameWeighIn = (a: WeighIn | undefined, b: WeighIn) =>
-  !!a && a.kg === b.kg && a.time === b.time && !!a.fasted === !!b.fasted && a.bowel === b.bowel;
+  !!a &&
+  a.kg === b.kg &&
+  a.time === b.time &&
+  !!a.fasted === !!b.fasted &&
+  a.bowel === b.bowel &&
+  a.stomach === b.stomach;
