@@ -104,7 +104,6 @@ import {
   flagOf,
   history,
   markerName,
-  parseDay,
   unitsOf,
   type BloodTest,
   type MarkerId,
@@ -131,7 +130,7 @@ import { rawGrams, recipeFood, recipeFoods, recipesOf, type Recipe } from "@trac
 import {
   checkinId,
   checkinOn,
-  checkinsOf,
+  doneCheckins,
   dueDay,
   pendingCheckin,
   plans,
@@ -199,6 +198,8 @@ import {
   dimensions,
   fromUnit,
   unitChoices,
+  imperial,
+  metric,
   unitInput,
   unitNumber,
   unitText,
@@ -246,7 +247,7 @@ type Panel =
   | "health"
   | "blood"
   | { blood: string; draft?: BloodTest }
-  | { marker: MarkerId }
+  | { marker: MarkerId; test: string }
   | "supplements"
   | { supplement: string; draft?: Supplement }
   | "checkin"
@@ -320,7 +321,7 @@ function Day() {
       ? (supplementsOf(docs).find((doc) => doc.id === panel.supplement) ??
         (panel.draft && { id: panel.supplement, updatedAt: 0, data: panel.draft }))
       : undefined;
-  const marker = panel && typeof panel === "object" && "marker" in panel ? panel.marker : undefined;
+  const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
   const weight = weekTrend(docs, day);
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
@@ -907,7 +908,7 @@ function Day() {
       <Sheet open={panel === "blood"} title={t("blood.title")} c={c} onClose={close}>
         <BloodTests
           docs={docs}
-          today={today}
+          day={day}
           c={c}
           onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
         />
@@ -921,26 +922,29 @@ function Day() {
         {bloodDoc && (
           <BloodForm
             key={bloodDoc.id}
+            docs={docs}
             doc={bloodDoc}
+            today={today}
             units={units}
             c={c}
-            onMarker={(id) => setPanel({ marker: id })}
+            onMarker={(id) => setPanel({ marker: id, test: bloodDoc.id })}
             onDeleted={() => setPanel("blood")}
           />
         )}
       </Sheet>
       <Sheet
         open={!!marker}
-        title={marker ? markerName(language, marker) : ""}
+        title={marker ? markerName(language, marker.marker) : ""}
         c={c}
-        onClose={() => setPanel("blood")}
+        onClose={() => setPanel(marker ? { blood: marker.test } : "blood")}
       >
-        {marker && <MarkerHistory docs={docs} marker={marker} c={c} />}
+        {marker && <MarkerHistory docs={docs} marker={marker.marker} c={c} />}
       </Sheet>
       <Sheet open={panel === "supplements"} title={t("supp.title")} c={c} onClose={close}>
         <Supplements
           docs={docs}
           day={day}
+          today={today}
           c={c}
           onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
         />
@@ -1139,6 +1143,7 @@ function Day() {
           day={today}
           units={units}
           c={c}
+          onUnits={(next) => save({ units: next })}
           onDone={() => setOnboarding(false)}
         />
       )}
@@ -1991,12 +1996,12 @@ const decimal = (value: number) => value.toLocaleString(language, { maximumFract
 
 function BloodTests({
   docs,
-  today,
+  day,
   c,
   onOpen,
 }: {
   docs: Doc<Data>[];
-  today: string;
+  day: string;
   c: Palette;
   onOpen: (id: string, draft?: BloodTest) => void;
 }) {
@@ -2007,7 +2012,7 @@ function BloodTests({
         label={`+ ${t("blood.new")}`}
         c={c}
         onPress={() => {
-          onOpen(`blood:${newId()}`, { kind: "blood", day: today, results: [] });
+          onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
         }}
       />
       {tests.length ? (
@@ -2037,19 +2042,24 @@ function BloodTests({
 }
 
 function BloodForm({
+  docs,
   doc,
+  today,
   units,
   c,
   onMarker,
   onDeleted,
 }: {
+  docs: Doc<Data>[];
   doc: Doc<BloodTest>;
+  today: string;
   units: Units;
   c: Palette;
   onMarker: (marker: MarkerId) => void;
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [picking, setPicking] = useState(false);
   const test = doc.data;
   const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
   const patch = (i: number, change: Partial<Result>) =>
@@ -2061,13 +2071,17 @@ function BloodForm({
   return (
     <View style={{ gap: 12 }}>
       <View style={grid}>
-        <TextField
-          label={t("blood.day")}
-          value={test.day}
-          parse={parseDay}
-          c={c}
-          onChange={(day) => day && put({ day })}
-        />
+        <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("blood.day")}</Text>
+          <Tap
+            accessibilityRole="button"
+            accessibilityLabel={t("blood.day")}
+            accessibilityState={{ expanded: picking }}
+            onPress={() => setPicking(!picking)}
+          >
+            <Text style={fieldStyle(c)}>{longDate(test.day)}</Text>
+          </Tap>
+        </View>
         <TextField
           label={t("blood.lab")}
           value={test.lab}
@@ -2076,6 +2090,18 @@ function BloodForm({
           onChange={(lab) => put({ lab })}
         />
       </View>
+      {picking && (
+        <Calendar
+          docs={docs}
+          day={test.day}
+          today={today}
+          c={c}
+          onPick={(day) => {
+            put({ day });
+            setPicking(false);
+          }}
+        />
+      )}
       {test.results.map((r, i) => {
         const flag = flagOf(r);
         const name = markerName(language, r.marker);
@@ -2153,6 +2179,9 @@ function BloodForm({
         onChangeText={setQuery}
         style={fieldStyle(c)}
       />
+      {!!query.trim() && !found.length && (
+        <Text style={[font("body"), { color: c.dim }]}>{t("blood.noMarker")}</Text>
+      )}
       {found.length > 0 && (
         <View>
           {found.map((id) => (
@@ -2248,11 +2277,13 @@ function MarkerHistory({ docs, marker, c }: { docs: Doc<Data>[]; marker: MarkerI
 function Supplements({
   docs,
   day,
+  today,
   c,
   onOpen,
 }: {
   docs: Doc<Data>[];
   day: string;
+  today: string;
   c: Palette;
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
@@ -2261,7 +2292,9 @@ function Supplements({
   const heading = [font("body"), { color: c.dim }];
   return (
     <View style={{ gap: 12 }}>
-      <Text style={heading}>{t("supp.today")}</Text>
+      <Text style={heading}>
+        {day === today ? t("supp.today") : t("supp.due", { day: date(day) })}
+      </Text>
       {due.length ? (
         <View>
           {due.map(({ id, data, taken: done }) => {
@@ -2534,9 +2567,10 @@ function SupplementForm({
           )}
         </View>
       )}
-      <View style={{ marginTop: 20 }}>
+      <View style={{ marginTop: 20, gap: 4 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("supp.periods")}</Text>
         {s.periods.map((p) => (
-          <Text key={p.from} style={[font("body"), { color: c.dim }]}>
+          <Text key={p.from} style={[font("body"), { color: c.ink }]}>
             {p.to
               ? t("supp.period", { from: longDate(p.from), to: longDate(p.to) })
               : t("supp.since", { from: longDate(p.from) })}
@@ -2630,10 +2664,20 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
 }
 
 function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
-  if (!checkinsOf(docs).some((x) => x.status === "done"))
+  const done = doneCheckins(docs);
+  const planned = done.filter((x) => plans.some((plan) => x.plan[plan])).reverse();
+  const caption = [font("caption"), { color: c.dim }];
+  if (!done.length)
     return <Text style={[font("body"), { color: c.dim }]}>{t("checkin.empty")}</Text>;
   return (
     <View style={{ gap: 24 }}>
+      <View style={{ gap: 8 }}>
+        <Text style={caption}>{t("checkin.better")}</Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Text style={caption}>{date(done[0].day)}</Text>
+          {done.length > 1 && <Text style={caption}>{date(done.at(-1)!.day)}</Text>}
+        </View>
+      </View>
       {scales.map((scale) => {
         const points = scaleHistory(docs, scale);
         return (
@@ -2648,10 +2692,45 @@ function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
               style={{ height: 48, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}
             >
               {points.length > 0 && <Line points={points} color={c.accent} />}
+              {points.map((p) => (
+                <View
+                  key={p.day}
+                  style={{
+                    position: "absolute",
+                    left: `${p.x * 100}%`,
+                    top: `${(1 - p.y) * 100}%`,
+                    width: 6,
+                    height: 6,
+                    margin: -3,
+                    borderRadius: 3,
+                    backgroundColor: c.accent,
+                  }}
+                />
+              ))}
             </View>
           </View>
         );
       })}
+      {planned.length > 0 && (
+        <Text style={[font("body"), { color: c.dim }]}>{t("checkin.ahead")}</Text>
+      )}
+      {planned.map((x) => (
+        <View
+          key={x.day}
+          style={{ gap: 4, borderBottomWidth: 1, borderColor: c.line, paddingBottom: 12 }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>{longDate(x.day)}</Text>
+          {plans.map(
+            (plan) =>
+              x.plan[plan] && (
+                <Text key={plan} selectable style={[font("body"), { color: c.ink }]}>
+                  <Text style={{ color: c.dim }}>{t(`plan.${plan}`)}: </Text>
+                  {x.plan[plan]}
+                </Text>
+              ),
+          )}
+        </View>
+      ))}
     </View>
   );
 }
@@ -2748,12 +2827,14 @@ function Onboarding({
   day,
   units,
   c,
+  onUnits,
   onDone,
 }: {
   docs: Doc<Data>[];
   day: string;
   units: Units;
   c: Palette;
+  onUnits: (units: Units) => void;
   onDone: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -2766,6 +2847,7 @@ function Onboarding({
     onDone();
   };
   const name = steps[step] ?? "body";
+  const last = step === steps.length - 1;
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <Modal visible animationType="fade" onRequestClose={finish} {...edgeToEdge}>
@@ -2779,13 +2861,21 @@ function Onboarding({
           gap: 12,
         }}
       >
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            minHeight: font("body").lineHeight,
+          }}
+        >
           <Text style={[font("caption"), { color: c.dim }]}>
             {t("onboarding.step", { step: step + 1, steps: steps.length })}
           </Text>
-          <Tap onPress={finish}>
-            <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.skip")}</Text>
-          </Tap>
+          {!last && (
+            <Tap onPress={finish}>
+              <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.skip")}</Text>
+            </Tap>
+          )}
         </View>
         {step === 0 && (
           <>
@@ -2799,7 +2889,14 @@ function Onboarding({
           {t(`onboarding.${name}`)}
         </Text>
         {name === "body" && (
-          <>
+          <View key={units.weight} style={{ gap: 12 }}>
+            <Segmented
+              options={[metric, imperial]}
+              value={units.weight === imperial.weight ? imperial : metric}
+              label={(system) => `${system.weight} · ${system.height}`}
+              onPick={onUnits}
+              c={c}
+            />
             <View style={grid}>
               <NumberField
                 label={t("body.height", { unit: units.height })}
@@ -2848,7 +2945,7 @@ function Onboarding({
               onPick={(activity) => put({ activity })}
               c={c}
             />
-          </>
+          </View>
         )}
         {name === "aim" && (
           <>
@@ -2859,16 +2956,18 @@ function Onboarding({
               onPick={(aim) => put({ aim })}
               c={c}
             />
-            <View style={grid}>
-              <NumberField
-                label={t("profile.targetWeight", { unit: units.weight })}
-                units={units}
-                dimension="weight"
-                value={profile.targetWeight}
-                onChange={(targetWeight) => put({ targetWeight })}
-                c={c}
-              />
-            </View>
+            {profile.aim !== "keep" && (
+              <View style={grid}>
+                <NumberField
+                  label={t("profile.targetWeight", { unit: units.weight })}
+                  units={units}
+                  dimension="weight"
+                  value={profile.targetWeight}
+                  onChange={(targetWeight) => put({ targetWeight })}
+                  c={c}
+                />
+              </View>
+            )}
           </>
         )}
         {(name === "diet" || name === "eating" || name === "health") && (
@@ -2884,9 +2983,9 @@ function Onboarding({
             />
           )}
           <Button
-            label={t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
+            label={t(last ? "onboarding.finish" : "onboarding.next")}
             c={c}
-            onPress={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
+            onPress={() => (last ? finish() : setStep(step + 1))}
           />
         </View>
       </ScrollView>

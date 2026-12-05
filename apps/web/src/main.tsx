@@ -81,7 +81,6 @@ import {
   flagOf,
   history,
   markerName,
-  parseDay,
   unitsOf,
   type BloodTest,
   type MarkerId,
@@ -108,7 +107,7 @@ import { rawGrams, recipeFood, recipeFoods, recipesOf, type Recipe } from "@trac
 import {
   checkinId,
   checkinOn,
-  checkinsOf,
+  doneCheckins,
   dueDay,
   pendingCheckin,
   plans,
@@ -179,6 +178,8 @@ import {
   dimensions,
   fromUnit,
   unitChoices,
+  imperial,
+  metric,
   unitInput,
   unitNumber,
   unitText,
@@ -252,7 +253,7 @@ type Panel =
   | "health"
   | "blood"
   | { blood: string; draft?: BloodTest }
-  | { marker: MarkerId }
+  | { marker: MarkerId; test: string }
   | "supplements"
   | { supplement: string; draft?: Supplement }
   | "checkin"
@@ -820,7 +821,7 @@ function App() {
         <Sheet title={t("blood.title")} onClose={close}>
           <BloodTests
             docs={docs}
-            today={today}
+            day={day}
             onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
           />
         </Sheet>
@@ -833,15 +834,21 @@ function App() {
         >
           <BloodForm
             key={bloodDoc.id}
+            docs={docs}
             doc={bloodDoc}
+            today={today}
             units={units}
-            onMarker={(marker) => setPanel({ marker })}
+            onMarker={(marker) => setPanel({ marker, test: bloodDoc.id })}
             onDeleted={() => setPanel("blood")}
           />
         </Sheet>
       )}
       {panel && typeof panel === "object" && "marker" in panel && (
-        <Sheet title={markerName(language, panel.marker)} onClose={() => setPanel("blood")}>
+        <Sheet
+          title={markerName(language, panel.marker)}
+          back={t("blood.title")}
+          onClose={() => setPanel({ blood: panel.test })}
+        >
           <MarkerHistory docs={docs} marker={panel.marker} />
         </Sheet>
       )}
@@ -850,6 +857,7 @@ function App() {
           <Supplements
             docs={docs}
             day={day}
+            today={today}
             onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
           />
         </Sheet>
@@ -880,7 +888,13 @@ function App() {
         </Sheet>
       )}
       {onboarding && (
-        <Onboarding docs={docs} day={today} units={units} onDone={() => setOnboarding(false)} />
+        <Onboarding
+          docs={docs}
+          day={today}
+          units={units}
+          onUnits={(next) => save({ units: next })}
+          onDone={() => setOnboarding(false)}
+        />
       )}
       {open?.step === "list" && (
         <Sheet title={titleOf(open)} back={weekday(day)} side="left" onClose={close}>
@@ -1383,11 +1397,11 @@ const decimal = (value: number) => value.toLocaleString(language, { maximumFract
 
 function BloodTests({
   docs,
-  today,
+  day,
   onOpen,
 }: {
   docs: Doc<Data>[];
-  today: string;
+  day: string;
   onOpen: (id: string, draft?: BloodTest) => void;
 }) {
   const tests = bloodTests(docs);
@@ -1396,7 +1410,7 @@ function BloodTests({
       <button
         className={primary}
         onClick={() => {
-          onOpen(`blood:${newId()}`, { kind: "blood", day: today, results: [] });
+          onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
         }}
       >
         + {t("blood.new")}
@@ -1433,17 +1447,22 @@ function BloodTests({
 }
 
 function BloodForm({
+  docs,
   doc,
+  today,
   units,
   onMarker,
   onDeleted,
 }: {
+  docs: Doc<Data>[];
   doc: Doc<BloodTest>;
+  today: string;
   units: Units;
   onMarker: (marker: MarkerId) => void;
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [picking, setPicking] = useState(false);
   const test = doc.data;
   const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
   const patch = (i: number, change: Partial<Result>) =>
@@ -1454,12 +1473,16 @@ function BloodForm({
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label={t("blood.day")}
-          value={test.day}
-          parse={parseDay}
-          onChange={(day) => day && put({ day })}
-        />
+        <div className="flex flex-col gap-1 text-caption text-dim">
+          {t("blood.day")}
+          <button
+            className={`${field} text-left text-body text-ink`}
+            aria-expanded={picking}
+            onClick={() => setPicking(!picking)}
+          >
+            {longDate(test.day)}
+          </button>
+        </div>
         <TextField
           label={t("blood.lab")}
           value={test.lab}
@@ -1467,6 +1490,19 @@ function BloodForm({
           onChange={(lab) => put({ lab })}
         />
       </div>
+      {picking && (
+        <div className="mt-4">
+          <Calendar
+            docs={docs}
+            day={test.day}
+            today={today}
+            onPick={(day) => {
+              put({ day });
+              setPicking(false);
+            }}
+          />
+        </div>
+      )}
       <ul className="mt-6">
         {test.results.map((r, i) => {
           const flag = flagOf(r);
@@ -1538,6 +1574,7 @@ function BloodForm({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+      {query.trim() && !found.length && <p className="mt-2 text-dim">{t("blood.noMarker")}</p>}
       {found.length > 0 && (
         <ul className="mt-2">
           {found.map((id) => (
@@ -1605,17 +1642,21 @@ function MarkerHistory({ docs, marker }: { docs: Doc<Data>[]; marker: MarkerId }
 function Supplements({
   docs,
   day,
+  today,
   onOpen,
 }: {
   docs: Doc<Data>[];
   day: string;
+  today: string;
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
   const stack = supplementsOf(docs);
   const due = dueSupplements(docs, day);
   return (
     <>
-      <h3 className="mb-2 text-dim">{t("supp.today")}</h3>
+      <h3 className="mb-2 text-dim">
+        {day === today ? t("supp.today") : t("supp.due", { day: date(day) })}
+      </h3>
       {due.length ? (
         <ul>
           {due.map(({ id, data, taken: done }) => {
@@ -1869,7 +1910,8 @@ function SupplementForm({
           </li>
         </ul>
       )}
-      <ul className="mt-8 text-dim">
+      <h3 className="mt-8 mb-2 text-dim">{t("supp.periods")}</h3>
+      <ul>
         {s.periods.map((p) => (
           <li key={p.from}>
             {p.to
@@ -1961,24 +2003,55 @@ function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void
 }
 
 function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
-  const done = checkinsOf(docs).filter((c) => c.status === "done");
+  const done = doneCheckins(docs);
+  const planned = done.filter((c) => plans.some((plan) => c.plan[plan])).toReversed();
   return done.length ? (
-    <div className="flex flex-col gap-6">
-      {scales.map((scale) => {
-        const points = scaleHistory(docs, scale);
-        return (
-          <div key={scale}>
-            <div className="mb-2 flex items-baseline gap-3">
-              <span className="min-w-0 flex-1 truncate">{t(`scale.${scale}`)}</span>
-              <span className="text-dim select-text">{points.at(-1)?.value ?? "–"}</span>
+    <>
+      <p className="text-caption text-dim">{t("checkin.better")}</p>
+      <div className="mt-2 flex justify-between text-caption text-dim">
+        <span>{date(done[0]!.day)}</span>
+        {done.length > 1 && <span>{date(done.at(-1)!.day)}</span>}
+      </div>
+      <div className="mt-2 flex flex-col gap-6">
+        {scales.map((scale) => {
+          const points = scaleHistory(docs, scale);
+          return (
+            <div key={scale}>
+              <div className="mb-2 flex items-baseline gap-3">
+                <span className="min-w-0 flex-1 truncate">{t(`scale.${scale}`)}</span>
+                <span className="text-dim select-text">{points.at(-1)?.value ?? "–"}</span>
+              </div>
+              <div className="relative h-12 border-y border-line">
+                {points.length > 0 && <Line points={points} />}
+                {points.map((p) => (
+                  <i
+                    key={p.day}
+                    title={`${date(p.day)}: ${p.value}`}
+                    className="absolute size-1.5 -translate-1/2 rounded-full bg-accent"
+                    style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="relative h-12 border-y border-line">
-              {points.length > 0 && <Line points={points} />}
-            </div>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+      {planned.length > 0 && <h3 className="mt-8 mb-2 text-dim">{t("checkin.ahead")}</h3>}
+      {planned.map((c) => (
+        <section key={c.day} className="border-b border-line py-3">
+          <h4 className="mb-1 font-semibold">{longDate(c.day)}</h4>
+          {plans.map(
+            (plan) =>
+              c.plan[plan] && (
+                <p key={plan} className="select-text">
+                  <span className="text-dim">{t(`plan.${plan}`)}: </span>
+                  {c.plan[plan]}
+                </p>
+              ),
+          )}
+        </section>
+      ))}
+    </>
   ) : (
     <p className="text-dim">{t("checkin.empty")}</p>
   );
@@ -2068,11 +2141,13 @@ function Onboarding({
   docs,
   day,
   units,
+  onUnits,
   onDone,
 }: {
   docs: Doc<Data>[];
   day: string;
   units: Units;
+  onUnits: (units: Units) => void;
   onDone: () => void;
 }) {
   const [step, setStep] = useState(0);
@@ -2084,6 +2159,7 @@ function Onboarding({
     onDone();
   };
   const name = steps[step] ?? "body";
+  const last = step === steps.length - 1;
   return (
     <div className="fixed inset-0 z-20 overflow-auto bg-bg">
       <div className="mx-auto flex min-h-full max-w-xl flex-col px-4 py-10 wide:py-16">
@@ -2091,7 +2167,7 @@ function Onboarding({
           <span className="text-caption text-dim">
             {t("onboarding.step", { step: step + 1, steps: steps.length })}
           </span>
-          <button className="text-dim" onClick={finish}>
+          <button className={`text-dim ${last ? "invisible" : ""}`} onClick={finish}>
             {t("onboarding.skip")}
           </button>
         </div>
@@ -2105,7 +2181,13 @@ function Onboarding({
         )}
         <h2 className="mt-8 mb-4 text-heading font-semibold">{t(`onboarding.${name}`)}</h2>
         {name === "body" && (
-          <div className="flex flex-col gap-3">
+          <div key={units.weight} className="flex flex-col gap-3">
+            <Segmented
+              options={[metric, imperial]}
+              value={units.weight === imperial.weight ? imperial : metric}
+              label={(system) => `${system.weight} · ${system.height}`}
+              onPick={onUnits}
+            />
             <div className="grid grid-cols-2 gap-3">
               <NumberField
                 label={t("body.height", { unit: units.height })}
@@ -2155,13 +2237,15 @@ function Onboarding({
               label={(aim) => t(`aim.${aim}`)}
               onPick={(aim) => put({ aim })}
             />
-            <NumberField
-              label={t("profile.targetWeight", { unit: units.weight })}
-              units={units}
-              dimension="weight"
-              value={profile.targetWeight}
-              onChange={(targetWeight) => put({ targetWeight })}
-            />
+            {profile.aim !== "keep" && (
+              <NumberField
+                label={t("profile.targetWeight", { unit: units.weight })}
+                units={units}
+                dimension="weight"
+                value={profile.targetWeight}
+                onChange={(targetWeight) => put({ targetWeight })}
+              />
+            )}
           </div>
         )}
         {(name === "diet" || name === "eating" || name === "health") && (
@@ -2173,11 +2257,8 @@ function Onboarding({
               {t("onboarding.back")}
             </button>
           )}
-          <button
-            className={primary}
-            onClick={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
-          >
-            {t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
+          <button className={primary} onClick={() => (last ? finish() : setStep(step + 1))}>
+            {t(last ? "onboarding.finish" : "onboarding.next")}
           </button>
         </div>
       </div>

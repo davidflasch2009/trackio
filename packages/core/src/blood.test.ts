@@ -1,14 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import {
-  findMarkers,
-  flagOf,
-  history,
-  markerIds,
-  markers,
-  parseDay,
-  toBase,
-  unitsOf,
-} from "./blood.ts";
+import { findMarkers, flagOf, history, markerIds, markers, toBase, unitsOf } from "./blood.ts";
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 
@@ -65,10 +56,4 @@ test("history lists a marker over time in its base unit, placed by date", () => 
   expect(h.points.map((p) => p.x)).toEqual([0, 181 / 364, 1]);
   expect(h.points[1]!.y).toBeCloseTo(1);
   expect(history(docs, "ferritin").points).toEqual([]);
-});
-
-test("parseDay accepts real ISO dates only", () => {
-  expect(parseDay(" 2026-02-28 ")).toBe("2026-02-28");
-  expect(parseDay("2026-02-30")).toBeUndefined();
-  expect(parseDay("28.02.2026")).toBeUndefined();
 });
