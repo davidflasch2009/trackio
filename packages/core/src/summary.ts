@@ -3,6 +3,7 @@ import { checkinsOf } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import { healthOn, ratings, sleptHours } from "./health.ts";
+import { notesOn } from "./notes.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
@@ -16,6 +17,7 @@ const t = translator("en");
 export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const { profile, goals } = goalsOf(docs, day);
   const changes = overridesFrom(docs, day);
+  const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
   const foods = onDay(docs, day, "food");
   const eaten = total(foods);
@@ -66,6 +68,11 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
           until: data.until,
           reason: data.reason,
         })),
+      }),
+      ...(notes.length > 0 && {
+        notes_from_user: notes.map(({ data }) =>
+          data.until ? `${data.text} (until ${data.until})` : data.text,
+        ),
       }),
       daily_targets: {
         calories_kcal: round(goals.kcal),

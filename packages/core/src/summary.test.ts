@@ -39,6 +39,7 @@ const extras = [
     until: "2026-12-06",
     reason: "Vacation",
   }),
+  doc("note:a", { kind: "note", text: "Knee hurts", until: "2026-12-06" }),
   doc("b1", {
     day: "2026-12-04",
     kind: "bowel",
@@ -132,6 +133,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   recipe: undefined,
   message: undefined,
   override: "user_baseline_profile",
+  note: "user_baseline_profile",
 };
 
 test("summary leaves out what was never logged", () => {
@@ -257,4 +259,16 @@ test("summary carries every kind of doc that sectionOf names", () => {
   const s = summary(docs, "2026-12-04", now);
   expect(new Set(docs.map(({ data }) => data.kind))).toEqual(new Set(carried.map((c) => c.kind)));
   for (const { section } of carried) expect(s).toHaveProperty(section);
+});
+
+test("summary carries the notes that still count", () => {
+  const notes = [
+    doc("note:a", { kind: "note", text: "Lactose intolerant" }),
+    doc("note:b", { kind: "note", text: "Knee hurts", until: "2026-12-06" }),
+    doc("note:c", { kind: "note", text: "Night shift", until: "2026-12-01" }),
+  ];
+  expect(summary(notes, "2026-12-04", now).user_baseline_profile.notes_from_user).toEqual([
+    "Lactose intolerant",
+    "Knee hurts (until 2026-12-06)",
+  ]);
 });

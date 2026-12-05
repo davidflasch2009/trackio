@@ -6,6 +6,7 @@ import { getLocales } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
 import { actionText, createCoach, messagesOf } from "@trackio/core/coach";
+import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { getDocumentAsync } from "expo-document-picker";
@@ -772,6 +773,7 @@ function Day() {
             <About key={part} profile={profile} part={part} c={c} />
           ))}
         </View>
+            <Notes docs={docs} day={today} c={c} />
       </Sheet>
       <Sheet open={panel === "settings"} title={t("settings.title")} autosave c={c} onClose={close}>
         <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
@@ -4270,6 +4272,64 @@ function Coach({
           <Text style={[font("body"), { color: c.dim }]}>{t("coach.clear")}</Text>
         </Tap>
       )}
+    </View>
+  );
+}
+
+function Notes({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
+  const [text, setText] = useState("");
+  const [span, setSpan] = useState<(typeof spans)[number]>("always");
+  const add = () => {
+    const until = untilOf(span, day);
+    void store.put({ kind: "note", text: text.trim(), ...(until && { until }) }, `note:${newId()}`);
+    setText("");
+  };
+  return (
+    <View style={{ gap: 12, marginTop: 32 }}>
+      <View>
+        <Text style={[font("body"), { color: c.dim }]}>{t("notes.title")}</Text>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("notes.hint")}</Text>
+      </View>
+      {notesOn(docs, day).map(({ id, data }) => (
+        <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <TextInput
+              accessibilityLabel={t("notes.title")}
+              defaultValue={data.text}
+              onChangeText={(next) => void store.put({ ...data, text: next }, id)}
+              style={fieldStyle(c)}
+            />
+            {data.until && (
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("notes.until", { date: date(data.until) })}
+              </Text>
+            )}
+          </View>
+          <Tap
+            accessibilityLabel={t("notes.remove")}
+            onPress={() => void store.remove({ id })}
+            style={{ padding: 10 }}
+          >
+            <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+          </Tap>
+        </View>
+      ))}
+      <TextInput
+        accessibilityLabel={t("notes.new")}
+        placeholder={t("notes.new")}
+        placeholderTextColor={c.dim}
+        value={text}
+        onChangeText={setText}
+        style={fieldStyle(c)}
+      />
+      <Segmented
+        options={spans}
+        value={span}
+        label={(s) => t(`notes.${s}`)}
+        onPick={setSpan}
+        c={c}
+      />
+      <Button label={t("notes.add")} kind="secondary" disabled={!text.trim()} c={c} onPress={add} />
     </View>
   );
 }
