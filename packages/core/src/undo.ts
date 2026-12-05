@@ -1,0 +1,28 @@
+import type { Store } from "./store.ts";
+
+export function createUndo<T>(store: Store<T>, ms = 5000) {
+  let restore: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  const offer = (next: typeof restore) => {
+    clearTimeout(timer);
+    restore = next;
+    if (next) timer = setTimeout(() => offer(undefined), ms);
+    for (const listener of listeners) listener();
+  };
+  return {
+    change: (doc: { id: string; data: T }, data?: T) => {
+      void (data === undefined ? store.remove(doc) : store.put(data, doc.id));
+      offer(() => void store.put(doc.data, doc.id));
+    },
+    undo: () => {
+      restore?.();
+      offer(undefined);
+    },
+    pending: () => !!restore,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}

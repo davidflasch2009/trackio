@@ -1,6 +1,7 @@
 import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
+import { createUndo } from "@trackio/core/undo";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
 import { AppState } from "react-native";
@@ -25,6 +26,8 @@ export const store = createStore<Data>({
     )),
   clear: async () => void (await (await db).runAsync("DELETE FROM docs")),
 });
+
+export const undo = createUndo(store);
 
 export const server = process.env.EXPO_PUBLIC_SERVER_URL || undefined;
 

@@ -52,15 +52,5 @@ export const weekTrend = (docs: Doc<Data>[], day: string) => {
   return { kg, delta: kg !== undefined && before !== undefined ? kg - before : undefined };
 };
 
-export const flagsOf = (w: WeighIn) =>
-  [w.fasted && "weight.fasted", w.bowel && `weight.${w.bowel}`].filter(
-    (key): key is "weight.fasted" | "weight.before" | "weight.after" => !!key,
-  );
-
 export const sameWeighIn = (a: WeighIn | undefined, b: WeighIn) =>
-  !!a &&
-  a.kg === b.kg &&
-  a.time === b.time &&
-  !!a.fasted === !!b.fasted &&
-  a.bowel === b.bowel &&
-  a.stomach === b.stomach;
+  !!a && a.kg === b.kg && a.time === b.time && !!a.fasted === !!b.fasted && a.stomach === b.stomach;

@@ -37,7 +37,9 @@ import {
   timeOn,
   bowelsOn,
   bristols,
-  consistencies,
+  bristolOf,
+  glassMl,
+  lastWaterMl,
   consistencyOf,
   dayOf,
   foodInput,
@@ -57,7 +59,7 @@ import {
   urineAmounts,
   urineColors,
   waterMl,
-  type Bowel,
+  type Bristol,
   type Data,
   type EntryDoc,
   type Food,
@@ -80,7 +82,6 @@ import {
 } from "@trackio/core/goals";
 import {
   chart,
-  flagsOf,
   latestWeight,
   ranges,
   sameWeighIn,
@@ -92,7 +93,6 @@ import {
 import {
   healthId,
   healthOn,
-  parseClocks,
   ratings,
   sleptHours,
   statuses,
@@ -204,7 +204,7 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
-import { account as configured, server, store } from "./store";
+import { account as configured, server, store, undo } from "./store";
 
 const language = pickLanguage(getLocales().map((locale) => locale.languageTag));
 const t = translator(language);
@@ -216,7 +216,6 @@ const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
 
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
-const glass = 250;
 const minuteOf = () => Math.floor(Date.now() / 60_000);
 const subscribeClock = (onTick: () => void) => {
   const timer = setInterval(onTick, 15_000);
@@ -547,22 +546,24 @@ function Day() {
               </Text>
             </Tap>
             <Plus
-              label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
+              label={t("water.add", {
+                amount: unitText(language, units, "volume", lastWaterMl(docs)),
+              })}
               c={c}
-              onPress={() => addWater(day)}
+              onPress={() => addWater(day, lastWaterMl(docs))}
             />
           </View>
           <View
             accessibilityLabel={t("water.entries", { count: entries.length })}
             style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
           >
-            {Array.from({ length: Math.ceil(goals.waterMl / glass) }, (_, i) => (
+            {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
               <View
                 key={i}
                 style={{
                   flex: 1,
                   borderRadius: 8,
-                  backgroundColor: i < water / glass ? colors.water : c.line,
+                  backgroundColor: i < water / glassMl ? colors.water : c.line,
                 }}
               />
             ))}
@@ -757,7 +758,12 @@ function Day() {
               <Tap
                 accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
                 disabled={shownMeals.length === 1}
-                onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: true }) })}
+                onPress={() =>
+                  undo.change(
+                    { id: settingsId, data: settings },
+                    { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
+                  )
+                }
                 style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
               >
                 <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
@@ -870,14 +876,7 @@ function Day() {
         <Text style={[font("caption"), dim, { marginTop: 24 }]}>{t("nutrients.reference")}</Text>
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
-        <Weight
-          key={day + units.weight}
-          docs={docs}
-          day={day}
-          units={units}
-          c={c}
-          onPick={setDay}
-        />
+        <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
         <Water docs={docs} day={day} settings={settings} c={c} />
@@ -1085,7 +1084,7 @@ function Day() {
             onDelete={
               open.entry &&
               (() => {
-                void store.remove(open.entry!);
+                undo.change(open.entry!);
                 close();
               })
             }
@@ -1101,6 +1100,7 @@ function Day() {
           onDone={() => setOnboarding(false)}
         />
       )}
+      <UndoBar c={c} />
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
@@ -1495,8 +1495,31 @@ const Button = ({
   </Tap>
 );
 
-const addWater = (day: string) =>
-  void store.put({ day, kind: "water", ml: glass, ...timeOn(day, new Date()) });
+const addWater = (day: string, ml: number) =>
+  void store.put({ day, kind: "water", ml, ...timeOn(day, new Date()) });
+
+const listRow = (c: Palette) =>
+  ({
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderBottomWidth: 1,
+    borderColor: c.line,
+  }) as const;
+
+const RemoveButton = ({
+  label,
+  c,
+  onPress,
+}: {
+  label: string;
+  c: Palette;
+  onPress: () => void;
+}) => (
+  <Tap accessibilityLabel={label} onPress={onPress} style={{ padding: 10 }}>
+    <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+  </Tap>
+);
 
 function Water({
   docs,
@@ -1509,51 +1532,99 @@ function Water({
   settings: Settings;
   c: Palette;
 }) {
+  const { units } = settings;
   const [amount, setAmount] = useState<(typeof urineAmounts)[number]>("normal");
   const [color, setColor] = useState<(typeof urineColors)[number]>("yellow");
+  const [editing, setEditing] = useState<EntryDoc<"water">>();
+  const [ml, setMl] = useState<number | undefined>(() => lastWaterMl(docs));
   const entries = timeline(docs, day);
   const dim = [font("caption"), { color: c.dim }];
   return (
     <View style={{ gap: 12 }}>
-      <Button
-        label={t("water.add", { amount: unitText(language, settings.units, "volume", glass) })}
-        c={c}
-        onPress={() => addWater(day)}
-      />
+      <View style={{ width: 160 }}>
+        <NumberField
+          key={editing?.id}
+          label={t("water.amount", { unit: units.volume })}
+          units={units}
+          dimension="volume"
+          value={ml}
+          onChange={setMl}
+          c={c}
+        />
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button
+          label={t(editing ? "food.save" : "water.log")}
+          c={c}
+          disabled={!ml}
+          onPress={() => {
+            if (!ml) return;
+            if (editing) void store.put({ ...editing.data, ml }, editing.id);
+            else addWater(day, ml);
+            setEditing(undefined);
+          }}
+        />
+        {editing && (
+          <Button
+            label={t("cancel")}
+            kind="secondary"
+            c={c}
+            onPress={() => setEditing(undefined)}
+          />
+        )}
+      </View>
       <View>
         {entries.length ? (
           entries.map((doc) => {
             const text =
               doc.data.kind === "water"
-                ? unitText(language, settings.units, "volume", doc.data.ml)
+                ? unitText(language, units, "volume", doc.data.ml)
                 : t("urine.entry", {
                     amount: t(`urine.${doc.data.amount}`),
                     color: t(`urine.${doc.data.color}`),
                   });
-            return (
-              <View
-                key={doc.id}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 12,
-                  borderBottomWidth: 1,
-                  borderColor: c.line,
-                }}
-              >
+            const water = doc.data.kind === "water" ? { ...doc, data: doc.data } : undefined;
+            const body = (
+              <>
                 <Text style={[font("body"), { color: c.dim, width: 56 }]}>
                   {doc.data.time ?? "–"}
                 </Text>
-                <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    font("body"),
+                    { color: c.ink, flex: 1, fontWeight: editing?.id === doc.id ? "600" : "400" },
+                  ]}
+                >
                   {text}
                 </Text>
-                <Tap
-                  accessibilityLabel={t("water.remove", { entry: text })}
-                  onPress={() => void store.remove(doc)}
-                  style={{ padding: 10 }}
-                >
-                  <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
-                </Tap>
+              </>
+            );
+            return (
+              <View key={doc.id} style={listRow(c)}>
+                {water ? (
+                  <Tap
+                    accessibilityLabel={t("water.edit", { entry: text })}
+                    accessibilityState={{ selected: editing?.id === doc.id }}
+                    onPress={() => {
+                      setEditing(water);
+                      setMl(water.data.ml);
+                    }}
+                    style={{ flex: 1, flexDirection: "row", gap: 12, paddingVertical: 10 }}
+                  >
+                    {body}
+                  </Tap>
+                ) : (
+                  body
+                )}
+                <RemoveButton
+                  label={t("water.remove", { entry: text })}
+                  c={c}
+                  onPress={() => {
+                    if (editing?.id === doc.id) setEditing(undefined);
+                    undo.change(doc);
+                  }}
+                />
               </View>
             );
           })
@@ -1626,8 +1697,8 @@ const Chip = ({
 
 function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
   const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
-  const [consistency, setConsistency] = useState<Bowel["consistency"]>("normal");
-  const [bristol, setBristol] = useState<Bowel["bristol"]>();
+  const [bristol, setBristol] = useState<Bristol>(4);
+  const [editing, setEditing] = useState<EntryDoc<"bowel">>();
   const at = parseClock(time);
   const caption = [font("caption"), { color: c.dim }];
   return (
@@ -1640,81 +1711,90 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
         onChangeText={setTime}
         style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
       />
-      <Text style={caption}>{t("bowel.consistency")}</Text>
-      <Segmented
-        options={consistencies}
-        value={consistency}
-        label={(value) => t(`bowel.${value}`)}
-        onPick={(value) => {
-          setConsistency(value);
-          setBristol(undefined);
-        }}
-        c={c}
-      />
       <Text style={caption}>{t("bowel.bristol")}</Text>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ gap: 4 }}>
         {bristols.map((b) => (
           <Tap
             key={b}
-            accessibilityLabel={t("bowel.bristolType", { type: b })}
+            accessibilityRole="radio"
             accessibilityState={{ selected: bristol === b }}
-            onPress={() => {
-              setBristol(bristol === b ? undefined : b);
-              setConsistency(consistencyOf(b));
-            }}
-            style={{
-              flex: 1,
-              aspectRatio: 1,
-              borderRadius: 999,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: bristol === b ? c.ink : c.surface,
-            }}
-          >
-            <Text style={[font("body"), { color: bristol === b ? c.bg : c.dim }]}>{b}</Text>
-          </Tap>
-        ))}
-      </View>
-      <Button
-        label={t("bowel.log")}
-        c={c}
-        disabled={!at}
-        onPress={() => {
-          if (!at) return;
-          void store.put({
-            day,
-            kind: "bowel",
-            time: at,
-            consistency,
-            ...(bristol && { bristol }),
-          });
-          setBristol(undefined);
-        }}
-      />
-      <View>
-        {bowelsOn(docs, day).map((doc) => (
-          <View
-            key={doc.id}
+            onPress={() => setBristol(b)}
             style={{
               flexDirection: "row",
               alignItems: "center",
               gap: 12,
-              borderBottomWidth: 1,
-              borderColor: c.line,
+              minHeight: 44,
+              paddingHorizontal: 12,
+              borderRadius: 12,
+              backgroundColor: bristol === b ? c.ink : c.surface,
             }}
           >
-            <Text style={[font("body"), { color: c.dim, width: 56 }]}>{doc.data.time}</Text>
-            <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
-              {t(`bowel.${doc.data.consistency}`)}
-              {doc.data.bristol && ` · ${t("bowel.bristolType", { type: doc.data.bristol })}`}
+            <Text style={[font("body"), { width: 16, color: bristol === b ? c.bg : c.dim }]}>
+              {b}
             </Text>
+            <Text style={[font("caption"), { flex: 1, color: bristol === b ? c.bg : c.dim }]}>
+              {t(`bowel.bristol${b}`)}
+            </Text>
+          </Tap>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button
+          label={t(editing ? "food.save" : "bowel.log")}
+          c={c}
+          disabled={!at}
+          onPress={() => {
+            if (!at) return;
+            void store.put(
+              { day, kind: "bowel", time: at, consistency: consistencyOf(bristol), bristol },
+              editing?.id,
+            );
+            setEditing(undefined);
+          }}
+        />
+        {editing && (
+          <Button
+            label={t("cancel")}
+            kind="secondary"
+            c={c}
+            onPress={() => setEditing(undefined)}
+          />
+        )}
+      </View>
+      <View>
+        {bowelsOn(docs, day).map((doc) => (
+          <View key={doc.id} style={listRow(c)}>
             <Tap
-              accessibilityLabel={t("bowel.remove", { time: doc.data.time })}
-              onPress={() => void store.remove(doc)}
-              style={{ padding: 10 }}
+              accessibilityLabel={t("bowel.edit", { time: doc.data.time })}
+              accessibilityState={{ selected: editing?.id === doc.id }}
+              onPress={() => {
+                setEditing(doc);
+                setTime(doc.data.time);
+                setBristol(bristolOf(doc.data));
+              }}
+              style={{ flex: 1, flexDirection: "row", gap: 12, paddingVertical: 10 }}
             >
-              <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+              <Text style={[font("body"), { color: c.dim, width: 56 }]}>{doc.data.time}</Text>
+              <Text
+                numberOfLines={1}
+                style={[
+                  font("body"),
+                  { color: c.ink, flex: 1, fontWeight: editing?.id === doc.id ? "600" : "400" },
+                ]}
+              >
+                {doc.data.bristol
+                  ? `${t("bowel.bristolType", { type: doc.data.bristol })} · ${t(`bowel.bristol${doc.data.bristol}`)}`
+                  : t(`bowel.${doc.data.consistency}`)}
+              </Text>
             </Tap>
+            <RemoveButton
+              label={t("bowel.remove", { time: doc.data.time })}
+              c={c}
+              onPress={() => {
+                if (editing?.id === doc.id) setEditing(undefined);
+                undo.change(doc);
+              }}
+            />
           </View>
         ))}
       </View>
@@ -1726,6 +1806,9 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
+  const [time, setTime] = useState(() => clockOn(health.day, new Date()) ?? "");
+  const at = parseClock(time);
+  const caffeine = health.caffeine ?? [];
   const heading = (text: string) => (
     <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
   );
@@ -1783,8 +1866,7 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
           </Tap>
         ))}
       </View>
-      {heading(t("health.steps"))}
-      <View style={grid}>
+      <View style={[grid, { marginTop: 20 }]}>
         <NumberField
           label={t("health.steps")}
           units={units}
@@ -1823,13 +1905,41 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
         c={c}
         onChange={(medication) => put({ medication })}
       />
-      <TextField
-        label={t("health.caffeine")}
-        value={health.caffeine?.join(", ")}
-        parse={(text) => parseClocks(text)?.join(", ")}
-        c={c}
-        onChange={(text) => put({ caffeine: text ? parseClocks(text) : undefined })}
-      />
+      {heading(t("health.caffeine"))}
+      <Text style={[font("caption"), { color: c.dim }]}>{t("health.caffeineAt")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <TextInput
+          accessibilityLabel={t("health.caffeineAt")}
+          keyboardType="numbers-and-punctuation"
+          value={time}
+          onChangeText={setTime}
+          style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
+        />
+        <Button
+          label={t("health.caffeineLog")}
+          kind="secondary"
+          c={c}
+          disabled={!at}
+          onPress={() => at && put({ caffeine: [...new Set([...caffeine, at])].sort() })}
+        />
+      </View>
+      <View>
+        {caffeine.map((when) => (
+          <View key={when} style={listRow(c)}>
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{when}</Text>
+            <RemoveButton
+              label={t("health.caffeineRemove", { time: when })}
+              c={c}
+              onPress={() =>
+                undo.change(
+                  { id: healthId(health.day), data: health },
+                  { ...health, caffeine: caffeine.filter((other) => other !== when) },
+                )
+              }
+            />
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -1945,7 +2055,9 @@ function BloodForm({
               )}
               <Tap
                 accessibilityLabel={t("blood.remove", { marker: name })}
-                onPress={() => put({ results: test.results.filter((_, j) => j !== i) })}
+                onPress={() =>
+                  undo.change(doc, { ...test, results: test.results.filter((_, j) => j !== i) })
+                }
                 style={{ padding: 10 }}
               >
                 <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
@@ -2021,7 +2133,7 @@ function BloodForm({
           kind="remove"
           c={c}
           onPress={() => {
-            void store.remove(doc);
+            undo.change(doc);
             onDeleted();
           }}
         />
@@ -2401,7 +2513,7 @@ function SupplementForm({
           kind="remove"
           c={c}
           onPress={() => {
-            void store.remove(doc);
+            undo.change(doc);
             onDeleted();
           }}
         />
@@ -3052,7 +3164,9 @@ function RecipeForm({
           </View>
           <Tap
             accessibilityLabel={t("recipe.remove", { name: item.food.name })}
-            onPress={() => put({ items: recipe.items.filter((_, j) => j !== i) })}
+            onPress={() =>
+              undo.change(doc, { ...recipe, items: recipe.items.filter((_, j) => j !== i) })
+            }
             style={{ padding: 10 }}
           >
             <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
@@ -3121,7 +3235,7 @@ function RecipeForm({
           kind="remove"
           c={c}
           onPress={() => {
-            void store.remove(doc);
+            undo.change(doc);
             onDeleted();
           }}
         />
@@ -3467,104 +3581,26 @@ function Details({ values, c }: { values: Nutrients; c: Palette }) {
 
 function Weight({
   docs,
-  day,
+  start,
   units,
   c,
-  onPick,
 }: {
   docs: Doc<Data>[];
-  day: string;
+  start: string;
   units: Units;
   c: Palette;
-  onPick: (day: string) => void;
 }) {
-  const entry = onDay(docs, day, "weight")[0];
-  const saved = entry && unitInput(units, "weight", entry.data.kg);
-  const [text, setText] = useState(saved ?? "");
-  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
-  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
-  const [bowel, setBowel] = useState(entry?.data.bowel);
-  const [stomach, setStomach] = useState(entry?.data.stomach);
+  const [day, setDay] = useState(start);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
-  const value = parseAmount(text);
-  const at = parseClock(time);
-  const next: WeighIn | undefined =
-    value && (at || !time)
-      ? {
-          day,
-          kind: "weight",
-          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
-          ...(at && { time: at }),
-          ...(fasted && { fasted }),
-          ...(bowel && { bowel }),
-          ...(stomach && { stomach }),
-        }
-      : undefined;
-  const chip = (key: Key, pressed: boolean, onPress: () => void) => (
-    <Chip key={key} label={t(key)} pressed={pressed} c={c} onPress={onPress} />
-  );
   const shown = chart(weighIns(docs), day, range[1], units);
-  const latest = latestWeight(docs, day);
-  const save = () => next && void store.put(next, weightId(day));
   const label = [font("caption"), { color: c.dim }];
-  const title = t("weight.in", { unit: units.weight, day: date(day) });
   return (
     <View style={{ gap: 12 }}>
       <View style={{ marginBottom: 20 }}>
         <WeightValue {...weekTrend(docs, day)} units={units} c={c} />
         <Text style={[label, { marginTop: 4 }]}>{t("weight.trend")}</Text>
       </View>
-      <Text style={label}>{title}</Text>
-      <TextInput
-        accessibilityLabel={title}
-        keyboardType="decimal-pad"
-        placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
-        placeholderTextColor={c.dim}
-        value={text}
-        onChangeText={setText}
-        onSubmitEditing={save}
-        style={fieldStyle(c)}
-      />
-      <Text style={label}>{t("weight.time")}</Text>
-      <TextInput
-        accessibilityLabel={t("weight.time")}
-        keyboardType="numbers-and-punctuation"
-        value={time}
-        onChangeText={setTime}
-        style={[fieldStyle(c), { width: 112, color: at || !time ? c.ink : colors.danger }]}
-      />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {chip("weight.fasted", fasted, () => setFasted(!fasted))}
-        {(["before", "after"] as const).map((b) =>
-          chip(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
-        )}
-      </View>
-      <Text style={label}>{t("weight.flags")}</Text>
-      <Text style={label}>{t("stomach.title")}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {stomachs.map((s) =>
-          chip(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
-        )}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Button
-          label={t("food.save")}
-          c={c}
-          disabled={!next || sameWeighIn(entry?.data, next)}
-          onPress={save}
-        />
-        {entry && (
-          <Button
-            label={t("food.delete")}
-            c={c}
-            kind="remove"
-            onPress={() => {
-              void store.remove(entry);
-              setText("");
-            }}
-          />
-        )}
-      </View>
+      <WeighInForm key={day} docs={docs} day={day} units={units} c={c} />
       <View style={{ marginTop: 20 }}>
         <Segmented
           options={ranges}
@@ -3600,9 +3636,13 @@ function Weight({
               <Text style={label}>{shown.lo}</Text>
             </View>
           </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginRight: 40 }}>
+            <Text style={label}>{date(shiftDay(day, -range[1]))}</Text>
+            <Text style={label}>{date(day)}</Text>
+          </View>
           <View style={{ marginTop: 12 }}>
             {[...shown.points].reverse().map((p) => (
-              <Row key={p.day} c={c} onPress={() => onPick(p.day)}>
+              <Row key={p.day} c={c} onPress={() => setDay(p.day)}>
                 <View style={{ flex: 1 }}>
                   <Text
                     style={[
@@ -3612,9 +3652,9 @@ function Weight({
                   >
                     {date(p.day)}
                   </Text>
-                  {(p.weighIn.time || flagsOf(p.weighIn).length > 0) && (
+                  {(p.weighIn.time || p.weighIn.fasted) && (
                     <Text numberOfLines={1} style={label}>
-                      {[p.weighIn.time, ...flagsOf(p.weighIn).map((key) => t(key))]
+                      {[p.weighIn.time, p.weighIn.fasted && t("weight.fasted")]
                         .filter(Boolean)
                         .join(" · ")}
                     </Text>
@@ -3635,6 +3675,97 @@ function Weight({
       ) : (
         <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>{t("weight.empty")}</Text>
       )}
+    </View>
+  );
+}
+
+function WeighInForm({
+  docs,
+  day,
+  units,
+  c,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  c: Palette;
+}) {
+  const entry = onDay(docs, day, "weight")[0];
+  const saved = entry && unitInput(units, "weight", entry.data.kg);
+  const [text, setText] = useState(saved ?? "");
+  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
+  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
+  const [stomach, setStomach] = useState(entry?.data.stomach);
+  const value = parseAmount(text);
+  const at = parseClock(time);
+  const next: WeighIn | undefined =
+    value && (at || !time)
+      ? {
+          day,
+          kind: "weight",
+          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+          ...(at && { time: at }),
+          ...(fasted && { fasted }),
+          ...(stomach && { stomach }),
+        }
+      : undefined;
+  const chip = (key: Key, pressed: boolean, onPress: () => void) => (
+    <Chip key={key} label={t(key)} pressed={pressed} c={c} onPress={onPress} />
+  );
+  const latest = latestWeight(docs, day);
+  const save = () => next && void store.put(next, weightId(day));
+  const label = [font("caption"), { color: c.dim }];
+  const title = t("weight.in", { unit: units.weight, day: date(day) });
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={label}>{title}</Text>
+      <TextInput
+        accessibilityLabel={title}
+        keyboardType="decimal-pad"
+        placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
+        placeholderTextColor={c.dim}
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={save}
+        style={fieldStyle(c)}
+      />
+      <Text style={label}>{t("weight.time")}</Text>
+      <TextInput
+        accessibilityLabel={t("weight.time")}
+        keyboardType="numbers-and-punctuation"
+        value={time}
+        onChangeText={setTime}
+        style={[fieldStyle(c), { width: 112, color: at || !time ? c.ink : colors.danger }]}
+      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {chip("weight.fasted", fasted, () => setFasted(!fasted))}
+      </View>
+      <Text style={label}>{t("weight.flags")}</Text>
+      <Text style={label}>{t("stomach.title")}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {stomachs.map((s) =>
+          chip(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+        )}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button
+          label={t("food.save")}
+          c={c}
+          disabled={!next || sameWeighIn(entry?.data, next)}
+          onPress={save}
+        />
+        {entry && (
+          <Button
+            label={t("food.delete")}
+            c={c}
+            kind="remove"
+            onPress={() => {
+              undo.change(entry);
+              setText("");
+            }}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -3766,7 +3897,7 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
                   onPress={act(() => account.deleteAccount(password))}
                 />
                 <Button
-                  label={t("account.cancel")}
+                  label={t("cancel")}
                   kind="secondary"
                   disabled={busy}
                   c={c}
@@ -3832,6 +3963,35 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
   );
 }
 
+function UndoBar({ c }: { c: Palette }) {
+  const pending = useSyncExternalStore(undo.subscribe, undo.pending);
+  const insets = useSafeAreaInsets();
+  if (!pending) return null;
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        position: "absolute",
+        left: 16,
+        right: 16,
+        bottom: insets.bottom + 16,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        borderRadius: 999,
+        paddingLeft: 20,
+        padding: 6,
+        backgroundColor: c.ink,
+      }}
+    >
+      <Text style={[font("body"), { color: c.bg }]}>{t("undo.removed")}</Text>
+      <Tap onPress={undo.undo} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+        <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>{t("undo.undo")}</Text>
+      </Tap>
+    </View>
+  );
+}
+
 function Sheet({
   open,
   title,
@@ -3870,6 +4030,7 @@ function Sheet({
           </Text>
           {children}
         </View>
+        <UndoBar c={c} />
       </Modal>
     );
   return (
@@ -3907,6 +4068,7 @@ function Sheet({
             </Round>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <UndoBar c={c} />
         </View>
       </KeyboardAvoidingView>
     </Modal>
