@@ -14,7 +14,7 @@ One pnpm workspace, 2 surfaces and a server, shared logic.
 
 There is no desktop app; the web app covers the desktop.
 
-`nix/trackio.nix` is the whole production host (`nixosConfigurations.trackio`, lakape's laptop (ASUS X540NA, VLAN 22, 192.168.22.10), Tailscale only until #46). Every green CI run on `main` deploys it (`.github/workflows/deploy.yml`, over Tailscale as `deploy`); by hand: `nixos-rebuild switch --flake .#trackio --target-host leonhard@100.109.166.104 --sudo`, rollback with `--rollback`. Never edit the host by hand. The only state outside git is `/etc/trackio.env` (`BETTER_AUTH_SECRET`, root-only), `/etc/ki-api-key` and the Postgres data. lakape's local model (Gemma 4 E4B, llama.cpp) answers at `https://ki.anien.me:8443/v1` (OpenAI API, `Authorization: Bearer` with the key in `/etc/ki-api-key`, root-only); requests queue one at a time, so give clients a long timeout. After a dependency change, `nix build .#nixosConfigurations.trackio.config.system.build.toplevel` prints the new `pnpmDeps` hash for `nix/package.nix`.
+`nix/trackio.nix` is the whole production host (`nixosConfigurations.trackio`, lakape's laptop (ASUS X540NA, VLAN 22, 192.168.22.10)). It is public at `trackio.anien.me` with open sign-up, so every server route checks the session and limits each user; the model behind `/api/ai` serves everyone one request at a time. Every green CI run on `main` deploys it (`.github/workflows/deploy.yml`, over Tailscale as `deploy`); by hand: `nixos-rebuild switch --flake .#trackio --target-host leonhard@100.109.166.104 --sudo`, rollback with `--rollback`. Never edit the host by hand. The only state outside git is `/etc/trackio.env` (`BETTER_AUTH_SECRET`, root-only), `/etc/ki-api-key` and the Postgres data. lakape's local model (Gemma 4 E4B, llama.cpp) answers at `https://ki.anien.me:8443/v1` (OpenAI API, `Authorization: Bearer` with the key in `/etc/ki-api-key`, root-only); requests queue one at a time, so give clients a long timeout. After a dependency change, `nix build .#nixosConfigurations.trackio.config.system.build.toplevel` prints the new `pnpmDeps` hash for `nix/package.nix`.
 
 Every UI string is a key in `@trackio/core/i18n`, in English and German. Everything a user records is a doc in `@trackio/core/store`: saved on the device first, never hard-deleted (a tombstone without its content, for sync), newest `updatedAt` wins; an edit always stamps later than the doc it replaces. Logging in to an existing account lets the account's version win for every doc the device also has. Only the server sets `seq`; a doc without it still has to be pushed.
 
@@ -35,7 +35,7 @@ Start with `pnpm dev` (web), `pnpm dev:mobile` (Expo Go) and `pnpm dev:server` (
 - Find the real constraint first, then the simplest model that makes the right behaviour unsurprising.
 - Most result with least code. Prefer deletion over addition. Fix the root cause.
 - Flat call hierarchy. No one-caller wrappers, no layers for hypothetical needs.
-- One decision in one place.
+- One decision in one place. A new control reuses the existing ones (segmented control, sheet, caption) instead of a style of its own.
 - Complexity sits at the edges (adapters, I/O); the core stays pure and the UI dumb.
 - Every way in has a way out and a way to see it. A feature is done when every way to reach it works.
 - Let types be inferred; annotate only boundaries. No `any`.
@@ -57,7 +57,7 @@ Start with `pnpm dev` (web), `pnpm dev:mobile` (Expo Go) and `pnpm dev:server` (
 
 - Work is a GitHub issue. Plans, reports and todos become issues, not files.
 - Work that can only happen later gets the label `later` and names its condition; work waiting on something outside the repo gets `blocked`.
-- Each change in its own branch and git worktree off `origin/main`; commit after each step, stage files by name.
+- Each change in its own branch and git worktree off `origin/main`, never stacked on another open PR; commit after each step, stage files by name. Before opening a PR, `git diff --stat origin/main...HEAD` lists only files the issue needs.
 - Code reaches `main` through a PR: `.github/pull_request_template.md` filled in, `Closes #<n>` per issue, squash merge. Only docs may go to `main` directly.
 - Commit subject: lowercase `area: what it does`.
 - Toolchain and dependencies come from `flake.nix`.
