@@ -5,21 +5,17 @@ let
   app = pkgs.callPackage ./package.nix { inherit url; };
 in
 {
-  imports = [ (modulesPath + "/profiles/qemu-guest.nix") ];
+  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
   nixpkgs.hostPlatform = "x86_64-linux";
-  nixpkgs.config.allowUnfree = true;
   system.stateVersion = "26.11";
 
-  boot.initrd.availableKernelModules = [ "ahci" "xhci_pci" "virtio_pci" "sr_mod" "virtio_blk" ];
+  boot.initrd.availableKernelModules = [ "ahci" "xhci_pci" "usb_storage" "sd_mod" ];
+  hardware.cpu.intel.updateMicrocode = true;
   boot.kernelParams = [ "net.ifnames=0" ];
   boot.loader.systemd-boot = { enable = true; editor = false; };
   boot.loader.efi.canTouchEfiVariables = true;
   fileSystems."/" = { device = "/dev/disk/by-partlabel/disk-main-root"; fsType = "ext4"; };
   fileSystems."/boot" = { device = "/dev/disk/by-partlabel/disk-main-ESP"; fsType = "vfat"; options = [ "umask=0077" ]; };
-
-  services.xserver.videoDrivers = [ "nvidia" ];
-  hardware.graphics.enable = true;
-  hardware.nvidia = { open = true; nvidiaPersistenced = true; nvidiaSettings = false; };
 
   networking.hostName = "trackio";
   networking.enableIPv6 = false;
@@ -27,6 +23,7 @@ in
   networking.interfaces.eth0.ipv4.addresses = [ { address = "192.168.22.10"; prefixLength = 24; } ];
   networking.defaultGateway = { address = "192.168.22.1"; interface = "eth0"; };
   networking.nameservers = [ "9.9.9.9" "149.112.112.112" ];
+  networking.hosts."192.168.23.10" = [ "ki.anien.me" ];
   networking.nftables.enable = true;
   networking.firewall = {
     trustedInterfaces = [ "tailscale0" ];
