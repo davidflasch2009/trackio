@@ -73,6 +73,10 @@ const en = {
   "food.shared":
     "Foods without a barcode are shared with everyone on Trackio once you are signed in.",
   "food.new": "New food",
+  "food.recentTitle": "Recent",
+  "food.resultsTitle": "Database",
+  "food.clear": "Clear search",
+  "food.quick": "Quick amounts",
   "food.name": "Name",
   "food.per100g": "Per 100 g",
   "food.more": "More nutrients",
@@ -237,6 +241,10 @@ const de: Record<Key, Message> = {
   "food.shared":
     "Lebensmittel ohne Barcode werden mit allen auf Trackio geteilt, sobald du angemeldet bist.",
   "food.new": "Neues Lebensmittel",
+  "food.recentTitle": "Zuletzt",
+  "food.resultsTitle": "Datenbank",
+  "food.clear": "Suche leeren",
+  "food.quick": "Schnelle Mengen",
   "food.name": "Name",
   "food.per100g": "Pro 100 g",
   "food.more": "Weitere Nährwerte",

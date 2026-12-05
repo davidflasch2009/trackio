@@ -66,6 +66,7 @@ import {
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import {
   extras,
+  macroSplit,
   main,
   nutrients,
   nutrientText,
@@ -1088,25 +1089,24 @@ function AddFood({
   }, [q]);
   const searching = q.length >= offMinLength && off?.query !== q;
   const offHits = off?.query === q ? off.hits : [];
+  const recent = recentFoods(docs, q);
   const found = uniqueFoods<Food | OffHit>([
-    ...recentFoods(docs, q),
+    ...recent,
     ...(rows ? searchBls(rows, q, language) : []),
     ...(offHits ?? []),
   ]);
+  const groups = [
+    ["food.recentTitle", found.slice(0, recent.length)],
+    ["food.resultsTitle", found.slice(recent.length)],
+  ] as const;
   const pick = (item: Food | OffHit) => {
     if ("per100g" in item) return onPick(item);
     const failed = () => setPicked({ source: item.source, failed: true });
     setPicked({ source: item.source });
     offFood(item).then((food) => (food ? onPick(food) : failed()), failed);
   };
-  const detail = (item: Food | OffHit) =>
-    "per100g" in item
-      ? `${unitText(language, units, "energy", item.per100g.kcal)} / 100 g`
-      : picked?.source !== item.source
-        ? t("food.off")
-        : picked.failed
-          ? t("food.offMissing")
-          : "…";
+  const detail = (item: OffHit) =>
+    picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
   const note = [font("caption"), { color: c.dim, marginTop: 16 }];
   return (
     <>
@@ -1144,14 +1144,49 @@ function AddFood({
       )}
       <View style={{ marginVertical: 16 }}>
         {found.length
-          ? found.map((item) => (
-              <Row key={item.source ?? item.name} c={c} onPress={() => pick(item)}>
-                <Text numberOfLines={2} style={[font("body"), { color: c.ink, flex: 1 }]}>
-                  {item.name}
-                </Text>
-                <Text style={[font("body"), { color: c.dim }]}>{detail(item)}</Text>
-              </Row>
-            ))
+          ? groups.map(
+              ([title, items]) =>
+                items.length > 0 && (
+                  <View key={title} style={{ marginTop: 8 }}>
+                    <Text style={[font("caption"), { color: c.dim }]}>{t(title)}</Text>
+                    {items.map((item) => (
+                      <Pressable
+                        key={item.source ?? item.name}
+                        onPress={() => pick(item)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 16,
+                          paddingVertical: 12,
+                          borderBottomWidth: 1,
+                          borderColor: c.line,
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={2} style={[font("body"), { color: c.ink }]}>
+                            {item.name}
+                          </Text>
+                          {"per100g" in item ? (
+                            <MacroSplit values={item.per100g} width={96} />
+                          ) : (
+                            <Text style={[font("caption"), { color: c.dim }]}>{detail(item)}</Text>
+                          )}
+                        </View>
+                        {"per100g" in item && (
+                          <View style={{ alignItems: "flex-end" }}>
+                            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+                              {unitNumber(language, units, "energy", item.per100g.kcal)}
+                            </Text>
+                            <Text style={[font("caption"), { color: c.dim }]}>
+                              {units.energy} / 100 g
+                            </Text>
+                          </View>
+                        )}
+                      </Pressable>
+                    ))}
+                  </View>
+                ),
+            )
           : !searching && (
               <Text style={[font("body"), { color: c.dim, marginTop: 8 }]}>
                 {t(q ? "food.none" : "food.recent")}
@@ -1268,16 +1303,48 @@ function Amount({
         value={text}
         onChangeText={setText}
         onSubmitEditing={submit}
-        style={fieldStyle(c)}
+        style={[fieldStyle(c), font("title"), { fontWeight: "600" }]}
       />
-      <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
-        {unitText(language, units, "energy", n.kcal)}
+      <View
+        accessibilityLabel={t("food.quick")}
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+      >
+        {quick.map((amount) => {
+          const on = value !== undefined && fromUnit(units, "mass", value) === amount;
+          return (
+            <Pressable
+              key={amount}
+              accessibilityState={{ selected: on }}
+              onPress={() => setText(unitInput(units, "mass", amount))}
+              style={{
+                borderRadius: 999,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                backgroundColor: on ? c.ink : c.surface,
+              }}
+            >
+              <Text style={[font("caption"), { color: on ? c.bg : c.dim }]}>
+                {unitText(language, units, "mass", amount)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[font("number"), { color: c.ink, fontWeight: "600", marginTop: 8 }]}>
+        {unitNumber(language, units, "energy", n.kcal)}{" "}
+        <Text style={[font("body"), { color: c.dim, fontWeight: "400" }]}>{units.energy}</Text>
       </Text>
-      <Text style={[font("body"), { color: c.dim }]}>
-        {macros
-          .map((m) => `${t(`macro.${m}`)} ${Math.round(n[m]).toLocaleString(language)} g`)
-          .join("   ")}
-      </Text>
+      <MacroSplit values={n} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
+        {macros.map((m) => (
+          <View key={m} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[m] }} />
+            <Text style={[font("body"), { color: c.dim }]}>
+              {t(`macro.${m}`)} {Math.round(n[m]).toLocaleString(language)} g
+            </Text>
+          </View>
+        ))}
+      </View>
       <Details values={n} settings={settings} c={c} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
         <Button
@@ -1291,6 +1358,32 @@ function Amount({
     </View>
   );
 }
+
+const quick = [50, 100, 150, 200];
+
+const MacroSplit = ({ values, width }: { values: Nutrients; width?: number }) => {
+  const split = macroSplit(values);
+  if (!split) return null;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        gap: 2,
+        height: width ? 6 : 8,
+        width: width ?? "100%",
+        marginTop: 6,
+        borderRadius: 999,
+        overflow: "hidden",
+      }}
+    >
+      {macros
+        .filter((m) => split[m] > 0.005)
+        .map((m) => (
+          <View key={m} style={{ width: `${split[m] * 100}%`, backgroundColor: colors[m] }} />
+        ))}
+    </View>
+  );
+};
 
 function Details({ values, settings, c }: { values: Nutrients; settings: Settings; c: Palette }) {
   const [open, setOpen] = useState(false);
