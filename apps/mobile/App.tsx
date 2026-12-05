@@ -144,6 +144,8 @@ import {
   loadBls,
   offMinLength,
   searchBls,
+  amountDimension,
+  quickAmounts,
   offFood,
   searchOnline,
   uniqueFoods,
@@ -250,10 +252,15 @@ type Panel =
   | "checkin"
   | "checkinHistory"
   | null
-  | { meal: string; step: "list" | "add" }
-  | { meal: string; step: "new"; name: string }
-  | { meal: string; step: "recipe"; id: string; draft?: Recipe }
-  | { meal: string; step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> };
+  | MealPanel;
+
+type MealPanel = { meal: string; back?: MealPanel } & (
+  | { step: "list" }
+  | { step: "add"; query?: string }
+  | { step: "new"; name: string }
+  | { step: "recipe"; id: string; draft?: Recipe }
+  | { step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> }
+);
 type Palette = (typeof palettes)["light"] & { accent: string };
 
 const Tap = ({ style, ...props }: PressableProps & { style?: StyleProp<ViewStyle> }) => (
@@ -330,8 +337,18 @@ function Day() {
   const { days, average } = week(docs, day);
   const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
   const close = () => setPanel(null);
-  const edit = (entry: EntryDoc<"food">) =>
-    setPanel({ meal: entry.data.meal, step: "amount", food: entry.data.food, entry });
+  const titleOf = (p: MealPanel) =>
+    p.step === "list"
+      ? nameOf(p.meal)
+      : p.step === "add"
+        ? t("meal.add", { meal: nameOf(p.meal) })
+        : p.step === "new"
+          ? t("food.new")
+          : p.step === "recipe"
+            ? t("recipe.edit")
+            : p.step === "edit"
+              ? t("food.edit")
+              : p.food.name;
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
@@ -959,13 +976,26 @@ function Day() {
         onClose={close}
       >
         {open && inMeal(open.meal).length ? (
-          <Entries docs={inMeal(open.meal)} units={units} c={c} onPick={edit} />
+          <Entries
+            docs={inMeal(open.meal)}
+            units={units}
+            c={c}
+            onPick={(entry) =>
+              setPanel({
+                meal: entry.data.meal,
+                step: "amount",
+                food: entry.data.food,
+                entry,
+                back: open,
+              })
+            }
+          />
         ) : (
           <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
         )}
         {open && (
           <Tap
-            onPress={() => setPanel({ ...open, step: "add" })}
+            onPress={() => setPanel({ meal: open.meal, step: "add", back: open })}
             style={{
               alignSelf: "flex-start",
               marginTop: 32,
@@ -982,26 +1012,9 @@ function Day() {
         )}
       </Sheet>
       <Sheet
-        open={
-          open?.step === "add" ||
-          open?.step === "new" ||
-          open?.step === "amount" ||
-          open?.step === "edit" ||
-          open?.step === "recipe"
-        }
-        title={
-          open?.step === "edit"
-            ? t("food.edit")
-            : open?.step === "recipe"
-              ? t("recipe.edit")
-              : open?.step === "amount"
-                ? open.food.name
-                : open?.step === "new"
-                  ? t("food.new")
-                  : open
-                    ? t("meal.add", { meal: nameOf(open.meal) })
-                    : ""
-        }
+        open={!!open && open.step !== "list"}
+        title={open ? titleOf(open) : ""}
+        {...(open?.back && { back: titleOf(open.back), onBack: () => setPanel(open.back ?? null) })}
         c={c}
         onClose={close}
       >
@@ -1009,15 +1022,21 @@ function Day() {
           <AddFood
             docs={docs}
             units={units}
+            query={open.query ?? ""}
             c={c}
-            onPick={(food) => setPanel({ ...open, step: "amount", food })}
-            onNew={(name) => setPanel({ ...open, step: "new", name })}
+            onPick={(food, query) =>
+              setPanel({ meal: open.meal, step: "amount", food, back: { ...open, query } })
+            }
+            onNew={(name) =>
+              setPanel({ meal: open.meal, step: "new", name, back: { ...open, query: name } })
+            }
             onRecipe={(name) =>
               setPanel({
                 meal: open.meal,
                 step: "recipe",
                 id: `recipe:${newId()}`,
                 draft: { kind: "recipe", name: name || t("recipe.new"), items: [], servings: 1 },
+                back: { ...open, query: name },
               })
             }
           />
@@ -1027,7 +1046,14 @@ function Day() {
             name={open.name}
             units={units}
             c={c}
-            onDone={(food) => setPanel({ ...open, step: "amount", food: shareFood(store, food) })}
+            onDone={(food) =>
+              setPanel({
+                meal: open.meal,
+                step: "amount",
+                food: shareFood(store, food),
+                ...(open.back && { back: open.back }),
+              })
+            }
           />
         )}
         {open?.step === "edit" && (
@@ -1038,7 +1064,12 @@ function Day() {
             c={c}
             onDone={async (food) => {
               await configured?.editProduct(food);
-              setPanel({ ...open, step: "amount", food });
+              setPanel({
+                ...open,
+                step: "amount",
+                food,
+                ...(open.back?.back && { back: open.back.back }),
+              });
             }}
           />
         )}
@@ -1055,30 +1086,41 @@ function Day() {
                 docs={docs}
                 units={units}
                 c={c}
-                onLog={(food) => setPanel({ meal: open.meal, step: "amount", food })}
-                onDeleted={() => setPanel({ meal: open.meal, step: "add" })}
+                onLog={(food) => setPanel({ meal: open.meal, step: "amount", food, back: open })}
+                onDeleted={() => setPanel(open.back ?? null)}
               />
             ))}
         {open?.step === "amount" && (
           <Amount
             food={open.food}
             settings={settings}
+            meal={open.meal}
+            day={open.entry?.data.day ?? day}
+            today={today}
             grams={open.entry?.data.grams}
             c={c}
-            onSave={(grams) => {
-              const { meal, food, entry } = open;
-              void store.put({ day, kind: "food", meal, ...entry?.data, food, grams }, entry?.id);
+            onSave={(grams, meal, on) => {
+              const { food, entry } = open;
+              void store.put(
+                { kind: "food", ...entry?.data, day: on, meal, food, grams },
+                entry?.id,
+              );
               close();
             }}
             onEdit={
               signedIn && open.food.source?.startsWith("trackio:")
-                ? () => setPanel({ ...open, step: "edit" })
+                ? () => setPanel({ ...open, step: "edit", back: open })
                 : undefined
             }
             onRecipe={
               open.food.source?.startsWith("recipe:")
                 ? () =>
-                    setPanel({ meal: open.meal, step: "recipe", id: open.food.source!.slice(7) })
+                    setPanel({
+                      meal: open.meal,
+                      step: "recipe",
+                      id: open.food.source!.slice(7),
+                      back: open,
+                    })
                 : undefined
             }
             onDelete={
@@ -2901,7 +2943,7 @@ function Entries({
         {doc.data.food.name}
       </Text>
       <Text style={[font("body"), { color: c.dim }]}>
-        {unitText(language, units, "mass", doc.data.grams)}
+        {unitText(language, units, amountDimension(doc.data.food), doc.data.grams)}
       </Text>
       <Text style={[font("body"), { color: c.ink, minWidth: 80, textAlign: "right" }]}>
         {unitText(language, units, "energy", nutrientsOf(doc.data.food, doc.data.grams).kcal)}
@@ -2915,6 +2957,7 @@ let blsRows: BlsRow[] | undefined;
 function AddFood({
   docs,
   units,
+  query: initial,
   c,
   onPick,
   onNew,
@@ -2922,12 +2965,13 @@ function AddFood({
 }: {
   docs: Doc<Data>[];
   units: Units;
+  query: string;
   c: Palette;
-  onPick: (food: Food) => void;
+  onPick: (food: Food, query: string) => void;
   onNew: (name: string) => void;
   onRecipe: (name: string) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initial);
   const [rows, setRows] = useState(blsRows);
   const [off, setOff] = useState<{ query: string; hits?: (Food | OffHit)[] }>();
   const [picked, setPicked] = useState<{ source: string; failed?: true }>();
@@ -2964,10 +3008,10 @@ function AddFood({
     ["food.resultsTitle", found.slice(recent.length)],
   ] as const;
   const pick = (item: Food | OffHit) => {
-    if ("per100g" in item) return onPick(item);
+    if ("per100g" in item) return onPick(item, query);
     const failed = () => setPicked({ source: item.source, failed: true });
     setPicked({ source: item.source });
-    offFood(item).then((food) => (food ? onPick(food) : failed()), failed);
+    offFood(item).then((food) => (food ? onPick(food, query) : failed()), failed);
   };
   const detail = (item: OffHit) =>
     picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
@@ -3061,7 +3105,7 @@ function AddFood({
         )}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Button label={`+ ${t("food.new")}`} c={c} onPress={() => onNew(q)} />
+        <Button label={`+ ${t("food.new")}`} c={c} kind="secondary" onPress={() => onNew(q)} />
         <Button label={`+ ${t("recipe.new")}`} kind="secondary" c={c} onPress={() => onRecipe(q)} />
       </View>
       <Text style={note}>{t("food.sources")}</Text>
@@ -3292,11 +3336,10 @@ function NewFood({
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <View style={{ gap: 12 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("food.name")}</Text>
       <TextInput
         autoFocus
         accessibilityLabel={t("food.name")}
-        placeholder={t("food.name")}
-        placeholderTextColor={c.dim}
         value={name}
         onChangeText={setName}
         style={fieldStyle(c)}
@@ -3322,7 +3365,7 @@ function NewFood({
         </View>
       )}
       <Button
-        label={t(editing ? "food.save" : "food.add")}
+        label={t(editing ? "food.save" : "food.next")}
         c={c}
         disabled={!food || state === "busy"}
         onPress={submit}
@@ -3342,6 +3385,9 @@ function NewFood({
 function Amount({
   food,
   settings,
+  meal: initialMeal,
+  day: initialDay,
+  today,
   grams,
   c,
   onSave,
@@ -3351,22 +3397,69 @@ function Amount({
 }: {
   food: Food;
   settings: Settings;
+  meal: string;
+  day: string;
+  today: string;
   grams: number | undefined;
   c: Palette;
-  onSave: (grams: number) => void;
+  onSave: (grams: number, meal: string, day: string) => void;
   onEdit: (() => void) | undefined;
   onRecipe: (() => void) | undefined;
   onDelete: (() => void) | undefined;
 }) {
   const { units } = settings;
-  const [text, setText] = useState(unitInput(units, "mass", grams ?? food.serving ?? 100));
+  const d = amountDimension(food);
+  const [text, setText] = useState(unitInput(units, d, grams ?? food.serving ?? 100));
+  const [meal, setMeal] = useState(initialMeal);
+  const [day, setDay] = useState(initialDay);
+  const meals = [...new Set([...settings.meals.filter((m) => !m.removed).map((m) => m.id), meal])];
   const value = parseAmount(text);
-  const n = nutrientsOf(food, fromUnit(units, "mass", value ?? 0));
-  const submit = () => value && onSave(fromUnit(units, "mass", value));
-  const label = t("food.amount", { unit: units.mass });
+  const n = nutrientsOf(food, fromUnit(units, d, value ?? 0));
+  const submit = () => value && onSave(fromUnit(units, d, value), meal, day);
+  const label = t("food.amount", { unit: units[d] });
+  const row = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
   return (
     <View style={{ gap: 12 }}>
-      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("food.meal")}</Text>
+      <View accessibilityLabel={t("food.meal")} style={row}>
+        {meals.map((id) => (
+          <Chip
+            key={id}
+            label={mealName(t, settings, id)}
+            pressed={id === meal}
+            c={c}
+            onPress={() => setMeal(id)}
+          />
+        ))}
+      </View>
+      {onDelete && (
+        <>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("food.day")}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
+              <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+            </Round>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                font("body"),
+                { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+              ]}
+            >
+              {longDate(day)}
+            </Text>
+            <Round
+              label={t("day.next")}
+              c={c}
+              disabled={day === today}
+              onPress={() => setDay(shiftDay(day, 1))}
+            >
+              <Icon c={c.dim} d="M9 5l7 7-7 7" />
+            </Round>
+          </View>
+        </>
+      )}
+      <Text style={[font("caption"), { color: c.dim, marginTop: 12 }]}>{label}</Text>
       <TextInput
         autoFocus
         accessibilityLabel={label}
@@ -3376,35 +3469,20 @@ function Amount({
         onSubmitEditing={submit}
         style={[fieldStyle(c), font("title"), { fontWeight: "600" }]}
       />
-      {food.serving !== undefined && (
-        <Text style={[font("caption"), { color: c.dim }]}>
-          {t("recipe.serving", { amount: unitText(language, units, "mass", food.serving) })}
-        </Text>
-      )}
-      <View
-        accessibilityLabel={t("food.quick")}
-        style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
-      >
-        {quick.map((amount) => {
-          const on = value !== undefined && fromUnit(units, "mass", value) === amount;
-          return (
-            <Tap
-              key={amount}
-              accessibilityState={{ selected: on }}
-              onPress={() => setText(unitInput(units, "mass", amount))}
-              style={{
-                borderRadius: 999,
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                backgroundColor: on ? c.ink : c.surface,
-              }}
-            >
-              <Text style={[font("caption"), { color: on ? c.bg : c.dim }]}>
-                {unitText(language, units, "mass", amount)}
-              </Text>
-            </Tap>
-          );
-        })}
+      <View accessibilityLabel={t("food.quick")} style={row}>
+        {quickAmounts(food).map((amount) => (
+          <Chip
+            key={amount}
+            label={
+              amount === food.serving
+                ? t("food.serving", { amount: unitText(language, units, d, amount) })
+                : unitText(language, units, d, amount)
+            }
+            pressed={value !== undefined && fromUnit(units, d, value) === amount}
+            c={c}
+            onPress={() => setText(unitInput(units, d, amount))}
+          />
+        ))}
       </View>
       <Text style={[font("number"), { color: c.ink, fontWeight: "600", marginTop: 8 }]}>
         {unitNumber(language, units, "energy", n.kcal)}{" "}
@@ -3429,7 +3507,7 @@ function Amount({
           disabled={!value}
           onPress={submit}
         />
-        {onEdit && <Button label={t("food.edit")} c={c} kind="secondary" onPress={onEdit} />}
+        {onEdit && <Button label={t("food.editValues")} c={c} kind="secondary" onPress={onEdit} />}
         {onRecipe && <Button label={t("recipe.edit")} c={c} kind="secondary" onPress={onRecipe} />}
         {onDelete && <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />}
       </View>
@@ -3513,8 +3591,6 @@ function NutrientBar({
     </View>
   );
 }
-
-const quick = [50, 100, 150, 200];
 
 const MacroSplit = ({ values, width }: { values: Nutrients; width?: number }) => {
   const split = macroSplit(values);
@@ -3997,6 +4073,7 @@ function Sheet({
   title,
   back,
   c,
+  onBack,
   onClose,
   children,
 }: {
@@ -4004,11 +4081,12 @@ function Sheet({
   title: string;
   back?: string;
   c: Palette;
+  onBack?: () => void;
   onClose: () => void;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  if (back)
+  if (back && !onBack)
     return (
       <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
         <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 16, padding: 16 }}>
@@ -4038,7 +4116,7 @@ function Sheet({
       visible={open}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={onBack ?? onClose}
       {...edgeToEdge}
     >
       <KeyboardAvoidingView
@@ -4056,6 +4134,22 @@ function Sheet({
             paddingBottom: insets.bottom + 48,
           }}
         >
+          {back && onBack && (
+            <Tap
+              onPress={onBack}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                marginLeft: -4,
+                marginBottom: 8,
+              }}
+            >
+              <Icon c={c.accent} d="M15 5l-7 7 7 7" />
+              <Text numberOfLines={1} style={[font("body"), { color: c.accent, flexShrink: 1 }]}>
+                {back}
+              </Text>
+            </Tap>
+          )}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24 }}>
             <Text
               numberOfLines={2}

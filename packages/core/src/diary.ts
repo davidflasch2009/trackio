@@ -10,7 +10,13 @@ import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
 import { fromUnit, unitInput, type Units } from "./units.ts";
 
-export type Food = { name: string; per100g: Nutrients; source?: string; serving?: number };
+export type Food = {
+  name: string;
+  per100g: Nutrients;
+  source?: string;
+  serving?: number;
+  liquid?: true;
+};
 export const urineAmounts = ["little", "normal", "much"] as const;
 export const urineColors = ["clear", "yellow", "dark"] as const;
 export const consistencies = ["hard", "normal", "soft"] as const;

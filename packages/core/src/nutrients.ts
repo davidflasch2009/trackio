@@ -93,8 +93,8 @@ export const shareOf = (n: Nutrient, value: number | undefined, goals: Record<Ma
   return (value ?? 0) / target;
 };
 
-export const macroSplit = ({ protein, carbs, fat }: Nutrients) => {
-  const energy = protein * 4 + carbs * 4 + fat * 9;
+export const macroSplit = ({ kcal, protein, carbs, fat }: Nutrients) => {
+  const energy = Math.max(kcal, protein * 4 + carbs * 4 + fat * 9);
   return energy > 0
     ? { protein: (protein * 4) / energy, carbs: (carbs * 4) / energy, fat: (fat * 9) / energy }
     : undefined;
