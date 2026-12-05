@@ -16,7 +16,7 @@ export type Settings = {
   urineCheck: boolean;
   checkinDay: number;
 };
-export type Meal = { id: string; name?: string; removed?: true };
+export type Meal = { id: string; name?: string; removed?: boolean };
 
 const builtIn = ["breakfast", "lunch", "dinner", "snacks"] as const;
 

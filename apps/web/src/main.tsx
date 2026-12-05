@@ -131,7 +131,14 @@ import {
 import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
-import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
+import {
+  dayFormat,
+  languages,
+  pickLanguage,
+  translator,
+  type Key,
+  type Language,
+} from "@trackio/core/i18n";
 import {
   all,
   extras,
@@ -190,13 +197,16 @@ import type { Doc } from "@trackio/core/store";
 import { account as configured, server, store, undo } from "./store.ts";
 import "./index.css";
 
-const language = pickLanguage(navigator.languages);
+const chosen: Language | "auto" =
+  languages.find((l) => l === localStorage.getItem("language")) ?? "auto";
+const language = pickLanguage(chosen === "auto" ? navigator.languages : [chosen]);
 const t = translator(language);
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
+const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
 const root = document.documentElement;
 root.lang = language;
@@ -639,41 +649,34 @@ function App() {
       )}
       {panel === "profile" && (
         <Sheet title={t("profile.title")} onClose={close}>
-          <Goals key={Object.values(units).join()} docs={docs} day={day} units={units} />
+          {configured && <Account account={configured} today={today} />}
+          <Goals
+            key={Object.values(units).join()}
+            docs={docs}
+            day={day}
+            units={units}
+            onWeight={() => setPanel("weight")}
+          />
           <h3 className="mt-8 mb-3 text-dim">{t("profile.about")}</h3>
-          <div key={`about${Object.values(units).join()}`} className="flex flex-col gap-6">
-            <NumberField
-              label={t("profile.targetWeight", { unit: units.weight })}
-              units={units}
-              dimension="weight"
-              value={profile.targetWeight}
-              onChange={(targetWeight) => void store.put({ ...profile, targetWeight }, profileId)}
-            />
+          <div className="flex flex-col gap-6">
             {(["diet", "eating", "health"] as const).map((part) => (
-              <About key={part} profile={profile} units={units} part={part} />
+              <About key={part} profile={profile} part={part} />
             ))}
           </div>
-          {configured && <Account account={configured} />}
         </Sheet>
       )}
       {panel === "settings" && (
         <Sheet title={t("settings.title")} onClose={close}>
-          <h3 className="mb-3 text-dim">{t("units.title")}</h3>
-          <div className="flex flex-col gap-2">
-            {dimensions.map((d) => (
-              <div key={d} className="flex items-center gap-3">
-                <span className="flex-1">{t(`units.${d}`)}</span>
-                <div className="w-44">
-                  <Segmented
-                    options={unitChoices[d]}
-                    value={units[d]}
-                    label={(unit) => unit}
-                    onPick={(unit) => save({ units: { ...units, [d]: unit } })}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          <h3 className="mb-3 text-dim">{t("language.title")}</h3>
+          <Segmented
+            options={["auto" as const, ...languages]}
+            value={chosen}
+            label={(l) => t(`language.${l}`)}
+            onPick={(l) => {
+              localStorage.setItem("language", l);
+              location.reload();
+            }}
+          />
           <h3 className="mt-8 mb-3 text-dim">{t("theme.title")}</h3>
           <Segmented
             options={themes}
@@ -683,11 +686,6 @@ function App() {
           />
           <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
           <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
-          <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
-          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
-          <button className={secondary} onClick={() => setPanel("nutrients")}>
-            {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
-          </button>
           <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
           <div className="flex flex-col gap-2">
@@ -695,7 +693,7 @@ function App() {
               <div key={id} className="flex items-center gap-1">
                 <input
                   className={field}
-                  aria-label={t("food.name")}
+                  aria-label={t("meals.name")}
                   defaultValue={nameOf(id)}
                   onChange={(event) =>
                     save({ meals: patchMeal(settings.meals, id, { name: event.target.value }) })
@@ -733,11 +731,29 @@ function App() {
               </div>
             ))}
           </div>
-          <button
-            className="mt-3 rounded-full bg-surface px-4 py-2 font-semibold"
-            onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
-          >
-            + {t("meals.add")}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              className="rounded-full bg-surface px-4 py-2 font-semibold"
+              onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
+            >
+              + {t("meals.add")}
+            </button>
+            {settings.meals
+              .filter((m) => m.removed)
+              .map(({ id }) => (
+                <button
+                  key={id}
+                  className="rounded-full px-4 py-2 text-dim"
+                  onClick={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
+                >
+                  {t("meals.restore", { meal: nameOf(id) })}
+                </button>
+              ))}
+          </div>
+          <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
+          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+          <button className={secondary} onClick={() => setPanel("nutrients")}>
+            {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
           </button>
           <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
@@ -747,22 +763,34 @@ function App() {
             label={(on) => t(on ? "urine.on" : "urine.off")}
             onPick={(urineCheck) => save({ urineCheck })}
           />
-          <Summary today={today} />
-          <h3 className="mt-8 mb-3 text-dim">{t("checkin.day")}</h3>
+          <h3 className="mt-8 mb-1 text-dim">{t("checkin.title")}</h3>
+          <p className="mb-3 text-caption text-dim">{t("checkin.dayHint")}</p>
           <Segmented
             options={weekdays}
             value={settings.checkinDay}
             label={weekdayOf}
             onPick={(checkinDay) => save({ checkinDay })}
           />
-          <div className="mt-3 flex flex-wrap gap-3">
-            <button className={secondary} onClick={() => setPanel("checkin")}>
-              {t("checkin.now")}
-            </button>
-            <button className={secondary} onClick={() => setPanel("checkinHistory")}>
-              {t("checkin.history")}
-            </button>
+          <button className={`${secondary} mt-3`} onClick={() => setPanel("checkinHistory")}>
+            {t("checkin.history")}
+          </button>
+          <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
+          <div className="flex flex-col gap-2">
+            {dimensions.map((d) => (
+              <div key={d} className="flex items-center gap-3">
+                <span className="flex-1">{t(`units.${d}`)}</span>
+                <div className="w-44">
+                  <Segmented
+                    options={unitChoices[d]}
+                    value={units[d]}
+                    label={(unit) => unit}
+                    onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
+          <Summary today={today} />
           <Backup today={today} />
         </Sheet>
       )}
@@ -883,7 +911,14 @@ function App() {
         </Sheet>
       )}
       {panel === "checkinHistory" && (
-        <Sheet title={t("checkin.history")} onClose={close}>
+        <Sheet
+          title={t("checkin.history")}
+          back={t("settings.title")}
+          onClose={() => setPanel("settings")}
+        >
+          <button className={`${secondary} mb-6`} onClick={() => setPanel("checkin")}>
+            {t("checkin.now")}
+          </button>
           <CheckInHistory docs={docs} />
         </Sheet>
       )}
@@ -1192,6 +1227,7 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
         <label className="flex w-28 flex-col gap-1 text-caption text-dim">
           {t("bowel.time")}
           <input
+            type="time"
             className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
             aria-invalid={!at}
             value={time}
@@ -1274,12 +1310,14 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
       <div className="grid grid-cols-2 gap-3">
         <TextField
           label={t("health.bed")}
+          time
           value={health.bed}
           parse={parseClock}
           onChange={(bed) => put({ bed })}
         />
         <TextField
           label={t("health.wake")}
+          time
           value={health.wake}
           parse={parseClock}
           onChange={(wake) => put({ wake })}
@@ -1357,6 +1395,7 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
         <label className="flex w-28 flex-col gap-1 text-caption text-dim">
           {t("health.caffeineAt")}
           <input
+            type="time"
             className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
             aria-invalid={!at}
             value={time}
@@ -2057,15 +2096,7 @@ function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
   );
 }
 
-function About({
-  profile,
-  units,
-  part,
-}: {
-  profile: Profile;
-  units: Units;
-  part: "diet" | "eating" | "health";
-}) {
+function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | "health" }) {
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   const text = (key: (typeof about)[number]) => (
     <TextField
@@ -2091,45 +2122,22 @@ function About({
     );
   if (part === "eating")
     return (
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
-          {patterns.map((pattern) => (
-            <button
-              key={pattern}
-              className={chip}
-              aria-pressed={profile.pattern === pattern}
-              onClick={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
-            >
-              {t(`pattern.${pattern}`)}
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <NumberField
-            label={t("profile.mealsPerDay")}
-            units={units}
-            value={profile.mealsPerDay}
-            onChange={(mealsPerDay) => put({ mealsPerDay })}
-          />
-          <TextField
-            label={t("profile.windowFrom")}
-            value={profile.windowFrom}
-            parse={parseClock}
-            onChange={(windowFrom) => put({ windowFrom })}
-          />
-          <TextField
-            label={t("profile.windowTo")}
-            value={profile.windowTo}
-            parse={parseClock}
-            onChange={(windowTo) => put({ windowTo })}
-          />
-        </div>
+      <div className="flex flex-wrap gap-2">
+        {patterns.map((pattern) => (
+          <button
+            key={pattern}
+            className={chip}
+            aria-pressed={profile.pattern === pattern}
+            onClick={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+          >
+            {t(`pattern.${pattern}`)}
+          </button>
+        ))}
       </div>
     );
   return (
     <div className="flex flex-col gap-3">
       {text("deficiencies")}
-      {text("sleep")}
       {text("routine")}
     </div>
   );
@@ -2249,7 +2257,7 @@ function Onboarding({
           </div>
         )}
         {(name === "diet" || name === "eating" || name === "health") && (
-          <About profile={profile} units={units} part={name} />
+          <About profile={profile} part={name} />
         )}
         <div className="mt-auto flex gap-3 pt-10">
           {step > 0 && (
@@ -2268,11 +2276,13 @@ function Onboarding({
 
 function TextField({
   label,
+  time,
   value,
   parse,
   onChange,
 }: {
   label: string;
+  time?: boolean;
   value: string | undefined;
   parse: (text: string) => string | undefined;
   onChange: (value: string | undefined) => void;
@@ -2283,6 +2293,7 @@ function TextField({
     <label className="flex flex-col gap-1 text-caption text-dim">
       {label}
       <input
+        type={time ? "time" : undefined}
         className={`${field} text-body text-ink aria-invalid:text-danger`}
         aria-invalid={invalid}
         value={text}
@@ -3165,6 +3176,7 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
       <label className="flex w-28 flex-col gap-1 text-caption text-dim">
         {t("weight.time")}
         <input
+          type="time"
           className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
           aria-invalid={!!time && !at}
           value={time}
@@ -3239,7 +3251,17 @@ const Line = ({ points }: { points: { x: number; y: number }[] }) => (
   </svg>
 );
 
-function Goals({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
+function Goals({
+  docs,
+  day,
+  units,
+  onWeight,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  onWeight: () => void;
+}) {
   const { profile, suggested, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   return (
@@ -3282,8 +3304,24 @@ function Goals({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Un
         label={(aim) => t(`aim.${aim}`)}
         onPick={(aim) => put({ aim })}
       />
+      {profile.aim !== "keep" && (
+        <div className="mt-3">
+          <NumberField
+            label={t("profile.targetWeight", { unit: units.weight })}
+            units={units}
+            dimension="weight"
+            value={profile.targetWeight}
+            onChange={(targetWeight) => put({ targetWeight })}
+          />
+        </div>
+      )}
       <h3 className="mt-8 mb-1 text-dim">{t("goals.title")}</h3>
       <p className="mb-3 text-caption text-dim">{t(personal ? "goals.hint" : "goals.missing")}</p>
+      {!personal && (
+        <button className={`${secondary} mb-3`} onClick={onWeight}>
+          {t("goals.logWeight")}
+        </button>
+      )}
       <div className="grid grid-cols-2 gap-3">
         {targets.map((key) => (
           <NumberField
@@ -3330,9 +3368,11 @@ function NumberField({
         placeholder={
           placeholder === undefined
             ? undefined
-            : dimension
-              ? unitNumber(language, units, dimension, placeholder)
-              : placeholder.toLocaleString(language)
+            : t("number.auto", {
+                value: dimension
+                  ? unitNumber(language, units, dimension, placeholder)
+                  : placeholder.toLocaleString(language),
+              })
         }
         value={text}
         onChange={(event) => {
@@ -3455,7 +3495,7 @@ function Backup({ today }: { today: string }) {
   );
 }
 
-function Account({ account }: { account: NonNullable<typeof configured> }) {
+function Account({ account, today }: { account: NonNullable<typeof configured>; today: string }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -3477,15 +3517,19 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
   const error = failed ?? state.error;
 
   return (
-    <>
-      <h3 className="mt-8 mb-3 text-dim">{t("account.title")}</h3>
+    <section className="mb-8">
+      <h3 className="mb-3 text-dim">{t("account.title")}</h3>
       {state.session ? (
         <div className="flex flex-col gap-3">
           <p>
             <span className="font-semibold break-all">{state.session.email}</span>
             {state.syncedAt && (
               <span className="block text-dim">
-                {t("account.synced", { time: clock.format(state.syncedAt) })}
+                {t("account.synced", {
+                  time: (dayOf(new Date(state.syncedAt)) === today ? clock : stamp).format(
+                    state.syncedAt,
+                  ),
+                })}
               </span>
             )}
           </p>
@@ -3516,10 +3560,14 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
             </>
           ) : (
             <div className="flex flex-wrap gap-3">
-              <button className={primary} disabled={busy} onClick={act(account.logOut)}>
+              <button className={secondary} disabled={busy} onClick={act(account.logOut)}>
                 {t("account.logOut")}
               </button>
-              <button className={secondary} disabled={busy} onClick={() => setDeleting(true)}>
+              <button
+                className="rounded-full bg-surface px-6 py-3 font-semibold text-danger disabled:opacity-50"
+                disabled={busy}
+                onClick={() => setDeleting(true)}
+              >
                 {t("account.delete")}
               </button>
             </div>
@@ -3552,6 +3600,7 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          <p className="text-caption text-dim">{t("account.rules")}</p>
           <div className="flex flex-wrap gap-3">
             <button className={primary} disabled={busy}>
               {t("account.logIn")}
@@ -3572,7 +3621,7 @@ function Account({ account }: { account: NonNullable<typeof configured> }) {
           {t(error)}
         </p>
       )}
-    </>
+    </section>
   );
 }
 

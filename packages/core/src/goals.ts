@@ -8,7 +8,7 @@ export const activities = ["low", "light", "medium", "high"] as const;
 export const aims = ["lose", "keep", "gain"] as const;
 export const diets = ["omnivore", "vegetarian", "vegan"] as const;
 export const patterns = ["meals", "fasting", "omad"] as const;
-export const about = ["allergies", "dislikes", "deficiencies", "sleep", "routine"] as const;
+export const about = ["allergies", "dislikes", "deficiencies", "routine"] as const;
 export const targets = ["kcal", "protein", "carbs", "fat", "waterMl"] as const;
 
 export const targetDimension: { [K in (typeof targets)[number]]?: Dimension } = {
@@ -28,9 +28,6 @@ export type Profile = {
   targetWeight?: number | undefined;
   diet?: (typeof diets)[number] | undefined;
   pattern?: (typeof patterns)[number] | undefined;
-  mealsPerDay?: number | undefined;
-  windowFrom?: string | undefined;
-  windowTo?: string | undefined;
   about?: { [K in (typeof about)[number]]?: string | undefined };
   onboarded?: true;
 };
