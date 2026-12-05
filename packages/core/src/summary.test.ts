@@ -8,6 +8,118 @@ const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 const oats = { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } };
 const now = new Date("2026-12-04T16:15:00Z");
 
+const basics = [
+  doc(profileId, {
+    kind: "profile",
+    height: 182,
+    born: 2002,
+    sex: "male",
+    activity: "medium",
+    aim: "lose",
+    targets: { protein: 170 },
+  }),
+  doc("w1", { day: "2026-11-26", kind: "weight", kg: 82 }),
+  doc("w2", { day: "2026-12-01", kind: "weight", kg: 81.5 }),
+  doc("w3", { day: "2026-12-03", kind: "weight", kg: 81.2 }),
+  doc("f1", { day: "2026-12-04", kind: "food", meal: "lunch", food: oats, grams: 80 }),
+  doc("f2", { day: "2026-12-03", kind: "food", meal: "lunch", food: oats, grams: 500 }),
+  doc("h1", { day: "2026-12-04", kind: "water", ml: 500 }),
+];
+
+const extras = [
+  doc("b1", {
+    day: "2026-12-04",
+    kind: "bowel",
+    time: "08:10",
+    consistency: "normal",
+    bristol: 4,
+  }),
+  doc("b2", { day: "2026-12-01", kind: "bowel", time: "09:00", consistency: "hard" }),
+  doc("u1", { day: "2026-12-04", kind: "urine", time: "07:30", amount: "normal", color: "dark" }),
+  doc("health:2026-12-04", {
+    kind: "health",
+    day: "2026-12-04",
+    bed: "23:30",
+    wake: "07:00",
+    rested: 3,
+    status: "cold",
+    symptoms: "sore throat",
+    caffeine: ["08:00"],
+  }),
+  doc("s1", {
+    kind: "supplement",
+    name: "Vitamin D",
+    dose: 1,
+    form: "capsule",
+    timing: "fatty",
+    every: 1,
+    ingredients: [{ name: "D3", amount: 25, unit: "µg", nutrient: "vitaminD" }],
+    periods: [{ from: "2026-11-01" }],
+  }),
+  doc("s2", {
+    kind: "supplement",
+    name: "Iron",
+    dose: 1,
+    form: "tablet",
+    timing: "any",
+    every: 2,
+    ingredients: [],
+    periods: [{ from: "2026-10-01", to: "2026-11-01" }],
+  }),
+  doc("intake:s1:2026-12-04", {
+    kind: "intake",
+    day: "2026-12-04",
+    supplement: "s1",
+    doses: 1,
+    at: 1,
+  }),
+  doc("blood1", {
+    kind: "blood",
+    day: "2026-06-01",
+    results: [{ marker: "ferritin", value: 10, unit: "µg/L", low: 30 }],
+  }),
+  doc("blood2", {
+    kind: "blood",
+    day: "2026-11-20",
+    lab: "Lab X",
+    results: [
+      { marker: "ferritin", value: 25, unit: "µg/L", low: 30, high: 400 },
+      { marker: "ldl", unit: "mg/dL" },
+    ],
+  }),
+  doc("checkin:2026-11-29", {
+    kind: "checkin",
+    day: "2026-11-29",
+    status: "done",
+    scales: { energy: 2, stress: 4 },
+    plan: { travel: "Vienna on Friday" },
+  }),
+  doc("checkin:2026-11-22", {
+    kind: "checkin",
+    day: "2026-11-22",
+    status: "skipped",
+    scales: {},
+    plan: {},
+  }),
+];
+
+const sectionOf: Record<Data["kind"], string | undefined> = {
+  profile: "user_baseline_profile",
+  weight: "weight_and_digestion_summary",
+  bowel: "weight_and_digestion_summary",
+  food: "today_context",
+  water: "today_context",
+  urine: "today_context",
+  health: "today_context",
+  supplement: "active_supplements",
+  intake: "active_supplements",
+  blood: "latest_blood_test",
+  checkin: "latest_checkin",
+  settings: undefined,
+  product: undefined,
+  recipe: undefined,
+};
+
 test("summary leaves out what was never logged", () => {
   expect(summary([], "2026-12-04", now)).toEqual({
     export_meta: {
@@ -43,23 +155,7 @@ test("summary leaves out what was never logged", () => {
 });
 
 test("summary carries profile, goals, the weight trend and the day's food and water", () => {
-  const docs = [
-    doc(profileId, {
-      kind: "profile",
-      height: 182,
-      born: 2002,
-      sex: "male",
-      activity: "medium",
-      aim: "lose",
-      targets: { protein: 170 },
-    }),
-    doc("w1", { day: "2026-11-26", kind: "weight", kg: 82 }),
-    doc("w2", { day: "2026-12-01", kind: "weight", kg: 81.5 }),
-    doc("w3", { day: "2026-12-03", kind: "weight", kg: 81.2 }),
-    doc("f1", { day: "2026-12-04", kind: "food", meal: "lunch", food: oats, grams: 80 }),
-    doc("f2", { day: "2026-12-03", kind: "food", meal: "lunch", food: oats, grams: 500 }),
-    doc("h1", { day: "2026-12-04", kind: "water", ml: 500 }),
-  ];
+  const docs = basics;
   const s = summary(docs, "2026-12-04", now);
   expect(s.user_baseline_profile).toMatchObject({
     age: 24,
@@ -93,82 +189,7 @@ test("summary carries profile, goals, the weight trend and the day's food and wa
 });
 
 test("summary carries digestion, sleep and health, supplements, the latest blood test and check-in", () => {
-  const docs = [
-    doc("b1", {
-      day: "2026-12-04",
-      kind: "bowel",
-      time: "08:10",
-      consistency: "normal",
-      bristol: 4,
-    }),
-    doc("b2", { day: "2026-12-01", kind: "bowel", time: "09:00", consistency: "hard" }),
-    doc("u1", { day: "2026-12-04", kind: "urine", time: "07:30", amount: "normal", color: "dark" }),
-    doc("health:2026-12-04", {
-      kind: "health",
-      day: "2026-12-04",
-      bed: "23:30",
-      wake: "07:00",
-      rested: 3,
-      status: "cold",
-      symptoms: "sore throat",
-      caffeine: ["08:00"],
-    }),
-    doc("s1", {
-      kind: "supplement",
-      name: "Vitamin D",
-      dose: 1,
-      form: "capsule",
-      timing: "fatty",
-      every: 1,
-      ingredients: [{ name: "D3", amount: 25, unit: "µg", nutrient: "vitaminD" }],
-      periods: [{ from: "2026-11-01" }],
-    }),
-    doc("s2", {
-      kind: "supplement",
-      name: "Iron",
-      dose: 1,
-      form: "tablet",
-      timing: "any",
-      every: 2,
-      ingredients: [],
-      periods: [{ from: "2026-10-01", to: "2026-11-01" }],
-    }),
-    doc("intake:s1:2026-12-04", {
-      kind: "intake",
-      day: "2026-12-04",
-      supplement: "s1",
-      doses: 1,
-      at: 1,
-    }),
-    doc("blood1", {
-      kind: "blood",
-      day: "2026-06-01",
-      results: [{ marker: "ferritin", value: 10, unit: "µg/L", low: 30 }],
-    }),
-    doc("blood2", {
-      kind: "blood",
-      day: "2026-11-20",
-      lab: "Lab X",
-      results: [
-        { marker: "ferritin", value: 25, unit: "µg/L", low: 30, high: 400 },
-        { marker: "ldl", unit: "mg/dL" },
-      ],
-    }),
-    doc("checkin:2026-11-29", {
-      kind: "checkin",
-      day: "2026-11-29",
-      status: "done",
-      scales: { energy: 2, stress: 4 },
-      plan: { travel: "Vienna on Friday" },
-    }),
-    doc("checkin:2026-11-22", {
-      kind: "checkin",
-      day: "2026-11-22",
-      status: "skipped",
-      scales: {},
-      plan: {},
-    }),
-  ];
+  const docs = extras;
   const s = summary(docs, "2026-12-04", now);
   expect(s.today_context).toMatchObject({
     bowel_movements: [{ time: "08:10", consistency: "normal", bristol: 4 }],
@@ -207,4 +228,14 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
   expect(summaryMarkdown(s)).toContain("## Latest blood test\n\n- Date: 2026-11-20\n");
   expect(summaryMarkdown(s)).not.toContain("undefined");
   expect(summary([], "2026-12-04", now)).not.toHaveProperty("latest_blood_test");
+});
+
+test("summary carries every kind of doc that sectionOf names", () => {
+  const docs = [...basics, ...extras];
+  const carried = Object.entries(sectionOf).flatMap(([kind, section]) =>
+    section ? [{ kind, section }] : [],
+  );
+  const s = summary(docs, "2026-12-04", now);
+  expect(new Set(docs.map(({ data }) => data.kind))).toEqual(new Set(carried.map((c) => c.kind)));
+  for (const { section } of carried) expect(s).toHaveProperty(section);
 });
