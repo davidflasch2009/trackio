@@ -51,6 +51,48 @@ const isExtra = (n: string): n is Extra => n in nutrients && main.every((m) => m
 export const extras = Object.keys(nutrients).filter(isExtra);
 export const all = [...main, ...extras];
 
+export const references: Record<Extra, number> = {
+  sugar: 50,
+  fiber: 30,
+  saturatedFat: 20,
+  monounsaturatedFat: 25,
+  polyunsaturatedFat: 17,
+  omega3: 1.6,
+  omega6: 9,
+  cholesterol: 300,
+  salt: 6,
+  sodium: 2400,
+  potassium: 2000,
+  calcium: 800,
+  magnesium: 375,
+  phosphorus: 700,
+  iron: 14,
+  zinc: 10,
+  copper: 1,
+  manganese: 2,
+  iodine: 150,
+  vitaminA: 800,
+  vitaminB1: 1.1,
+  vitaminB2: 1.4,
+  niacin: 16,
+  pantothenicAcid: 6,
+  vitaminB6: 1.4,
+  biotin: 50,
+  folate: 200,
+  vitaminB12: 2.5,
+  vitaminC: 80,
+  vitaminD: 5,
+  vitaminE: 12,
+  vitaminK: 75,
+};
+
+export const limits: Nutrient[] = ["sugar", "saturatedFat", "cholesterol", "salt", "sodium"];
+
+export const shareOf = (n: Nutrient, value: number | undefined, goals: Record<Main, number>) => {
+  const target = isExtra(n) ? references[n] : goals[n];
+  return (value ?? 0) / target;
+};
+
 export const addUp = (items: [per100g: Nutrients, grams: number][]) => {
   const out: Nutrients = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   for (const [per100g, grams] of items) {
