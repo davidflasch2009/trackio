@@ -49,6 +49,12 @@ export const dueOn = (s: Supplement, day: string) => {
   return !!period && daysBetween(period.from, day) % s.every === 0;
 };
 
+export const dueSupplements = (docs: Doc<Data>[], day: string) =>
+  supplementsOf(docs).flatMap((doc) => {
+    const taken = docs.find((d) => d.id === intakeId(doc.id, day));
+    return dueOn(doc.data, day) || taken ? [{ ...doc, taken }] : [];
+  });
+
 export const pause = (s: Supplement, day: string): Period[] =>
   s.periods.map((p) => (p === periodOn(s, day) ? { ...p, to: day } : p));
 
