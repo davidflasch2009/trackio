@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  clockOf,
   dayOf,
   monthGrid,
   nutrientsOf,
@@ -19,7 +20,10 @@ import {
   recentFoods,
   shiftDay,
   shiftMonth,
+  timeline,
   total,
+  urineAmounts,
+  urineColors,
   waterMl,
   type Data,
   type EntryDoc,
@@ -135,6 +139,7 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "water"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -268,7 +273,7 @@ function App() {
         <footer className="mt-8 grid narrow:order-1 grid-cols-2 gap-8 px-4 pb-16 wide:mt-0 wide:grid-cols-[3fr_2fr_2fr] wide:gap-12 wide:px-16">
           <div className="col-span-2 wide:col-span-1">
             <div className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
+              <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("water")}>
                 <h3 className="mb-1 text-dim">{t("water.title")}</h3>
                 <p className="truncate text-number font-semibold tracking-[-0.02em]">
                   {unitNumber(language, units, "volume", water)}{" "}
@@ -276,7 +281,7 @@ function App() {
                     {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
                   </span>
                 </p>
-              </div>
+              </button>
               <button
                 className="mb-0.5 grid size-8 shrink-0 place-items-center text-dim disabled:opacity-40"
                 aria-label={t("water.undo")}
@@ -288,7 +293,7 @@ function App() {
               <button
                 className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
                 aria-label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
-                onClick={() => void store.put({ day, kind: "water", ml: glass })}
+                onClick={() => addWater(day)}
               >
                 +
               </button>
@@ -530,12 +535,26 @@ function App() {
           >
             + {t("meals.add")}
           </button>
+          <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
+          <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
+          <button
+            className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
+            aria-pressed={settings.urineCheck}
+            onClick={() => save({ urineCheck: !settings.urineCheck })}
+          >
+            {t("urine.title")}
+          </button>
           <Backup today={today} />
         </Sheet>
       )}
       {panel === "weight" && (
         <Sheet title={t("weight.title")} onClose={close}>
           <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
+        </Sheet>
+      )}
+      {panel === "water" && (
+        <Sheet title={t("water.title")} onClose={close}>
+          <Water docs={docs} day={day} settings={settings} />
         </Sheet>
       )}
       {open?.step === "list" && (
@@ -594,6 +613,79 @@ function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+const addWater = (day: string) =>
+  void store.put({ day, kind: "water", ml: glass, time: clockOf(new Date()) });
+
+function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settings: Settings }) {
+  const [amount, setAmount] = useState<(typeof urineAmounts)[number]>("normal");
+  const [color, setColor] = useState<(typeof urineColors)[number]>("yellow");
+  const entries = timeline(docs, day);
+  return (
+    <>
+      <button className={primary} onClick={() => addWater(day)}>
+        {t("water.add", { amount: unitText(language, settings.units, "volume", glass) })}
+      </button>
+      {entries.length ? (
+        <ul className="mt-6">
+          {entries.map((doc) => {
+            const text =
+              doc.data.kind === "water"
+                ? unitText(language, settings.units, "volume", doc.data.ml)
+                : t("urine.entry", {
+                    amount: t(`urine.${doc.data.amount}`),
+                    color: t(`urine.${doc.data.color}`),
+                  });
+            return (
+              <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
+                <span className="w-14 shrink-0 text-dim tabular-nums select-text">
+                  {doc.data.time ?? "–"}
+                </span>
+                <span className="min-w-0 flex-1 truncate select-text">{text}</span>
+                <button
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  aria-label={t("water.remove", { entry: text })}
+                  onClick={() => void store.remove(doc)}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-6 text-dim">{t("water.empty")}</p>
+      )}
+      {settings.urineCheck && (
+        <>
+          <h3 className="mt-8 mb-3 text-dim">{t("urine.title")}</h3>
+          <p className="mb-2 text-caption text-dim">{t("urine.amount")}</p>
+          <Segmented
+            options={urineAmounts}
+            value={amount}
+            label={(a) => t(`urine.${a}`)}
+            onPick={setAmount}
+          />
+          <p className="mt-4 mb-2 text-caption text-dim">{t("urine.color")}</p>
+          <Segmented
+            options={urineColors}
+            value={color}
+            label={(c) => t(`urine.${c}`)}
+            onPick={setColor}
+          />
+          <button
+            className={`mt-4 ${secondary}`}
+            onClick={() =>
+              void store.put({ day, kind: "urine", time: clockOf(new Date()), amount, color })
+            }
+          >
+            {t("urine.log")}
+          </button>
+        </>
+      )}
+    </>
   );
 }
 
