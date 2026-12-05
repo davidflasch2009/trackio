@@ -46,6 +46,9 @@ const sharedFood = (body: unknown, id: string) => {
   return { name: name.trim(), per100g: kept, source: `trackio:${id}` };
 };
 
+const aiPerDay = 50;
+const aiAtOnce = 3;
+
 export async function createApp(db: Kysely<unknown>, model?: Model) {
   const options = {
     database: { db, type: "postgres" },
@@ -76,6 +79,8 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
     where doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
   `.execute(db);
   const auth = betterAuth(options);
+  const asked = new Map<string, number[]>();
+  const busy = new Set<string>();
 
   return new Hono()
     .use("/api/*", cors({ origin: "*", exposeHeaders: ["set-auth-token"] }))
@@ -109,9 +114,16 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
       const messages =
         typeof body === "object" && body !== null && "messages" in body && body.messages;
       if (!isChat(messages)) return c.body(null, 400);
-      const answer = await model(messages.map((m) => ({ role: m.role, content: m.content }))).catch(
-        () => undefined,
-      );
+      const user = session.user.id;
+      const now = Date.now();
+      const today = (asked.get(user) ?? []).filter((at) => at > now - 24 * 60 * 60_000);
+      if (busy.has(user) || busy.size >= aiAtOnce || today.length >= aiPerDay)
+        return c.body(null, 429);
+      asked.set(user, [...today, now]);
+      busy.add(user);
+      const answer = await model(messages.map((m) => ({ role: m.role, content: m.content })))
+        .catch(() => undefined)
+        .finally(() => busy.delete(user));
       return answer === undefined ? c.body(null, 502) : c.json({ content: answer });
     })
     .post("/api/products/:id", async (c) => {
