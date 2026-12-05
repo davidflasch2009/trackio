@@ -21,6 +21,7 @@ test("settingsOf falls back to auto theme, the first accent, only the macros and
     units: metric,
     meals: [{ id: "breakfast" }, { id: "lunch" }, { id: "dinner" }, { id: "snacks" }],
     urineCheck: false,
+    checkinDay: 0,
   };
   expect(settingsOf([])).toEqual(fallback);
   const old = { kind: "settings", theme: "dark", accent: "#ff375f" };
@@ -31,6 +32,7 @@ test("settingsOf falls back to auto theme, the first accent, only the macros and
     units: metric,
     meals: fallback.meals,
     urineCheck: false,
+    checkinDay: 0,
   });
   const partial = { ...old, units: { weight: "lb" } };
   // @ts-expect-error a doc from a version that knew fewer dimensions

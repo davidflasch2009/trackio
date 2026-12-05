@@ -14,6 +14,7 @@ export type Settings = {
   units: Units;
   meals: Meal[];
   urineCheck: boolean;
+  checkinDay: number;
 };
 export type Meal = { id: string; name?: string; removed?: true };
 
@@ -35,6 +36,7 @@ export const settingsOf = (docs: Doc<Data>[]): Settings => {
     nutrients: hiddenOf(saved),
     meals: builtIn.map((id) => ({ id })),
     urineCheck: false,
+    checkinDay: 0,
     ...saved,
     units: { ...metric, ...saved?.units },
   };
