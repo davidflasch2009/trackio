@@ -69,6 +69,18 @@ import {
   type Health,
 } from "@trackio/core/health";
 import {
+  bloodTests,
+  findMarkers,
+  flagOf,
+  history,
+  markerName,
+  parseDay,
+  unitsOf,
+  type BloodTest,
+  type MarkerId,
+  type Result,
+} from "@trackio/core/blood";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -176,6 +188,9 @@ type Panel =
   | "nutrients"
   | "nutrientInfo"
   | "health"
+  | "blood"
+  | { blood: string }
+  | { marker: MarkerId }
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -205,7 +220,11 @@ function App() {
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
-  const open = panel && typeof panel === "object" ? panel : undefined;
+  const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
+  const bloodDoc =
+    panel && typeof panel === "object" && "blood" in panel
+      ? bloodTests(docs).find((doc) => doc.id === panel.blood)
+      : undefined;
   const weight = weekTrend(docs, day);
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
@@ -452,6 +471,13 @@ function App() {
           </button>
           <button
             className="grid size-10 place-items-center rounded-full bg-surface text-dim"
+            aria-label={t("blood.title")}
+            onClick={() => setPanel("blood")}
+          >
+            <Icon d="M12 3.5s6 6.4 6 10.8a6 6 0 0 1-12 0c0-4.4 6-10.8 6-10.8Z" />
+          </button>
+          <button
+            className="grid size-10 place-items-center rounded-full bg-surface text-dim"
             aria-label={t("settings.title")}
             onClick={() => setPanel("settings")}
           >
@@ -668,6 +694,31 @@ function App() {
       {panel === "health" && (
         <Sheet title={t("health.title")} onClose={close}>
           <HealthForm key={day} health={health} units={units} />
+        </Sheet>
+      )}
+      {panel === "blood" && (
+        <Sheet title={t("blood.title")} onClose={close}>
+          <BloodTests docs={docs} today={today} onOpen={(blood) => setPanel({ blood })} />
+        </Sheet>
+      )}
+      {bloodDoc && (
+        <Sheet
+          title={longDate(bloodDoc.data.day)}
+          back={t("blood.title")}
+          onClose={() => setPanel("blood")}
+        >
+          <BloodForm
+            key={bloodDoc.id}
+            doc={bloodDoc}
+            units={units}
+            onMarker={(marker) => setPanel({ marker })}
+            onDeleted={() => setPanel("blood")}
+          />
+        </Sheet>
+      )}
+      {panel && typeof panel === "object" && "marker" in panel && (
+        <Sheet title={markerName(language, panel.marker)} onClose={() => setPanel("blood")}>
+          <MarkerHistory docs={docs} marker={panel.marker} />
         </Sheet>
       )}
       {open?.step === "list" && (
@@ -996,6 +1047,227 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
         />
       </div>
     </>
+  );
+}
+
+const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
+const amount = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function BloodTests({
+  docs,
+  today,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  onOpen: (id: string) => void;
+}) {
+  const tests = bloodTests(docs);
+  return (
+    <>
+      <button
+        className={primary}
+        onClick={() => {
+          const id = `blood:${newId()}`;
+          void store.put({ kind: "blood", day: today, results: [] }, id);
+          onOpen(id);
+        }}
+      >
+        + {t("blood.new")}
+      </button>
+      {tests.length ? (
+        <ul className="mt-6">
+          {tests.map(({ id, data }) => {
+            const flagged = data.results.filter((r) => flagOf(r)).length;
+            return (
+              <li key={id}>
+                <button
+                  className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+                  onClick={() => onOpen(id)}
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    {longDate(data.day)}
+                    {data.lab && <span className="text-dim"> · {data.lab}</span>}
+                  </span>
+                  <span className={`shrink-0 ${flagged ? "text-danger" : "text-dim"}`}>
+                    {flagged
+                      ? t("blood.flagged", { count: flagged })
+                      : t("blood.count", { count: data.results.length })}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-6 text-dim">{t("blood.empty")}</p>
+      )}
+    </>
+  );
+}
+
+function BloodForm({
+  doc,
+  units,
+  onMarker,
+  onDeleted,
+}: {
+  doc: Doc<BloodTest>;
+  units: Units;
+  onMarker: (marker: MarkerId) => void;
+  onDeleted: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const test = doc.data;
+  const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
+  const patch = (i: number, change: Partial<Result>) =>
+    put({ results: test.results.map((r, j) => (j === i ? { ...r, ...change } : r)) });
+  const found = findMarkers(query, language).filter((id) =>
+    test.results.every((r) => r.marker !== id),
+  );
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <TextField
+          label={t("blood.day")}
+          value={test.day}
+          parse={parseDay}
+          onChange={(day) => day && put({ day })}
+        />
+        <TextField
+          label={t("blood.lab")}
+          value={test.lab}
+          parse={(text) => text.trim()}
+          onChange={(lab) => put({ lab })}
+        />
+      </div>
+      <ul className="mt-6">
+        {test.results.map((r, i) => {
+          const flag = flagOf(r);
+          const name = markerName(language, r.marker);
+          return (
+            <li key={r.marker} className="border-b border-line py-3">
+              <div className="flex items-center gap-2">
+                <button
+                  className="min-w-0 flex-1 truncate text-left font-semibold"
+                  onClick={() => onMarker(r.marker)}
+                >
+                  {name}
+                </button>
+                {flag && <span className="text-caption text-danger">{t(`blood.${flag}`)}</span>}
+                <button
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  aria-label={t("blood.remove", { marker: name })}
+                  onClick={() => put({ results: test.results.filter((_, j) => j !== i) })}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </div>
+              <div className="mt-1 grid grid-cols-3 gap-2">
+                <NumberField
+                  label={t("blood.value")}
+                  units={units}
+                  value={r.value}
+                  onChange={(value) => patch(i, { value })}
+                />
+                <NumberField
+                  label={t("blood.from")}
+                  units={units}
+                  value={r.low}
+                  onChange={(low) => patch(i, { low })}
+                />
+                <NumberField
+                  label={t("blood.to")}
+                  units={units}
+                  value={r.high}
+                  onChange={(high) => patch(i, { high })}
+                />
+              </div>
+              {unitsOf(r.marker).length > 1 ? (
+                <div className="mt-2">
+                  <Segmented
+                    options={unitsOf(r.marker).map(([unit]) => unit)}
+                    value={r.unit}
+                    label={(unit) => unit}
+                    onPick={(unit) => patch(i, { unit })}
+                  />
+                </div>
+              ) : (
+                <p className="mt-2 text-caption text-dim">{r.unit}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <input
+        type="search"
+        className={`mt-6 ${field}`}
+        aria-label={t("blood.add")}
+        placeholder={t("blood.add")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {found.length > 0 && (
+        <ul className="mt-2">
+          {found.map((id) => (
+            <li key={id}>
+              <button
+                className="w-full border-b border-line py-3 text-left"
+                onClick={() => {
+                  put({ results: [...test.results, { marker: id, unit: unitsOf(id)[0]![0] }] });
+                  setQuery("");
+                }}
+              >
+                {markerName(language, id)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        className="mt-8 rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+        onClick={() => {
+          void store.remove(doc);
+          onDeleted();
+        }}
+      >
+        {t("blood.delete")}
+      </button>
+    </>
+  );
+}
+
+function MarkerHistory({ docs, marker }: { docs: Doc<Data>[]; marker: MarkerId }) {
+  const { lo, hi, points } = history(docs, marker);
+  const unit = unitsOf(marker)[0]![0];
+  return points.length ? (
+    <>
+      <div className="relative mt-2 mr-14 h-40 border-y border-line">
+        <span className="absolute -top-2.5 -right-14 text-caption text-dim">{amount(hi)}</span>
+        <span className="absolute -right-14 -bottom-2.5 text-caption text-dim">{amount(lo)}</span>
+        <Line points={points} />
+        {points.map((p) => (
+          <i
+            key={p.day}
+            className={`absolute size-2 -translate-1/2 rounded-full ${p.flag ? "bg-danger" : "bg-accent"}`}
+            style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }}
+          />
+        ))}
+      </div>
+      <ul className="mt-6">
+        {points.toReversed().map((p) => (
+          <li key={p.day} className="flex items-baseline gap-3 border-b border-line py-3">
+            <span className="flex-1">{longDate(p.day)}</span>
+            {p.flag && <span className="text-caption text-danger">{t(`blood.${p.flag}`)}</span>}
+            <span className="select-text">
+              {amount(p.value)} {unit}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  ) : (
+    <p className="text-dim">{t("blood.empty")}</p>
   );
 }
 

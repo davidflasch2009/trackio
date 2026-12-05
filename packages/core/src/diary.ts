@@ -1,3 +1,4 @@
+import type { BloodTest } from "./blood.ts";
 import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Health } from "./health.ts";
@@ -41,7 +42,7 @@ export type Entry =
       stomach?: (typeof stomachs)[number];
     };
 export type Product = { kind: "product"; food: Food };
-export type Data = Entry | Product | Settings | Profile | Health;
+export type Data = Entry | Product | Settings | Profile | Health | BloodTest;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
