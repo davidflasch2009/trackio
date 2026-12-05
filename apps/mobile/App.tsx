@@ -111,7 +111,7 @@ import {
   type Result,
 } from "@trackio/core/blood";
 import {
-  dueOn,
+  dueSupplements,
   fromSupplements,
   intakeId,
   intakesOf,
@@ -320,6 +320,7 @@ function Day() {
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
   const health = healthOn(docs, day);
+  const supplements = dueSupplements(docs, day);
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
@@ -361,17 +362,8 @@ function Day() {
       >
         <View>
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-            <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
-              <Icon
-                c={c.dim}
-                d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
-              />
-            </Round>
             <Round label={t("blood.title")} c={c} onPress={() => setPanel("blood")}>
-              <Icon c={c.dim} d="M12 3.5s6 6.4 6 10.8a6 6 0 0 1-12 0c0-4.4 6-10.8 6-10.8Z" />
-            </Round>
-            <Round label={t("supp.title")} c={c} onPress={() => setPanel("supplements")}>
-              <Icon c={c.dim} d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7ZM7 10l7 7" />
+              <Icon c={c.dim} d="M8.5 3h7M10 3v15a2 2 0 0 0 4 0V3M10 12h4" />
             </Round>
             <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
               <Icon
@@ -391,7 +383,44 @@ function Day() {
           >
             {weekday(day)}
           </Text>
-          <Text style={[font("title"), dim]}>{date(day)}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
+            <Tap
+              accessibilityLabel={`${date(day)}, ${t("day.calendar")}`}
+              onPress={() => setPanel("calendar")}
+              style={{ flexDirection: "row", alignItems: "center", gap: 8, marginRight: "auto" }}
+            >
+              <Text style={[font("title"), dim]}>{date(day)}</Text>
+              <Icon
+                c={c.dim}
+                d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+              />
+            </Tap>
+            {day !== today && (
+              <Tap
+                onPress={() => setDay(today)}
+                style={{
+                  height: 40,
+                  justifyContent: "center",
+                  paddingHorizontal: 16,
+                  borderRadius: 20,
+                  backgroundColor: c.surface,
+                }}
+              >
+                <Text style={[font("body"), ink, { fontWeight: "600" }]}>{t("day.today")}</Text>
+              </Tap>
+            )}
+            <Round label={t("day.previous")} c={c} onPress={() => setDay((d) => shiftDay(d, -1))}>
+              <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+            </Round>
+            <Round
+              label={t("day.next")}
+              c={c}
+              disabled={day === today}
+              onPress={() => setDay((d) => shiftDay(d, 1))}
+            >
+              <Icon c={c.dim} d="M9 5l7 7-7 7" />
+            </Round>
+          </View>
           {pending && (
             <View
               style={{
@@ -622,6 +651,20 @@ function Day() {
             </Text>
           </Tap>
           <Plus label={t("health.log")} c={c} onPress={() => setPanel("health")} />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+          <Tap style={{ flex: 1 }} onPress={() => setPanel("supplements")}>
+            <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("supp.title")}</Text>
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {supplements.length
+                ? t("supp.taken", {
+                    taken: supplements.filter((s) => s.taken).length,
+                    count: supplements.length,
+                  })
+                : t("supp.none")}
+            </Text>
+          </Tap>
+          <Plus label={t("supp.log")} c={c} onPress={() => setPanel("supplements")} />
         </View>
       </ScrollView>
 
@@ -2073,17 +2116,15 @@ function Supplements({
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
   const stack = supplementsOf(docs);
-  const taken = (id: string) => docs.find((doc) => doc.id === intakeId(id, day));
-  const due = stack.filter(({ id, data }) => dueOn(data, day) || taken(id));
+  const due = dueSupplements(docs, day);
   const heading = [font("body"), { color: c.dim }];
   return (
     <View style={{ gap: 12 }}>
       <Text style={heading}>{t("supp.today")}</Text>
       {due.length ? (
         <View>
-          {due.map(({ id, data }) => {
+          {due.map(({ id, data, taken: done }) => {
             const left = stockLeft(data, intakesOf(docs, id));
-            const done = taken(id);
             return (
               <Tap
                 key={id}
@@ -3314,10 +3355,14 @@ function Picked({
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <Text style={[font("body"), { color: c.dim, flex: 1 }]}>{t("nutrients.title")}</Text>
         <Tap accessibilityLabel={t("nutrients.info")} onPress={onInfo} style={{ padding: 10 }}>
-          <Icon c={c.dim} d="M12 16v-4M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+          <Icon c={c.dim} d="M6 20V10M12 20V4M18 20v-6" />
         </Tap>
         <Tap accessibilityLabel={t("nutrients.pick")} onPress={onPick} style={{ padding: 10 }}>
-          <Icon c={c.dim} d="M4 7h16M4 12h16M4 17h10" />
+          {settings.nutrients.length ? (
+            <Icon c={c.dim} d="M4 7h16M4 12h16M4 17h10" />
+          ) : (
+            <Text style={[font("body"), { color: c.dim }]}>{t("nutrients.pick")}</Text>
+          )}
         </Tap>
       </View>
       {shownExtras(settings).map((n) => (
@@ -3899,20 +3944,17 @@ function Calendar({
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
-        <Tap
-          accessibilityLabel={t("month.previous")}
-          onPress={() => setMonth(shiftMonth(month, -1))}
-        >
-          <Icon c={c.ink} d="M15 5l-7 7 7 7" />
-        </Tap>
+        <Round label={t("month.previous")} c={c} onPress={() => setMonth(shiftMonth(month, -1))}>
+          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+        </Round>
         <Text
           style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
         >
           {monthName(month)}
         </Text>
-        <Tap accessibilityLabel={t("month.next")} onPress={() => setMonth(shiftMonth(month, 1))}>
-          <Icon c={c.ink} d="M9 5l7 7-7 7" />
-        </Tap>
+        <Round label={t("month.next")} c={c} onPress={() => setMonth(shiftMonth(month, 1))}>
+          <Icon c={c.dim} d="M9 5l7 7-7 7" />
+        </Round>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {grid.slice(0, 7).map((d) => (
@@ -4079,18 +4121,22 @@ const Bar = ({ value, color, c }: { value: number; color: string; c: Palette }) 
 const Round = ({
   label,
   c,
+  disabled,
   onPress,
   children,
 }: {
   label: string;
   c: Palette;
+  disabled?: boolean;
   onPress: () => void;
   children: ReactNode;
 }) => (
   <Tap
     accessibilityLabel={label}
+    disabled={disabled}
     onPress={onPress}
     style={{
+      opacity: disabled ? 0.4 : 1,
       width: 40,
       height: 40,
       borderRadius: 20,

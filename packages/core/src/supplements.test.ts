@@ -3,6 +3,7 @@ import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 import {
   dueOn,
+  dueSupplements,
   fromSupplements,
   intakesOf,
   intakeId,
@@ -41,6 +42,22 @@ test("dueOn follows the active period and the interval from its start", () => {
   const weekly = { ...d3, every: 7 } as const;
   expect(dueOn(weekly, "2026-12-08")).toBe(true);
   expect(dueOn(weekly, "2026-12-09")).toBe(false);
+});
+
+test("dueSupplements lists what is due on a day and what was taken although not due", () => {
+  const docs: Doc<Data>[] = [
+    { id: "d3", updatedAt: 1, data: d3 },
+    { id: "weekly", updatedAt: 1, data: { ...d3, name: "Weekly", every: 7 } },
+    { ...intake("2026-12-02", 1), id: intakeId("weekly", "2026-12-02") },
+    intake("2026-12-03", 1),
+  ];
+  const due = (day: string) => dueSupplements(docs, day).map((s) => [s.id, !!s.taken]);
+  expect(due("2026-12-02")).toEqual([
+    ["d3", false],
+    ["weekly", true],
+  ]);
+  expect(due("2026-12-03")).toEqual([["d3", true]]);
+  expect(due("2026-11-25")).toEqual([]);
 });
 
 test("pause ends the active period on a day, resume starts a new one and keeps the old ones", () => {
