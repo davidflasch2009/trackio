@@ -8,8 +8,19 @@ import { fromUnit, type Units } from "./units.ts";
 export type Food = { name: string; per100g: Nutrients; source?: string };
 export const urineAmounts = ["little", "normal", "much"] as const;
 export const urineColors = ["clear", "yellow", "dark"] as const;
+export const consistencies = ["hard", "normal", "soft"] as const;
+export const bristols = [1, 2, 3, 4, 5, 6, 7] as const;
+export const stomachs = ["empty", "normal", "full", "bloated"] as const;
 
+export type Bowel = {
+  day: string;
+  kind: "bowel";
+  time: string;
+  consistency: (typeof consistencies)[number];
+  bristol?: (typeof bristols)[number];
+};
 export type Entry =
+  | Bowel
   | { day: string; kind: "water"; ml: number; time?: string }
   | {
       day: string;
@@ -26,6 +37,7 @@ export type Entry =
       time?: string;
       fasted?: boolean;
       bowel?: "before" | "after";
+      stomach?: (typeof stomachs)[number];
     };
 export type Product = { kind: "product"; food: Food };
 export type Data = Entry | Product | Settings | Profile;
@@ -43,6 +55,12 @@ export const parseClock = (text: string) => {
   const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
   return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
 };
+
+export const consistencyOf = (bristol: (typeof bristols)[number]) =>
+  bristol <= 2 ? "hard" : bristol <= 5 ? "normal" : "soft";
+
+export const bowelsOn = (docs: Doc<Data>[], day: string) =>
+  onDay(docs, day, "bowel").sort((a, b) => a.data.time.localeCompare(b.data.time));
 
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);

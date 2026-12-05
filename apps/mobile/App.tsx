@@ -24,6 +24,10 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
   clockOf,
+  bowelsOn,
+  bristols,
+  consistencies,
+  consistencyOf,
   dayOf,
   monthGrid,
   nutrientsOf,
@@ -36,10 +40,12 @@ import {
   shiftDay,
   shiftMonth,
   timeline,
+  stomachs,
   total,
   urineAmounts,
   urineColors,
   waterMl,
+  type Bowel,
   type Data,
   type EntryDoc,
   type Food,
@@ -151,6 +157,7 @@ type Panel =
   | "settings"
   | "weight"
   | "water"
+  | "digestion"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -185,6 +192,8 @@ function Day() {
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = weekTrend(docs, day);
+  const bowels = bowelsOn(docs, day);
+  const lastBowel = bowels.at(-1)?.data;
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -415,6 +424,18 @@ function Day() {
             </View>
           </View>
         </View>
+
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setPanel("digestion")}>
+            <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("bowel.title")}</Text>
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {lastBowel
+                ? `${t("bowel.count", { count: bowels.length, time: lastBowel.time })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                : t("bowel.none")}
+            </Text>
+          </Pressable>
+          <Plus label={t("bowel.log")} c={c} onPress={() => setPanel("digestion")} />
+        </View>
       </ScrollView>
 
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
@@ -586,6 +607,9 @@ function Day() {
       </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
         <Water docs={docs} day={day} settings={settings} c={c} />
+      </Sheet>
+      <Sheet open={panel === "digestion"} title={t("bowel.title")} c={c} onClose={close}>
+        <Digestion docs={docs} day={day} c={c} />
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -1159,6 +1183,130 @@ function Water({
   );
 }
 
+const Chip = ({
+  label,
+  pressed,
+  c,
+  onPress,
+}: {
+  label: string;
+  pressed: boolean;
+  c: Palette;
+  onPress: () => void;
+}) => (
+  <Pressable
+    accessibilityRole="switch"
+    accessibilityState={{ checked: pressed }}
+    onPress={onPress}
+    style={{
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: pressed ? c.ink : c.surface,
+    }}
+  >
+    <Text style={[font("caption"), { color: pressed ? c.bg : c.dim }]}>{label}</Text>
+  </Pressable>
+);
+
+function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
+  const [time, setTime] = useState(() => clockOf(new Date()));
+  const [consistency, setConsistency] = useState<Bowel["consistency"]>("normal");
+  const [bristol, setBristol] = useState<Bowel["bristol"]>();
+  const at = parseClock(time);
+  const caption = [font("caption"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={caption}>{t("bowel.time")}</Text>
+      <TextInput
+        accessibilityLabel={t("bowel.time")}
+        keyboardType="numbers-and-punctuation"
+        value={time}
+        onChangeText={setTime}
+        style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
+      />
+      <Text style={caption}>{t("bowel.consistency")}</Text>
+      <Segmented
+        options={consistencies}
+        value={consistency}
+        label={(value) => t(`bowel.${value}`)}
+        onPick={(value) => {
+          setConsistency(value);
+          setBristol(undefined);
+        }}
+        c={c}
+      />
+      <Text style={caption}>{t("bowel.bristol")}</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {bristols.map((b) => (
+          <Pressable
+            key={b}
+            accessibilityLabel={t("bowel.bristolType", { type: b })}
+            accessibilityState={{ selected: bristol === b }}
+            onPress={() => {
+              setBristol(bristol === b ? undefined : b);
+              setConsistency(consistencyOf(b));
+            }}
+            style={{
+              flex: 1,
+              aspectRatio: 1,
+              borderRadius: 999,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: bristol === b ? c.ink : c.surface,
+            }}
+          >
+            <Text style={[font("body"), { color: bristol === b ? c.bg : c.dim }]}>{b}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Button
+        label={t("bowel.log")}
+        c={c}
+        disabled={!at}
+        onPress={() => {
+          if (!at) return;
+          void store.put({
+            day,
+            kind: "bowel",
+            time: at,
+            consistency,
+            ...(bristol && { bristol }),
+          });
+          setBristol(undefined);
+        }}
+      />
+      <View>
+        {bowelsOn(docs, day).map((doc) => (
+          <View
+            key={doc.id}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+            }}
+          >
+            <Text style={[font("body"), { color: c.dim, width: 56 }]}>{doc.data.time}</Text>
+            <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+              {t(`bowel.${doc.data.consistency}`)}
+              {doc.data.bristol && ` · ${t("bowel.bristolType", { type: doc.data.bristol })}`}
+            </Text>
+            <Pressable
+              accessibilityLabel={t("bowel.remove", { time: doc.data.time })}
+              onPress={() => void store.remove(doc)}
+              style={{ padding: 10 }}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+            </Pressable>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function Entries({
   docs,
   units,
@@ -1487,6 +1635,7 @@ function Weight({
   const [time, setTime] = useState(() => entry?.data.time ?? clockOf(new Date()));
   const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
   const [bowel, setBowel] = useState(entry?.data.bowel);
+  const [stomach, setStomach] = useState(entry?.data.stomach);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const value = parseAmount(text);
   const at = parseClock(time);
@@ -1499,23 +1648,11 @@ function Weight({
           time: at,
           ...(fasted && { fasted }),
           ...(bowel && { bowel }),
+          ...(stomach && { stomach }),
         }
       : undefined;
   const chip = (key: Key, pressed: boolean, onPress: () => void) => (
-    <Pressable
-      key={key}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: pressed }}
-      onPress={onPress}
-      style={{
-        borderRadius: 999,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        backgroundColor: pressed ? c.ink : c.surface,
-      }}
-    >
-      <Text style={[font("caption"), { color: pressed ? c.bg : c.dim }]}>{t(key)}</Text>
-    </Pressable>
+    <Chip key={key} label={t(key)} pressed={pressed} c={c} onPress={onPress} />
   );
   const shown = chart(weighIns(docs), day, range[1], units);
   const latest = latestWeight(docs, day);
@@ -1554,6 +1691,12 @@ function Weight({
         )}
       </View>
       <Text style={label}>{t("weight.flags")}</Text>
+      <Text style={label}>{t("stomach.title")}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {stomachs.map((s) =>
+          chip(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+        )}
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button
           label={t("food.save")}

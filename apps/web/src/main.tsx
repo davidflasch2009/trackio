@@ -10,6 +10,10 @@ import {
 import { createRoot } from "react-dom/client";
 import {
   clockOf,
+  bowelsOn,
+  bristols,
+  consistencies,
+  consistencyOf,
   dayOf,
   monthGrid,
   nutrientsOf,
@@ -22,10 +26,12 @@ import {
   shiftDay,
   shiftMonth,
   timeline,
+  stomachs,
   total,
   urineAmounts,
   urineColors,
   waterMl,
+  type Bowel,
   type Data,
   type EntryDoc,
   type Food,
@@ -151,6 +157,7 @@ type Panel =
   | "settings"
   | "weight"
   | "water"
+  | "digestion"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -176,6 +183,8 @@ function App() {
   const shownMeals = settings.meals.filter((m) => !m.removed);
   const open = panel && typeof panel === "object" ? panel : undefined;
   const weight = weekTrend(docs, day);
+  const bowels = bowelsOn(docs, day);
+  const lastBowel = bowels.at(-1)?.data;
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
@@ -359,6 +368,23 @@ function App() {
                 />
               ))}
             </div>
+          </div>
+          <div className="col-span-2 flex min-w-0 items-end gap-2 wide:col-span-1">
+            <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("digestion")}>
+              <h3 className="mb-1 text-dim">{t("bowel.title")}</h3>
+              <p className="truncate">
+                {lastBowel
+                  ? `${t("bowel.count", { count: bowels.length, time: lastBowel.time })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                  : t("bowel.none")}
+              </p>
+            </button>
+            <button
+              className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
+              aria-label={t("bowel.log")}
+              onClick={() => setPanel("digestion")}
+            >
+              +
+            </button>
           </div>
         </footer>
       </div>
@@ -568,6 +594,11 @@ function App() {
           <Water docs={docs} day={day} settings={settings} />
         </Sheet>
       )}
+      {panel === "digestion" && (
+        <Sheet title={t("bowel.title")} onClose={close}>
+          <Digestion docs={docs} day={day} />
+        </Sheet>
+      )}
       {open?.step === "list" && (
         <Sheet title={nameOf(open.meal)} back={weekday(day)} onClose={close}>
           {inMeal(open.meal).length ? (
@@ -696,6 +727,94 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
           </button>
         </>
       )}
+    </>
+  );
+}
+
+const chip =
+  "rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg";
+
+function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+  const [time, setTime] = useState(() => clockOf(new Date()));
+  const [consistency, setConsistency] = useState<Bowel["consistency"]>("normal");
+  const [bristol, setBristol] = useState<Bowel["bristol"]>();
+  const at = parseClock(time);
+  return (
+    <>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!at) return;
+          void store.put({
+            day,
+            kind: "bowel",
+            time: at,
+            consistency,
+            ...(bristol && { bristol }),
+          });
+          setBristol(undefined);
+        }}
+      >
+        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+          {t("bowel.time")}
+          <input
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!at}
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <p className="mt-2 text-caption text-dim">{t("bowel.consistency")}</p>
+        <Segmented
+          options={consistencies}
+          value={consistency}
+          label={(c) => t(`bowel.${c}`)}
+          onPick={(c) => {
+            setConsistency(c);
+            setBristol(undefined);
+          }}
+        />
+        <p className="mt-2 text-caption text-dim">{t("bowel.bristol")}</p>
+        <div className="grid grid-cols-7 gap-2">
+          {bristols.map((b) => (
+            <button
+              key={b}
+              type="button"
+              className={`${chip} aspect-square px-0 text-body`}
+              aria-label={t("bowel.bristolType", { type: b })}
+              aria-pressed={bristol === b}
+              onClick={() => {
+                setBristol(bristol === b ? undefined : b);
+                setConsistency(consistencyOf(b));
+              }}
+            >
+              {b}
+            </button>
+          ))}
+        </div>
+        <button className={`mt-3 self-start ${primary}`} disabled={!at}>
+          {t("bowel.log")}
+        </button>
+      </form>
+      <ul className="mt-6">
+        {bowelsOn(docs, day).map((doc) => (
+          <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
+            <span className="w-14 shrink-0 text-dim tabular-nums select-text">{doc.data.time}</span>
+            <span className="min-w-0 flex-1 truncate select-text">
+              {t(`bowel.${doc.data.consistency}`)}
+              {doc.data.bristol && ` · ${t("bowel.bristolType", { type: doc.data.bristol })}`}
+            </span>
+            <button
+              className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+              aria-label={t("bowel.remove", { time: doc.data.time })}
+              onClick={() => void store.remove(doc)}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -1063,6 +1182,7 @@ function Weight({
   const [time, setTime] = useState(() => entry?.data.time ?? clockOf(new Date()));
   const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
   const [bowel, setBowel] = useState(entry?.data.bowel);
+  const [stomach, setStomach] = useState(entry?.data.stomach);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const value = parseAmount(text);
   const at = parseClock(time);
@@ -1075,16 +1195,11 @@ function Weight({
           time: at,
           ...(fasted && { fasted }),
           ...(bowel && { bowel }),
+          ...(stomach && { stomach }),
         }
       : undefined;
-  const chip = (key: Key, pressed: boolean, onClick: () => void) => (
-    <button
-      key={key}
-      type="button"
-      className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
-      aria-pressed={pressed}
-      onClick={onClick}
-    >
+  const toggle = (key: Key, pressed: boolean, onClick: () => void) => (
+    <button key={key} type="button" className={chip} aria-pressed={pressed} onClick={onClick}>
       {t(key)}
     </button>
   );
@@ -1124,12 +1239,18 @@ function Weight({
           />
         </label>
         <div className="flex w-full flex-wrap gap-2">
-          {chip("weight.fasted", fasted, () => setFasted(!fasted))}
+          {toggle("weight.fasted", fasted, () => setFasted(!fasted))}
           {(["before", "after"] as const).map((b) =>
-            chip(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
+            toggle(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
           )}
         </div>
         <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <span className="mr-1 text-caption text-dim">{t("stomach.title")}</span>
+          {stomachs.map((s) =>
+            toggle(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+          )}
+        </div>
         <button className={primary} disabled={!next || sameWeighIn(entry?.data, next)}>
           {t("food.save")}
         </button>
