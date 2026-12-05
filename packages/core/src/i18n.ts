@@ -304,9 +304,9 @@ const en = {
   "accent.lightness": "Lightness",
   "summary.title": "AI summary",
   "summary.copyHint":
-    "Copy your profile, goals, weight trend and today into any AI chat, so it knows your day without asking.",
+    "Copy your profile, goals, weight trend, today, sleep, digestion, supplements, latest blood test and check-in into any AI chat, so it knows your day without asking.",
   "summary.shareHint":
-    "Share your profile, goals, weight trend and today with any AI chat, so it knows your day without asking.",
+    "Share your profile, goals, weight trend, today, sleep, digestion, supplements, latest blood test and check-in with any AI chat, so it knows your day without asking.",
   "summary.copied": "Copied.",
   "summary.failed": "Copying did not work.",
   "checkin.title": "Weekly check-in",
@@ -672,9 +672,9 @@ const de: Record<Key, Message> = {
   "accent.lightness": "Helligkeit",
   "summary.title": "KI-Zusammenfassung",
   "summary.copyHint":
-    "Kopier Profil, Ziele, Gewichtstrend und den heutigen Tag in einen beliebigen KI-Chat, damit er deinen Tag kennt, ohne nachzufragen.",
+    "Kopier Profil, Ziele, Gewichtstrend, den heutigen Tag, Schlaf, Verdauung, Supplements, das letzte Blutbild und den Check-in in einen beliebigen KI-Chat, damit er deinen Tag kennt, ohne nachzufragen.",
   "summary.shareHint":
-    "Teil Profil, Ziele, Gewichtstrend und den heutigen Tag mit einem beliebigen KI-Chat, damit er deinen Tag kennt, ohne nachzufragen.",
+    "Teil Profil, Ziele, Gewichtstrend, den heutigen Tag, Schlaf, Verdauung, Supplements, das letzte Blutbild und den Check-in mit einem beliebigen KI-Chat, damit er deinen Tag kennt, ohne nachzufragen.",
   "summary.copied": "Kopiert.",
   "summary.failed": "Kopieren hat nicht geklappt.",
   "checkin.title": "Wöchentlicher Check-in",
