@@ -91,3 +91,120 @@ test("summary carries profile, goals, the weight trend and the day's food and wa
   expect(markdown).not.toContain("[object Object]");
   expect(summaryMarkdown(summary([], "2026-12-04", now))).toContain("  - Foods: none\n");
 });
+
+test("summary carries digestion, sleep and health, supplements, the latest blood test and check-in", () => {
+  const docs = [
+    doc("b1", {
+      day: "2026-12-04",
+      kind: "bowel",
+      time: "08:10",
+      consistency: "normal",
+      bristol: 4,
+    }),
+    doc("b2", { day: "2026-12-01", kind: "bowel", time: "09:00", consistency: "hard" }),
+    doc("u1", { day: "2026-12-04", kind: "urine", time: "07:30", amount: "normal", color: "dark" }),
+    doc("health:2026-12-04", {
+      kind: "health",
+      day: "2026-12-04",
+      bed: "23:30",
+      wake: "07:00",
+      rested: 3,
+      status: "cold",
+      symptoms: "sore throat",
+      caffeine: ["08:00"],
+    }),
+    doc("s1", {
+      kind: "supplement",
+      name: "Vitamin D",
+      dose: 1,
+      form: "capsule",
+      timing: "fatty",
+      every: 1,
+      ingredients: [{ name: "D3", amount: 25, unit: "µg", nutrient: "vitaminD" }],
+      periods: [{ from: "2026-11-01" }],
+    }),
+    doc("s2", {
+      kind: "supplement",
+      name: "Iron",
+      dose: 1,
+      form: "tablet",
+      timing: "any",
+      every: 2,
+      ingredients: [],
+      periods: [{ from: "2026-10-01", to: "2026-11-01" }],
+    }),
+    doc("intake:s1:2026-12-04", {
+      kind: "intake",
+      day: "2026-12-04",
+      supplement: "s1",
+      doses: 1,
+      at: 1,
+    }),
+    doc("blood1", {
+      kind: "blood",
+      day: "2026-06-01",
+      results: [{ marker: "ferritin", value: 10, unit: "µg/L", low: 30 }],
+    }),
+    doc("blood2", {
+      kind: "blood",
+      day: "2026-11-20",
+      lab: "Lab X",
+      results: [
+        { marker: "ferritin", value: 25, unit: "µg/L", low: 30, high: 400 },
+        { marker: "ldl", unit: "mg/dL" },
+      ],
+    }),
+    doc("checkin:2026-11-29", {
+      kind: "checkin",
+      day: "2026-11-29",
+      status: "done",
+      scales: { energy: 2, stress: 4 },
+      plan: { travel: "Vienna on Friday" },
+    }),
+    doc("checkin:2026-11-22", {
+      kind: "checkin",
+      day: "2026-11-22",
+      status: "skipped",
+      scales: {},
+      plan: {},
+    }),
+  ];
+  const s = summary(docs, "2026-12-04", now);
+  expect(s.today_context).toMatchObject({
+    bowel_movements: [{ time: "08:10", consistency: "normal", bristol: 4 }],
+    urine: [{ time: "07:30", amount: "normal", color: "dark" }],
+    sleep_and_health: {
+      sleep_hours: 7.5,
+      rested_1_to_5: 3,
+      status: "cold",
+      symptoms: "sore throat",
+      caffeine_at: ["08:00"],
+    },
+  });
+  expect(s.weight_and_digestion_summary).toEqual({ bowel_movements_last_7d: 2 });
+  expect(s.active_supplements?.list).toEqual([
+    {
+      name: "Vitamin D",
+      taken_today_doses: 1,
+      dose: 1,
+      form: "capsule",
+      timing: "fatty",
+      every_days: 1,
+      ingredients: [{ name: "D3", amount: 25, unit: "µg" }],
+    },
+  ]);
+  expect(summaryMarkdown(s)).toContain("- List:\n  - Name: Vitamin D, Taken today doses: 1,");
+  expect(s.latest_blood_test).toEqual({
+    date: "2026-11-20",
+    lab: "Lab X",
+    results: [{ marker: "Ferritin", value: 25, unit: "µg/L", low: 30, high: 400, flag: "low" }],
+  });
+  expect(s.latest_checkin).toEqual({
+    date: "2026-11-29",
+    scales_1_to_5: { energy: 2, stress: 4 },
+    plans: { travel: "Vienna on Friday" },
+  });
+  expect(summaryMarkdown(s)).toContain("## Latest blood test\n\n- Date: 2026-11-20\n");
+  expect(summaryMarkdown(s)).not.toContain("undefined");
+  expect(summary([], "2026-12-04", now)).not.toHaveProperty("latest_blood_test");
+});

@@ -1,8 +1,12 @@
-import { onDay, total, waterMl, type Data } from "./diary.ts";
+import { bloodTests, flagOf, markerName } from "./blood.ts";
+import { checkinsOf } from "./checkin.ts";
+import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf } from "./goals.ts";
+import { healthOn, sleptHours } from "./health.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
+import { intakesOf, periodOn, supplementsOf } from "./supplements.ts";
 import { latestWeight, weekTrend } from "./weight.ts";
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
@@ -18,6 +22,25 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const trend = weekTrend(docs, day);
   const before =
     trend.kg !== undefined && trend.delta !== undefined ? trend.kg - trend.delta : undefined;
+  const bowelsWeek = Array.from({ length: 7 }, (_, i) => bowelsOn(docs, shiftDay(day, -i))).flat();
+  const health = healthOn(docs, day);
+  const sleep = health.sleepHours ?? sleptHours(health);
+  const healthToday = {
+    sleep_hours: sleep === undefined ? undefined : round(sleep, 1),
+    sleep_score: health.sleepScore,
+    rested_1_to_5: health.rested,
+    steps: health.steps,
+    status: health.status,
+    symptoms: health.symptoms,
+    medication: health.medication,
+    caffeine_at: health.caffeine?.length ? health.caffeine : undefined,
+  };
+  const supplements = supplementsOf(docs);
+  const active = supplements.filter(({ data }) => periodOn(data, day));
+  const blood = bloodTests(docs).find(({ data }) => data.day <= day)?.data;
+  const checkin = checkinsOf(docs)
+    .reverse()
+    .find((c) => c.status === "done" && c.day <= day);
   return {
     export_meta: { app: "Trackio", schema_version: "1.0.0", generated_at: now.toISOString() },
     user_baseline_profile: {
@@ -34,13 +57,13 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         water_ml: round(goals.waterMl),
       },
     },
-    ...(latest && {
+    ...((latest || bowelsWeek.length > 0) && {
       weight_and_digestion_summary: {
-        latest_weight_kg: round(latest.kg, 2),
-        latest_weight_date: latest.day,
+        ...(latest && { latest_weight_kg: round(latest.kg, 2), latest_weight_date: latest.day }),
         ...(trend.kg !== undefined && { rolling_7d_avg_kg: round(trend.kg, 2) }),
         ...(before !== undefined && { previous_7d_avg_kg: round(before, 2) }),
         ...(trend.delta !== undefined && { weekly_delta_kg: round(trend.delta, 2) }),
+        ...(bowelsWeek.length > 0 && { bowel_movements_last_7d: bowelsWeek.length }),
       },
     }),
     today_context: {
@@ -60,11 +83,69 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         })),
       },
       water_ml: round(waterMl(onDay(docs, day, "water"))),
+      ...(bowelsOn(docs, day).length > 0 && {
+        bowel_movements: bowelsOn(docs, day).map(({ data }) => ({
+          time: data.time,
+          consistency: data.consistency,
+          bristol: data.bristol,
+        })),
+      }),
+      ...(onDay(docs, day, "urine").length > 0 && {
+        urine: onDay(docs, day, "urine")
+          .map(({ data }) => ({ time: data.time, amount: data.amount, color: data.color }))
+          .sort((a, b) => a.time.localeCompare(b.time)),
+      }),
+      ...(Object.values(healthToday).some((v) => v !== undefined) && {
+        sleep_and_health: healthToday,
+      }),
     },
+    ...(active.length > 0 && {
+      active_supplements: {
+        list: active.map(({ id, data }) => ({
+          name: data.name,
+          taken_today_doses: intakesOf(docs, id).find((i) => i.day === day)?.doses ?? 0,
+          dose: data.dose,
+          form: data.form,
+          timing: data.timing,
+          every_days: data.every,
+          ingredients: data.ingredients.map(({ name, amount, unit }) => ({ name, amount, unit })),
+        })),
+      },
+    }),
+    ...(blood && {
+      latest_blood_test: {
+        date: blood.day,
+        ...(blood.lab && { lab: blood.lab }),
+        results: blood.results.flatMap((r) =>
+          r.value === undefined
+            ? []
+            : [
+                {
+                  marker: markerName("en", r.marker),
+                  value: r.value,
+                  unit: r.unit,
+                  low: r.low,
+                  high: r.high,
+                  flag: flagOf(r),
+                },
+              ],
+        ),
+      },
+    }),
+    ...(checkin && {
+      latest_checkin: {
+        date: checkin.day,
+        scales_1_to_5: checkin.scales,
+        plans: checkin.plan,
+      },
+    }),
   };
 };
 
-type Value = string | number | Value[] | { [key: string]: Value };
+type Value = string | number | undefined | Value[] | { [key: string]: Value };
+
+const entries = (value: { [key: string]: Value }) =>
+  Object.entries(value).filter(([, item]) => item !== undefined && item !== "");
 
 const label = (key: string) => key.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
 
@@ -72,13 +153,13 @@ const inline = (value: Value): string =>
   Array.isArray(value)
     ? value.map(inline).join(", ")
     : typeof value === "object"
-      ? Object.entries(value)
+      ? entries(value)
           .map(([key, item]) => `${label(key)}: ${inline(item)}`)
           .join(", ")
       : String(value);
 
 const lines = (value: { [key: string]: Value }, indent: string): string =>
-  Object.entries(value)
+  entries(value)
     .map(([key, item]) =>
       Array.isArray(item) && item.length === 0
         ? `${indent}- ${label(key)}: none`
