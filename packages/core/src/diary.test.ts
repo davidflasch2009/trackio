@@ -1,13 +1,19 @@
 import { expect, test } from "vite-plus/test";
 import {
+  bowelsOn,
+  clockOf,
+  consistencyOf,
   dayOf,
   monthGrid,
   onDay,
   parseAmount,
+  parseClock,
+  foodInput,
   parseFood,
   recentFoods,
   shiftDay,
   shiftMonth,
+  timeline,
   total,
   waterMl,
   weekOf,
@@ -20,6 +26,65 @@ import { metric } from "./units.ts";
 test("dayOf uses the local calendar day, zero-padded", () => {
   expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   expect(dayOf(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31");
+});
+
+test("clockOf is the zero-padded local time; timeline sorts a day's drinks and urine checks by time, old drinks without one first", () => {
+  expect(clockOf(new Date(2026, 0, 5, 7, 3))).toBe("07:03");
+  const day = "2026-12-01";
+  const entries: Doc<Data>[] = [
+    { id: "late", updatedAt: 1, data: { day, kind: "water", ml: 250, time: "22:15" } },
+    {
+      id: "check",
+      updatedAt: 2,
+      data: { day, kind: "urine", time: "08:00", amount: "little", color: "dark" },
+    },
+    { id: "old", updatedAt: 3, data: { day, kind: "water", ml: 250 } },
+    {
+      id: "other",
+      updatedAt: 4,
+      data: { day: "2026-12-02", kind: "water", ml: 250, time: "01:00" },
+    },
+    { id: "noon", updatedAt: 5, data: { day, kind: "water", ml: 500, time: "12:30" } },
+  ];
+  expect(timeline(entries, day).map((d) => d.id)).toEqual(["old", "check", "noon", "late"]);
+});
+
+test("parseClock reads typed times and rejects impossible ones", () => {
+  expect(["7:05", "07.05", " 0705 ", "705"].map(parseClock)).toEqual([
+    "07:05",
+    "07:05",
+    "07:05",
+    "07:05",
+  ]);
+  expect(parseClock("23:59")).toBe("23:59");
+  expect(["24:00", "7:60", "7", "", "ab:cd", "12345"].map(parseClock)).toEqual(
+    Array(6).fill(undefined),
+  );
+});
+
+const bowel = (id: string, day: string, time: string): Doc<Data> => ({
+  id,
+  updatedAt: 1,
+  data: { day, kind: "bowel", time, consistency: "normal" },
+});
+
+test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft; bowelsOn sorts a day by time", () => {
+  expect(([1, 2, 3, 4, 5, 6, 7] as const).map(consistencyOf)).toEqual([
+    "hard",
+    "hard",
+    "normal",
+    "normal",
+    "normal",
+    "soft",
+    "soft",
+  ]);
+  const day = "2026-12-01";
+  const entries = [
+    bowel("b", day, "19:00"),
+    bowel("x", "2026-12-02", "06:00"),
+    bowel("a", day, "07:30"),
+  ];
+  expect(bowelsOn(entries, day).map((d) => d.id)).toEqual(["a", "b"]);
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {
@@ -71,9 +136,10 @@ const docs = [
     kind: "settings",
     theme: "auto",
     accent: "#000000",
-    hidden: [],
+    nutrients: [],
     units: metric,
     meals: [],
+    urineCheck: false,
   }),
 ];
 
@@ -139,4 +205,21 @@ test("parseFood needs a name, reads blank macros as 0, leaves blank extras out, 
   expect(
     parseFood("Tea", { kcal: "1", protein: "", carbs: "", fat: "", iron: "x" }, metric),
   ).toBeUndefined();
+});
+
+test("foodInput fills the new-food form so parseFood gives the same food back, energy in the chosen unit", () => {
+  const food = {
+    name: "Oats",
+    per100g: { kcal: 372, protein: 13.5, carbs: 58.7, fat: 7, fiber: 10 },
+  };
+  expect(foodInput(food, metric)).toEqual({
+    kcal: "372",
+    protein: "13.5",
+    carbs: "58.7",
+    fat: "7",
+    fiber: "10",
+  });
+  const kj = { ...metric, energy: "kJ" } as const;
+  expect(parseFood(food.name, foodInput(food, kj), kj)?.per100g.kcal).toBeCloseTo(372, 1);
+  expect(parseFood(food.name, foodInput(food, metric), metric)).toEqual(food);
 });
