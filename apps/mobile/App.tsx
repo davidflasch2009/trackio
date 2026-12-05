@@ -73,6 +73,7 @@ import {
   aims,
   diets,
   goalsOf,
+  overridesFrom,
   needsOnboarding,
   weeklyKg,
   patterns,
@@ -1355,6 +1356,45 @@ function Goals({
           />
         ))}
       </View>
+      {overridesFrom(docs, day).length > 0 && (
+        <>
+          <Text style={[font("body"), { color: c.dim, marginTop: 32 }]}>{t("change.title")}</Text>
+          {overridesFrom(docs, day).map(({ id, data }) => (
+            <View
+              key={id}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderColor: c.line,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[font("body"), { color: c.ink }]}>
+                  {actionText(
+                    { type: "goal", target: data.target, value: data.value, until: data.until },
+                    settingsOf(docs),
+                    language,
+                  )}
+                </Text>
+                {!!data.reason && (
+                  <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                    {data.reason}
+                  </Text>
+                )}
+              </View>
+              <Button
+                label={t("change.undo")}
+                kind="secondary"
+                c={c}
+                onPress={() => void store.remove({ id })}
+              />
+            </View>
+          ))}
+        </>
+      )}
     </>
   );
 }
@@ -4159,7 +4199,8 @@ function Coach({
                 >
                   <Icon c={c.dim} d="M5 12l5 5L20 7" size={16} />
                   <Text style={[font("body"), { color: c.dim, flexShrink: 1 }]}>
-                    {t("coach.logged")} · {actionText(action, settings, language)}
+                    {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
+                    {actionText(action, settings, language)}
                   </Text>
                 </View>
               ) : (
@@ -4175,8 +4216,10 @@ function Coach({
                   }}
                 >
                   <Text style={body}>
-                    <Text style={{ color: c.accent, fontWeight: "600" }}>{t("coach.log")}</Text> ·{" "}
-                    {actionText(action, settings, language)}
+                    <Text style={{ color: c.accent, fontWeight: "600" }}>
+                      {t(action.type === "goal" ? "coach.apply" : "coach.log")}
+                    </Text>{" "}
+                    · {actionText(action, settings, language)}
                   </Text>
                 </Tap>
               ),

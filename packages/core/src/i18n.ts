@@ -363,6 +363,8 @@ const en = {
   "coach.clear": "Clear chat",
   "coach.log": "Log",
   "coach.logged": "Logged",
+  "coach.apply": "Apply",
+  "coach.applied": "Applied",
   "coach.signIn": "Log in to your account in the profile to use the coach.",
   "coach.busy": "The coach is busy or you reached today's limit. Try again later.",
   "coach.down": "The coach is not reachable right now. Try again later.",
@@ -808,6 +810,8 @@ const de: Record<Key, Message> = {
   "coach.clear": "Chat leeren",
   "coach.log": "Eintragen",
   "coach.logged": "Eingetragen",
+  "coach.apply": "Übernehmen",
+  "coach.applied": "Übernommen",
   "coach.signIn": "Melde dich im Profil bei deinem Konto an, um den Coach zu nutzen.",
   "coach.busy":
     "Der Coach ist beschäftigt oder dein Tageslimit ist erreicht. Versuch es später nochmal.",

@@ -47,6 +47,7 @@ import {
   aims,
   diets,
   goalsOf,
+  overridesFrom,
   needsOnboarding,
   weeklyKg,
   patterns,
@@ -3397,6 +3398,31 @@ function Goals({
           />
         ))}
       </div>
+      {overridesFrom(docs, day).length > 0 && (
+        <>
+          <h3 className="mt-8 mb-1 text-dim">{t("change.title")}</h3>
+          {overridesFrom(docs, day).map(({ id, data }) => (
+            <div key={id} className="flex items-center gap-3 border-b border-line py-3">
+              <div className="min-w-0 flex-1">
+                <p>
+                  {actionText(
+                    { type: "goal", target: data.target, value: data.value, until: data.until },
+                    settingsOf(docs),
+                    language,
+                  )}
+                </p>
+                {data.reason && <p className="truncate text-caption text-dim">{data.reason}</p>}
+              </div>
+              <button
+                className="rounded-full bg-surface px-4 py-2"
+                onClick={() => void store.remove({ id })}
+              >
+                {t("change.undo")}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
     </>
   );
 }
@@ -3553,7 +3579,8 @@ function Coach({
               data.done?.includes(i) ? (
                 <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
                   <Icon d="M5 12l5 5L20 7" size={16} />
-                  {t("coach.logged")} · {actionText(action, settings, language)}
+                  {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
+                  {actionText(action, settings, language)}
                 </p>
               ) : (
                 <button
@@ -3561,8 +3588,10 @@ function Coach({
                   className="rounded-2xl bg-surface px-4 py-2 text-left"
                   onClick={() => void coach.confirm(id, i)}
                 >
-                  <span className="font-semibold text-accent">{t("coach.log")}</span> ·{" "}
-                  {actionText(action, settings, language)}
+                  <span className="font-semibold text-accent">
+                    {t(action.type === "goal" ? "coach.apply" : "coach.log")}
+                  </span>{" "}
+                  · {actionText(action, settings, language)}
                 </button>
               ),
             )}
