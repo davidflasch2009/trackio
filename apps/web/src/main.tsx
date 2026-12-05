@@ -3672,7 +3672,7 @@ function Notes({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           <button
             className="grid size-10 shrink-0 place-items-center text-dim"
             aria-label={t("notes.remove")}
-            onClick={() => void store.remove({ id })}
+            onClick={() => undo.change({ id, data })}
           >
             <Icon d="M6 6l12 12M18 6 6 18" />
           </button>

@@ -4307,7 +4307,7 @@ function Notes({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette })
           </View>
           <Tap
             accessibilityLabel={t("notes.remove")}
-            onPress={() => void store.remove({ id })}
+            onPress={() => undo.change({ id, data })}
             style={{ padding: 10 }}
           >
             <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
