@@ -1,7 +1,8 @@
 import { expect, test } from "vite-plus/test";
-import { coachChat, entryOf, messagesOf, parseReply, type Message } from "./coach.ts";
+import { AccountError, type Chat } from "./account.ts";
+import { coachChat, createCoach, entryOf, messagesOf, parseReply, type Message } from "./coach.ts";
 import type { Data } from "./diary.ts";
-import type { Doc } from "./store.ts";
+import { createStore, type Doc } from "./store.ts";
 
 const doc = (id: string, data: Data, updatedAt = 1): Doc<Data> => ({ id, updatedAt, data });
 const message = (id: string, data: Omit<Message, "kind">) => doc(id, { kind: "message", ...data });
@@ -85,4 +86,89 @@ test("the chat sends the day's data, the meals and the last messages with their 
   ]);
   expect(chat).toHaveLength(13);
   expect(messagesOf(docs).at(-1)?.id).toBe("m2");
+});
+
+const memoryStore = async () => {
+  const store = createStore<Data>({
+    load: async () => [],
+    save: async () => {},
+    clear: async () => {},
+  });
+  await store.ready;
+  return store;
+};
+
+test("asking saves the question, shows it pending and saves the parsed answer", async () => {
+  const store = await memoryStore();
+  let reply!: (text: string) => void;
+  let started!: () => void;
+  const sending = new Promise<void>((resolve) => (started = resolve));
+  const sent: Chat[] = [];
+  const coach = createCoach(
+    store,
+    (chat) => {
+      sent.push(chat);
+      started();
+      return new Promise((resolve) => (reply = resolve));
+    },
+    "en",
+  );
+  const asking = coach.ask("  Dinner?  ");
+  await sending;
+  expect(coach.state()).toEqual({ pending: true });
+  await coach.ask("Again?");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.at(-1)).toEqual({ role: "user", content: "Dinner?" });
+  reply(`Yogurt.\n<actions>[{"type":"water","ml":300}]</actions>`);
+  await asking;
+  expect(coach.state()).toEqual({ pending: false });
+  expect(messagesOf(store.docs()).map(({ data }) => [data.role, data.text, data.actions])).toEqual([
+    ["user", "Dinner?", undefined],
+    ["assistant", "Yogurt.", [{ type: "water", ml: 300 }]],
+  ]);
+});
+
+test("a failed answer keeps the question, names the reason and can be retried", async () => {
+  const store = await memoryStore();
+  const replies = [new AccountError(429), "", "Here."];
+  const coach = createCoach(
+    store,
+    async () => {
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return reply ?? "";
+    },
+    "en",
+  );
+  await coach.ask("Dinner?");
+  expect(coach.state()).toEqual({ pending: false, error: "coach.busy" });
+  await coach.retry();
+  expect(coach.state()).toEqual({ pending: false, error: "coach.down" });
+  expect(messagesOf(store.docs())).toHaveLength(1);
+  await coach.retry();
+  expect(coach.state()).toEqual({ pending: false });
+  expect(messagesOf(store.docs()).map(({ data }) => data.text)).toEqual(["Dinner?", "Here."]);
+});
+
+test("confirming logs each proposal once, even when tapped twice, and clearing removes the chat", async () => {
+  const store = await memoryStore();
+  const coach = createCoach(store, async () => "", "en");
+  await store.put(
+    {
+      kind: "message",
+      role: "assistant",
+      text: "Drink.",
+      at: 1,
+      actions: [yogurt, { type: "water", ml: 500 }],
+    },
+    "message:a",
+  );
+  await Promise.all([coach.confirm("message:a", 0), coach.confirm("message:a", 0)]);
+  await coach.confirm("message:a", 1);
+  expect(store.docs().filter(({ data }) => data.kind === "food")).toHaveLength(1);
+  expect(store.docs().filter(({ data }) => data.kind === "water")).toHaveLength(1);
+  expect(messagesOf(store.docs())[0]?.data.done).toEqual([0, 1]);
+  await coach.clear();
+  expect(messagesOf(store.docs())).toEqual([]);
+  expect(store.docs()).toHaveLength(2);
 });

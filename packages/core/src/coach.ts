@@ -1,8 +1,8 @@
-import type { Chat } from "./account.ts";
+import { AccountError, type Chat } from "./account.ts";
 import { clockOf, dayOf, type Data, type Entry } from "./diary.ts";
-import { translator, type Language } from "./i18n.ts";
+import { translator, type Key, type Language } from "./i18n.ts";
 import { mealName, settingsOf } from "./settings.ts";
-import type { Doc } from "./store.ts";
+import { newId, type Doc, type Store } from "./store.ts";
 import { summary } from "./summary.ts";
 
 export type Action =
@@ -139,3 +139,76 @@ export const entryOf = (action: Action, now: Date): Entry =>
           },
         },
       };
+
+export type CoachState = { pending: boolean; error?: Key };
+
+const errors: Record<number, Key> = {
+  0: "account.offline",
+  401: "coach.signIn",
+  429: "coach.busy",
+  502: "coach.down",
+};
+
+export function createCoach(
+  store: Store<Data>,
+  send: (chat: Chat) => Promise<string>,
+  language: Language,
+) {
+  let state: CoachState = { pending: false };
+  const confirming = new Set<string>();
+  const listeners = new Set<() => void>();
+  const set = (next: CoachState) => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  const answer = async (question?: string) => {
+    if (state.pending) return;
+    set({ pending: true });
+    try {
+      if (question)
+        await store.put(
+          { kind: "message", role: "user", text: question, at: Date.now() },
+          `message:${newId()}`,
+        );
+      const reply = parseReply(
+        await send(coachChat(store.docs(), new Date(), language)),
+        store.docs(),
+      );
+      if (!reply.text && !reply.actions) throw new AccountError(502);
+      await store.put(
+        { kind: "message", role: "assistant", at: Date.now(), ...reply },
+        `message:${newId()}`,
+      );
+      set({ pending: false });
+    } catch (error) {
+      set({
+        pending: false,
+        error: (error instanceof AccountError && errors[error.status]) || "account.failed",
+      });
+    }
+  };
+  return {
+    state: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    ask: (text: string) => (text.trim() ? answer(text.trim()) : Promise.resolve()),
+    retry: () => answer(),
+    confirm: async (id: string, index: number) => {
+      const current = () => messagesOf(store.docs()).find((doc) => doc.id === id)?.data;
+      const action = current()?.actions?.[index];
+      const key = `${id}:${index}`;
+      if (!action || current()?.done?.includes(index) || confirming.has(key)) return;
+      confirming.add(key);
+      await store.put(entryOf(action, new Date()));
+      const latest = current();
+      if (latest) await store.put({ ...latest, done: [...(latest.done ?? []), index] }, id);
+      confirming.delete(key);
+    },
+    clear: async () => {
+      set({ pending: state.pending });
+      await Promise.all(messagesOf(store.docs()).map(store.remove));
+    },
+  };
+}
