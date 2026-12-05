@@ -6,6 +6,9 @@ import { latestWeight } from "./weight.ts";
 export const sexes = ["female", "male"] as const;
 export const activities = ["low", "light", "medium", "high"] as const;
 export const aims = ["lose", "keep", "gain"] as const;
+export const diets = ["omnivore", "vegetarian", "vegan"] as const;
+export const patterns = ["meals", "fasting", "omad"] as const;
+export const about = ["allergies", "dislikes", "deficiencies", "sleep", "routine"] as const;
 export const targets = ["kcal", "protein", "carbs", "fat", "waterMl"] as const;
 
 export const targetDimension: { [K in (typeof targets)[number]]?: Dimension } = {
@@ -22,7 +25,18 @@ export type Profile = {
   activity: (typeof activities)[number];
   aim: (typeof aims)[number];
   targets: { [K in keyof Goals]?: number | undefined };
+  targetWeight?: number | undefined;
+  diet?: (typeof diets)[number] | undefined;
+  pattern?: (typeof patterns)[number] | undefined;
+  mealsPerDay?: number | undefined;
+  windowFrom?: string | undefined;
+  windowTo?: string | undefined;
+  about?: { [K in (typeof about)[number]]?: string | undefined };
+  onboarded?: true;
 };
+
+export const needsOnboarding = (docs: Doc<Data>[]) =>
+  docs.length === 0 && !profileOf(docs).onboarded;
 
 export const profileId = "profile";
 

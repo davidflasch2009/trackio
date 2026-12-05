@@ -38,9 +38,13 @@ import {
   type Food,
 } from "@trackio/core/diary";
 import {
+  about,
   activities,
   aims,
+  diets,
   goalsOf,
+  needsOnboarding,
+  patterns,
   kcalOn,
   profileId,
   sexes,
@@ -248,6 +252,7 @@ function App() {
   const [day, setDay] = useState(today);
   const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
   const [panel, setPanel] = useState<Panel>(null);
+  const [onboarding, setOnboarding] = useState(false);
   const touch = useRef({ x: 0, y: 0 });
   const entries = onDay(docs, day, "water");
   const last = entries.at(-1);
@@ -277,7 +282,7 @@ function App() {
     health.status && t(`health.${health.status}`),
   ].filter(Boolean);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
-  const { goals } = goalsOf(docs, day);
+  const { goals, profile } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
   const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
 
@@ -289,6 +294,10 @@ function App() {
     root.style.setProperty("--accent-soft", mix(settings.accent, palettes[scheme].bg, 0.45));
     root.style.setProperty("color-scheme", scheme);
   }, [scheme, settings.accent]);
+
+  useEffect(() => {
+    void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -625,6 +634,19 @@ function App() {
       {panel === "profile" && (
         <Sheet title={t("profile.title")} onClose={close}>
           <Goals key={Object.values(units).join()} docs={docs} day={day} units={units} />
+          <h3 className="mt-8 mb-3 text-dim">{t("profile.about")}</h3>
+          <div key={`about${Object.values(units).join()}`} className="flex flex-col gap-6">
+            <NumberField
+              label={t("profile.targetWeight", { unit: units.weight })}
+              units={units}
+              dimension="weight"
+              value={profile.targetWeight}
+              onChange={(targetWeight) => void store.put({ ...profile, targetWeight }, profileId)}
+            />
+            {(["diet", "eating", "health"] as const).map((part) => (
+              <About key={part} profile={profile} units={units} part={part} />
+            ))}
+          </div>
           {configured && <Account account={configured} />}
         </Sheet>
       )}
@@ -839,6 +861,9 @@ function App() {
         <Sheet title={t("checkin.history")} onClose={close}>
           <CheckInHistory docs={docs} />
         </Sheet>
+      )}
+      {onboarding && (
+        <Onboarding docs={docs} day={today} units={units} onDone={() => setOnboarding(false)} />
       )}
       {open?.step === "list" && (
         <Sheet title={nameOf(open.meal)} back={weekday(day)} onClose={close}>
@@ -1804,6 +1829,207 @@ function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
     </div>
   ) : (
     <p className="text-dim">{t("checkin.empty")}</p>
+  );
+}
+
+function About({
+  profile,
+  units,
+  part,
+}: {
+  profile: Profile;
+  units: Units;
+  part: "diet" | "eating" | "health";
+}) {
+  const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
+  const text = (key: (typeof about)[number]) => (
+    <TextField
+      key={key}
+      label={t(`about.${key}`)}
+      value={profile.about?.[key]}
+      parse={(value) => value.trim()}
+      onChange={(value) => put({ about: { ...profile.about, [key]: value } })}
+    />
+  );
+  if (part === "diet")
+    return (
+      <div className="flex flex-col gap-3">
+        <Segmented
+          options={diets}
+          value={profile.diet}
+          label={(diet) => t(`diet.${diet}`)}
+          onPick={(diet) => put({ diet })}
+        />
+        {text("allergies")}
+        {text("dislikes")}
+      </div>
+    );
+  if (part === "eating")
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          {patterns.map((pattern) => (
+            <button
+              key={pattern}
+              className={chip}
+              aria-pressed={profile.pattern === pattern}
+              onClick={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+            >
+              {t(`pattern.${pattern}`)}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <NumberField
+            label={t("profile.mealsPerDay")}
+            units={units}
+            value={profile.mealsPerDay}
+            onChange={(mealsPerDay) => put({ mealsPerDay })}
+          />
+          <TextField
+            label={t("profile.windowFrom")}
+            value={profile.windowFrom}
+            parse={parseClock}
+            onChange={(windowFrom) => put({ windowFrom })}
+          />
+          <TextField
+            label={t("profile.windowTo")}
+            value={profile.windowTo}
+            parse={parseClock}
+            onChange={(windowTo) => put({ windowTo })}
+          />
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-3">
+      {text("deficiencies")}
+      {text("sleep")}
+      {text("routine")}
+    </div>
+  );
+}
+
+const steps = ["body", "aim", "diet", "eating", "health"] as const;
+
+function Onboarding({
+  docs,
+  day,
+  units,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  onDone: () => void;
+}) {
+  const [step, setStep] = useState(0);
+  const { profile } = goalsOf(docs, day);
+  const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
+  const weight = onDay(docs, day, "weight")[0];
+  const finish = () => {
+    put({ onboarded: true });
+    onDone();
+  };
+  const name = steps[step] ?? "body";
+  return (
+    <div className="fixed inset-0 z-20 overflow-auto bg-bg">
+      <div className="mx-auto flex min-h-full max-w-xl flex-col px-4 py-10 wide:py-16">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-caption text-dim">
+            {t("onboarding.step", { step: step + 1, steps: steps.length })}
+          </span>
+          <button className="text-dim" onClick={finish}>
+            {t("onboarding.skip")}
+          </button>
+        </div>
+        {step === 0 && (
+          <>
+            <h1 className="mt-6 text-day font-bold tracking-[-0.03em]">
+              {t("onboarding.welcome")}
+            </h1>
+            <p className="mt-2 text-dim">{t("onboarding.intro")}</p>
+          </>
+        )}
+        <h2 className="mt-8 mb-4 text-heading font-semibold">{t(`onboarding.${name}`)}</h2>
+        {name === "body" && (
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField
+                label={t("body.height", { unit: units.height })}
+                units={units}
+                dimension="height"
+                value={profile.height}
+                onChange={(height) => put({ height })}
+              />
+              <NumberField
+                label={t("body.born")}
+                units={units}
+                value={profile.born}
+                onChange={(born) => put({ born })}
+              />
+            </div>
+            <Segmented
+              options={sexes}
+              value={profile.sex}
+              label={(sex) => t(`sex.${sex}`)}
+              onPick={(sex) => put({ sex })}
+            />
+            <NumberField
+              label={t("onboarding.weight", { unit: units.weight })}
+              units={units}
+              dimension="weight"
+              value={weight?.data.kg}
+              onChange={(kg) =>
+                kg
+                  ? void store.put({ day, kind: "weight", kg }, weightId(day))
+                  : weight && void store.remove(weight)
+              }
+            />
+            <h3 className="mt-4 text-dim">{t("activity.title")}</h3>
+            <Segmented
+              options={activities}
+              value={profile.activity}
+              label={(activity) => t(`activity.${activity}`)}
+              onPick={(activity) => put({ activity })}
+            />
+          </div>
+        )}
+        {name === "aim" && (
+          <div className="flex flex-col gap-3">
+            <Segmented
+              options={aims}
+              value={profile.aim}
+              label={(aim) => t(`aim.${aim}`)}
+              onPick={(aim) => put({ aim })}
+            />
+            <NumberField
+              label={t("profile.targetWeight", { unit: units.weight })}
+              units={units}
+              dimension="weight"
+              value={profile.targetWeight}
+              onChange={(targetWeight) => put({ targetWeight })}
+            />
+          </div>
+        )}
+        {(name === "diet" || name === "eating" || name === "health") && (
+          <About profile={profile} units={units} part={name} />
+        )}
+        <div className="mt-auto flex gap-3 pt-10">
+          {step > 0 && (
+            <button className={secondary} onClick={() => setStep(step - 1)}>
+              {t("onboarding.back")}
+            </button>
+          )}
+          <button
+            className={primary}
+            onClick={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
+          >
+            {t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
