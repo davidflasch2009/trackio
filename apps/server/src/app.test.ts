@@ -219,3 +219,41 @@ test("the ai route passes signed-in chats to the model and tells clients whether
   expect((await post("ai", { messages: [question] }, token)).status).toBe(404);
   await me.account.logOut();
 });
+
+test("any signed-in user edits a shared product; the owner gets the change, the latest edit wins", async () => {
+  const owner = await device(await signUp("h@example.com"));
+  const other = await device(await signUp("i@example.com"));
+  const per100g = { kcal: 46, protein: 1, carbs: 7, fat: 1.5 };
+  const food = { name: "Dinkelmilch", per100g, source: "trackio:spelt" };
+  const product = { id: "spelt", updatedAt: 1, data: { kind: "product", food } };
+  const token = other.session()?.token;
+  expect((await post("sync", { since: 0, docs: [product] }, owner.session()?.token)).status).toBe(
+    200,
+  );
+
+  const edited = {
+    ...food,
+    name: "Dinkelmilch Barista",
+    per100g: { ...per100g, kcal: 60, fiber: 0.8 },
+  };
+  const withJunk = { ...edited, per100g: { ...edited.per100g, bogus: 1 } };
+  expect((await post("products/spelt", withJunk, token)).status).toBe(204);
+  expect(await search("dinkelmilch")).toEqual([edited]);
+  await owner.account.sync();
+  expect(owner.store.docs().find((doc) => doc.id === "spelt")?.data).toEqual({
+    kind: "product",
+    food: edited,
+  });
+
+  await other.account.editProduct({ ...edited, name: "Dinkelmilch Light" });
+  expect(await search("dinkelmilch")).toEqual([{ ...edited, name: "Dinkelmilch Light" }]);
+
+  expect((await post("products/spelt", { name: " ", per100g }, token)).status).toBe(400);
+  expect((await post("products/spelt", { name: "x", per100g: { kcal: 1 } }, token)).status).toBe(
+    400,
+  );
+  expect((await post("products/missing", food, token)).status).toBe(404);
+  expect((await post("products/spelt", food)).status).toBe(401);
+  await owner.account.logOut();
+  await other.account.logOut();
+});
