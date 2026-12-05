@@ -1,3 +1,5 @@
+import { reloadAppAsync } from "expo";
+import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
@@ -151,7 +153,14 @@ import {
   type BlsRow,
   type OffHit,
 } from "@trackio/core/food";
-import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
+import {
+  dayFormat,
+  languages,
+  pickLanguage,
+  translator,
+  type Key,
+  type Language,
+} from "@trackio/core/i18n";
 import {
   all,
   extras,
@@ -209,13 +218,18 @@ import {
 import type { Doc } from "@trackio/core/store";
 import { account as configured, server, store, undo } from "./store";
 
-const language = pickLanguage(getLocales().map((locale) => locale.languageTag));
+const chosen: Language | "auto" =
+  languages.find((l) => l === SecureStore.getItem("language")) ?? "auto";
+const language = pickLanguage(
+  chosen === "auto" ? getLocales().map((locale) => locale.languageTag) : [chosen],
+);
 const t = translator(language);
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
+const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
@@ -683,43 +697,34 @@ function Day() {
         />
       </Sheet>
       <Sheet open={panel === "profile"} title={t("profile.title")} c={c} onClose={close}>
-        <Goals key={Object.values(units).join()} docs={docs} day={day} units={units} c={c} />
-        <View key={`about${Object.values(units).join()}`} style={{ gap: 24, marginTop: 32 }}>
+        {configured && <Account account={configured} today={today} c={c} />}
+        <Goals
+          key={Object.values(units).join()}
+          docs={docs}
+          day={day}
+          units={units}
+          c={c}
+          onWeight={() => setPanel("weight")}
+        />
+        <View style={{ gap: 24, marginTop: 32 }}>
           <Text style={[font("body"), dim]}>{t("profile.about")}</Text>
-          <View style={{ flexDirection: "row" }}>
-            <NumberField
-              label={t("profile.targetWeight", { unit: units.weight })}
-              units={units}
-              dimension="weight"
-              value={profile.targetWeight}
-              onChange={(targetWeight) => void store.put({ ...profile, targetWeight }, profileId)}
-              c={c}
-            />
-          </View>
           {(["diet", "eating", "health"] as const).map((part) => (
-            <About key={part} profile={profile} units={units} part={part} c={c} />
+            <About key={part} profile={profile} part={part} c={c} />
           ))}
         </View>
-        {configured && <Account account={configured} c={c} />}
       </Sheet>
       <Sheet open={panel === "settings"} title={t("settings.title")} c={c} onClose={close}>
-        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("units.title")}</Text>
-        <View style={{ gap: 8 }}>
-          {dimensions.map((d) => (
-            <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
-              <View style={{ width: 176 }}>
-                <Segmented
-                  options={unitChoices[d]}
-                  value={units[d]}
-                  label={(unit) => unit}
-                  onPick={(unit) => save({ units: { ...units, [d]: unit } })}
-                  c={c}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
+        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
+        <Segmented
+          options={["auto" as const, ...languages]}
+          value={chosen}
+          label={(l) => t(`language.${l}`)}
+          onPick={(l) => {
+            SecureStore.setItem("language", l);
+            void reloadAppAsync();
+          }}
+          c={c}
+        />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
           {t("theme.title")}
         </Text>
@@ -735,16 +740,6 @@ function Day() {
         </Text>
         <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-          {t("nutrients.title")}
-        </Text>
-        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
-        <Button
-          label={t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
-          kind="secondary"
-          c={c}
-          onPress={() => setPanel("nutrients")}
-        />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
           {t("meals.title")}
         </Text>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
@@ -752,7 +747,7 @@ function Day() {
           {shownMeals.map(({ id }, i) => (
             <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <TextInput
-                accessibilityLabel={t("food.name")}
+                accessibilityLabel={t("meals.name")}
                 defaultValue={nameOf(id)}
                 onChangeText={(name) => save({ meals: patchMeal(settings.meals, id, { name }) })}
                 style={[fieldStyle(c), { flex: 1 }]}
@@ -789,20 +784,42 @@ function Day() {
             </View>
           ))}
         </View>
-        <Tap
-          accessibilityRole="button"
-          onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
-          style={{
-            alignSelf: "flex-start",
-            marginTop: 12,
-            borderRadius: 999,
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            backgroundColor: c.surface,
-          }}
-        >
-          <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
-        </Tap>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+          <Tap
+            accessibilityRole="button"
+            onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
+            style={{
+              borderRadius: 999,
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+              backgroundColor: c.surface,
+            }}
+          >
+            <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
+          </Tap>
+          {settings.meals
+            .filter((m) => m.removed)
+            .map(({ id }) => (
+              <Tap
+                key={id}
+                accessibilityRole="button"
+                onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
+                style={{ paddingHorizontal: 16, paddingVertical: 8 }}
+              >
+                <Text style={[font("body"), dim]}>{t("meals.restore", { meal: nameOf(id) })}</Text>
+              </Tap>
+            ))}
+        </View>
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+          {t("nutrients.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
+        <Button
+          label={t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
+          kind="secondary"
+          c={c}
+          onPress={() => setPanel("nutrients")}
+        />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
           {t("urine.title")}
         </Text>
@@ -814,6 +831,44 @@ function Day() {
           onPick={(urineCheck) => save({ urineCheck })}
           c={c}
         />
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+          {t("checkin.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
+        <Segmented
+          options={weekdays}
+          value={settings.checkinDay}
+          label={weekdayOf}
+          onPick={(checkinDay) => save({ checkinDay })}
+          c={c}
+        />
+        <View style={{ flexDirection: "row", marginTop: 12 }}>
+          <Button
+            label={t("checkin.history")}
+            kind="secondary"
+            c={c}
+            onPress={() => setPanel("checkinHistory")}
+          />
+        </View>
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+          {t("units.title")}
+        </Text>
+        <View style={{ gap: 8 }}>
+          {dimensions.map((d) => (
+            <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
+              <View style={{ width: 176 }}>
+                <Segmented
+                  options={unitChoices[d]}
+                  value={units[d]}
+                  label={(unit) => unit}
+                  onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                  c={c}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
           {t("summary.title")}
         </Text>
@@ -834,30 +889,6 @@ function Day() {
               }}
             />
           ))}
-        </View>
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-          {t("checkin.day")}
-        </Text>
-        <Segmented
-          options={weekdays}
-          value={settings.checkinDay}
-          label={weekdayOf}
-          onPick={(checkinDay) => save({ checkinDay })}
-          c={c}
-        />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
-          <Button
-            label={t("checkin.now")}
-            kind="secondary"
-            c={c}
-            onPress={() => setPanel("checkin")}
-          />
-          <Button
-            label={t("checkin.history")}
-            kind="secondary"
-            c={c}
-            onPress={() => setPanel("checkinHistory")}
-          />
         </View>
         <Backup today={today} c={c} />
       </Sheet>
@@ -969,7 +1000,21 @@ function Day() {
       <Sheet open={panel === "checkin"} title={t("checkin.title")} c={c} onClose={close}>
         <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
-      <Sheet open={panel === "checkinHistory"} title={t("checkin.history")} c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkinHistory"}
+        title={t("checkin.history")}
+        back={t("settings.title")}
+        c={c}
+        onClose={() => setPanel("settings")}
+      >
+        <View style={{ flexDirection: "row", marginBottom: 24 }}>
+          <Button
+            label={t("checkin.now")}
+            kind="secondary"
+            c={c}
+            onPress={() => setPanel("checkin")}
+          />
+        </View>
         <CheckInHistory docs={docs} c={c} />
       </Sheet>
       <Sheet
@@ -1158,11 +1203,13 @@ function Goals({
   day,
   units,
   c,
+  onWeight,
 }: {
   docs: Doc<Data>[];
   day: string;
   units: Units;
   c: Palette;
+  onWeight: () => void;
 }) {
   const { profile, suggested, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
@@ -1215,10 +1262,27 @@ function Goals({
         onPick={(aim) => put({ aim })}
         c={c}
       />
+      {profile.aim !== "keep" && (
+        <View style={[grid, { marginTop: 12 }]}>
+          <NumberField
+            label={t("profile.targetWeight", { unit: units.weight })}
+            units={units}
+            dimension="weight"
+            value={profile.targetWeight}
+            onChange={(targetWeight) => put({ targetWeight })}
+            c={c}
+          />
+        </View>
+      )}
       {heading("goals.title")}
       <Text style={[font("caption"), { color: c.dim, marginTop: -8, marginBottom: 12 }]}>
         {t(personal ? "goals.hint" : "goals.missing")}
       </Text>
+      {!personal && (
+        <View style={{ marginBottom: 12 }}>
+          <Button label={t("goals.logWeight")} kind="secondary" c={c} onPress={onWeight} />
+        </View>
+      )}
       <View style={grid}>
         {targets.map((key) => (
           <NumberField
@@ -1268,9 +1332,11 @@ function NumberField({
         placeholder={
           placeholder === undefined
             ? undefined
-            : dimension
-              ? unitNumber(language, units, dimension, placeholder)
-              : placeholder.toLocaleString(language)
+            : t("number.auto", {
+                value: dimension
+                  ? unitNumber(language, units, dimension, placeholder)
+                  : placeholder.toLocaleString(language),
+              })
         }
         placeholderTextColor={c.dim}
         value={text}
@@ -1872,6 +1938,7 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
       <View style={grid}>
         <TextField
           label={t("health.bed")}
+          time
           value={health.bed}
           parse={parseClock}
           c={c}
@@ -1879,6 +1946,7 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
         />
         <TextField
           label={t("health.wake")}
+          time
           value={health.wake}
           parse={parseClock}
           c={c}
@@ -2737,12 +2805,10 @@ function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
 
 function About({
   profile,
-  units,
   part,
   c,
 }: {
   profile: Profile;
-  units: Units;
   part: "diet" | "eating" | "health";
   c: Palette;
 }) {
@@ -2757,7 +2823,6 @@ function About({
       onChange={(value) => put({ about: { ...profile.about, [key]: value } })}
     />
   );
-  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   if (part === "diet")
     return (
       <View style={{ gap: 12 }}>
@@ -2774,47 +2839,21 @@ function About({
     );
   if (part === "eating")
     return (
-      <View style={{ gap: 12 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {patterns.map((pattern) => (
-            <Chip
-              key={pattern}
-              label={t(`pattern.${pattern}`)}
-              pressed={profile.pattern === pattern}
-              c={c}
-              onPress={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
-            />
-          ))}
-        </View>
-        <View style={grid}>
-          <NumberField
-            label={t("profile.mealsPerDay")}
-            units={units}
-            value={profile.mealsPerDay}
-            onChange={(mealsPerDay) => put({ mealsPerDay })}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {patterns.map((pattern) => (
+          <Chip
+            key={pattern}
+            label={t(`pattern.${pattern}`)}
+            pressed={profile.pattern === pattern}
             c={c}
+            onPress={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
           />
-          <TextField
-            label={t("profile.windowFrom")}
-            value={profile.windowFrom}
-            parse={parseClock}
-            c={c}
-            onChange={(windowFrom) => put({ windowFrom })}
-          />
-          <TextField
-            label={t("profile.windowTo")}
-            value={profile.windowTo}
-            parse={parseClock}
-            c={c}
-            onChange={(windowTo) => put({ windowTo })}
-          />
-        </View>
+        ))}
       </View>
     );
   return (
     <View style={{ gap: 12 }}>
       {text("deficiencies")}
-      {text("sleep")}
       {text("routine")}
     </View>
   );
@@ -2971,7 +3010,7 @@ function Onboarding({
           </>
         )}
         {(name === "diet" || name === "eating" || name === "health") && (
-          <About profile={profile} units={units} part={name} c={c} />
+          <About profile={profile} part={name} c={c} />
         )}
         <View style={{ flexDirection: "row", gap: 12, marginTop: 32 }}>
           {step > 0 && (
@@ -2995,12 +3034,14 @@ function Onboarding({
 
 function TextField({
   label,
+  time,
   value,
   parse,
   c,
   onChange,
 }: {
   label: string;
+  time?: boolean;
   value: string | undefined;
   parse: (text: string) => string | undefined;
   c: Palette;
@@ -3013,6 +3054,7 @@ function TextField({
       <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        keyboardType={time ? "numbers-and-punctuation" : undefined}
         value={text}
         onChangeText={(next) => {
           setText(next);
@@ -4010,7 +4052,15 @@ function Backup({ today, c }: { today: string; c: Palette }) {
   );
 }
 
-function Account({ account, c }: { account: NonNullable<typeof configured>; c: Palette }) {
+function Account({
+  account,
+  today,
+  c,
+}: {
+  account: NonNullable<typeof configured>;
+  today: string;
+  c: Palette;
+}) {
   const state = useSyncExternalStore(account.subscribe, account.state);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -4045,8 +4095,8 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
   );
 
   return (
-    <View style={{ gap: 12 }}>
-      <Text style={[font("body"), { color: c.dim, marginTop: 32 }]}>{t("account.title")}</Text>
+    <View style={{ gap: 12, marginBottom: 32 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("account.title")}</Text>
       {state.session ? (
         <>
           <View>
@@ -4055,7 +4105,11 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
             </Text>
             {state.syncedAt && (
               <Text style={[font("body"), { color: c.dim }]}>
-                {t("account.synced", { time: clock.format(state.syncedAt) })}
+                {t("account.synced", {
+                  time: (dayOf(new Date(state.syncedAt)) === today ? clock : stamp).format(
+                    state.syncedAt,
+                  ),
+                })}
               </Text>
             )}
           </View>
@@ -4084,14 +4138,14 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               <Button
                 label={t("account.logOut")}
-                kind="primary"
+                kind="secondary"
                 disabled={busy}
                 c={c}
                 onPress={act(account.logOut)}
               />
               <Button
                 label={t("account.delete")}
-                kind="secondary"
+                kind="remove"
                 disabled={busy}
                 c={c}
                 onPress={() => setDeleting(true)}
@@ -4115,6 +4169,7 @@ function Account({ account, c }: { account: NonNullable<typeof configured>; c: P
             style={field}
           />
           {passwordInput}
+          <Text style={[font("caption"), { color: c.dim }]}>{t("account.rules")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             <Button
               label={t("account.logIn")}
