@@ -7,6 +7,7 @@ export type Keep = {
   load: () => Promise<Session | null>;
   save: (session: Session | null) => Promise<void>;
 };
+export type Chat = { role: "system" | "user" | "assistant"; content: string }[];
 export type AccountState = { session: Session | null; syncedAt?: number; error?: Key };
 
 const keys: Record<number, Key> = {
@@ -102,6 +103,13 @@ export function createAccount<T>(
       if (store.pending().length > 0) throw new AccountError(409);
       await post("auth/sign-out", {}, token).catch(() => {});
       await end();
+    },
+    aiAvailable: async () =>
+      (await request(`${server}/api/ai`, {}).catch(() => undefined))?.status === 204,
+    ask: async (messages: Chat) => {
+      const body: unknown = await (await post("ai", { messages }, state.session?.token)).json();
+      if (typeof body !== "object" || body === null || !("content" in body)) return "";
+      return typeof body.content === "string" ? body.content : "";
     },
     deleteAccount: async (password: string) => {
       await post("auth/delete-user", { password }, state.session?.token);
