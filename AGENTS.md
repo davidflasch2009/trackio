@@ -58,7 +58,7 @@ Start with `pnpm dev` (web), `pnpm dev:mobile` (Expo Go) and `pnpm dev:server` (
 - Work is a GitHub issue. Plans, reports and todos become issues, not files.
 - Work that can only happen later gets the label `later` and names its condition; work waiting on something outside the repo gets `blocked`.
 - Each change in its own branch and git worktree off `origin/main`, never stacked on another open PR; commit after each step, stage files by name. Before opening a PR, `git diff --stat origin/main...HEAD` lists only files the issue needs.
-- Code reaches `main` through a PR: `.github/pull_request_template.md` filled in, `Closes #<n>` per issue, squash merge. Only docs may go to `main` directly.
+- Everything reaches `main` through a PR (a ruleset requires it and a green `check`): `.github/pull_request_template.md` filled in, `Closes #<n>` per issue, squash merge.
 - Commit subject: lowercase `area: what it does`.
 - Toolchain and dependencies come from `flake.nix`.
 - `.claude/skills/` has `review`, `ship`, `auto-ship`, `grilling` (`grill-me` calls it) and `frontend-design` (Anthropic, for every new screen); they follow this file.
