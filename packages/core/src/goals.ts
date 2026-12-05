@@ -17,6 +17,14 @@ export const targetDimension: { [K in (typeof targets)[number]]?: Dimension } = 
 };
 
 export type Goals = Record<(typeof targets)[number], number>;
+export type Override = {
+  kind: "override";
+  target: (typeof targets)[number];
+  value: number;
+  from: string;
+  until: string;
+  reason?: string | undefined;
+};
 export type Profile = {
   kind: "profile";
   height?: number | undefined;
@@ -66,12 +74,19 @@ const suggest = (p: Profile, kg: number | undefined, day: string): Goals | undef
   return { kcal, protein, carbs, fat, waterMl: round(kg * 35, 250) };
 };
 
+export const overridesFrom = (docs: Doc<Data>[], day: string) =>
+  docs
+    .filter((doc): doc is Doc<Override> => doc.data.kind === "override" && doc.data.until >= day)
+    .sort((a, b) => a.updatedAt - b.updatedAt);
+
 export const goalsOf = (docs: Doc<Data>[], day: string) => {
   const profile = profileOf(docs);
   const personal = suggest(profile, latestWeight(docs, day)?.kg, day);
   const suggested = personal ?? fallback;
   const goals = { ...suggested };
   for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
+  for (const { data } of overridesFrom(docs, day))
+    if (data.from <= day) goals[data.target] = data.value;
   return { profile, suggested, goals, personal: !!personal };
 };
 
