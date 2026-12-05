@@ -10,9 +10,11 @@ export type Settings = {
   kind: "settings";
   theme: Theme;
   accent: string;
-  hidden: Extra[];
+  nutrients: Extra[];
   units: Units;
   meals: Meal[];
+  urineCheck: boolean;
+  checkinDay: number;
 };
 export type Meal = { id: string; name?: string; removed?: true };
 
@@ -20,20 +22,30 @@ const builtIn = ["breakfast", "lunch", "dinner", "snacks"] as const;
 
 export const settingsId = "settings";
 
+const hiddenOf = (saved: object | undefined) => {
+  const hidden = saved && "hidden" in saved && Array.isArray(saved.hidden) ? saved.hidden : [];
+  return hidden.length ? extras.filter((n) => !hidden.includes(n)) : [];
+};
+
 export const settingsOf = (docs: Doc<Data>[]): Settings => {
   const saved = docs.map((doc) => doc.data).find((data) => data.kind === "settings");
   return {
     kind: "settings",
     theme: "auto",
     accent: accents[0],
-    hidden: [],
+    nutrients: hiddenOf(saved),
     meals: builtIn.map((id) => ({ id })),
+    urineCheck: false,
+    checkinDay: 0,
     ...saved,
     units: { ...metric, ...saved?.units },
   };
 };
 
-export const shownExtras = ({ hidden }: Settings) => extras.filter((n) => !hidden.includes(n));
+export const shownExtras = ({ nutrients }: Settings) => extras.filter((n) => nutrients.includes(n));
+
+export const toggleNutrient = ({ nutrients }: Settings, n: Extra) =>
+  nutrients.includes(n) ? nutrients.filter((m) => m !== n) : [...nutrients, n];
 
 export const schemeOf = (theme: Theme, systemDark: boolean) =>
   theme === "auto" ? (systemDark ? "dark" : "light") : theme;
