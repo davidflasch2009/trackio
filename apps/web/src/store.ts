@@ -1,6 +1,6 @@
 import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
-import { createStore, type Doc } from "@trackio/core/store";
+import { createStore } from "@trackio/core/store";
 
 const db = new Promise<IDBDatabase>((resolve, reject) => {
   const open = indexedDB.open("trackio", 1);
@@ -24,7 +24,7 @@ const request = async <R>(
 };
 
 export const store = createStore<Data>({
-  load: () => request<Doc<Data>[]>("readonly", (docs) => docs.getAll()),
+  load: () => request<unknown[]>("readonly", (docs) => docs.getAll()),
   save: async (doc) => void (await request("readwrite", (docs) => docs.put(doc))),
   clear: async () => await request("readwrite", (docs) => docs.clear()),
 });

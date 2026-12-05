@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { createStore, type Doc } from "./store.ts";
+import { createStore, type Stored } from "./store.ts";
 import { startSync, type SyncRequest } from "./sync.ts";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -16,7 +16,7 @@ const setup = async () => {
   let seq = 0;
   const sync = startSync(store, async (request) => {
     requests.push(request);
-    return request.docs.map((doc): Doc<string> => ({ ...doc, seq: ++seq }));
+    return request.docs.map((doc): Stored<string> => ({ ...doc, seq: ++seq }));
   });
   await vi.advanceTimersByTimeAsync(0);
   return { store, requests, sync };

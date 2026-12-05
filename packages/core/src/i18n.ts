@@ -363,6 +363,7 @@ const en = {
   "account.offline": "No connection to the server.",
   "account.failed": "Something went wrong. Try again.",
   "account.unsynced": "Some changes are not synced yet. Go online and try again.",
+  "account.full": "Your account is full. Export your data and delete old entries.",
 } satisfies Record<string, Message>;
 
 export type Key = keyof typeof en;
@@ -735,6 +736,7 @@ const de: Record<Key, Message> = {
   "account.failed": "Etwas ist schiefgelaufen. Versuch es nochmal.",
   "account.unsynced":
     "Manche Änderungen sind noch nicht synchronisiert. Geh online und versuch es nochmal.",
+  "account.full": "Dein Konto ist voll. Exportiere deine Daten und lösche alte Einträge.",
 };
 
 const messages = { en, de };

@@ -1,7 +1,10 @@
-import type { Doc, Store } from "./store.ts";
+import type { Store, Stored } from "./store.ts";
 
-export type SyncRequest<T> = { since: number; docs: Doc<T>[] };
-export type Send<T> = (request: SyncRequest<T>) => Promise<Doc<T>[]>;
+export type SyncRequest<T> = { since: number; docs: Stored<T>[] };
+export type Send<T> = (request: SyncRequest<T>) => Promise<Stored<T>[]>;
+
+export const batch = 50;
+export const page = 500;
 
 const debounceMs = 1000;
 const everyMs = 30_000;
@@ -21,7 +24,12 @@ export function startSync<T>(
       .then(async () => {
         queued = undefined;
         if (stopped) return;
-        await store.merge(await send({ since: store.cursor(), docs: store.pending() }));
+        for (;;) {
+          const docs = store.pending().slice(0, batch);
+          const got = await send({ since: store.cursor(), docs });
+          await store.merge(got);
+          if (stopped || (got.length < page && docs.length < batch)) break;
+        }
         report();
       })
       .catch(report));

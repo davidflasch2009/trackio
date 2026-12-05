@@ -1,7 +1,7 @@
 import type { Food } from "./diary.ts";
 import type { Key } from "./i18n.ts";
-import type { Store } from "./store.ts";
-import { startSync } from "./sync.ts";
+import type { Store, Stored } from "./store.ts";
+import { page, startSync } from "./sync.ts";
 
 export type Session = { email: string; token: string };
 export type Keep = {
@@ -16,6 +16,7 @@ const keys: Record<number, Key> = {
   400: "account.invalid",
   401: "account.wrong",
   409: "account.unsynced",
+  413: "account.full",
   422: "account.taken",
 };
 
@@ -82,7 +83,17 @@ export function createAccount<T>(
 
   const enter = (path: string) => async (email: string, password: string) => {
     const res = await post(`auth/${path}`, { email, password, name: "" });
-    await begin({ email, token: res.headers.get("set-auth-token") ?? "" });
+    const session = { email, token: res.headers.get("set-auth-token") ?? "" };
+    if (path === "sign-in/email")
+      for (let since = 0; ;) {
+        const got: Stored<T>[] = await (
+          await post("sync", { since, docs: [] }, session.token)
+        ).json();
+        await store.merge(got, true);
+        if (got.length < page) break;
+        since = Math.max(...got.map((doc) => doc.seq ?? 0));
+      }
+    await begin(session);
   };
 
   return {
