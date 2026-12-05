@@ -8,7 +8,10 @@ import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   PanResponder,
   Platform,
@@ -18,7 +21,10 @@ import {
   TextInput,
   View,
   useColorScheme,
+  type PressableProps,
+  type StyleProp,
   type TextStyle,
+  type ViewStyle,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
@@ -141,6 +147,12 @@ type Panel =
   | { meal: string; step: "amount"; food: Food; entry?: EntryDoc<"food"> };
 type Palette = (typeof palettes)["light"] & { accent: string };
 
+const Tap = ({ style, ...props }: PressableProps & { style?: StyleProp<ViewStyle> }) => (
+  <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: 0.55 }]} />
+);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -179,6 +191,8 @@ function Day() {
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
+
+  useEffect(() => store.subscribe(animateLayout), []);
 
   const [swipe] = useState(() =>
     PanResponder.create({
@@ -277,7 +291,7 @@ function Day() {
                 borderColor: c.line,
               }}
             >
-              <Pressable
+              <Tap
                 onPress={() => setPanel({ meal, step: "list" })}
                 style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
               >
@@ -293,7 +307,7 @@ function Day() {
                     : "–"}
                 </Text>
                 <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-              </Pressable>
+              </Tap>
               <Plus
                 label={t("meal.add", { meal: nameOf(meal) })}
                 c={c}
@@ -314,14 +328,14 @@ function Day() {
                 </Text>
               </Text>
             </View>
-            <Pressable
+            <Tap
               accessibilityLabel={t("water.undo")}
               disabled={!last}
               onPress={() => last && void store.remove(last)}
               style={{ padding: 6, opacity: last ? 1 : 0.4 }}
             >
               <Icon c={c.dim} d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-            </Pressable>
+            </Tap>
             <Plus
               label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
               c={c}
@@ -346,7 +360,7 @@ function Day() {
         </View>
 
         <View style={{ flexDirection: "row", gap: 32 }}>
-          <Pressable style={{ flex: 1 }} onPress={() => setPanel("weight")}>
+          <Tap style={{ flex: 1 }} onPress={() => setPanel("weight")}>
             <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
               <View style={{ flex: 1 }}>
                 <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("weight.title")}</Text>
@@ -368,7 +382,7 @@ function Day() {
             >
               {trend && <Line points={trend.points} color={c.accent} />}
             </View>
-          </Pressable>
+          </Tap>
           <View style={{ flex: 1 }}>
             <Text style={[font("body"), dim]}>
               {t("week.title", { energy: unitText(language, units, "energy", average) })}
@@ -458,7 +472,7 @@ function Day() {
           {extras.map((n) => {
             const shown = !settings.hidden.includes(n);
             return (
-              <Pressable
+              <Tap
                 key={n}
                 accessibilityRole="switch"
                 accessibilityState={{ checked: shown }}
@@ -479,7 +493,7 @@ function Day() {
                 <Text style={[font("caption"), { color: shown ? c.bg : c.dim }]}>
                   {t(`nutrient.${n}`)}
                 </Text>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -502,7 +516,7 @@ function Day() {
                   ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
                 ] as const
               ).map(([label, d, to, disabled]) => (
-                <Pressable
+                <Tap
                   key={label}
                   accessibilityLabel={t(label, { meal: nameOf(id) })}
                   disabled={disabled}
@@ -510,20 +524,20 @@ function Day() {
                   style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
                 >
                   <Icon d={d} c={c.dim} />
-                </Pressable>
+                </Tap>
               ))}
-              <Pressable
+              <Tap
                 accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
                 disabled={shownMeals.length === 1}
                 onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: true }) })}
                 style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
               >
                 <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
-              </Pressable>
+              </Tap>
             </View>
           ))}
         </View>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
           style={{
@@ -536,7 +550,7 @@ function Day() {
           }}
         >
           <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
-        </Pressable>
+        </Tap>
         <Backup today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
@@ -562,7 +576,7 @@ function Day() {
           <Text style={[font("body"), dim]}>{t("meal.empty")}</Text>
         )}
         {open && (
-          <Pressable
+          <Tap
             onPress={() => setPanel({ ...open, step: "add" })}
             style={{
               alignSelf: "flex-start",
@@ -576,7 +590,7 @@ function Day() {
             <Text style={[font("body"), { color: c.bg, fontWeight: "600" }]}>
               + {t("meal.add", { meal: nameOf(open.meal) })}
             </Text>
-          </Pressable>
+          </Tap>
         )}
       </Sheet>
       <Sheet
@@ -784,7 +798,7 @@ function Segmented<T>({
       style={{ flexDirection: "row", borderRadius: 999, backgroundColor: c.surface, padding: 4 }}
     >
       {options.map((option) => (
-        <Pressable
+        <Tap
           key={label(option)}
           accessibilityRole="button"
           accessibilityState={{ selected: value === option }}
@@ -805,7 +819,7 @@ function Segmented<T>({
           >
             {label(option)}
           </Text>
-        </Pressable>
+        </Tap>
       ))}
     </View>
   );
@@ -835,7 +849,7 @@ function Accent({
     <>
       <View style={{ flexDirection: "row", gap: 8 }}>
         {accents.map((accent) => (
-          <Pressable
+          <Tap
             key={accent}
             accessibilityLabel={accent}
             accessibilityState={{ selected: color === accent }}
@@ -843,7 +857,7 @@ function Accent({
             style={[swatch(color === accent), { backgroundColor: accent }]}
           />
         ))}
-        <Pressable
+        <Tap
           accessibilityLabel={t("accent.custom")}
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen(!open)}
@@ -971,7 +985,7 @@ const Row = ({
   c: Palette;
   children: ReactNode;
 }) => (
-  <Pressable
+  <Tap
     onPress={onPress}
     style={{
       flexDirection: "row",
@@ -983,7 +997,7 @@ const Row = ({
     }}
   >
     {children}
-  </Pressable>
+  </Tap>
 );
 
 const buttons = {
@@ -1006,7 +1020,7 @@ const Button = ({
   disabled?: boolean;
   onPress: () => void;
 }) => (
-  <Pressable
+  <Tap
     disabled={disabled}
     onPress={onPress}
     style={{
@@ -1019,7 +1033,7 @@ const Button = ({
     }}
   >
     <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
-  </Pressable>
+  </Tap>
 );
 
 function Entries({
@@ -1213,7 +1227,7 @@ function NewFood({
       <View style={grid}>
         {main.map((n) => input(n, n === "kcal" ? units.energy : `${t(`macro.${n}`)} (g)`))}
       </View>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityState={{ expanded: more }}
         onPress={() => setMore(!more)}
@@ -1223,7 +1237,7 @@ function NewFood({
         <View style={{ transform: [{ rotate: more ? "90deg" : "0deg" }] }}>
           <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
         </View>
-      </Pressable>
+      </Tap>
       {more && (
         <View style={grid}>
           {extras.map((n) => input(n, `${t(`nutrient.${n}`)} (${nutrients[n].unit})`))}
@@ -1298,7 +1312,7 @@ function Details({ values, settings, c }: { values: Nutrients; settings: Setting
   if (!known.length) return null;
   return (
     <View>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
@@ -1308,7 +1322,7 @@ function Details({ values, settings, c }: { values: Nutrients; settings: Setting
         <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
           <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
         </View>
-      </Pressable>
+      </Tap>
       {open &&
         known.map((n) => (
           <View
@@ -1662,13 +1676,13 @@ function Sheet({
     return (
       <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
         <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 16, padding: 16 }}>
-          <Pressable
+          <Tap
             onPress={onClose}
             style={{ flexDirection: "row", alignItems: "center", marginLeft: -4 }}
           >
             <Icon c={c.accent} d="M15 5l-7 7 7 7" />
             <Text style={[font("body"), { color: c.accent }]}>{back}</Text>
-          </Pressable>
+          </Tap>
           <Text
             numberOfLines={2}
             style={[
@@ -1694,7 +1708,7 @@ function Sheet({
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
+        <Tap style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }} onPress={onClose} />
         <View
           style={{
             maxHeight: "85%",
@@ -1742,23 +1756,20 @@ function Calendar({
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
-        <Pressable
+        <Tap
           accessibilityLabel={t("month.previous")}
           onPress={() => setMonth(shiftMonth(month, -1))}
         >
           <Icon c={c.ink} d="M15 5l-7 7 7 7" />
-        </Pressable>
+        </Tap>
         <Text
           style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
         >
           {monthName(month)}
         </Text>
-        <Pressable
-          accessibilityLabel={t("month.next")}
-          onPress={() => setMonth(shiftMonth(month, 1))}
-        >
+        <Tap accessibilityLabel={t("month.next")} onPress={() => setMonth(shiftMonth(month, 1))}>
           <Icon c={c.ink} d="M9 5l7 7-7 7" />
-        </Pressable>
+        </Tap>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {grid.slice(0, 7).map((d) => (
@@ -1769,7 +1780,7 @@ function Calendar({
         {grid
           .map((d) => kcalOn(docs, d))
           .map(({ day: d, kcal, goal }) => (
-            <Pressable
+            <Tap
               key={d}
               style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
               accessibilityState={{ selected: d === day }}
@@ -1812,7 +1823,7 @@ function Calendar({
                   backgroundColor: d === today ? c.accent : undefined,
                 }}
               />
-            </Pressable>
+            </Tap>
           ))}
       </View>
     </>
@@ -1833,7 +1844,6 @@ function Ring({
   children?: ReactNode;
 }) {
   const r = (size - stroke) / 2;
-  const length = 2 * Math.PI * r;
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       <Svg
@@ -1855,33 +1865,54 @@ function Ring({
           stroke={c.line}
           strokeWidth={stroke}
         />
-        {value > 0 && (
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke="url(#ring)"
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={`${Math.min(value, 1) * length} ${length}`}
-          />
-        )}
-        {value > 1 && (
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke={colors.danger}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={`${Math.min(value - 1, 1) * length} ${length}`}
-          />
-        )}
+        <Arc size={size} stroke={stroke} color="url(#ring)" share={Math.min(value, 1)} />
+        <Arc
+          size={size}
+          stroke={stroke}
+          color={colors.danger}
+          share={Math.min(Math.max(value - 1, 0), 1)}
+        />
       </Svg>
       {children}
     </View>
+  );
+}
+
+function Arc({
+  size,
+  stroke,
+  color,
+  share,
+}: {
+  size: number;
+  stroke: number;
+  color: string;
+  share: number;
+}) {
+  const r = (size - stroke) / 2;
+  const length = 2 * Math.PI * r;
+  const [progress] = useState(() => new Animated.Value(share));
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: share,
+      duration: 500,
+      easing: Easing.out((x) => Easing.cubic(x)),
+      useNativeDriver: false,
+    }).start();
+  }, [progress, share]);
+  return (
+    <AnimatedCircle
+      cx={size / 2}
+      cy={size / 2}
+      r={r}
+      fill="none"
+      stroke={color}
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeDasharray={`${length} ${length}`}
+      strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [length, 0] })}
+      opacity={share > 0 ? 1 : 0}
+    />
   );
 }
 
@@ -1909,7 +1940,7 @@ const Round = ({
   onPress: () => void;
   children: ReactNode;
 }) => (
-  <Pressable
+  <Tap
     accessibilityLabel={label}
     onPress={onPress}
     style={{
@@ -1922,7 +1953,7 @@ const Round = ({
     }}
   >
     {children}
-  </Pressable>
+  </Tap>
 );
 
 const Line = ({ points, color }: { points: { x: number; y: number }[]; color: string }) => (
@@ -1943,7 +1974,7 @@ const Line = ({ points, color }: { points: { x: number; y: number }[]; color: st
 );
 
 const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
-  <Pressable
+  <Tap
     accessibilityLabel={label}
     onPress={onPress}
     style={{
@@ -1956,7 +1987,7 @@ const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () =>
     }}
   >
     <Text style={[font("title"), { color: c.bg }]}>+</Text>
-  </Pressable>
+  </Tap>
 );
 
 const Icon = ({ d, c, size = 20 }: { d: string; c: string; size?: number }) => (

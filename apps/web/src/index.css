@@ -123,3 +123,90 @@ body {
     user-select: none;
   }
 }
+
+@layer base {
+  :is(button, summary, label:has(input[type="file"])) {
+    transition:
+      box-shadow 150ms,
+      transform 120ms,
+      opacity 150ms,
+      background-color 150ms,
+      color 150ms;
+  }
+  @media (hover: hover) {
+    :is(button, summary, label:has(input[type="file"])):not(:disabled):hover {
+      box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 7%, transparent);
+    }
+  }
+  :is(button, summary, label:has(input[type="file"])):not(:disabled):active {
+    transform: scale(0.97);
+    box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent);
+  }
+  details > summary svg {
+    transition: transform 200ms;
+  }
+  li {
+    animation: appear 200ms ease-out;
+  }
+}
+
+.grow {
+  transition:
+    width 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 400ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 300ms;
+}
+
+.ring {
+  transition: stroke-dasharray 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.backdrop {
+  animation: fade 200ms ease-out;
+}
+
+.sheet {
+  animation: rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (min-width: 64rem) and (orientation: landscape) {
+  .sheet {
+    animation-name: slide;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

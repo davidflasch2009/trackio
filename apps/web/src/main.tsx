@@ -301,7 +301,7 @@ function App() {
               {Array.from({ length: Math.ceil(goals.waterMl / glass) }, (_, i) => (
                 <i
                   key={i}
-                  className={`flex-1 rounded-lg ${i < water / glass ? "bg-water" : "bg-line"}`}
+                  className={`grow flex-1 rounded-lg ${i < water / glass ? "bg-water" : "bg-line"}`}
                 />
               ))}
             </div>
@@ -341,7 +341,7 @@ function App() {
               {days.map(({ day: d, kcal, goal }) => (
                 <i
                   key={d}
-                  className={`min-h-1 flex-1 rounded-xs ${d === day ? "bg-accent" : "bg-line"}`}
+                  className={`grow min-h-1 flex-1 rounded-xs ${d === day ? "bg-accent" : "bg-line"}`}
                   style={{ height: `${Math.min(kcal / goal, 1) * 100}%` }}
                 />
               ))}
@@ -1378,14 +1378,14 @@ function Sheet({
 }) {
   return (
     <div
-      className="fixed inset-0 z-10 flex items-end bg-black/30 wide:pointer-events-none wide:absolute wide:grid wide:grid-cols-(--split) wide:bg-transparent"
+      className="backdrop fixed inset-0 z-10 flex items-end bg-black/30 wide:pointer-events-none wide:absolute wide:grid wide:grid-cols-(--split) wide:bg-transparent"
       onClick={onClose}
     >
       <section
         role="dialog"
         aria-modal
         aria-label={title}
-        className={`pane mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:col-start-2 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
+        className={`pane sheet mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:col-start-2 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
         onClick={(event) => event.stopPropagation()}
       >
         {back && (
@@ -1485,6 +1485,10 @@ function Ring({
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const gradient = useId().replace(/\W/g, "");
+  const arcs: [string, number][] = [
+    [`url(#${gradient})`, Math.min(value, 1)],
+    ["var(--danger)", Math.min(Math.max(value - 1, 0), 1)],
+  ];
   return (
     <div
       className="relative grid shrink-0 place-items-center"
@@ -1503,30 +1507,21 @@ function Ring({
           stroke="var(--line)"
           strokeWidth={stroke}
         />
-        {value > 0 && (
+        {arcs.map(([color, share]) => (
           <circle
+            key={color}
             cx={size / 2}
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={`url(#${gradient})`}
+            className="ring"
+            stroke={color}
             strokeWidth={stroke}
             strokeLinecap="round"
-            strokeDasharray={`${Math.min(value, 1) * c} ${c}`}
+            strokeDasharray={`${share * c} ${c}`}
+            opacity={share > 0 ? 1 : 0}
           />
-        )}
-        {value > 1 && (
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke="var(--danger)"
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={`${Math.min(value - 1, 1) * c} ${c}`}
-          />
-        )}
+        ))}
       </svg>
       {children && (
         <div className="relative flex flex-col items-center text-center">{children}</div>
@@ -1542,7 +1537,7 @@ const Today = ({ on }: { on: boolean }) => (
 const Bar = ({ value, color }: { value: number; color: string }) => (
   <div className="h-2 rounded-sm bg-line">
     <div
-      className="h-full rounded-sm"
+      className="grow h-full rounded-sm"
       style={{ width: `${Math.min(value, 1) * 100}%`, background: color }}
     />
   </div>
