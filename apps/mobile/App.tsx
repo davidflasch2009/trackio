@@ -2861,7 +2861,13 @@ function Onboarding({
           gap: 12,
         }}
       >
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            minHeight: font("body").lineHeight,
+          }}
+        >
           <Text style={[font("caption"), { color: c.dim }]}>
             {t("onboarding.step", { step: step + 1, steps: steps.length })}
           </Text>
