@@ -3678,25 +3678,20 @@ function Notes({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           </button>
         </div>
       ))}
-      <form
-        className="mt-3 flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (text.trim()) add();
-        }}
-      >
+      <div className="mt-3 flex flex-col gap-3">
         <input
           className={field}
           aria-label={t("notes.new")}
           placeholder={t("notes.new")}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && text.trim() && add()}
         />
         <Segmented options={spans} value={span} label={(s) => t(`notes.${s}`)} onPick={setSpan} />
-        <button className={`${secondary} self-start`} disabled={!text.trim()}>
+        <button className={`${secondary} self-start`} disabled={!text.trim()} onClick={add}>
           {t("notes.add")}
         </button>
-      </form>
+      </div>
     </>
   );
 }
