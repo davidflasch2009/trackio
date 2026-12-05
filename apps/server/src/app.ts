@@ -1,3 +1,4 @@
+import { all, main } from "@trackio/core/nutrients";
 import type { Doc } from "@trackio/core/store";
 import type { SyncRequest } from "@trackio/core/sync";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
@@ -6,6 +7,7 @@ import { bearer } from "better-auth/plugins";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
+import { isChat, type Model } from "./ai.ts";
 
 const isDoc = (doc: unknown): doc is Doc<unknown> =>
   typeof doc === "object" &&
@@ -28,7 +30,23 @@ const isRequest = (body: unknown): body is SyncRequest<unknown> =>
   Array.isArray(body.docs) &&
   body.docs.every(isDoc);
 
-export async function createApp(db: Kysely<unknown>) {
+const sharedFood = (body: unknown, id: string) => {
+  if (typeof body !== "object" || body === null || !("name" in body) || !("per100g" in body))
+    return undefined;
+  const { name, per100g } = body;
+  if (typeof name !== "string" || !name.trim() || name.length > 200) return undefined;
+  if (typeof per100g !== "object" || per100g === null) return undefined;
+  const values = new Map(Object.entries(per100g));
+  const valid = (n: string) => {
+    const value: unknown = values.get(n);
+    return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  };
+  if (!main.every(valid)) return undefined;
+  const kept = Object.fromEntries(all.filter(valid).map((n) => [n, values.get(n)]));
+  return { name: name.trim(), per100g: kept, source: `trackio:${id}` };
+};
+
+export async function createApp(db: Kysely<unknown>, model?: Model) {
   const options = {
     database: { db, type: "postgres" },
     emailAndPassword: { enabled: true },
@@ -81,6 +99,41 @@ export async function createApp(db: Kysely<unknown>) {
         limit 20
       `.execute(db);
       return c.json(rows.rows.map((row) => row.food));
+    })
+    .get("/api/ai", (c) => c.body(null, model ? 204 : 404))
+    .post("/api/ai", async (c) => {
+      if (!model) return c.body(null, 404);
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!session) return c.body(null, 401);
+      const body: unknown = await c.req.json().catch(() => null);
+      const messages =
+        typeof body === "object" && body !== null && "messages" in body && body.messages;
+      if (!isChat(messages)) return c.body(null, 400);
+      const answer = await model(messages.map((m) => ({ role: m.role, content: m.content }))).catch(
+        () => undefined,
+      );
+      return answer === undefined ? c.body(null, 502) : c.json({ content: answer });
+    })
+    .post("/api/products/:id", async (c) => {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!session) return c.body(null, 401);
+      const id = c.req.param("id");
+      const food = sharedFood(await c.req.json().catch(() => null), id);
+      if (!food) return c.body(null, 400);
+      const now = Date.now();
+      const rows = await sql`
+        update docs set
+          updated_at = greatest(updated_at + 1, ${now}),
+          seq = nextval('docs_seq'),
+          doc = jsonb_set(
+            jsonb_set(doc, '{data,food}', ${JSON.stringify(food)}::jsonb),
+            '{updatedAt}',
+            to_jsonb(greatest(updated_at + 1, ${now}))
+          )
+        where id = ${id} and doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
+        returning id
+      `.execute(db);
+      return c.body(null, rows.rows.length > 0 ? 204 : 404);
     })
     .post("/api/sync", async (c) => {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });

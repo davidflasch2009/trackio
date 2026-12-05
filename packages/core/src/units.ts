@@ -32,9 +32,16 @@ export const inUnit = (units: Units, d: Dimension, base: number) => base / facto
 
 export const fromUnit = (units: Units, d: Dimension, value: number) => value * factors[units[d]][0];
 
-export const unitNumber = (language: Language, units: Units, d: Dimension, base: number) =>
+export const unitNumber = (
+  language: Language,
+  units: Units,
+  d: Dimension,
+  base: number,
+  options: Intl.NumberFormatOptions = {},
+) =>
   inUnit(units, d, base).toLocaleString(language, {
     maximumFractionDigits: factors[units[d]][1],
+    ...options,
   });
 
 export const unitText = (language: Language, units: Units, d: Dimension, base: number) =>

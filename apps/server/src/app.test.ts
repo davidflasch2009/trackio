@@ -3,6 +3,7 @@ import { createAccount, type Session } from "@trackio/core/account";
 import { createStore, type Doc } from "@trackio/core/store";
 import { Kysely, PGliteDialect, sql } from "kysely";
 import { expect, test } from "vite-plus/test";
+import type { Chat } from "./ai.ts";
 import { createApp } from "./app.ts";
 
 const db = new Kysely<unknown>({ dialect: new PGliteDialect({ pglite: new PGlite() }) });
@@ -26,7 +27,11 @@ const signUp = async (email: string) => {
   return login;
 };
 
-const device = async (login?: { email: string; password: string }, now?: () => number) => {
+const device = async (
+  login?: { email: string; password: string },
+  now?: () => number,
+  server = app,
+) => {
   let saved: Doc<{ ml: number }>[] = [];
   let session: Session | null = null;
   let online = true;
@@ -44,7 +49,7 @@ const device = async (login?: { email: string; password: string }, now?: () => n
     { load: async () => session, save: async (next) => void (session = next) },
     async (url, init) => {
       if (!online) throw new TypeError("offline");
-      return app.request(url, init);
+      return server.request(url, init);
     },
   );
   await store.ready;
@@ -175,4 +180,80 @@ test("anyone finds products shared through sync by every word of their name, del
   expect(await search("  ")).toEqual([]);
   expect(await search("milch")).toEqual([]);
   await me.account.logOut();
+});
+
+test("the ai route passes signed-in chats to the model and tells clients whether it exists", async () => {
+  const seen: Chat[] = [];
+  const smart = await createApp(db, async (messages) => {
+    seen.push(messages);
+    if (messages[0]?.content === "fail") throw new Error("model down");
+    return "Oats with berries.";
+  });
+  const me = await device(await signUp("g@example.com"), undefined, smart);
+  const token = me.session()?.token;
+  expect(await me.account.aiAvailable()).toBe(true);
+  const question = { role: "user", content: "Dinner?" } as const;
+  expect(await me.account.ask([{ ...question, extra: 1 } as typeof question])).toBe(
+    "Oats with berries.",
+  );
+  expect(seen).toEqual([[question]]);
+  await expect(me.account.ask([{ role: "user", content: "fail" }])).rejects.toMatchObject({
+    status: 502,
+  });
+  const ask = (body: object, auth?: string) =>
+    smart.request("http://localhost/api/ai", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(auth && { authorization: `Bearer ${auth}` }),
+      },
+      body: JSON.stringify(body),
+    });
+  expect((await ask({ messages: [question] })).status).toBe(401);
+  expect((await ask({ messages: [] }, token)).status).toBe(400);
+  expect((await ask({ messages: [{ role: "tool", content: "x" }] }, token)).status).toBe(400);
+  expect(
+    (await ask({ messages: [{ role: "user", content: "x".repeat(100_001) }] }, token)).status,
+  ).toBe(400);
+  expect(await (await device()).account.aiAvailable()).toBe(false);
+  expect((await post("ai", { messages: [question] }, token)).status).toBe(404);
+  await me.account.logOut();
+});
+
+test("any signed-in user edits a shared product; the owner gets the change, the latest edit wins", async () => {
+  const owner = await device(await signUp("h@example.com"));
+  const other = await device(await signUp("i@example.com"));
+  const per100g = { kcal: 46, protein: 1, carbs: 7, fat: 1.5 };
+  const food = { name: "Dinkelmilch", per100g, source: "trackio:spelt" };
+  const product = { id: "spelt", updatedAt: 1, data: { kind: "product", food } };
+  const token = other.session()?.token;
+  expect((await post("sync", { since: 0, docs: [product] }, owner.session()?.token)).status).toBe(
+    200,
+  );
+
+  const edited = {
+    ...food,
+    name: "Dinkelmilch Barista",
+    per100g: { ...per100g, kcal: 60, fiber: 0.8 },
+  };
+  const withJunk = { ...edited, per100g: { ...edited.per100g, bogus: 1 } };
+  expect((await post("products/spelt", withJunk, token)).status).toBe(204);
+  expect(await search("dinkelmilch")).toEqual([edited]);
+  await owner.account.sync();
+  expect(owner.store.docs().find((doc) => doc.id === "spelt")?.data).toEqual({
+    kind: "product",
+    food: edited,
+  });
+
+  await other.account.editProduct({ ...edited, name: "Dinkelmilch Light" });
+  expect(await search("dinkelmilch")).toEqual([{ ...edited, name: "Dinkelmilch Light" }]);
+
+  expect((await post("products/spelt", { name: " ", per100g }, token)).status).toBe(400);
+  expect((await post("products/spelt", { name: "x", per100g: { kcal: 1 } }, token)).status).toBe(
+    400,
+  );
+  expect((await post("products/missing", food, token)).status).toBe(404);
+  expect((await post("products/spelt", food)).status).toBe(401);
+  await owner.account.logOut();
+  await other.account.logOut();
 });
