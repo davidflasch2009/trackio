@@ -1,25 +1,14 @@
 import { all, main } from "@trackio/core/nutrients";
-import type { Doc } from "@trackio/core/store";
-import type { SyncRequest } from "@trackio/core/sync";
+import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
+import { batch, page, type SyncRequest } from "@trackio/core/sync";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { bearer } from "better-auth/plugins";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
 import { isChat, type Model } from "./ai.ts";
-
-const isDoc = (doc: unknown): doc is Doc<unknown> =>
-  typeof doc === "object" &&
-  doc !== null &&
-  "id" in doc &&
-  typeof doc.id === "string" &&
-  "updatedAt" in doc &&
-  Number.isSafeInteger(doc.updatedAt) &&
-  (!("deleted" in doc) || doc.deleted === true) &&
-  "data" in doc &&
-  typeof doc.data === "object" &&
-  doc.data !== null;
 
 const isRequest = (body: unknown): body is SyncRequest<unknown> =>
   typeof body === "object" &&
@@ -28,7 +17,17 @@ const isRequest = (body: unknown): body is SyncRequest<unknown> =>
   Number.isSafeInteger(body.since) &&
   "docs" in body &&
   Array.isArray(body.docs) &&
-  body.docs.every(isDoc);
+  body.docs.length <= batch &&
+  body.docs.every(isStored);
+
+const withoutCookie = (headers: Headers) => {
+  const kept = new Headers(headers);
+  kept.delete("cookie");
+  return kept;
+};
+
+const lock = (tx: Kysely<unknown>, user: string) =>
+  sql`select pg_advisory_xact_lock(hashtext(${user}))`.execute(tx);
 
 const sharedFood = (body: unknown, id: string) => {
   if (typeof body !== "object" || body === null || !("name" in body) || !("per100g" in body))
@@ -48,6 +47,7 @@ const sharedFood = (body: unknown, id: string) => {
 
 const aiPerDay = 50;
 const aiAtOnce = 3;
+const quotaBytes = 100_000_000;
 
 export async function createApp(db: Kysely<unknown>, model?: Model) {
   const options = {
@@ -78,13 +78,22 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
     create index if not exists docs_products on docs (updated_at)
     where doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
   `.execute(db);
+  await sql`update docs set doc = doc - 'data' where doc ? 'deleted' and doc ? 'data'`.execute(db);
   const auth = betterAuth(options);
+  const sessionOf = (req: Request) => auth.api.getSession({ headers: withoutCookie(req.headers) });
   const asked = new Map<string, number[]>();
   const busy = new Set<string>();
 
   return new Hono()
     .use("/api/*", cors({ origin: "*", exposeHeaders: ["set-auth-token"] }))
-    .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+    .use("/api/*", bodyLimit({ maxSize: batch * maxDocLength + 100_000 }))
+    .on(["GET", "POST"], "/api/auth/*", async (c) => {
+      const res = await auth.handler(
+        new Request(c.req.raw, { headers: withoutCookie(c.req.raw.headers) }),
+      );
+      res.headers.delete("set-cookie");
+      return res;
+    })
     .get("/api/products", async (c) => {
       const words = (c.req.query("q") ?? "").split(/\s+/).filter(Boolean);
       if (words.length === 0) return c.json([]);
@@ -108,7 +117,7 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
     .get("/api/ai", (c) => c.body(null, model ? 204 : 404))
     .post("/api/ai", async (c) => {
       if (!model) return c.body(null, 404);
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);
       const body: unknown = await c.req.json().catch(() => null);
       const messages =
@@ -127,52 +136,74 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
       return answer === undefined ? c.body(null, 502) : c.json({ content: answer });
     })
     .post("/api/products/:id", async (c) => {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);
       const id = c.req.param("id");
       const food = sharedFood(await c.req.json().catch(() => null), id);
       if (!food) return c.body(null, 400);
       const now = Date.now();
-      const rows = await sql`
-        update docs set
-          updated_at = greatest(updated_at + 1, ${now}),
-          seq = nextval('docs_seq'),
-          doc = jsonb_set(
-            jsonb_set(doc, '{data,food}', ${JSON.stringify(food)}::jsonb),
-            '{updatedAt}',
-            to_jsonb(greatest(updated_at + 1, ${now}))
-          )
-        where id = ${id} and doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
-        returning id
-      `.execute(db);
-      return c.body(null, rows.rows.length > 0 ? 204 : 404);
+      const updated = await db.transaction().execute(async (tx) => {
+        await sql`
+          select pg_advisory_xact_lock(hashtext(user_id)) from (
+            select user_id from docs
+            where id = ${id} and doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
+            order by user_id
+          ) owners
+        `.execute(tx);
+        const rows = await sql`
+          update docs set
+            updated_at = greatest(updated_at + 1, ${now}),
+            seq = nextval('docs_seq'),
+            doc = jsonb_set(
+              jsonb_set(doc, '{data,food}', ${JSON.stringify(food)}::jsonb),
+              '{updatedAt}',
+              to_jsonb(greatest(updated_at + 1, ${now}))
+            )
+          where id = ${id} and doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
+          returning id
+        `.execute(tx);
+        return rows.rows.length > 0;
+      });
+      return c.body(null, updated ? 204 : 404);
     })
     .post("/api/sync", async (c) => {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);
       const body: unknown = await c.req.json().catch(() => null);
       if (!isRequest(body)) return c.body(null, 400);
       const user = session.user.id;
-      const docs = body.docs.map(({ id, updatedAt, deleted, data }) => ({
-        id,
-        updatedAt,
-        ...(deleted && { deleted }),
-        data,
-      }));
-      const rows = await db.transaction().execute(async (tx) => {
-        await sql`select pg_advisory_xact_lock(hashtext(${user}))`.execute(tx);
-        await sql`
-          insert into docs (user_id, id, updated_at, seq, doc)
-          select ${user}, e ->> 'id', (e ->> 'updatedAt')::bigint, nextval('docs_seq'), e
-          from jsonb_array_elements(${JSON.stringify(docs)}::jsonb) e
-          on conflict (user_id, id) do update
-          set updated_at = excluded.updated_at, seq = excluded.seq, doc = excluded.doc
-          where excluded.updated_at >= docs.updated_at
-        `.execute(tx);
-        return sql<{ doc: Doc<unknown>; seq: string | number | bigint }>`
-          select doc, seq from docs where user_id = ${user} and seq > ${body.since} order by seq
-        `.execute(tx);
-      });
+      const docs = body.docs.map(({ id, updatedAt, deleted, data }) =>
+        deleted ? { id, updatedAt, deleted } : { id, updatedAt, data },
+      );
+      const full = Symbol("full");
+      const rows = await db
+        .transaction()
+        .execute(async (tx) => {
+          await lock(tx, user);
+          await sql`
+            insert into docs (user_id, id, updated_at, seq, doc)
+            select ${user}, e ->> 'id', (e ->> 'updatedAt')::bigint, nextval('docs_seq'), e
+            from jsonb_array_elements(${JSON.stringify(docs)}::jsonb) e
+            on conflict (user_id, id) do update
+            set updated_at = excluded.updated_at, seq = excluded.seq, doc = excluded.doc
+            where excluded.updated_at >= docs.updated_at
+          `.execute(tx);
+          if (docs.length > 0) {
+            const used = await sql<{ bytes: string | number | null }>`
+              select sum(pg_column_size(doc)) as bytes from docs where user_id = ${user}
+            `.execute(tx);
+            if (Number(used.rows[0]?.bytes ?? 0) > quotaBytes) throw full;
+          }
+          return sql<{ doc: Stored<unknown>; seq: string | number | bigint }>`
+            select doc, seq from docs where user_id = ${user} and seq > ${body.since}
+            order by seq limit ${page}
+          `.execute(tx);
+        })
+        .catch((error: unknown) => {
+          if (error === full) return undefined;
+          throw error;
+        });
+      if (!rows) return c.body(null, 413);
       return c.json(rows.rows.map(({ doc, seq }) => Object.assign(doc, { seq: Number(seq) })));
     });
 }

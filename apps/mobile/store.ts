@@ -1,6 +1,6 @@
 import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
-import { createStore, type Doc } from "@trackio/core/store";
+import { createStore } from "@trackio/core/store";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
 import { AppState } from "react-native";
@@ -13,7 +13,7 @@ const db = openDatabaseAsync("trackio.db").then(async (conn) => {
 export const store = createStore<Data>({
   load: async () => {
     const rows = await (await db).getAllAsync<{ json: string }>("SELECT json FROM docs");
-    return rows.map((row): Doc<Data> => JSON.parse(row.json));
+    return rows.map((row): unknown => JSON.parse(row.json));
   },
   save: async (doc) =>
     void (await (
