@@ -3,13 +3,42 @@ import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
-import { fromUnit, type Units } from "./units.ts";
+import { fromUnit, unitInput, type Units } from "./units.ts";
 
 export type Food = { name: string; per100g: Nutrients; source?: string };
+export const urineAmounts = ["little", "normal", "much"] as const;
+export const urineColors = ["clear", "yellow", "dark"] as const;
+export const consistencies = ["hard", "normal", "soft"] as const;
+export const bristols = [1, 2, 3, 4, 5, 6, 7] as const;
+export const stomachs = ["empty", "normal", "full", "bloated"] as const;
+
+export type Bowel = {
+  day: string;
+  kind: "bowel";
+  time: string;
+  consistency: (typeof consistencies)[number];
+  bristol?: (typeof bristols)[number];
+};
 export type Entry =
-  | { day: string; kind: "water"; ml: number }
+  | Bowel
+  | { day: string; kind: "water"; ml: number; time?: string }
+  | {
+      day: string;
+      kind: "urine";
+      time: string;
+      amount: (typeof urineAmounts)[number];
+      color: (typeof urineColors)[number];
+    }
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
-  | { day: string; kind: "weight"; kg: number };
+  | {
+      day: string;
+      kind: "weight";
+      kg: number;
+      time?: string;
+      fasted?: boolean;
+      bowel?: "before" | "after";
+      stomach?: (typeof stomachs)[number];
+    };
 export type Product = { kind: "product"; food: Food };
 export type Data = Entry | Product | Settings | Profile;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
@@ -18,6 +47,20 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const clockOf = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+export const parseClock = (text: string) => {
+  const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
+  const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
+  return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
+};
+
+export const consistencyOf = (bristol: (typeof bristols)[number]) =>
+  bristol <= 2 ? "hard" : bristol <= 5 ? "normal" : "soft";
+
+export const bowelsOn = (docs: Doc<Data>[], day: string) =>
+  onDay(docs, day, "bowel").sort((a, b) => a.data.time.localeCompare(b.data.time));
 
 export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);
@@ -48,6 +91,11 @@ export const onDay = <K extends Entry["kind"]>(docs: Doc<Data>[], day: string, k
 
 export const waterMl = (docs: EntryDoc<"water">[]) =>
   docs.reduce((sum, doc) => sum + doc.data.ml, 0);
+
+export const timeline = (docs: Doc<Data>[], day: string) =>
+  [...onDay(docs, day, "water"), ...onDay(docs, day, "urine")].sort((a, b) =>
+    (a.data.time ?? "").localeCompare(b.data.time ?? ""),
+  );
 
 export const nutrientsOf = (food: Food, grams: number) => addUp([[food.per100g, grams]]);
 
@@ -92,6 +140,15 @@ export const parseFood = (
     ? { name: name.trim(), per100g, ...(barcode && { source: `barcode:${barcode}` }) }
     : undefined;
 };
+
+export const foodInput = ({ per100g }: Food, units: Units) =>
+  Object.fromEntries(
+    all.flatMap((n) => {
+      const value = per100g[n];
+      if (value === undefined) return [];
+      return [[n, n === "kcal" ? unitInput(units, "energy", value) : String(value)]];
+    }),
+  );
 
 export const shareFood = (store: Store<Data>, food: Food) => {
   if (food.source) return food;
