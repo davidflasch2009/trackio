@@ -71,7 +71,7 @@ const docs = [
     kind: "settings",
     theme: "auto",
     accent: "#000000",
-    hidden: [],
+    nutrients: [],
     units: metric,
     meals: [],
   }),

@@ -53,10 +53,14 @@ import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import {
+  all,
   extras,
+  limits,
   main,
   nutrients,
   nutrientText,
+  shareOf,
+  type Main,
   type Nutrient,
   type Nutrients,
 } from "@trackio/core/nutrients";
@@ -69,6 +73,7 @@ import {
   settingsId,
   settingsOf,
   shownExtras,
+  toggleNutrient,
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
@@ -135,6 +140,8 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "nutrients"
+  | "nutrientInfo"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -261,7 +268,13 @@ function App() {
                 </div>
               ))}
             </div>
-            <Details values={eaten} settings={settings} />
+            <Picked
+              values={eaten}
+              goals={goals}
+              settings={settings}
+              onPick={() => setPanel("nutrients")}
+              onInfo={() => setPanel("nutrientInfo")}
+            />
           </div>
         </section>
 
@@ -466,27 +479,9 @@ function App() {
           <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
           <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
-          <div className="flex flex-wrap gap-2">
-            {extras.map((n) => {
-              const shown = !settings.hidden.includes(n);
-              return (
-                <button
-                  key={n}
-                  className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
-                  aria-pressed={shown}
-                  onClick={() =>
-                    save({
-                      hidden: shown
-                        ? [...settings.hidden, n]
-                        : settings.hidden.filter((h) => h !== n),
-                    })
-                  }
-                >
-                  {t(`nutrient.${n}`)}
-                </button>
-              );
-            })}
-          </div>
+          <button className={secondary} onClick={() => setPanel("nutrients")}>
+            {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
+          </button>
           <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
           <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
           <div className="flex flex-col gap-2">
@@ -534,6 +529,37 @@ function App() {
             + {t("meals.add")}
           </button>
           <Backup today={today} />
+        </Sheet>
+      )}
+      {panel === "nutrients" && (
+        <Sheet title={t("nutrients.pick")} onClose={close}>
+          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+          <ul>
+            {extras.map((n) => (
+              <li key={n}>
+                <button
+                  className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                  aria-pressed={settings.nutrients.includes(n)}
+                  onClick={() => save({ nutrients: toggleNutrient(settings, n) })}
+                >
+                  <span className="min-w-0 flex-1 truncate">{t(`nutrient.${n}`)}</span>
+                  <span className="text-accent">
+                    {settings.nutrients.includes(n) && <Icon d="M5 12l5 5L20 7" />}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+      {panel === "nutrientInfo" && (
+        <Sheet title={t("nutrients.title")} onClose={close}>
+          <div className="flex flex-col gap-4">
+            {all.map((n) => (
+              <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} />
+            ))}
+          </div>
+          <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
         </Sheet>
       )}
       {panel === "weight" && (
@@ -905,7 +931,7 @@ function Amount({
           </span>
         ))}
       </p>
-      <Details values={n} settings={settings} />
+      <Details values={n} />
       <div className="mt-3 flex flex-wrap gap-3">
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
@@ -924,8 +950,90 @@ function Amount({
   );
 }
 
-function Details({ values, settings }: { values: Nutrients; settings: Settings }) {
-  const known = shownExtras(settings).filter((n) => values[n] !== undefined);
+function Picked({
+  values,
+  goals,
+  settings,
+  onPick,
+  onInfo,
+}: {
+  values: Nutrients;
+  goals: Record<Main, number>;
+  settings: Settings;
+  onPick: () => void;
+  onInfo: () => void;
+}) {
+  return (
+    <div className="mt-6">
+      <div className="flex items-center gap-1">
+        <h3 className="flex-1 text-dim">{t("nutrients.title")}</h3>
+        <button
+          className="grid size-10 place-items-center rounded-full text-dim"
+          aria-label={t("nutrients.info")}
+          onClick={onInfo}
+        >
+          <Icon d="M12 16v-4M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+        </button>
+        <button
+          className="grid size-10 place-items-center rounded-full text-dim"
+          aria-label={t("nutrients.pick")}
+          onClick={onPick}
+        >
+          <Icon d="M4 7h16M4 12h16M4 17h10" />
+        </button>
+      </div>
+      {settings.nutrients.length > 0 && (
+        <div className="mt-2 grid gap-x-6 gap-y-4 wide:grid-cols-2">
+          {shownExtras(settings).map((n) => (
+            <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={settings.units} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NutrientBar({
+  n,
+  value,
+  goals,
+  units,
+}: {
+  n: Nutrient;
+  value: number | undefined;
+  goals: Record<Main, number>;
+  units: Units;
+}) {
+  const share = shareOf(n, value, goals);
+  const name =
+    n === "kcal"
+      ? t("nutrient.kcal")
+      : n === "protein" || n === "carbs" || n === "fat"
+        ? t(`macro.${n}`)
+        : t(`nutrient.${n}`);
+  return (
+    <div className="min-w-0">
+      <div className="mb-1.5 flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="shrink-0 text-caption text-dim select-text">
+          {n === "kcal"
+            ? unitText(language, units, "energy", value ?? 0)
+            : nutrientText(language, n, value ?? 0)}
+        </span>
+        <span className="w-11 shrink-0 text-right text-caption tabular-nums select-text">
+          {Math.round(share * 100)} %
+        </span>
+      </div>
+      <Bar
+        value={share}
+        color={limits.includes(n) && share > 1 ? "var(--danger)" : "var(--accent)"}
+      />
+    </div>
+  );
+}
+
+function Details({ values }: { values: Nutrients }) {
+  const known = extras.filter((n) => values[n] !== undefined);
   return (
     known.length > 0 && (
       <details className="mt-4 [&[open]>summary>svg]:rotate-90">

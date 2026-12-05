@@ -1,15 +1,23 @@
 import { expect, test } from "vite-plus/test";
-import { extras } from "./nutrients.ts";
 import { metric } from "./units.ts";
 import { translator } from "./i18n.ts";
-import { mealName, mealsOn, moveMeal, schemeOf, settingsOf, shownExtras } from "./settings.ts";
+import { extras, references, shareOf } from "./nutrients.ts";
+import {
+  mealName,
+  mealsOn,
+  moveMeal,
+  schemeOf,
+  settingsOf,
+  shownExtras,
+  toggleNutrient,
+} from "./settings.ts";
 
-test("settingsOf falls back to auto theme, the first accent, no hidden nutrients and metric units, also for settings saved before these existed", () => {
+test("settingsOf falls back to auto theme, the first accent, only the macros and metric units, also for settings saved before these existed", () => {
   const fallback = {
     kind: "settings",
     theme: "auto",
     accent: "#1f9d55",
-    hidden: [],
+    nutrients: [],
     units: metric,
     meals: [{ id: "breakfast" }, { id: "lunch" }, { id: "dinner" }, { id: "snacks" }],
   };
@@ -18,11 +26,11 @@ test("settingsOf falls back to auto theme, the first accent, no hidden nutrients
   // @ts-expect-error a doc synced from an older version
   expect(settingsOf([{ id: "settings", updatedAt: 1, data: old }])).toEqual({
     ...old,
-    hidden: [],
+    nutrients: [],
     units: metric,
     meals: fallback.meals,
   });
-  const partial = { ...old, hidden: [], units: { weight: "lb" } };
+  const partial = { ...old, units: { weight: "lb" } };
   // @ts-expect-error a doc from a version that knew fewer dimensions
   expect(settingsOf([{ id: "settings", updatedAt: 1, data: partial }]).units).toEqual({
     ...metric,
@@ -30,11 +38,26 @@ test("settingsOf falls back to auto theme, the first accent, no hidden nutrients
   });
 });
 
-test("shownExtras keeps the table order without the hidden ones", () => {
-  const shown = shownExtras({ ...settingsOf([]), hidden: ["salt", "fiber"] });
-  expect(shown).toEqual(extras.filter((n) => n !== "salt" && n !== "fiber"));
-  expect(shown).toHaveLength(extras.length - 2);
+test("shownExtras keeps the table order of the checked nutrients; settings that hid some check the rest", () => {
+  const checked = { ...settingsOf([]), nutrients: toggleNutrient(settingsOf([]), "salt") };
+  expect(shownExtras({ ...checked, nutrients: toggleNutrient(checked, "fiber") })).toEqual([
+    "fiber",
+    "salt",
+  ]);
+  expect(toggleNutrient(checked, "salt")).toEqual([]);
+  const hid = { kind: "settings", theme: "auto", accent: "#1f9d55", hidden: ["salt"] };
+  // @ts-expect-error a doc from the version that stored hidden nutrients
+  const migrated = settingsOf([{ id: "settings", updatedAt: 1, data: hid }]);
+  expect(shownExtras(migrated)).toEqual(extras.filter((n) => n !== "salt"));
 });
+
+test("shareOf measures macros against the goals and the rest against the reference values", () => {
+  const goals = { kcal: 2000, protein: 100, carbs: 250, fat: 70 };
+  expect(shareOf("protein", 50, goals)).toBe(0.5);
+  expect(shareOf("vitaminC", 40, goals)).toBe(40 / references.vitaminC);
+  expect(shareOf("iron", undefined, goals)).toBe(0);
+});
+
 test("schemeOf follows the system only on auto", () => {
   expect(schemeOf("auto", true)).toBe("dark");
   expect(schemeOf("auto", false)).toBe("light");

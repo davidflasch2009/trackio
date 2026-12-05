@@ -65,10 +65,14 @@ import {
 } from "@trackio/core/food";
 import { dayFormat, pickLanguage, translator, type Key } from "@trackio/core/i18n";
 import {
+  all,
   extras,
+  limits,
   main,
   nutrients,
   nutrientText,
+  shareOf,
+  type Main,
   type Nutrient,
   type Nutrients,
 } from "@trackio/core/nutrients";
@@ -81,6 +85,7 @@ import {
   settingsId,
   settingsOf,
   shownExtras,
+  toggleNutrient,
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
@@ -135,6 +140,8 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "nutrients"
+  | "nutrientInfo"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -262,7 +269,14 @@ function Day() {
             ))}
           </View>
         </View>
-        <Details values={eaten} settings={settings} c={c} />
+        <Picked
+          values={eaten}
+          goals={goals}
+          settings={settings}
+          c={c}
+          onPick={() => setPanel("nutrients")}
+          onInfo={() => setPanel("nutrientInfo")}
+        />
 
         <View style={{ borderTopWidth: 1, borderColor: c.line }}>
           {mealsOn(settings, foods).map((meal) => (
@@ -454,35 +468,12 @@ function Day() {
           {t("nutrients.title")}
         </Text>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {extras.map((n) => {
-            const shown = !settings.hidden.includes(n);
-            return (
-              <Pressable
-                key={n}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: shown }}
-                onPress={() =>
-                  save({
-                    hidden: shown
-                      ? [...settings.hidden, n]
-                      : settings.hidden.filter((h) => h !== n),
-                  })
-                }
-                style={{
-                  borderRadius: 999,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  backgroundColor: shown ? c.ink : c.surface,
-                }}
-              >
-                <Text style={[font("caption"), { color: shown ? c.bg : c.dim }]}>
-                  {t(`nutrient.${n}`)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <Button
+          label={t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
+          kind="secondary"
+          c={c}
+          onPress={() => setPanel("nutrients")}
+        />
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
           {t("meals.title")}
         </Text>
@@ -538,6 +529,38 @@ function Day() {
           <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
         </Pressable>
         <Backup today={today} c={c} />
+      </Sheet>
+      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
+        {extras.map((n) => (
+          <Pressable
+            key={n}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: settings.nutrients.includes(n) }}
+            onPress={() => save({ nutrients: toggleNutrient(settings, n) })}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+            }}
+          >
+            <Text numberOfLines={1} style={[font("body"), ink, { flex: 1 }]}>
+              {t(`nutrient.${n}`)}
+            </Text>
+            {settings.nutrients.includes(n) && <Icon c={c.accent} d="M5 12l5 5L20 7" />}
+          </Pressable>
+        ))}
+      </Sheet>
+      <Sheet open={panel === "nutrientInfo"} title={t("nutrients.title")} c={c} onClose={close}>
+        <View style={{ gap: 16 }}>
+          {all.map((n) => (
+            <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} c={c} />
+          ))}
+        </View>
+        <Text style={[font("caption"), dim, { marginTop: 24 }]}>{t("nutrients.reference")}</Text>
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
         <Weight
@@ -1278,7 +1301,7 @@ function Amount({
           .map((m) => `${t(`macro.${m}`)} ${Math.round(n[m]).toLocaleString(language)} g`)
           .join("   ")}
       </Text>
-      <Details values={n} settings={settings} c={c} />
+      <Details values={n} c={c} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
         <Button
           label={t(onDelete ? "food.save" : "food.add")}
@@ -1292,9 +1315,90 @@ function Amount({
   );
 }
 
-function Details({ values, settings, c }: { values: Nutrients; settings: Settings; c: Palette }) {
+function Picked({
+  values,
+  goals,
+  settings,
+  c,
+  onPick,
+  onInfo,
+}: {
+  values: Nutrients;
+  goals: Record<Main, number>;
+  settings: Settings;
+  c: Palette;
+  onPick: () => void;
+  onInfo: () => void;
+}) {
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Text style={[font("body"), { color: c.dim, flex: 1 }]}>{t("nutrients.title")}</Text>
+        <Pressable
+          accessibilityLabel={t("nutrients.info")}
+          onPress={onInfo}
+          style={{ padding: 10 }}
+        >
+          <Icon c={c.dim} d="M12 16v-4M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t("nutrients.pick")}
+          onPress={onPick}
+          style={{ padding: 10 }}
+        >
+          <Icon c={c.dim} d="M4 7h16M4 12h16M4 17h10" />
+        </Pressable>
+      </View>
+      {shownExtras(settings).map((n) => (
+        <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={settings.units} c={c} />
+      ))}
+    </View>
+  );
+}
+
+function NutrientBar({
+  n,
+  value,
+  goals,
+  units,
+  c,
+}: {
+  n: Nutrient;
+  value: number | undefined;
+  goals: Record<Main, number>;
+  units: Units;
+  c: Palette;
+}) {
+  const share = shareOf(n, value, goals);
+  const name =
+    n === "kcal"
+      ? t("nutrient.kcal")
+      : n === "protein" || n === "carbs" || n === "fat"
+        ? t(`macro.${n}`)
+        : t(`nutrient.${n}`);
+  return (
+    <View>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
+        <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+          {name}
+        </Text>
+        <Text style={[font("caption"), { color: c.dim }]}>
+          {n === "kcal"
+            ? unitText(language, units, "energy", value ?? 0)
+            : nutrientText(language, n, value ?? 0)}
+        </Text>
+        <Text style={[font("caption"), { color: c.ink, width: 44, textAlign: "right" }]}>
+          {Math.round(share * 100)} %
+        </Text>
+      </View>
+      <Bar value={share} color={limits.includes(n) && share > 1 ? colors.danger : c.accent} c={c} />
+    </View>
+  );
+}
+
+function Details({ values, c }: { values: Nutrients; c: Palette }) {
   const [open, setOpen] = useState(false);
-  const known = shownExtras(settings).filter((n) => values[n] !== undefined);
+  const known = extras.filter((n) => values[n] !== undefined);
   if (!known.length) return null;
   return (
     <View>
