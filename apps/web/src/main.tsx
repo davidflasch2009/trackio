@@ -88,7 +88,7 @@ import {
   type Result,
 } from "@trackio/core/blood";
 import {
-  dueOn,
+  dueSupplements,
   fromSupplements,
   intakeId,
   intakesOf,
@@ -225,6 +225,20 @@ const glass = 250;
 const calendarIcon =
   "M6.5 5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4";
 
+const tools = [
+  ["blood", "blood.title", "M8.5 3h7M10 3v15a2 2 0 0 0 4 0V3M10 12h4"],
+  [
+    "settings",
+    "settings.title",
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z",
+  ],
+  [
+    "profile",
+    "profile.title",
+    "M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5",
+  ],
+] as const;
+
 type Panel =
   | "calendar"
   | "profile"
@@ -294,6 +308,7 @@ function App() {
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
   const health = healthOn(docs, day);
+  const supplements = dueSupplements(docs, day);
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
@@ -348,9 +363,53 @@ function App() {
       }}
     >
       <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr_auto] wide:overflow-y-auto">
-        <header className="px-4 pt-2 wide:px-16 wide:pt-16">
-          <h1 className="text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
-          <p className="mt-1 text-title text-dim">{date(day)}</p>
+        <header className="px-4 pt-4 wide:px-16 wide:pt-16">
+          <nav className="flex justify-end gap-2">
+            {tools.map(([p, key, d]) => (
+              <button
+                key={p}
+                className="flex h-10 items-center gap-2 rounded-full bg-surface px-2.5 text-dim aria-[current]:text-accent wide:px-4"
+                aria-label={t(key)}
+                aria-current={panel === p ? "true" : undefined}
+                onClick={() => setPanel(p)}
+              >
+                <Icon d={d} />
+                <span className="narrow:hidden">{t(key)}</span>
+              </button>
+            ))}
+          </nav>
+          <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
+          <div className="mt-1 flex items-center gap-2">
+            <button
+              className="mr-auto flex min-w-0 items-center gap-2 text-title text-dim"
+              aria-label={`${date(day)}, ${t("day.calendar")}`}
+              onClick={() => setPanel("calendar")}
+            >
+              <span className="truncate">{date(day)}</span>
+              <Icon d={calendarIcon} />
+            </button>
+            {day !== today && (
+              <button
+                className="h-10 rounded-full bg-surface px-4 font-semibold"
+                onClick={() => setDay(today)}
+              >
+                {t("day.today")}
+              </button>
+            )}
+            {([-1, 1] as const).map((by) => (
+              <button
+                key={by}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40"
+                aria-label={t(by < 0 ? "day.previous" : "day.next")}
+                aria-keyshortcuts={by < 0 ? "ArrowLeft" : "ArrowRight"}
+                title={`${t(by < 0 ? "day.previous" : "day.next")} (${by < 0 ? "←" : "→"})`}
+                disabled={by > 0 && day === today}
+                onClick={() => setDay((d) => shiftDay(d, by))}
+              >
+                <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+              </button>
+            ))}
+          </div>
           <nav className="-mx-3 mt-6 flex gap-2 narrow:hidden">
             {days.map(({ day: d, kcal, goal }) => (
               <button
@@ -365,13 +424,6 @@ function App() {
                 <Today on={d === today} />
               </button>
             ))}
-            <button
-              className="grid flex-1 place-items-center text-dim"
-              aria-label={t("day.calendar")}
-              onClick={() => setPanel("calendar")}
-            >
-              <Icon d={calendarIcon} />
-            </button>
           </nav>
         </header>
 
@@ -537,7 +589,7 @@ function App() {
               +
             </button>
           </div>
-          <div className="col-span-2 flex min-w-0 items-end gap-2">
+          <div className="col-span-2 flex min-w-0 items-end gap-2 wide:col-span-1">
             <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("health")}>
               <h3 className="mb-1 text-dim">{t("health.title")}</h3>
               <p className="truncate">
@@ -552,49 +604,31 @@ function App() {
               +
             </button>
           </div>
+          <div className="col-span-2 flex min-w-0 items-end gap-2 wide:col-span-1">
+            <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("supplements")}>
+              <h3 className="mb-1 text-dim">{t("supp.title")}</h3>
+              <p className="truncate">
+                {supplements.length
+                  ? t("supp.taken", {
+                      taken: supplements.filter((s) => s.taken).length,
+                      count: supplements.length,
+                    })
+                  : t("supp.none")}
+              </p>
+            </button>
+            <button
+              className="mb-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg"
+              aria-label={t("supp.log")}
+              onClick={() => setPanel("supplements")}
+            >
+              +
+            </button>
+          </div>
         </footer>
       </div>
 
       <div className="pane narrow:contents wide:overflow-y-auto wide:bg-bg">
-        <div className="flex justify-end gap-2 px-4 pt-4 narrow:-order-1 wide:px-16 wide:pt-16">
-          <button
-            className="grid size-10 place-items-center rounded-full bg-surface text-dim wide:hidden"
-            aria-label={t("day.calendar")}
-            onClick={() => setPanel("calendar")}
-          >
-            <Icon d={calendarIcon} />
-          </button>
-          <button
-            className="grid size-10 place-items-center rounded-full bg-surface text-dim"
-            aria-label={t("blood.title")}
-            onClick={() => setPanel("blood")}
-          >
-            <Icon d="M12 3.5s6 6.4 6 10.8a6 6 0 0 1-12 0c0-4.4 6-10.8 6-10.8Z" />
-          </button>
-          <button
-            className="grid size-10 place-items-center rounded-full bg-surface text-dim"
-            aria-label={t("supp.title")}
-            onClick={() => setPanel("supplements")}
-          >
-            <Icon d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7ZM7 10l7 7" />
-          </button>
-          <button
-            className="grid size-10 place-items-center rounded-full bg-surface text-dim"
-            aria-label={t("settings.title")}
-            onClick={() => setPanel("settings")}
-          >
-            <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-          </button>
-          <button
-            className="grid size-10 place-items-center rounded-full bg-surface text-dim"
-            aria-label={t("profile.title")}
-            onClick={() => setPanel("profile")}
-          >
-            <Icon d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5" />
-          </button>
-        </div>
-
-        <main className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:mt-10 wide:mb-16">
+        <main className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:mt-16 wide:mb-16">
           {mealsOn(settings, foods).map((meal) => (
             <section key={meal} className="border-b border-line py-3 wide:py-4">
               <h2 className="flex items-center gap-2 text-title font-semibold wide:gap-3 wide:text-heading wide:tracking-[-0.015em]">
@@ -1474,16 +1508,14 @@ function Supplements({
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
   const stack = supplementsOf(docs);
-  const taken = (id: string) => docs.find((doc) => doc.id === intakeId(id, day));
-  const due = stack.filter(({ id, data }) => dueOn(data, day) || taken(id));
+  const due = dueSupplements(docs, day);
   return (
     <>
       <h3 className="mb-2 text-dim">{t("supp.today")}</h3>
       {due.length ? (
         <ul>
-          {due.map(({ id, data }) => {
+          {due.map(({ id, data, taken: done }) => {
             const left = stockLeft(data, intakesOf(docs, id));
-            const done = taken(id);
             return (
               <li key={id}>
                 <button
@@ -2676,14 +2708,14 @@ function Picked({
           aria-label={t("nutrients.info")}
           onClick={onInfo}
         >
-          <Icon d="M12 16v-4M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+          <Icon d="M6 20V10M12 20V4M18 20v-6" />
         </button>
         <button
-          className="grid size-10 place-items-center rounded-full text-dim"
+          className="grid min-w-10 h-10 place-items-center rounded-full px-2 text-dim"
           aria-label={t("nutrients.pick")}
           onClick={onPick}
         >
-          <Icon d="M4 7h16M4 12h16M4 17h10" />
+          {settings.nutrients.length ? <Icon d="M4 7h16M4 12h16M4 17h10" /> : t("nutrients.pick")}
         </button>
       </div>
       {settings.nutrients.length > 0 && (
@@ -3414,11 +3446,19 @@ function Calendar({
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <button aria-label={t("month.previous")} onClick={() => setMonth(shiftMonth(month, -1))}>
+        <button
+          className="grid size-10 place-items-center rounded-full bg-surface text-dim"
+          aria-label={t("month.previous")}
+          onClick={() => setMonth(shiftMonth(month, -1))}
+        >
           <Icon d="M15 5l-7 7 7 7" />
         </button>
         <span className="font-semibold">{monthName(month)}</span>
-        <button aria-label={t("month.next")} onClick={() => setMonth(shiftMonth(month, 1))}>
+        <button
+          className="grid size-10 place-items-center rounded-full bg-surface text-dim"
+          aria-label={t("month.next")}
+          onClick={() => setMonth(shiftMonth(month, 1))}
+        >
           <Icon d="M9 5l7 7-7 7" />
         </button>
       </div>
