@@ -53,6 +53,23 @@ import {
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import {
+  dueOn,
+  fromSupplements,
+  intakeId,
+  intakesOf,
+  intervals,
+  lowOn,
+  pause,
+  periodOn,
+  resume,
+  stockLeft,
+  supplementsOf,
+  timings,
+  withSupplements,
+  type Ingredient,
+  type Supplement,
+} from "@trackio/core/supplements";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -135,6 +152,8 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "supplements"
+  | { supplement: string }
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -163,11 +182,15 @@ function Day() {
   const last = entries.at(-1);
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
-  const eaten = total(foods);
+  const eaten = withSupplements(total(foods), fromSupplements(docs, day));
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
-  const open = panel && typeof panel === "object" ? panel : undefined;
+  const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
+  const supplement =
+    panel && typeof panel === "object" && "supplement" in panel
+      ? supplementsOf(docs).find((doc) => doc.id === panel.supplement)
+      : undefined;
   const weight = latestWeight(docs, day);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
@@ -207,6 +230,9 @@ function Day() {
                 c={c.dim}
                 d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
               />
+            </Round>
+            <Round label={t("supp.title")} c={c} onPress={() => setPanel("supplements")}>
+              <Icon c={c.dim} d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7ZM7 10l7 7" />
             </Round>
             <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
               <Icon
@@ -548,6 +574,26 @@ function Day() {
           c={c}
           onPick={setDay}
         />
+      </Sheet>
+      <Sheet open={panel === "supplements"} title={t("supp.title")} c={c} onClose={close}>
+        <Supplements docs={docs} day={day} c={c} onOpen={(id) => setPanel({ supplement: id })} />
+      </Sheet>
+      <Sheet
+        open={!!supplement}
+        title={supplement?.data.name ?? ""}
+        c={c}
+        onClose={() => setPanel("supplements")}
+      >
+        {supplement && (
+          <SupplementForm
+            key={supplement.id}
+            doc={supplement}
+            day={day}
+            units={units}
+            c={c}
+            onDeleted={() => setPanel("supplements")}
+          />
+        )}
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -1021,6 +1067,390 @@ const Button = ({
     <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
   </Pressable>
 );
+
+const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
+
+const Chip = ({
+  label,
+  pressed,
+  c,
+  onPress,
+}: {
+  label: string;
+  pressed: boolean;
+  c: Palette;
+  onPress: () => void;
+}) => (
+  <Pressable
+    accessibilityRole="switch"
+    accessibilityState={{ checked: pressed }}
+    onPress={onPress}
+    style={{
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: pressed ? c.ink : c.surface,
+    }}
+  >
+    <Text style={[font("caption"), { color: pressed ? c.bg : c.dim }]}>{label}</Text>
+  </Pressable>
+);
+
+function Supplements({
+  docs,
+  day,
+  c,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  c: Palette;
+  onOpen: (id: string) => void;
+}) {
+  const stack = supplementsOf(docs);
+  const taken = (id: string) => docs.find((doc) => doc.id === intakeId(id, day));
+  const due = stack.filter(({ id, data }) => dueOn(data, day) || taken(id));
+  const heading = [font("body"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={heading}>{t("supp.today")}</Text>
+      {due.length ? (
+        <View>
+          {due.map(({ id, data }) => {
+            const left = stockLeft(data, intakesOf(docs, id));
+            const done = taken(id);
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: !!done }}
+                accessibilityLabel={t("supp.take", { name: data.name })}
+                onPress={() =>
+                  done
+                    ? void store.remove(done)
+                    : void store.put(
+                        { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
+                        intakeId(id, day),
+                      )
+                }
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  paddingVertical: 12,
+                  borderBottomWidth: 1,
+                  borderColor: c.line,
+                }}
+              >
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: done ? c.accent : undefined,
+                    borderWidth: done ? 0 : 1.5,
+                    borderColor: c.line,
+                  }}
+                >
+                  {done && <Icon c="#ffffff" d="M5 12l5 5L20 7" size={16} />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[font("body"), { color: c.ink }]}>
+                    {data.name}
+                  </Text>
+                  <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                    {data.dose.toLocaleString(language)} {data.form} · {t(`supp.${data.timing}`)}
+                  </Text>
+                </View>
+                {left !== undefined && (
+                  <Text
+                    style={[font("caption"), { color: lowOn(data, left) ? colors.danger : c.dim }]}
+                  >
+                    {t(lowOn(data, left) ? "supp.low" : "supp.left", { count: left })}
+                  </Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <Text style={[font("body"), { color: c.dim }]}>{t("supp.none")}</Text>
+      )}
+      <Text style={[heading, { marginTop: 20 }]}>{t("supp.stack")}</Text>
+      {stack.length ? (
+        <View>
+          {stack.map(({ id, data }) => (
+            <Row key={id} c={c} onPress={() => onOpen(id)}>
+              <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                {data.name}
+              </Text>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {periodOn(data, day) ? t(`supp.every${data.every}`) : t("supp.paused")}
+              </Text>
+            </Row>
+          ))}
+        </View>
+      ) : (
+        <Text style={[font("body"), { color: c.dim }]}>{t("supp.empty")}</Text>
+      )}
+      <Button
+        label={`+ ${t("supp.add")}`}
+        c={c}
+        onPress={() => {
+          const id = `supplement:${newId()}`;
+          void store.put(
+            {
+              kind: "supplement",
+              name: t("supp.new"),
+              dose: 1,
+              form: "",
+              timing: "any",
+              every: 1,
+              ingredients: [],
+              periods: [{ from: day }],
+            },
+            id,
+          );
+          onOpen(id);
+        }}
+      />
+    </View>
+  );
+}
+
+function SupplementForm({
+  doc,
+  day,
+  units,
+  c,
+  onDeleted,
+}: {
+  doc: Doc<Supplement>;
+  day: string;
+  units: Units;
+  c: Palette;
+  onDeleted: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const s = doc.data;
+  const put = (patch: Partial<Supplement>) => void store.put({ ...s, ...patch }, doc.id);
+  const setIngredient = (i: number, patch: Partial<Ingredient>) =>
+    put({ ingredients: s.ingredients.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const q = query.trim().toLowerCase();
+  const matches = q
+    ? extras.filter(
+        (n) =>
+          t(`nutrient.${n}`).toLowerCase().includes(q) &&
+          s.ingredients.every((x) => x.nutrient !== n),
+      )
+    : [];
+  const add = (ingredient: Ingredient) => {
+    put({ ingredients: [...s.ingredients, ingredient] });
+    setQuery("");
+  };
+  const active = periodOn(s, day);
+  const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
+  const chips = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
+  const caption = [font("caption"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      <TextField
+        label={t("supp.name")}
+        value={s.name}
+        parse={(text) => text.trim()}
+        c={c}
+        onChange={(name) => name && put({ name })}
+      />
+      <View style={grid}>
+        <NumberField
+          label={t("supp.dose")}
+          units={units}
+          value={s.dose}
+          onChange={(dose) => dose && put({ dose })}
+          c={c}
+        />
+        <TextField
+          label={t("supp.form")}
+          value={s.form}
+          parse={(text) => text.trim()}
+          c={c}
+          onChange={(form) => put({ form: form ?? "" })}
+        />
+      </View>
+      <Text style={caption}>{t("supp.timing")}</Text>
+      <View style={chips}>
+        {timings.map((timing) => (
+          <Chip
+            key={timing}
+            label={t(`supp.${timing}`)}
+            pressed={s.timing === timing}
+            c={c}
+            onPress={() => put({ timing })}
+          />
+        ))}
+      </View>
+      <Text style={caption}>{t("supp.every")}</Text>
+      <View style={chips}>
+        {intervals.map((every) => (
+          <Chip
+            key={every}
+            label={t(`supp.every${every}`)}
+            pressed={s.every === every}
+            c={c}
+            onPress={() => put({ every })}
+          />
+        ))}
+      </View>
+      <View style={grid}>
+        <NumberField
+          label={t("supp.stock")}
+          units={units}
+          value={stockLeft(s, intakesOf(store.docs(), doc.id))}
+          onChange={(count) =>
+            put({ stock: count === undefined ? undefined : { count, at: Date.now() } })
+          }
+          c={c}
+        />
+        <NumberField
+          label={t("supp.lowAt")}
+          units={units}
+          value={s.lowAt}
+          placeholder={s.dose * (7 / s.every)}
+          onChange={(lowAt) => put({ lowAt })}
+          c={c}
+        />
+      </View>
+      <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("supp.ingredients")}</Text>
+      {s.ingredients.map((x, i) => (
+        <View
+          key={x.nutrient ?? x.name}
+          style={{ gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+              {x.nutrient ? t(`nutrient.${x.nutrient}`) : x.name}
+            </Text>
+            <Pressable
+              accessibilityLabel={t("supp.remove", { name: x.name })}
+              onPress={() => put({ ingredients: s.ingredients.filter((_, j) => j !== i) })}
+              style={{ padding: 10 }}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+            </Pressable>
+          </View>
+          <View style={grid}>
+            <NumberField
+              label={`${t("supp.amount")}${x.nutrient ? ` (${x.unit})` : ""}`}
+              units={units}
+              value={x.amount}
+              onChange={(amount) => amount !== undefined && setIngredient(i, { amount })}
+              c={c}
+            />
+            {!x.nutrient && (
+              <TextField
+                label={t("supp.unit")}
+                value={x.unit}
+                parse={(text) => text.trim()}
+                c={c}
+                onChange={(unit) => setIngredient(i, { unit: unit ?? "" })}
+              />
+            )}
+          </View>
+        </View>
+      ))}
+      <TextInput
+        accessibilityLabel={t("supp.ingredient")}
+        placeholder={t("supp.ingredient")}
+        placeholderTextColor={c.dim}
+        value={query}
+        onChangeText={setQuery}
+        style={fieldStyle(c)}
+      />
+      {q !== "" && (
+        <View>
+          {matches.map((n) => (
+            <Row
+              key={n}
+              c={c}
+              onPress={() =>
+                add({ name: t(`nutrient.${n}`), amount: 0, unit: nutrients[n].unit, nutrient: n })
+              }
+            >
+              <Text style={[font("body"), { color: c.ink }]}>{t(`nutrient.${n}`)}</Text>
+            </Row>
+          ))}
+          {s.ingredients.every((x) => x.name !== query.trim()) && (
+            <Row c={c} onPress={() => add({ name: query.trim(), amount: 0, unit: "mg" })}>
+              <Text style={[font("body"), { color: c.dim }]}>
+                {t("supp.custom", { name: query.trim() })}
+              </Text>
+            </Row>
+          )}
+        </View>
+      )}
+      <View style={{ marginTop: 20 }}>
+        {s.periods.map((p) => (
+          <Text key={p.from} style={[font("body"), { color: c.dim }]}>
+            {p.to
+              ? t("supp.period", { from: longDate(p.from), to: longDate(p.to) })
+              : t("supp.since", { from: longDate(p.from) })}
+          </Text>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button
+          label={t(active ? "supp.pause" : "supp.resume")}
+          kind="secondary"
+          c={c}
+          onPress={() => put({ periods: active ? pause(s, day) : resume(s, day) })}
+        />
+        <Button
+          label={t("supp.delete")}
+          kind="remove"
+          c={c}
+          onPress={() => {
+            void store.remove(doc);
+            onDeleted();
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  parse,
+  c,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  c: Palette;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={text}
+        onChangeText={(next) => {
+          setText(next);
+          const parsed = next.trim() ? parse(next) : undefined;
+          if (parsed || !next.trim()) onChange(parsed);
+        }}
+        style={[fieldStyle(c), { color: invalid ? colors.danger : c.ink }]}
+      />
+    </View>
+  );
+}
 
 function Entries({
   docs,

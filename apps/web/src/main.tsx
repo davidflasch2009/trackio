@@ -39,6 +39,23 @@ import {
 } from "@trackio/core/goals";
 import { chart, latestWeight, ranges, weighIns, weightId } from "@trackio/core/weight";
 import {
+  dueOn,
+  fromSupplements,
+  intakeId,
+  intakesOf,
+  intervals,
+  lowOn,
+  pause,
+  periodOn,
+  resume,
+  stockLeft,
+  supplementsOf,
+  timings,
+  withSupplements,
+  type Ingredient,
+  type Supplement,
+} from "@trackio/core/supplements";
+import {
   barcodeOf,
   loadBls,
   offMinLength,
@@ -135,6 +152,8 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "supplements"
+  | { supplement: string }
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -154,11 +173,15 @@ function App() {
   const last = entries.at(-1);
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
-  const eaten = total(foods);
+  const eaten = withSupplements(total(foods), fromSupplements(docs, day));
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
-  const open = panel && typeof panel === "object" ? panel : undefined;
+  const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
+  const supplement =
+    panel && typeof panel === "object" && "supplement" in panel
+      ? supplementsOf(docs).find((doc) => doc.id === panel.supplement)
+      : undefined;
   const weight = latestWeight(docs, day);
   const trend = chart(weighIns(docs), day, ranges[0][1], units);
   const { goals } = goalsOf(docs, day);
@@ -361,6 +384,13 @@ function App() {
           </button>
           <button
             className="grid size-10 place-items-center rounded-full bg-surface text-dim"
+            aria-label={t("supp.title")}
+            onClick={() => setPanel("supplements")}
+          >
+            <Icon d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7ZM7 10l7 7" />
+          </button>
+          <button
+            className="grid size-10 place-items-center rounded-full bg-surface text-dim"
             aria-label={t("settings.title")}
             onClick={() => setPanel("settings")}
           >
@@ -541,6 +571,26 @@ function App() {
           <Weight key={day + units.weight} docs={docs} day={day} units={units} onPick={setDay} />
         </Sheet>
       )}
+      {panel === "supplements" && (
+        <Sheet title={t("supp.title")} onClose={close}>
+          <Supplements docs={docs} day={day} onOpen={(id) => setPanel({ supplement: id })} />
+        </Sheet>
+      )}
+      {supplement && (
+        <Sheet
+          title={supplement.data.name}
+          back={t("supp.title")}
+          onClose={() => setPanel("supplements")}
+        >
+          <SupplementForm
+            key={supplement.id}
+            doc={supplement}
+            day={day}
+            units={units}
+            onDeleted={() => setPanel("supplements")}
+          />
+        </Sheet>
+      )}
       {open?.step === "list" && (
         <Sheet title={nameOf(open.meal)} back={weekday(day)} onClose={close}>
           {inMeal(open.meal).length ? (
@@ -597,6 +647,343 @@ function App() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+const chip =
+  "rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg";
+
+function Supplements({
+  docs,
+  day,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  onOpen: (id: string) => void;
+}) {
+  const stack = supplementsOf(docs);
+  const taken = (id: string) => docs.find((doc) => doc.id === intakeId(id, day));
+  const due = stack.filter(({ id, data }) => dueOn(data, day) || taken(id));
+  return (
+    <>
+      <h3 className="mb-2 text-dim">{t("supp.today")}</h3>
+      {due.length ? (
+        <ul>
+          {due.map(({ id, data }) => {
+            const left = stockLeft(data, intakesOf(docs, id));
+            const done = taken(id);
+            return (
+              <li key={id}>
+                <button
+                  className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                  aria-pressed={!!done}
+                  aria-label={t("supp.take", { name: data.name })}
+                  onClick={() =>
+                    done
+                      ? void store.remove(done)
+                      : void store.put(
+                          { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
+                          intakeId(id, day),
+                        )
+                  }
+                >
+                  <span
+                    className={`grid size-7 shrink-0 place-items-center rounded-full ${done ? "bg-accent text-white" : "border-[1.5px] border-line"}`}
+                  >
+                    {done && <Icon d="M5 12l5 5L20 7" size={16} />}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{data.name}</span>
+                    <small className="truncate text-caption text-dim">
+                      {data.dose.toLocaleString(language)} {data.form} · {t(`supp.${data.timing}`)}
+                    </small>
+                  </span>
+                  {left !== undefined && (
+                    <span
+                      className={`shrink-0 text-caption ${lowOn(data, left) ? "text-danger" : "text-dim"}`}
+                    >
+                      {t(lowOn(data, left) ? "supp.low" : "supp.left", { count: left })}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-dim">{t("supp.none")}</p>
+      )}
+      <h3 className="mt-8 mb-2 text-dim">{t("supp.stack")}</h3>
+      {stack.length ? (
+        <ul>
+          {stack.map(({ id, data }) => (
+            <li key={id}>
+              <button
+                className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+                onClick={() => onOpen(id)}
+              >
+                <span className="min-w-0 flex-1 truncate">{data.name}</span>
+                <span className="shrink-0 text-caption text-dim">
+                  {periodOn(data, day) ? t(`supp.every${data.every}`) : t("supp.paused")}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-dim">{t("supp.empty")}</p>
+      )}
+      <button
+        className={`mt-6 ${primary}`}
+        onClick={() => {
+          const id = `supplement:${newId()}`;
+          void store.put(
+            {
+              kind: "supplement",
+              name: t("supp.new"),
+              dose: 1,
+              form: "",
+              timing: "any",
+              every: 1,
+              ingredients: [],
+              periods: [{ from: day }],
+            },
+            id,
+          );
+          onOpen(id);
+        }}
+      >
+        + {t("supp.add")}
+      </button>
+    </>
+  );
+}
+
+function SupplementForm({
+  doc,
+  day,
+  units,
+  onDeleted,
+}: {
+  doc: Doc<Supplement>;
+  day: string;
+  units: Units;
+  onDeleted: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const s = doc.data;
+  const put = (patch: Partial<Supplement>) => void store.put({ ...s, ...patch }, doc.id);
+  const setIngredient = (i: number, patch: Partial<Ingredient>) =>
+    put({ ingredients: s.ingredients.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const q = query.trim().toLowerCase();
+  const matches = q
+    ? extras.filter(
+        (n) =>
+          t(`nutrient.${n}`).toLowerCase().includes(q) &&
+          s.ingredients.every((x) => x.nutrient !== n),
+      )
+    : [];
+  const add = (ingredient: Ingredient) => {
+    put({ ingredients: [...s.ingredients, ingredient] });
+    setQuery("");
+  };
+  const active = periodOn(s, day);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2">
+          <TextField
+            label={t("supp.name")}
+            value={s.name}
+            parse={(text) => text.trim()}
+            onChange={(name) => name && put({ name })}
+          />
+        </div>
+        <NumberField
+          label={t("supp.dose")}
+          units={units}
+          value={s.dose}
+          onChange={(dose) => dose && put({ dose })}
+        />
+        <TextField
+          label={t("supp.form")}
+          value={s.form}
+          parse={(text) => text.trim()}
+          onChange={(form) => put({ form: form ?? "" })}
+        />
+      </div>
+      <p className="mt-4 mb-2 text-caption text-dim">{t("supp.timing")}</p>
+      <div className="flex flex-wrap gap-2">
+        {timings.map((timing) => (
+          <button
+            key={timing}
+            className={chip}
+            aria-pressed={s.timing === timing}
+            onClick={() => put({ timing })}
+          >
+            {t(`supp.${timing}`)}
+          </button>
+        ))}
+      </div>
+      <p className="mt-4 mb-2 text-caption text-dim">{t("supp.every")}</p>
+      <div className="flex flex-wrap gap-2">
+        {intervals.map((every) => (
+          <button
+            key={every}
+            className={chip}
+            aria-pressed={s.every === every}
+            onClick={() => put({ every })}
+          >
+            {t(`supp.every${every}`)}
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <NumberField
+          label={t("supp.stock")}
+          units={units}
+          value={stockLeft(s, intakesOf(store.docs(), doc.id))}
+          onChange={(count) =>
+            put({ stock: count === undefined ? undefined : { count, at: Date.now() } })
+          }
+        />
+        <NumberField
+          label={t("supp.lowAt")}
+          units={units}
+          value={s.lowAt}
+          placeholder={s.dose * (7 / s.every)}
+          onChange={(lowAt) => put({ lowAt })}
+        />
+      </div>
+      <h3 className="mt-8 mb-2 text-dim">{t("supp.ingredients")}</h3>
+      <ul>
+        {s.ingredients.map((x, i) => (
+          <li
+            key={x.nutrient ?? x.name}
+            className="grid grid-cols-[1fr_6rem_4.5rem_auto] items-end gap-2 border-b border-line py-2"
+          >
+            <span className="truncate pb-3">
+              {x.nutrient ? t(`nutrient.${x.nutrient}`) : x.name}
+            </span>
+            <NumberField
+              label={t("supp.amount")}
+              units={units}
+              value={x.amount}
+              onChange={(amount) => amount !== undefined && setIngredient(i, { amount })}
+            />
+            {x.nutrient ? (
+              <span className="pb-3 text-dim">{x.unit}</span>
+            ) : (
+              <TextField
+                label={t("supp.unit")}
+                value={x.unit}
+                parse={(text) => text.trim()}
+                onChange={(unit) => setIngredient(i, { unit: unit ?? "" })}
+              />
+            )}
+            <button
+              className="grid size-10 place-items-center rounded-full text-dim"
+              aria-label={t("supp.remove", { name: x.name })}
+              onClick={() => put({ ingredients: s.ingredients.filter((_, j) => j !== i) })}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <input
+        type="search"
+        className={`mt-3 ${field}`}
+        aria-label={t("supp.ingredient")}
+        placeholder={t("supp.ingredient")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {q && (
+        <ul className="mt-2">
+          {matches.map((n) => (
+            <li key={n}>
+              <button
+                className="w-full border-b border-line py-3 text-left"
+                onClick={() =>
+                  add({ name: t(`nutrient.${n}`), amount: 0, unit: nutrients[n].unit, nutrient: n })
+                }
+              >
+                {t(`nutrient.${n}`)}
+              </button>
+            </li>
+          ))}
+          <li>
+            <button
+              className="w-full border-b border-line py-3 text-left text-dim"
+              disabled={s.ingredients.some((x) => x.name === query.trim())}
+              onClick={() => add({ name: query.trim(), amount: 0, unit: "mg" })}
+            >
+              {t("supp.custom", { name: query.trim() })}
+            </button>
+          </li>
+        </ul>
+      )}
+      <ul className="mt-8 text-dim">
+        {s.periods.map((p) => (
+          <li key={p.from}>
+            {p.to
+              ? t("supp.period", { from: longDate(p.from), to: longDate(p.to) })
+              : t("supp.since", { from: longDate(p.from) })}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button
+          className={secondary}
+          onClick={() => put({ periods: active ? pause(s, day) : resume(s, day) })}
+        >
+          {t(active ? "supp.pause" : "supp.resume")}
+        </button>
+        <button
+          className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+          onClick={() => {
+            void store.remove(doc);
+            onDeleted();
+          }}
+        >
+          {t("supp.delete")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
+
+function TextField({
+  label,
+  value,
+  parse,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  parse: (text: string) => string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const invalid = !!text.trim() && !parse(text);
+  return (
+    <label className="flex flex-col gap-1 text-caption text-dim">
+      {label}
+      <input
+        className={`${field} text-body text-ink aria-invalid:text-danger`}
+        aria-invalid={invalid}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = event.target.value.trim() ? parse(event.target.value) : undefined;
+          if (next || !event.target.value.trim()) onChange(next);
+        }}
+      />
+    </label>
   );
 }
 

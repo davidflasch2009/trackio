@@ -1,6 +1,7 @@
 import { uniqueFoods } from "./food.ts";
 import type { Profile } from "./goals.ts";
 import type { Settings } from "./settings.ts";
+import type { Intake, Supplement } from "./supplements.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
 import { fromUnit, type Units } from "./units.ts";
@@ -11,7 +12,7 @@ export type Entry =
   | { day: string; kind: "food"; meal: string; food: Food; grams: number }
   | { day: string; kind: "weight"; kg: number };
 export type Product = { kind: "product"; food: Food };
-export type Data = Entry | Product | Settings | Profile;
+export type Data = Entry | Product | Settings | Profile | Supplement | Intake;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
