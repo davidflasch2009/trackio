@@ -15,6 +15,7 @@ import {
   nutrientsOf,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   shareFood,
   recentFoods,
@@ -41,7 +42,17 @@ import {
   week,
   type Profile,
 } from "@trackio/core/goals";
-import { chart, latestWeight, ranges, weekTrend, weighIns, weightId } from "@trackio/core/weight";
+import {
+  chart,
+  flagsOf,
+  latestWeight,
+  ranges,
+  sameWeighIn,
+  weekTrend,
+  weighIns,
+  weightId,
+  type WeighIn,
+} from "@trackio/core/weight";
 import {
   barcodeOf,
   loadBls,
@@ -1049,8 +1060,34 @@ function Weight({
   const entry = onDay(docs, day, "weight")[0];
   const saved = entry && unitInput(units, "weight", entry.data.kg);
   const [text, setText] = useState(saved ?? "");
+  const [time, setTime] = useState(() => entry?.data.time ?? clockOf(new Date()));
+  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
+  const [bowel, setBowel] = useState(entry?.data.bowel);
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const value = parseAmount(text);
+  const at = parseClock(time);
+  const next: WeighIn | undefined =
+    value && at
+      ? {
+          day,
+          kind: "weight",
+          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+          time: at,
+          ...(fasted && { fasted }),
+          ...(bowel && { bowel }),
+        }
+      : undefined;
+  const chip = (key: Key, pressed: boolean, onClick: () => void) => (
+    <button
+      key={key}
+      type="button"
+      className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg"
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      {t(key)}
+    </button>
+  );
   const shown = chart(weighIns(docs), day, range[1], units);
   const latest = latestWeight(docs, day);
   return (
@@ -1063,11 +1100,7 @@ function Weight({
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (value)
-            void store.put(
-              { day, kind: "weight", kg: fromUnit(units, "weight", value) },
-              weightId(day),
-            );
+          if (next) void store.put(next, weightId(day));
         }}
       >
         <label className="flex w-full flex-col gap-1 text-caption text-dim">
@@ -1081,7 +1114,23 @@ function Weight({
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <button className={primary} disabled={!value || value === Number(saved)}>
+        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+          {t("weight.time")}
+          <input
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!at}
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <div className="flex w-full flex-wrap gap-2">
+          {chip("weight.fasted", fasted, () => setFasted(!fasted))}
+          {(["before", "after"] as const).map((b) =>
+            chip(`weight.${b}`, bowel === b, () => setBowel(bowel === b ? undefined : b)),
+          )}
+        </div>
+        <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
+        <button className={primary} disabled={!next || sameWeighIn(entry?.data, next)}>
           {t("food.save")}
         </button>
         {entry && (
@@ -1126,7 +1175,16 @@ function Weight({
                   className={`flex w-full items-baseline gap-3 border-b border-line py-3 text-left ${p.day === day ? "font-semibold" : ""}`}
                   onClick={() => onPick(p.day)}
                 >
-                  <span className="flex-1">{date(p.day)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    {date(p.day)}
+                    {(p.weighIn.time || flagsOf(p.weighIn).length > 0) && (
+                      <small className="truncate text-caption font-normal text-dim">
+                        {[p.weighIn.time, ...flagsOf(p.weighIn).map((key) => t(key))]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    )}
+                  </span>
                   {unitText(language, units, "weight", p.kg)}
                 </button>
               </li>

@@ -5,6 +5,7 @@ import {
   monthGrid,
   onDay,
   parseAmount,
+  parseClock,
   parseFood,
   recentFoods,
   shiftDay,
@@ -43,6 +44,19 @@ test("clockOf is the zero-padded local time; timeline sorts a day's drinks and u
     { id: "noon", updatedAt: 5, data: { day, kind: "water", ml: 500, time: "12:30" } },
   ];
   expect(timeline(entries, day).map((d) => d.id)).toEqual(["old", "check", "noon", "late"]);
+});
+
+test("parseClock reads typed times and rejects impossible ones", () => {
+  expect(["7:05", "07.05", " 0705 ", "705"].map(parseClock)).toEqual([
+    "07:05",
+    "07:05",
+    "07:05",
+    "07:05",
+  ]);
+  expect(parseClock("23:59")).toBe("23:59");
+  expect(["24:00", "7:60", "7", "", "ab:cd", "12345"].map(parseClock)).toEqual(
+    Array(6).fill(undefined),
+  );
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {
