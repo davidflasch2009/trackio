@@ -1,6 +1,8 @@
 import { expect, test } from "vite-plus/test";
 import {
+  bowelsOn,
   clockOf,
+  consistencyOf,
   dayOf,
   monthGrid,
   onDay,
@@ -57,6 +59,31 @@ test("parseClock reads typed times and rejects impossible ones", () => {
   expect(["24:00", "7:60", "7", "", "ab:cd", "12345"].map(parseClock)).toEqual(
     Array(6).fill(undefined),
   );
+});
+
+const bowel = (id: string, day: string, time: string): Doc<Data> => ({
+  id,
+  updatedAt: 1,
+  data: { day, kind: "bowel", time, consistency: "normal" },
+});
+
+test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft; bowelsOn sorts a day by time", () => {
+  expect(([1, 2, 3, 4, 5, 6, 7] as const).map(consistencyOf)).toEqual([
+    "hard",
+    "hard",
+    "normal",
+    "normal",
+    "normal",
+    "soft",
+    "soft",
+  ]);
+  const day = "2026-12-01";
+  const entries = [
+    bowel("b", day, "19:00"),
+    bowel("x", "2026-12-02", "06:00"),
+    bowel("a", day, "07:30"),
+  ];
+  expect(bowelsOn(entries, day).map((d) => d.id)).toEqual(["a", "b"]);
 });
 
 test("shiftDay crosses month, year and DST boundaries by calendar day", () => {

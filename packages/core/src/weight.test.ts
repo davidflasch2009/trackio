@@ -72,4 +72,5 @@ test("flagsOf names the set flags; sameWeighIn treats a missing fasted flag as n
   expect(sameWeighIn(old, { ...old, time: "07:00" })).toBe(false);
   expect(sameWeighIn({ ...old, bowel: "before" }, { ...old, bowel: "after" })).toBe(false);
   expect(sameWeighIn(undefined, old)).toBe(false);
+  expect(sameWeighIn(old, { ...old, stomach: "full" })).toBe(false);
 });
