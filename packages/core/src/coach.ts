@@ -99,7 +99,8 @@ const actionOf = (value: unknown, meals: string[]): Action | undefined => {
   return { type: "food", meal, name, grams, kcal, protein, carbs, fat };
 };
 
-const block = /<actions>\s*([\s\S]*?)\s*(?:<\/actions>|$)|```(?:json)?\s*(\[[\s\S]*?\])\s*```/;
+const block =
+  /<actions>\s*([\s\S]*?)\s*(?:<\/actions>|$)|```(?:json)?\s*(\[[\s\S]*?\])\s*```|\n\s*(\[\s*\{[\s\S]*\}\s*\]|\{[^\n]*"type"[^\n]*\})\s*$/;
 
 export const parseReply = (reply: string, docs: Doc<Data>[]): Pick<Message, "text" | "actions"> => {
   const found = block.exec(reply);
@@ -108,7 +109,7 @@ export const parseReply = (reply: string, docs: Doc<Data>[]): Pick<Message, "tex
   ).trim();
   let parsed: unknown;
   try {
-    parsed = found && JSON.parse(found[1] ?? found[2] ?? "");
+    parsed = found && JSON.parse(found[1] ?? found[2] ?? found[3] ?? "");
   } catch {
     parsed = undefined;
   }

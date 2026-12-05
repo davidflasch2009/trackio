@@ -35,6 +35,17 @@ test("a reply without a closing tag, in a code fence or with broken json still r
     actions: [{ type: "water", ml: 250 }],
   });
   expect(parseReply("Ok.\n<actions>[{type: water}]</actions>", [])).toEqual({ text: "Ok." });
+  expect(parseReply('Ok.\n\n{"type":"water","ml":250}\n', [])).toEqual({
+    text: "Ok.",
+    actions: [{ type: "water", ml: 250 }],
+  });
+  expect(parseReply('Ok.\n[{"type":"water","ml":250}]', [])).toEqual({
+    text: "Ok.",
+    actions: [{ type: "water", ml: 250 }],
+  });
+  expect(parseReply('Use {"type": "x"} as a word.', [])).toEqual({
+    text: 'Use {"type": "x"} as a word.',
+  });
   expect(parseReply("Just text.", [])).toEqual({ text: "Just text." });
 });
 
