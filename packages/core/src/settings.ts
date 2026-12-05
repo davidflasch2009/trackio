@@ -13,6 +13,7 @@ export type Settings = {
   hidden: Extra[];
   units: Units;
   meals: Meal[];
+  urineCheck: boolean;
 };
 export type Meal = { id: string; name?: string; removed?: true };
 
@@ -28,6 +29,7 @@ export const settingsOf = (docs: Doc<Data>[]): Settings => {
     accent: accents[0],
     hidden: [],
     meals: builtIn.map((id) => ({ id })),
+    urineCheck: false,
     ...saved,
     units: { ...metric, ...saved?.units },
   };

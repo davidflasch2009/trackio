@@ -23,6 +23,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import {
+  clockOf,
   dayOf,
   monthGrid,
   nutrientsOf,
@@ -33,7 +34,10 @@ import {
   recentFoods,
   shiftDay,
   shiftMonth,
+  timeline,
   total,
+  urineAmounts,
+  urineColors,
   waterMl,
   type Data,
   type EntryDoc,
@@ -135,6 +139,7 @@ type Panel =
   | "profile"
   | "settings"
   | "weight"
+  | "water"
   | null
   | { meal: string; step: "list" | "add" }
   | { meal: string; step: "new"; name: string }
@@ -305,7 +310,7 @@ function Day() {
 
         <View>
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-            <View style={{ flex: 1 }}>
+            <Pressable style={{ flex: 1 }} onPress={() => setPanel("water")}>
               <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("water.title")}</Text>
               <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
                 {unitNumber(language, units, "volume", water)}{" "}
@@ -313,7 +318,7 @@ function Day() {
                   {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
                 </Text>
               </Text>
-            </View>
+            </Pressable>
             <Pressable
               accessibilityLabel={t("water.undo")}
               disabled={!last}
@@ -325,7 +330,7 @@ function Day() {
             <Plus
               label={t("water.add", { amount: unitText(language, units, "volume", glass) })}
               c={c}
-              onPress={() => void store.put({ day, kind: "water", ml: glass })}
+              onPress={() => addWater(day)}
             />
           </View>
           <View
@@ -537,6 +542,26 @@ function Day() {
         >
           <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
         </Pressable>
+        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+          {t("urine.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: settings.urineCheck }}
+          onPress={() => save({ urineCheck: !settings.urineCheck })}
+          style={{
+            alignSelf: "flex-start",
+            borderRadius: 999,
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            backgroundColor: settings.urineCheck ? c.ink : c.surface,
+          }}
+        >
+          <Text style={[font("caption"), { color: settings.urineCheck ? c.bg : c.dim }]}>
+            {t("urine.title")}
+          </Text>
+        </Pressable>
         <Backup today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
@@ -548,6 +573,9 @@ function Day() {
           c={c}
           onPick={setDay}
         />
+      </Sheet>
+      <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
+        <Water docs={docs} day={day} settings={settings} c={c} />
       </Sheet>
       <Sheet
         open={open?.step === "list"}
@@ -1021,6 +1049,105 @@ const Button = ({
     <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
   </Pressable>
 );
+
+const addWater = (day: string) =>
+  void store.put({ day, kind: "water", ml: glass, time: clockOf(new Date()) });
+
+function Water({
+  docs,
+  day,
+  settings,
+  c,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  settings: Settings;
+  c: Palette;
+}) {
+  const [amount, setAmount] = useState<(typeof urineAmounts)[number]>("normal");
+  const [color, setColor] = useState<(typeof urineColors)[number]>("yellow");
+  const entries = timeline(docs, day);
+  const dim = [font("caption"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      <Button
+        label={t("water.add", { amount: unitText(language, settings.units, "volume", glass) })}
+        c={c}
+        onPress={() => addWater(day)}
+      />
+      <View>
+        {entries.length ? (
+          entries.map((doc) => {
+            const text =
+              doc.data.kind === "water"
+                ? unitText(language, settings.units, "volume", doc.data.ml)
+                : t("urine.entry", {
+                    amount: t(`urine.${doc.data.amount}`),
+                    color: t(`urine.${doc.data.color}`),
+                  });
+            return (
+              <View
+                key={doc.id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  borderBottomWidth: 1,
+                  borderColor: c.line,
+                }}
+              >
+                <Text style={[font("body"), { color: c.dim, width: 56 }]}>
+                  {doc.data.time ?? "–"}
+                </Text>
+                <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                  {text}
+                </Text>
+                <Pressable
+                  accessibilityLabel={t("water.remove", { entry: text })}
+                  onPress={() => void store.remove(doc)}
+                  style={{ padding: 10 }}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+                </Pressable>
+              </View>
+            );
+          })
+        ) : (
+          <Text style={[font("body"), { color: c.dim }]}>{t("water.empty")}</Text>
+        )}
+      </View>
+      {settings.urineCheck && (
+        <>
+          <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("urine.title")}</Text>
+          <Text style={dim}>{t("urine.amount")}</Text>
+          <Segmented
+            options={urineAmounts}
+            value={amount}
+            label={(a) => t(`urine.${a}`)}
+            onPick={setAmount}
+            c={c}
+          />
+          <Text style={dim}>{t("urine.color")}</Text>
+          <Segmented
+            options={urineColors}
+            value={color}
+            label={(value) => t(`urine.${value}`)}
+            onPick={setColor}
+            c={c}
+          />
+          <Button
+            label={t("urine.log")}
+            kind="secondary"
+            c={c}
+            onPress={() =>
+              void store.put({ day, kind: "urine", time: clockOf(new Date()), amount, color })
+            }
+          />
+        </>
+      )}
+    </View>
+  );
+}
 
 function Entries({
   docs,
