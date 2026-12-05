@@ -2,7 +2,7 @@ import { bloodTests, flagOf, markerName } from "./blood.ts";
 import { checkinsOf } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf } from "./goals.ts";
-import { healthOn, sleptHours } from "./health.ts";
+import { healthOn, ratings, sleptHours } from "./health.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
@@ -28,7 +28,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const healthToday = {
     sleep_hours: sleep === undefined ? undefined : round(sleep, 1),
     sleep_score: health.sleepScore,
-    rested_1_to_5: health.rested,
+    [`rested_1_to_${ratings.length}`]: health.rested,
     steps: health.steps,
     status: health.status,
     symptoms: health.symptoms,
@@ -93,7 +93,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
       ...(onDay(docs, day, "urine").length > 0 && {
         urine: onDay(docs, day, "urine")
           .map(({ data }) => ({ time: data.time, amount: data.amount, color: data.color }))
-          .sort((a, b) => a.time.localeCompare(b.time)),
+          .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? "")),
       }),
       ...(Object.values(healthToday).some((v) => v !== undefined) && {
         sleep_and_health: healthToday,
@@ -135,7 +135,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
     ...(checkin && {
       latest_checkin: {
         date: checkin.day,
-        scales_1_to_5: checkin.scales,
+        [`scales_1_to_${ratings.length}`]: checkin.scales,
         plans: checkin.plan,
       },
     }),

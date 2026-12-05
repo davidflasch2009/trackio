@@ -30,7 +30,7 @@ export type Entry =
   | {
       day: string;
       kind: "urine";
-      time: string;
+      time?: string;
       amount: (typeof urineAmounts)[number];
       color: (typeof urineColors)[number];
     }
@@ -64,6 +64,23 @@ export const dayOf = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 export const clockOf = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+export const clockOn = (day: string, date: Date) =>
+  dayOf(date) === day ? clockOf(date) : undefined;
+
+export const timeOn = (day: string, date: Date) => {
+  const time = clockOn(day, date);
+  return time ? { time } : {};
+};
+
+export const pickDay = (
+  old: string | undefined,
+  next: string | ((day: string) => string),
+  today: string,
+) => {
+  const day = typeof next === "string" ? next : next(old && old < today ? old : today);
+  return day < today ? day : undefined;
+};
 
 export const parseClock = (text: string) => {
   const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
