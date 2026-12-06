@@ -24,7 +24,9 @@ All in `apps/mobile/App.tsx`. Use them instead of styling glass by hand.
 | `EdgeFade`  | Fades content out under the status bar wherever content scrolls under it.                                                                   |
 | `Tap`       | Pressable content: dims to 0.55 when pressed. Never wrap glass in `Tap`.                                                                    |
 
-Press feedback on glass is `squeeze` (scale 0.94) plus `isInteractive`, never opacity: a glass view with opacity below 1 loses its effect.
+Press feedback on glass is `isInteractive` alone: the system glass swells and lights up under the finger. `squeeze` (scale 0.94) only shrinks the solid fallback. Never opacity: a glass view with opacity below 1 loses its effect.
+
+The tab bar on iOS is the system one (`Tabs` from `react-native-screens`, SF Symbols, `accent` as tint), never drawn by hand: only the system bar has the glass lens that follows the finger across the tabs. Each tab reads its insets from its own `SafeAreaProvider`, so the bottom inset includes the bar. Android keeps the drawn bar.
 
 ## Layout
 
