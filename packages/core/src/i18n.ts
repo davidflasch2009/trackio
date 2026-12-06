@@ -736,7 +736,7 @@ const de: Record<Key, Message> = {
   "checkin.title": "Wöchentlicher Check-in",
   "checkin.prompt": "Wie war deine Woche, und was steht an?",
   "checkin.start": "Starten",
-  "checkin.continue": "Fortsetzen",
+  "checkin.continue": "Weiter",
   "checkin.skip": "Überspringen",
   "checkin.done": "Fertig",
   "checkin.now": "Jetzt einchecken",
