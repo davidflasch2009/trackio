@@ -455,7 +455,7 @@ function Day() {
             <Text accessibilityRole="header" style={[font("body"), dim]}>
               {t("week.title", { energy: unitText(language, units, "energy", average) })}
             </Text>
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+            <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
               {days.map(({ day: d, kcal, goal }) => (
                 <Tap
                   key={d}

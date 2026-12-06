@@ -440,7 +440,7 @@ function App() {
             <h2 className="text-dim">
               {t("week.title", { energy: unitText(language, units, "energy", average) })}
             </h2>
-            <nav className="mt-2 flex gap-2">
+            <nav className="mt-2 flex gap-1">
               {days.map(({ day: d, kcal, goal }) => (
                 <button
                   key={d}
