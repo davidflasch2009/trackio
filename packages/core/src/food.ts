@@ -63,11 +63,11 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
 
 export type OffHit = { name: string; source: string };
 
-const key = (food: Food | OffHit) => food.source ?? food.name.toLowerCase();
+export const foodKey = (food: Food | OffHit) => food.source ?? food.name.toLowerCase();
 
 export const uniqueFoods = <T extends Food | OffHit>(foods: T[]) => {
   const seen = new Set<string>();
-  return foods.filter((food) => !seen.has(key(food)) && seen.add(key(food)));
+  return foods.filter((food) => !seen.has(foodKey(food)) && seen.add(foodKey(food)));
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
