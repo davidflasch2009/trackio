@@ -19,16 +19,21 @@ const row = (code: string, de: string, en: string, ...values: (number | null)[])
   ...all.map((_, i) => values[i] ?? null),
 ];
 const rows = [
-  row("A1", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1),
+  row("F110600", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1),
   row("A2", "Apfel roh", "Apple raw", 54, 0.3, 12.4, 0.2),
+  row("Y843143", "Apfelmus", "Apple sauce", 75, 0.3, 17, 0.2),
+  row("D288300", "Apfel-Mohntorte", "Poppy seed apple torte", 266, 4, 35, 12),
+  row("N420900", "Instantkaffeepulver", "Instant coffee powder", 350, 14, 65, 0.5),
   row("B1", "Bratapfel", "Baked apple", 80, 0.4, 18, 0.2),
   row("K1", "Käse Gouda", "Cheese gouda", 356, 25, null, 28, 0, null, 18.7),
 ];
 
-test("searchBls matches every word in either language, umlaut-insensitive, prefix matches and short names first; a missing main value is 0, a missing extra is left out", () => {
+test("searchBls matches every word in either language, umlaut-insensitive, whole words, then prefixes, then short names first; a missing main value is 0, a missing extra is left out", () => {
   expect(searchBls(rows, "apfel", "de").map((food) => food.name)).toEqual([
-    "Apfelsaft",
     "Apfel roh",
+    "Apfelmus",
+    "Apfelsaft",
+    "Apfel-Mohntorte",
     "Bratapfel",
   ]);
   expect(searchBls(rows, "kase GOU", "de")).toEqual([
@@ -43,6 +48,14 @@ test("searchBls matches every word in either language, umlaut-insensitive, prefi
   expect(searchBls(rows, "cheese", "de").map((food) => food.name)).toEqual(["Käse Gouda"]);
   expect(searchBls(rows, "  ", "de")).toEqual([]);
   expect(searchBls(rows, "apfel", "de", 1)).toHaveLength(1);
+});
+
+const liquid = (query: string) => searchBls(rows, query, "de").map((food) => food.liquid);
+
+test("searchBls marks drinks as liquid, but not powders", () => {
+  expect(liquid("apfelsaft")).toEqual([true]);
+  expect(liquid("apfel roh")).toEqual([undefined]);
+  expect(liquid("kaffee")).toEqual([undefined]);
 });
 
 test("uniqueFoods keeps the first food per source, else per name", () => {

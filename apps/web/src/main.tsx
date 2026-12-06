@@ -130,6 +130,7 @@ import {
   quickAmounts,
   offFood,
   searchOnline,
+  per100,
   uniqueFoods,
   type BlsRow,
   type OffHit,
@@ -2336,6 +2337,10 @@ function Entries({
           </button>
         </li>
       ))}
+      <li className="flex items-baseline gap-3 py-3 font-semibold">
+        <span className="flex-1">{t("meal.total")}</span>
+        {unitText(language, units, "energy", total(docs).kcal)}
+      </li>
     </ul>
   );
 }
@@ -2471,9 +2476,11 @@ function AddFood({
     ...(rows ? searchBls(rows, q, language) : []),
     ...(offHits ?? []),
   ]);
+  const rest = found.slice(recent.length);
   const groups = [
     ["food.recentTitle", found.slice(0, recent.length)],
-    ["food.resultsTitle", found.slice(recent.length)],
+    ["food.recipesTitle", rest.filter((item) => item.source?.startsWith("recipe:"))],
+    ["food.resultsTitle", rest.filter((item) => !item.source?.startsWith("recipe:"))],
   ] as const;
   const pick = (item: Food | OffHit) => {
     if ("per100g" in item) return onPick(item, query);
@@ -2534,7 +2541,7 @@ function AddFood({
                             {unitNumber(language, units, "energy", item.per100g.kcal)}
                           </span>
                           <small className="block text-caption text-dim">
-                            {units.energy} / 100 g
+                            {units.energy} / {per100(item)}
                           </small>
                         </span>
                       )}
@@ -2677,7 +2684,7 @@ function RecipeForm({
               >
                 <span className="line-clamp-2 min-w-0 flex-1">{item.name}</span>
                 <span className="shrink-0 text-dim">
-                  {unitText(language, units, "energy", item.per100g.kcal)} / 100 g
+                  {unitText(language, units, "energy", item.per100g.kcal)} / {per100(item)}
                 </span>
               </button>
             </li>
@@ -2851,28 +2858,26 @@ function Amount({
           onPick={setMeal}
         />
       </div>
-      {onDelete && (
-        <div className="flex flex-col gap-1 text-caption text-dim">
-          {t("food.day")}
-          <div className="flex items-center gap-2 text-body text-ink">
-            {([-1, 1] as const).map((by) => (
-              <button
-                key={by}
-                type="button"
-                className={`grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40 ${by > 0 ? "order-last" : ""}`}
-                aria-label={t(by < 0 ? "day.previous" : "day.next")}
-                disabled={by > 0 && day === today}
-                onClick={() => setDay(shiftDay(day, by))}
-              >
-                <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
-              </button>
-            ))}
-            <span className="min-w-0 flex-1 text-center font-semibold" aria-live="polite">
-              {longDate(day)}
-            </span>
-          </div>
+      <div className="flex flex-col gap-1 text-caption text-dim">
+        {t("food.day")}
+        <div className="flex items-center gap-2 text-body text-ink">
+          {([-1, 1] as const).map((by) => (
+            <button
+              key={by}
+              type="button"
+              className={`grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40 ${by > 0 ? "order-last" : ""}`}
+              aria-label={t(by < 0 ? "day.previous" : "day.next")}
+              disabled={by > 0 && day === today}
+              onClick={() => setDay(shiftDay(day, by))}
+            >
+              <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+            </button>
+          ))}
+          <span className="min-w-0 flex-1 text-center font-semibold" aria-live="polite">
+            {longDate(day)}
+          </span>
         </div>
-      )}
+      </div>
       <label className="mt-3 flex flex-col gap-1 text-caption text-dim">
         {t("food.amount", { unit: units[d] })}
         <input

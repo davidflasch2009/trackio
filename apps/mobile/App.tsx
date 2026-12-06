@@ -155,6 +155,7 @@ import {
   quickAmounts,
   offFood,
   searchOnline,
+  per100,
   uniqueFoods,
   type BlsRow,
   type OffHit,
@@ -3109,19 +3110,31 @@ function Entries({
   c: Palette;
   onPick: (entry: EntryDoc<"food">) => void;
 }) {
-  return docs.map((doc) => (
-    <Row key={doc.id} c={c} onPress={() => onPick(doc)}>
-      <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
-        {doc.data.food.name}
-      </Text>
-      <Text style={[font("body"), { color: c.dim }]}>
-        {unitText(language, units, amountDimension(doc.data.food), doc.data.grams)}
-      </Text>
-      <Text style={[font("body"), { color: c.ink, minWidth: 80, textAlign: "right" }]}>
-        {unitText(language, units, "energy", nutrientsOf(doc.data.food, doc.data.grams).kcal)}
-      </Text>
-    </Row>
-  ));
+  return (
+    <>
+      {docs.map((doc) => (
+        <Row key={doc.id} c={c} onPress={() => onPick(doc)}>
+          <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+            {doc.data.food.name}
+          </Text>
+          <Text style={[font("body"), { color: c.dim }]}>
+            {unitText(language, units, amountDimension(doc.data.food), doc.data.grams)}
+          </Text>
+          <Text style={[font("body"), { color: c.ink, minWidth: 80, textAlign: "right" }]}>
+            {unitText(language, units, "energy", nutrientsOf(doc.data.food, doc.data.grams).kcal)}
+          </Text>
+        </Row>
+      ))}
+      <View style={{ flexDirection: "row", paddingVertical: 12 }}>
+        <Text style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
+          {t("meal.total")}
+        </Text>
+        <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+          {unitText(language, units, "energy", total(docs).kcal)}
+        </Text>
+      </View>
+    </>
+  );
 }
 
 let blsRows: BlsRow[] | undefined;
@@ -3175,9 +3188,11 @@ function AddFood({
     ...(rows ? searchBls(rows, q, language) : []),
     ...(offHits ?? []),
   ]);
+  const rest = found.slice(recent.length);
   const groups = [
     ["food.recentTitle", found.slice(0, recent.length)],
-    ["food.resultsTitle", found.slice(recent.length)],
+    ["food.recipesTitle", rest.filter((item) => item.source?.startsWith("recipe:"))],
+    ["food.resultsTitle", rest.filter((item) => !item.source?.startsWith("recipe:"))],
   ] as const;
   const pick = (item: Food | OffHit) => {
     if ("per100g" in item) return onPick(item, query);
@@ -3258,7 +3273,7 @@ function AddFood({
                               {unitNumber(language, units, "energy", item.per100g.kcal)}
                             </Text>
                             <Text style={[font("caption"), { color: c.dim }]}>
-                              {units.energy} / 100 g
+                              {units.energy} / {per100(item)}
                             </Text>
                           </View>
                         )}
@@ -3418,7 +3433,7 @@ function RecipeForm({
                 {item.name}
               </Text>
               <Text style={[font("body"), { color: c.dim }]}>
-                {unitText(language, units, "energy", item.per100g.kcal)} / 100 g
+                {unitText(language, units, "energy", item.per100g.kcal)} / {per100(item)}
               </Text>
             </Row>
           ))}
@@ -3601,33 +3616,31 @@ function Amount({
         onPick={setMeal}
         c={c}
       />
-      {onDelete && (
-        <>
-          <Text style={[font("caption"), { color: c.dim }]}>{t("food.day")}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
-              <Icon c={c.dim} d="M15 5l-7 7 7 7" />
-            </Round>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[
-                font("body"),
-                { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-              ]}
-            >
-              {longDate(day)}
-            </Text>
-            <Round
-              label={t("day.next")}
-              c={c}
-              disabled={day === today}
-              onPress={() => setDay(shiftDay(day, 1))}
-            >
-              <Icon c={c.dim} d="M9 5l7 7-7 7" />
-            </Round>
-          </View>
-        </>
-      )}
+      <>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("food.day")}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
+            <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+          </Round>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[
+              font("body"),
+              { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+            ]}
+          >
+            {longDate(day)}
+          </Text>
+          <Round
+            label={t("day.next")}
+            c={c}
+            disabled={day === today}
+            onPress={() => setDay(shiftDay(day, 1))}
+          >
+            <Icon c={c.dim} d="M9 5l7 7-7 7" />
+          </Round>
+        </View>
+      </>
       <Text style={[font("caption"), { color: c.dim, marginTop: 12 }]}>{label}</Text>
       <TextInput
         autoFocus
