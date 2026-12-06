@@ -316,7 +316,7 @@ function Day() {
   const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
   const today = dayOf(now);
   const [picked, setPicked] = useState<string>();
-  const day = picked && picked < today ? picked : today;
+  const day = picked ?? today;
   const setDay = (next: string | ((day: string) => string)) =>
     setPicked((old) => pickDay(old, next, dayOf(new Date())));
   const due = dueDay(now, settings.checkinDay);
@@ -459,12 +459,7 @@ function Day() {
             <Round label={t("day.previous")} c={c} onPress={() => setDay((d) => shiftDay(d, -1))}>
               <Icon c={c.dim} d="M15 5l-7 7 7 7" />
             </Round>
-            <Round
-              label={t("day.next")}
-              c={c}
-              disabled={day === today}
-              onPress={() => setDay((d) => shiftDay(d, 1))}
-            >
+            <Round label={t("day.next")} c={c} onPress={() => setDay((d) => shiftDay(d, 1))}>
               <Icon c={c.dim} d="M9 5l7 7-7 7" />
             </Round>
           </View>
@@ -476,8 +471,7 @@ function Day() {
               {days.map(({ day: d, kcal, goal }) => (
                 <Tap
                   key={d}
-                  disabled={d > today}
-                  accessibilityState={{ selected: d === day, disabled: d > today }}
+                  accessibilityState={{ selected: d === day }}
                   onPress={() => setDay(d)}
                   style={{
                     flex: 1,
@@ -485,7 +479,6 @@ function Day() {
                     gap: 4,
                     paddingVertical: 8,
                     borderRadius: 16,
-                    opacity: d > today ? 0.4 : 1,
                     backgroundColor: d === day ? c.surface : undefined,
                   }}
                 >
@@ -1177,7 +1170,6 @@ function Day() {
             settings={settings}
             meal={open.meal}
             day={open.entry?.data.day ?? day}
-            today={today}
             grams={open.entry?.data.grams}
             c={c}
             onSave={(grams, meal, on) => {
@@ -3574,7 +3566,6 @@ function Amount({
   settings,
   meal: initialMeal,
   day: initialDay,
-  today,
   grams,
   c,
   onSave,
@@ -3586,7 +3577,6 @@ function Amount({
   settings: Settings;
   meal: string;
   day: string;
-  today: string;
   grams: number | undefined;
   c: Palette;
   onSave: (grams: number, meal: string, day: string) => void;
@@ -3631,12 +3621,7 @@ function Amount({
           >
             {longDate(day)}
           </Text>
-          <Round
-            label={t("day.next")}
-            c={c}
-            disabled={day === today}
-            onPress={() => setDay(shiftDay(day, 1))}
-          >
+          <Round label={t("day.next")} c={c} onPress={() => setDay(shiftDay(day, 1))}>
             <Icon c={c.dim} d="M9 5l7 7-7 7" />
           </Round>
         </View>
@@ -4442,12 +4427,8 @@ function Calendar({
           .map(({ day: d, kcal, goal }) => (
             <Tap
               key={d}
-              style={[
-                cell,
-                { opacity: d > today ? 0.3 : d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 },
-              ]}
-              disabled={d > today}
-              accessibilityState={{ selected: d === day, disabled: d > today }}
+              style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
+              accessibilityState={{ selected: d === day }}
               onPress={() => onPick(d)}
             >
               <Ring size={40} stroke={3} value={kcal / goal} c={c}>

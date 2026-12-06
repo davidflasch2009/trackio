@@ -107,7 +107,11 @@ test("consistencyOf maps Bristol 1–2 to hard, 3–5 to normal, 6–7 to soft a
 
 const next = (d: string) => shiftDay(d, 1);
 
-test("pickDay keeps a past day, follows today otherwise and never picks the future", () => {
+test("pickDay keeps a past or future day and follows today otherwise", () => {
+  expect(pickDay(undefined, "2026-12-07", "2026-12-05")).toBe("2026-12-07");
+  expect(pickDay("2026-12-07", next, "2026-12-05")).toBe("2026-12-08");
+  expect(pickDay(undefined, (d) => shiftDay(d, 1), "2026-12-05")).toBe("2026-12-06");
+  expect(pickDay("2026-12-06", (d) => shiftDay(d, -1), "2026-12-05")).toBeUndefined();
   expect(pickDay(undefined, "2026-12-01", "2026-12-05")).toBe("2026-12-01");
   expect(pickDay("2026-12-01", next, "2026-12-05")).toBe("2026-12-02");
   expect(pickDay("2026-12-04", next, "2026-12-05")).toBeUndefined();
