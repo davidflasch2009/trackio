@@ -1701,7 +1701,7 @@ function Supplements({
             return (
               <li key={id} className="flex items-center gap-1 border-b border-line">
                 <button
-                  className="grid size-11 shrink-0 place-items-center"
+                  className="-ml-2 grid size-11 shrink-0 place-items-center"
                   aria-pressed={!!done}
                   aria-label={t("supp.take", { name: data.name })}
                   onClick={() =>
@@ -1836,7 +1836,7 @@ function SupplementForm({
       <Segmented
         options={forms}
         value={isForm(s.form) ? s.form : undefined}
-        cols={5}
+        cols={3}
         label={(form) => t(`supp.${form}`, { count: s.dose })}
         onPick={(form) => put({ form })}
       />

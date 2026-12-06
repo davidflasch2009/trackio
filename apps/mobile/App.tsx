@@ -2545,7 +2545,7 @@ function SupplementForm({
       <Segmented
         options={forms}
         value={isForm(s.form) ? s.form : undefined}
-        cols={5}
+        cols={3}
         label={(form) => t(`supp.${form}`, { count: s.dose })}
         onPick={(form) => put({ form })}
         c={c}
