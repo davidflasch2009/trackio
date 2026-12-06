@@ -5481,6 +5481,12 @@ function Export({
     <>
       <Sheet open={open} title={t("export.title")} c={c} onClose={onClose}>
         <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
+        <Check
+          label={t("export.allGroups")}
+          checked={picked.length === groups.length}
+          c={c}
+          onPress={() => setPicked(picked.length === groups.length ? [] : groups)}
+        />
         {groups.map((group) => (
           <Check
             key={group}
