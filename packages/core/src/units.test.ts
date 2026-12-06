@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { dimensions, fromUnit, inUnit, metric, unitInput, unitText } from "./units.ts";
+import { dimensions, fromUnit, inUnit, metric, unitInput, unitNumber, unitText } from "./units.ts";
 
 const imperial = { mass: "oz", volume: "fl oz", energy: "kJ", height: "in", weight: "lb" } as const;
 
@@ -16,11 +16,14 @@ test("inUnit and fromUnit convert from and to the stored base unit", () => {
   }
 });
 
-test("unitText rounds per unit in the language's format; unitInput keeps 2 decimals", () => {
+test("unitText rounds per unit in the language's format with a real minus; unitInput keeps 2 decimals", () => {
   expect(unitText("en", metric, "energy", 2034.6)).toBe("2,035 kcal");
   expect(unitText("de", imperial, "energy", 2000)).toBe("8.368 kJ");
   expect(unitText("de", metric, "volume", 1250)).toBe("1,25 l");
   expect(unitText("en", imperial, "weight", 80)).toBe("176.4 lb");
+  const signed = { signDisplay: "exceptZero" } as const;
+  expect(unitNumber("de", metric, "weight", -0.5, signed)).toBe("−0,5");
+  expect(unitNumber("en", metric, "weight", 0.5, signed)).toBe("+0.5");
   expect(unitInput(metric, "mass", 12.5)).toBe("12.5");
   expect(unitInput(imperial, "mass", 100)).toBe("3.53");
 });
