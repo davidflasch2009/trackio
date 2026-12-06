@@ -4399,7 +4399,9 @@ function Sheet({
             </Round>
           </View>
           {note}
-          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {children}
+          </ScrollView>
           <UndoBar c={c} />
         </View>
       </KeyboardAvoidingView>
