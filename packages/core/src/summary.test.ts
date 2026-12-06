@@ -17,6 +17,10 @@ const basics = [
     activity: "medium",
     aim: "lose",
     targets: { protein: 170 },
+    targetWeight: 76,
+    diet: "vegetarian",
+    pattern: "fasting",
+    about: { allergies: "peanuts", dislikes: "" },
   }),
   doc("w1", { day: "2026-11-26", kind: "weight", kg: 82 }),
   doc("w2", { day: "2026-12-01", kind: "weight", kg: 81.5 }),
@@ -162,8 +166,12 @@ test("summary carries profile, goals, the weight trend and the day's food and wa
     sex: "male",
     height_cm: 182,
     goal: "fat_loss",
+    target_weight_kg: 76,
+    diet: "vegetarian",
+    eating_pattern: "fasting",
     daily_targets: { protein_g: 170 },
   });
+  expect(s.user_baseline_profile.about).toEqual({ allergies: "peanuts" });
   expect(s.weight_and_digestion_summary).toEqual({
     latest_weight_kg: 81.2,
     latest_weight_date: "2026-12-03",
@@ -181,6 +189,7 @@ test("summary carries profile, goals, the weight trend and the day's food and wa
   const markdown = summaryMarkdown(s);
   expect(markdown).toContain("## User baseline profile\n\n- Age: 24\n");
   expect(markdown).toContain("  - Protein g: 170\n");
+  expect(markdown).toContain("- About:\n  - Allergies: peanuts\n- Daily targets");
   expect(markdown).toContain(
     "- Foods:\n    - Meal: Lunch, Name: Oats, Grams: 80, Calories kcal: 296\n",
   );
