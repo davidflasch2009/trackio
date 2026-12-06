@@ -4311,6 +4311,7 @@ function Coach({
         ref={list}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => list.current?.scrollToEnd()}
+        onLayout={() => list.current?.scrollToEnd()}
         contentContainerStyle={{
           paddingTop: top,
           paddingHorizontal: 16,
