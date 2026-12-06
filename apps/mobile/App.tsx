@@ -379,7 +379,13 @@ function Day() {
   const ink = { color: c.ink };
   const dim = { color: c.dim };
 
-  useEffect(() => store.subscribe(animateLayout), []);
+  useEffect(() => {
+    let count = store.docs().length;
+    return store.subscribe(() => {
+      if (store.docs().length !== count) animateLayout();
+      count = store.docs().length;
+    });
+  }, []);
 
   const [swipe] = useState(() =>
     PanResponder.create({
