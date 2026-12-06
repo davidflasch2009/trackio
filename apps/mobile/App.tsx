@@ -483,7 +483,7 @@ function Day() {
   );
 
   const barBottom = Math.max(insets.bottom - 12, 8);
-  const title = [font("day"), ink, { fontWeight: "700" as const, letterSpacing: -1.4 }];
+  const title = [font("number"), ink, { fontWeight: "700" as const, letterSpacing: -0.9 }];
   const header = (
     <View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -4685,7 +4685,7 @@ function Coach({
   const body = [font("body"), { color: c.ink }];
 
   const heading = (
-    <Text style={[font("day"), { color: c.ink, fontWeight: "700", letterSpacing: -1.4 }]}>
+    <Text style={[font("number"), { color: c.ink, fontWeight: "700", letterSpacing: -0.9 }]}>
       {t("tab.coach")}
     </Text>
   );
