@@ -4011,13 +4011,24 @@ function DayDetails({
       {heading("details.day")}
       {bars(eaten)}
       {heading("details.meals")}
-      <Segmented
-        options={settings.meals.filter((m) => !m.removed).map((m) => m.id)}
-        value={meal}
-        label={(id) => mealName(t, settings, id)}
-        onPick={onMeal}
-        c={c}
-      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+      >
+        {settings.meals
+          .filter((m) => !m.removed)
+          .map(({ id }) => (
+            <Chip
+              key={id}
+              label={mealName(t, settings, id)}
+              pressed={id === meal}
+              c={c}
+              onPress={() => onMeal(id)}
+            />
+          ))}
+      </ScrollView>
       <View style={{ marginTop: 16 }}>{bars(inMeal)}</View>
       {heading("details.split")}
       {(
