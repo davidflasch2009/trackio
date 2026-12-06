@@ -1,5 +1,15 @@
 import { expect, test } from "vite-plus/test";
-import { dimensions, fromUnit, inUnit, metric, unitInput, unitNumber, unitText } from "./units.ts";
+import {
+  dimensions,
+  fromUnit,
+  imperial as system,
+  inUnit,
+  metric,
+  systemOf,
+  unitInput,
+  unitNumber,
+  unitText,
+} from "./units.ts";
 
 const imperial = { mass: "oz", volume: "fl oz", energy: "kJ", height: "in", weight: "lb" } as const;
 
@@ -26,4 +36,10 @@ test("unitText rounds per unit in the language's format with a real minus; unitI
   expect(unitNumber("en", metric, "weight", 0.5, signed)).toBe("+0.5");
   expect(unitInput(metric, "mass", 12.5)).toBe("12.5");
   expect(unitInput(imperial, "mass", 100)).toBe("3.53");
+});
+
+test("systemOf names the system only when every unit matches it", () => {
+  expect(systemOf({ ...metric })).toBe(metric);
+  expect(systemOf({ ...system })).toBe(system);
+  expect(systemOf({ ...metric, weight: "lb" })).toBeUndefined();
 });

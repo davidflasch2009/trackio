@@ -52,6 +52,8 @@ const factor = { low: 1.2, light: 1.375, medium: 1.55, high: 1.725 };
 const aim = { lose: [-500, 2], keep: [0, 1.6], gain: [300, 1.8] } as const;
 const round = (value: number, step: number) => Math.round(value / step) * step;
 
+export const weeklyKg = (a: Profile["aim"]) => (aim[a][0] * 7) / 7700;
+
 const suggest = (p: Profile, kg: number | undefined, day: string): Goals | undefined => {
   if (!p.height || !p.born || !p.sex || !kg) return undefined;
   const age = Number(day.slice(0, 4)) - p.born;

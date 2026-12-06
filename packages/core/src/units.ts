@@ -35,6 +35,9 @@ export const imperial: Units = {
   weight: "lb",
 };
 
+export const systemOf = (units: Units) =>
+  [metric, imperial].find((system) => dimensions.every((d) => system[d] === units[d]));
+
 export const inUnit = (units: Units, d: Dimension, base: number) => base / factors[units[d]][0];
 
 export const fromUnit = (units: Units, d: Dimension, value: number) => value * factors[units[d]][0];

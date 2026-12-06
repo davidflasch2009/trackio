@@ -73,6 +73,7 @@ import {
   diets,
   goalsOf,
   needsOnboarding,
+  weeklyKg,
   patterns,
   kcalOn,
   profileId,
@@ -212,6 +213,7 @@ import {
   fromUnit,
   unitChoices,
   imperial,
+  systemOf,
   metric,
   unitInput,
   unitNumber,
@@ -874,6 +876,13 @@ function Day() {
           {t("units.title")}
         </Text>
         <View style={{ gap: 8 }}>
+          <Segmented
+            options={[metric, imperial]}
+            value={systemOf(units)}
+            label={(system) => `${system.weight} · ${system.height}`}
+            onPick={(system) => save({ units: system })}
+            c={c}
+          />
           {dimensions.map((d) => (
             <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
@@ -1276,6 +1285,9 @@ function Goals({
         onPick={(activity) => put({ activity })}
         c={c}
       />
+      <Text style={[font("caption"), { color: c.dim, marginTop: 8 }]}>
+        {t(`activity.${profile.activity}Hint`)}
+      </Text>
       {heading("aim.title")}
       <Segmented
         options={aims}
@@ -2814,6 +2826,7 @@ function About({
   if (part === "diet")
     return (
       <View style={{ gap: 12 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("diet.title")}</Text>
         <Segmented
           options={diets}
           value={profile.diet}
@@ -2827,14 +2840,17 @@ function About({
     );
   if (part === "eating")
     return (
-      <Segmented
-        options={patterns}
-        value={profile.pattern}
-        cols={1}
-        label={(pattern) => t(`pattern.${pattern}`)}
-        onPick={(pattern) => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
-        c={c}
-      />
+      <View style={{ gap: 12 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("pattern.title")}</Text>
+        <Segmented
+          options={patterns}
+          value={profile.pattern}
+          cols={1}
+          label={(pattern) => t(`pattern.${pattern}`)}
+          onPick={(pattern) => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+          c={c}
+        />
+      </View>
     );
   return (
     <View style={{ gap: 12 }}>
@@ -2863,7 +2879,7 @@ function Onboarding({
 }) {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
-  const { profile } = goalsOf(docs, day);
+  const { profile, goals, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   const weight = onDay(docs, day, "weight")[0];
   const finish = () => {
@@ -2916,7 +2932,7 @@ function Onboarding({
           <View key={units.weight} style={{ gap: 12 }}>
             <Segmented
               options={[metric, imperial]}
-              value={units.weight === imperial.weight ? imperial : metric}
+              value={systemOf(units)}
               label={(system) => `${system.weight} · ${system.height}`}
               onPick={onUnits}
               c={c}
@@ -2969,6 +2985,9 @@ function Onboarding({
               onPick={(activity) => put({ activity })}
               c={c}
             />
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t(`activity.${profile.activity}Hint`)}
+            </Text>
           </View>
         )}
         {name === "aim" && (
@@ -2992,6 +3011,20 @@ function Onboarding({
                 />
               </View>
             )}
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {profile.aim !== "keep" &&
+                `${t("onboarding.pace", {
+                  weight: `${unitNumber(language, units, "weight", weeklyKg(profile.aim), { signDisplay: "exceptZero" })} ${units.weight}`,
+                })} `}
+              {personal
+                ? t("onboarding.goals", {
+                    energy: unitText(language, units, "energy", goals.kcal),
+                    protein: goals.protein,
+                    carbs: goals.carbs,
+                    fat: goals.fat,
+                  })
+                : t("goals.missing")}
+            </Text>
           </>
         )}
         {(name === "diet" || name === "eating" || name === "health") && (
