@@ -48,6 +48,7 @@ import {
   diets,
   goalsOf,
   needsOnboarding,
+  weeklyKg,
   patterns,
   kcalOn,
   profileId,
@@ -190,6 +191,7 @@ import {
   fromUnit,
   unitChoices,
   imperial,
+  systemOf,
   metric,
   unitInput,
   unitNumber,
@@ -781,6 +783,12 @@ function App() {
           />
           <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
           <div className="flex flex-col gap-2">
+            <Segmented
+              options={[metric, imperial]}
+              value={systemOf(units)}
+              label={(system) => `${system.weight} · ${system.height}`}
+              onPick={(system) => save({ units: system })}
+            />
             {dimensions.map((d) => (
               <div key={d} className="flex items-center gap-3">
                 <span className="flex-1">{t(`units.${d}`)}</span>
@@ -2083,6 +2091,7 @@ function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | 
   if (part === "diet")
     return (
       <div className="flex flex-col gap-3">
+        <h4 className="text-caption text-dim">{t("diet.title")}</h4>
         <Segmented
           options={diets}
           value={profile.diet}
@@ -2095,13 +2104,16 @@ function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | 
     );
   if (part === "eating")
     return (
-      <Segmented
-        options={patterns}
-        value={profile.pattern}
-        cols={1}
-        label={(pattern) => t(`pattern.${pattern}`)}
-        onPick={(pattern) => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
-      />
+      <div className="flex flex-col gap-3">
+        <h4 className="text-caption text-dim">{t("pattern.title")}</h4>
+        <Segmented
+          options={patterns}
+          value={profile.pattern}
+          cols={1}
+          label={(pattern) => t(`pattern.${pattern}`)}
+          onPick={(pattern) => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+        />
+      </div>
     );
   return (
     <div className="flex flex-col gap-3">
@@ -2127,7 +2139,7 @@ function Onboarding({
   onDone: () => void;
 }) {
   const [step, setStep] = useState(0);
-  const { profile } = goalsOf(docs, day);
+  const { profile, goals, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   const weight = onDay(docs, day, "weight")[0];
   const finish = () => {
@@ -2160,7 +2172,7 @@ function Onboarding({
           <div key={units.weight} className="flex flex-col gap-3">
             <Segmented
               options={[metric, imperial]}
-              value={units.weight === imperial.weight ? imperial : metric}
+              value={systemOf(units)}
               label={(system) => `${system.weight} · ${system.height}`}
               onPick={onUnits}
             />
@@ -2203,6 +2215,7 @@ function Onboarding({
               label={(activity) => t(`activity.${activity}`)}
               onPick={(activity) => put({ activity })}
             />
+            <p className="text-caption text-dim">{t(`activity.${profile.activity}Hint`)}</p>
           </div>
         )}
         {name === "aim" && (
@@ -2222,6 +2235,20 @@ function Onboarding({
                 onChange={(targetWeight) => put({ targetWeight })}
               />
             )}
+            <p className="text-caption text-dim">
+              {profile.aim !== "keep" &&
+                `${t("onboarding.pace", {
+                  weight: `${unitNumber(language, units, "weight", weeklyKg(profile.aim), { signDisplay: "exceptZero" })} ${units.weight}`,
+                })} `}
+              {personal
+                ? t("onboarding.goals", {
+                    energy: unitText(language, units, "energy", goals.kcal),
+                    protein: goals.protein,
+                    carbs: goals.carbs,
+                    fat: goals.fat,
+                  })
+                : t("goals.missing")}
+            </p>
           </div>
         )}
         {(name === "diet" || name === "eating" || name === "health") && (
@@ -3281,6 +3308,7 @@ function Goals({
         label={(activity) => t(`activity.${activity}`)}
         onPick={(activity) => put({ activity })}
       />
+      <p className="mt-2 text-caption text-dim">{t(`activity.${profile.activity}Hint`)}</p>
       <h3 className="mt-8 mb-3 text-dim">{t("aim.title")}</h3>
       <Segmented
         options={aims}

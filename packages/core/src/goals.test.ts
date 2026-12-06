@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { goalsOf, needsOnboarding, profileId, week, type Profile } from "./goals.ts";
+import { goalsOf, needsOnboarding, profileId, week, weeklyKg, type Profile } from "./goals.ts";
 import type { Doc } from "./store.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
@@ -45,6 +45,9 @@ test("aim shifts kcal and protein; overrides win per value", () => {
   const { goals, suggested } = goalsOf([doc(profileId, lose), ...weighed], "2026-12-01");
   expect(suggested).toMatchObject({ kcal: 2260, protein: 160, fat: 75 });
   expect(goals).toEqual({ ...suggested, fat: 60 });
+  expect(weeklyKg("lose")).toBeCloseTo(-0.45);
+  expect(weeklyKg("keep")).toBe(0);
+  expect(weeklyKg("gain")).toBeCloseTo(0.27);
 });
 
 test("week shows each day's kcal against its goal and averages the days with food", () => {
