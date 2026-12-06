@@ -336,7 +336,7 @@ function App() {
     health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
     health.status && t(`health.${health.status}`),
   ].filter(Boolean);
-  const trend = chart(weighIns(docs), day, ranges[0][1], units);
+  const trend = chart(weighIns(docs), day, 7, units);
   const { goals, profile } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
   const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
@@ -3251,7 +3251,9 @@ const WeightValue = ({
     <span className="text-body font-normal text-dim">{units.weight}</span>
     {delta !== undefined && (
       <span className="ml-1 text-caption font-normal text-dim select-text">
-        {unitNumber(language, units, "weight", delta, { signDisplay: "exceptZero" })}
+        {t("weight.vsWeek", {
+          delta: unitNumber(language, units, "weight", delta, { signDisplay: "exceptZero" }),
+        })}
       </span>
     )}
   </p>

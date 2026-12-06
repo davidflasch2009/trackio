@@ -46,10 +46,9 @@ export const unitNumber = (
   base: number,
   options: Intl.NumberFormatOptions = {},
 ) =>
-  inUnit(units, d, base).toLocaleString(language, {
-    maximumFractionDigits: factors[units[d]][1],
-    ...options,
-  });
+  inUnit(units, d, base)
+    .toLocaleString(language, { maximumFractionDigits: factors[units[d]][1], ...options })
+    .replace("-", "−");
 
 export const unitText = (language: Language, units: Units, d: Dimension, base: number) =>
   `${unitNumber(language, units, d, base)} ${units[d]}`;
