@@ -518,7 +518,7 @@ function Day() {
               {left}
             </Text>
             <Text style={[font("body"), dim, { textAlign: "center" }]}>
-              {t(eaten.kcal > goals.kcal ? "kcal.over" : "kcal.left", {
+              {t(eaten.kcal > goals.kcal ? "kcal.over" : eaten.kcal ? "kcal.left" : "kcal.goal", {
                 unit: units.energy,
                 goal: unitNumber(language, units, "energy", goals.kcal),
               })}
@@ -548,6 +548,47 @@ function Day() {
           onInfo={() => setPanel("nutrientInfo")}
         />
 
+        {pending && (
+          <View
+            style={{
+              padding: 16,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: c.line,
+            }}
+          >
+            <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
+              {t("checkin.title")}
+            </Text>
+            <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                justifyContent: "flex-end",
+                gap: 12,
+                marginTop: 16,
+              }}
+            >
+              <Button
+                label={t("checkin.skip")}
+                kind="secondary"
+                c={c}
+                onPress={() =>
+                  void store.put(
+                    { ...checkinOn(docs, pending), status: "skipped" },
+                    checkinId(pending),
+                  )
+                }
+              />
+              <Button
+                label={t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+                c={c}
+                onPress={() => setPanel("checkin")}
+              />
+            </View>
+          </View>
+        )}
         <View style={{ borderTopWidth: 1, borderColor: c.line }}>
           {mealsOn(settings, foods).map((meal) => (
             <View
@@ -591,47 +632,11 @@ function Day() {
             </View>
           ))}
         </View>
-        {pending && (
-          <View
-            style={{
-              padding: 16,
-              borderRadius: 16,
-              backgroundColor: c.surface,
-              flexDirection: "row",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 12,
-            }}
-          >
-            <View style={{ flex: 1, minWidth: 160 }}>
-              <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
-                {t("checkin.title")}
-              </Text>
-              <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
-            </View>
-            <Tap
-              onPress={() =>
-                void store.put(
-                  { ...checkinOn(docs, pending), status: "skipped" },
-                  checkinId(pending),
-                )
-              }
-              style={{ paddingHorizontal: 12, paddingVertical: 8 }}
-            >
-              <Text style={[font("body"), dim]}>{t("checkin.skip")}</Text>
-            </Tap>
-            <Button
-              label={t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
-              c={c}
-              onPress={() => setPanel("checkin")}
-            />
-          </View>
-        )}
 
         <View>
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
             <Tap style={{ flex: 1 }} onPress={() => setPanel("water")}>
-              <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("water.title")}</Text>
+              <TileTitle c={c}>{t("water.title")}</TileTitle>
               <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
                 {unitNumber(language, units, "volume", water)}{" "}
                 <Text style={[font("body"), dim, { fontWeight: "400" }]}>
@@ -665,9 +670,7 @@ function Day() {
         </View>
 
         <Tap onPress={() => setPanel("weight")}>
-          <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
-            {t("weight.average")}
-          </Text>
+          <TileTitle c={c}>{t("weight.average")}</TileTitle>
           <WeightValue {...weight} units={units} c={c} />
           <View
             style={{
@@ -683,7 +686,7 @@ function Day() {
         </Tap>
 
         <Tap onPress={() => setPanel("digestion")}>
-          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("bowel.title")}</Text>
+          <TileTitle c={c}>{t("bowel.title")}</TileTitle>
           <Text numberOfLines={1} style={[font("body"), ink]}>
             {lastBowel
               ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
@@ -691,20 +694,20 @@ function Day() {
           </Text>
         </Tap>
         <Tap onPress={() => setPanel("health")}>
-          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("health.title")}</Text>
+          <TileTitle c={c}>{t("health.title")}</TileTitle>
           <Text numberOfLines={1} style={[font("body"), ink]}>
             {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
           </Text>
         </Tap>
         <Tap onPress={() => setPanel("supplements")}>
-          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("supp.title")}</Text>
+          <TileTitle c={c}>{t("supp.title")}</TileTitle>
           <Text numberOfLines={1} style={[font("body"), ink]}>
             {supplements.length
               ? t("supp.taken", {
                   taken: supplements.filter((s) => s.taken).length,
                   count: supplements.length,
                 })
-              : t("supp.none")}
+              : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
           </Text>
         </Tap>
         <Tap onPress={() => setPanel("checkinHistory")}>
@@ -1697,6 +1700,11 @@ function Water({
   const [ml, setMl] = useState<number | undefined>(() => lastWaterMl(docs));
   const entries = timeline(docs, day);
   const dim = [font("caption"), { color: c.dim }];
+  const health = healthOn(docs, day);
+  const put = (patch: Partial<Health>) => void store.put({ ...health, ...patch }, healthId(day));
+  const [time, setTime] = useState(() => hhmm(clockOn(day, new Date())));
+  const at = parseClock(time);
+  const caffeine = health.caffeine ?? [];
   return (
     <View style={{ gap: 12 }}>
       <View style={{ width: 160 }}>
@@ -1789,6 +1797,41 @@ function Water({
         ) : (
           <Text style={[font("body"), { color: c.dim }]}>{t("water.empty")}</Text>
         )}
+      </View>
+      <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("health.caffeine")}</Text>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("health.caffeineAt")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <TextInput
+          accessibilityLabel={t("health.caffeineAt")}
+          keyboardType="numbers-and-punctuation"
+          value={time}
+          onChangeText={setTime}
+          style={[fieldStyle(c), { width: 128, color: at ? c.ink : colors.danger }]}
+        />
+        <Button
+          label={t("health.caffeineLog")}
+          kind="secondary"
+          c={c}
+          disabled={!at}
+          onPress={() => at && put({ caffeine: [...new Set([...caffeine, at])].sort() })}
+        />
+      </View>
+      <View>
+        {caffeine.map((when) => (
+          <View key={when} style={listRow(c)}>
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{hhmm(when)}</Text>
+            <RemoveButton
+              label={t("health.caffeineRemove", { time: hhmm(when) })}
+              c={c}
+              onPress={() =>
+                undo.change(
+                  { id: healthId(day), data: health },
+                  { ...health, caffeine: caffeine.filter((other) => other !== when) },
+                )
+              }
+            />
+          </View>
+        ))}
       </View>
       {settings.urineCheck && (
         <>
@@ -1916,7 +1959,6 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
             >
               <Text style={[font("body"), { color: c.dim, width: 80 }]}>{hhmm(doc.data.time)}</Text>
               <Text
-                numberOfLines={1}
                 style={[
                   font("body"),
                   { color: c.ink, flex: 1, fontWeight: editing?.id === doc.id ? "600" : "400" },
@@ -1946,9 +1988,6 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
-  const [time, setTime] = useState(() => hhmm(clockOn(health.day, new Date())));
-  const at = parseClock(time);
-  const caffeine = health.caffeine ?? [];
   const heading = (text: string) => (
     <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
   );
@@ -2031,41 +2070,6 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
         c={c}
         onChange={(medication) => put({ medication })}
       />
-      {heading(t("health.caffeine"))}
-      <Text style={[font("caption"), { color: c.dim }]}>{t("health.caffeineAt")}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <TextInput
-          accessibilityLabel={t("health.caffeineAt")}
-          keyboardType="numbers-and-punctuation"
-          value={time}
-          onChangeText={setTime}
-          style={[fieldStyle(c), { width: 128, color: at ? c.ink : colors.danger }]}
-        />
-        <Button
-          label={t("health.caffeineLog")}
-          kind="secondary"
-          c={c}
-          disabled={!at}
-          onPress={() => at && put({ caffeine: [...new Set([...caffeine, at])].sort() })}
-        />
-      </View>
-      <View>
-        {caffeine.map((when) => (
-          <View key={when} style={listRow(c)}>
-            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{hhmm(when)}</Text>
-            <RemoveButton
-              label={t("health.caffeineRemove", { time: hhmm(when) })}
-              c={c}
-              onPress={() =>
-                undo.change(
-                  { id: healthId(health.day), data: health },
-                  { ...health, caffeine: caffeine.filter((other) => other !== when) },
-                )
-              }
-            />
-          </View>
-        ))}
-      </View>
     </View>
   );
 }
@@ -4674,6 +4678,19 @@ const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () =>
   >
     <Text style={[font("title"), { color: c.bg }]}>+</Text>
   </Tap>
+);
+
+const TileTitle = ({ c, children }: { c: Palette; children: string }) => (
+  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 4 }}>
+    <Text
+      numberOfLines={1}
+      accessibilityRole="header"
+      style={[font("body"), { color: c.dim, flexShrink: 1 }]}
+    >
+      {children}
+    </Text>
+    <Icon d="M9 6l6 6-6 6" c={c.dim} size={16} />
+  </View>
 );
 
 const Icon = ({ d, c, size = 20 }: { d: string; c: string; size?: number }) => (

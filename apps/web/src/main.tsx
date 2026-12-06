@@ -471,7 +471,7 @@ function App() {
           </div>
         </header>
 
-        <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-0 wide:flex-row wide:gap-12 wide:self-center wide:px-16 wide:py-12">
+        <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-12 wide:flex-row wide:gap-12 wide:self-start wide:px-16 wide:pb-12">
           <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
             <span
               className="text-hero font-bold tracking-[-0.035em] select-text"
@@ -480,7 +480,7 @@ function App() {
               {left}
             </span>
             <span className="text-dim">
-              {t(eaten.kcal > goals.kcal ? "kcal.over" : "kcal.left", {
+              {t(eaten.kcal > goals.kcal ? "kcal.over" : eaten.kcal ? "kcal.left" : "kcal.goal", {
                 unit: units.energy,
                 goal: unitNumber(language, units, "energy", goals.kcal),
               })}
@@ -513,7 +513,29 @@ function App() {
       </div>
 
       <div className="pane narrow:contents wide:overflow-y-auto wide:bg-bg">
-        <section className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:mt-16">
+        {pending && (
+          <div className="mx-4 mt-8 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-16">
+            <h2 className="font-semibold">{t("checkin.title")}</h2>
+            <p className="text-caption text-dim">{t("checkin.prompt")}</p>
+            <div className="mt-4 flex flex-wrap justify-end gap-3">
+              <button
+                className={secondary}
+                onClick={() =>
+                  void store.put(
+                    { ...checkinOn(docs, pending), status: "skipped" },
+                    checkinId(pending),
+                  )
+                }
+              >
+                {t("checkin.skip")}
+              </button>
+              <button className={primary} onClick={() => setPanel("checkin")}>
+                {t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+              </button>
+            </div>
+          </div>
+        )}
+        <section className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:first:mt-16">
           {mealsOn(settings, foods).map((meal) => (
             <div key={meal} className="flex items-center gap-2 border-b border-line wide:gap-3">
               <h2 className="min-w-0 flex-1 text-title font-semibold wide:text-heading wide:tracking-[-0.015em]">
@@ -544,37 +566,11 @@ function App() {
           ))}
         </section>
 
-        {pending && (
-          <div className="mx-4 mt-8 flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-4 wide:mx-16">
-            <div className="min-w-0 flex-1">
-              <h2 className="font-semibold">{t("checkin.title")}</h2>
-              <p className="text-caption text-dim">{t("checkin.prompt")}</p>
-            </div>
-            <button
-              className="rounded-full px-4 py-2 text-dim"
-              onClick={() =>
-                void store.put(
-                  { ...checkinOn(docs, pending), status: "skipped" },
-                  checkinId(pending),
-                )
-              }
-            >
-              {t("checkin.skip")}
-            </button>
-            <button
-              className="rounded-full bg-ink px-4 py-2 font-semibold text-bg"
-              onClick={() => setPanel("checkin")}
-            >
-              {t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
-            </button>
-          </div>
-        )}
-
         <section className="mt-8 flex flex-col gap-8 px-4 pb-16 wide:px-16">
           <div>
             <div className="flex items-end gap-2">
               <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("water")}>
-                <h2 className="mb-1 text-dim">{t("water.title")}</h2>
+                <TileTitle>{t("water.title")}</TileTitle>
                 <p className="truncate text-number font-semibold tracking-[-0.02em]">
                   {unitNumber(language, units, "volume", water)}{" "}
                   <span className="text-body font-normal tracking-normal text-dim">
@@ -606,14 +602,14 @@ function App() {
             </div>
           </div>
           <button className="min-w-0 text-left" onClick={() => setPanel("weight")}>
-            <h2 className="mb-1 truncate text-dim">{t("weight.average")}</h2>
+            <TileTitle>{t("weight.average")}</TileTitle>
             <WeightValue {...weight} units={units} />
             <span className="relative mt-4 block h-8 border-b-[1.5px] border-dashed border-line wide:mt-3 wide:h-6">
               {trend && <Line points={trend.points} />}
             </span>
           </button>
           <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
-            <h2 className="mb-1 text-dim">{t("bowel.title")}</h2>
+            <TileTitle>{t("bowel.title")}</TileTitle>
             <p className="truncate">
               {lastBowel
                 ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
@@ -621,20 +617,20 @@ function App() {
             </p>
           </button>
           <button className="min-w-0 text-left" onClick={() => setPanel("health")}>
-            <h2 className="mb-1 text-dim">{t("health.title")}</h2>
+            <TileTitle>{t("health.title")}</TileTitle>
             <p className="truncate">
               {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
             </p>
           </button>
           <button className="min-w-0 text-left" onClick={() => setPanel("supplements")}>
-            <h2 className="mb-1 text-dim">{t("supp.title")}</h2>
+            <TileTitle>{t("supp.title")}</TileTitle>
             <p className="truncate">
               {supplements.length
                 ? t("supp.taken", {
                     taken: supplements.filter((s) => s.taken).length,
                     count: supplements.length,
                   })
-                : t("supp.none")}
+                : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
             </p>
           </button>
           <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
@@ -1105,6 +1101,11 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
   const [editing, setEditing] = useState<EntryDoc<"water">>();
   const [ml, setMl] = useState<number | undefined>(() => lastWaterMl(docs));
   const entries = timeline(docs, day);
+  const health = healthOn(docs, day);
+  const put = (patch: Partial<Health>) => void store.put({ ...health, ...patch }, healthId(day));
+  const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
+  const at = parseClock(time);
+  const caffeine = health.caffeine ?? [];
   return (
     <>
       <form
@@ -1183,6 +1184,49 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
         </ul>
       ) : (
         <p className="mt-6 text-dim">{t("water.empty")}</p>
+      )}
+      <h3 className="mt-8 mb-3 text-dim">{t("health.caffeine")}</h3>
+      <form
+        className="flex items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (at) put({ caffeine: [...new Set([...caffeine, at])].sort() });
+        }}
+      >
+        <label className="flex w-36 flex-col gap-1 text-caption text-dim">
+          {t("health.caffeineAt")}
+          <input
+            type="time"
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!at}
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <button className={secondary} disabled={!at}>
+          {t("health.caffeineLog")}
+        </button>
+      </form>
+      {caffeine.length > 0 && (
+        <ul className="mt-3">
+          {caffeine.map((when) => (
+            <li key={when} className="flex items-center gap-3 border-b border-line py-1">
+              <span className="flex-1 tabular-nums select-text">{hhmm(when)}</span>
+              <button
+                className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                aria-label={t("health.caffeineRemove", { time: hhmm(when) })}
+                onClick={() =>
+                  undo.change(
+                    { id: healthId(day), data: health },
+                    { ...health, caffeine: caffeine.filter((other) => other !== when) },
+                  )
+                }
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {settings.urineCheck && (
         <>
@@ -1278,7 +1322,7 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
               }}
             >
               <span className="w-20 shrink-0 text-dim tabular-nums">{hhmm(doc.data.time)}</span>
-              <span className="min-w-0 flex-1 truncate">
+              <span className="min-w-0 flex-1">
                 {doc.data.bristol
                   ? `${t("bowel.bristolType", { type: doc.data.bristol })} · ${t(`bowel.bristol${doc.data.bristol}`)}`
                   : t(`bowel.${doc.data.consistency}`)}
@@ -1305,9 +1349,6 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
-  const [time, setTime] = useState(() => clockOn(health.day, new Date()) ?? "");
-  const at = parseClock(time);
-  const caffeine = health.caffeine ?? [];
   return (
     <>
       <h3 className="mb-3 text-dim">{t("health.sleep")}</h3>
@@ -1379,49 +1420,6 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
           onChange={(medication) => put({ medication })}
         />
       </div>
-      <h3 className="mt-8 mb-3 text-dim">{t("health.caffeine")}</h3>
-      <form
-        className="flex items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (at) put({ caffeine: [...new Set([...caffeine, at])].sort() });
-        }}
-      >
-        <label className="flex w-36 flex-col gap-1 text-caption text-dim">
-          {t("health.caffeineAt")}
-          <input
-            type="time"
-            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
-            aria-invalid={!at}
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </label>
-        <button className={secondary} disabled={!at}>
-          {t("health.caffeineLog")}
-        </button>
-      </form>
-      {caffeine.length > 0 && (
-        <ul className="mt-3">
-          {caffeine.map((when) => (
-            <li key={when} className="flex items-center gap-3 border-b border-line py-1">
-              <span className="flex-1 tabular-nums select-text">{hhmm(when)}</span>
-              <button
-                className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
-                aria-label={t("health.caffeineRemove", { time: hhmm(when) })}
-                onClick={() =>
-                  undo.change(
-                    { id: healthId(health.day), data: health },
-                    { ...health, caffeine: caffeine.filter((other) => other !== when) },
-                  )
-                }
-              >
-                <Icon d="M6 6l12 12M18 6 6 18" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }
@@ -2414,6 +2412,15 @@ function Accent({ color, onPick }: { color: string; onPick: (color: string) => v
 const field = "w-full rounded-xl bg-surface px-4 py-3 outline-accent";
 const primary = "rounded-full bg-ink px-6 py-3 font-semibold text-bg disabled:opacity-50";
 const secondary = "rounded-full bg-surface px-6 py-3 font-semibold disabled:opacity-50";
+function TileTitle({ children }: { children: string }) {
+  return (
+    <h2 className="mb-1 flex items-center gap-1 text-dim">
+      <span className="truncate">{children}</span>
+      <Icon d="M9 6l6 6-6 6" size={16} />
+    </h2>
+  );
+}
+
 const plus =
   "relative grid size-8 shrink-0 place-items-center rounded-full bg-ink text-title text-bg after:absolute after:-inset-1.5";
 
