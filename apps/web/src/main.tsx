@@ -45,6 +45,7 @@ import {
   about,
   activities,
   aims,
+  withAim,
   diets,
   goalsOf,
   overridesFrom,
@@ -2261,7 +2262,7 @@ function Onboarding({
               options={aims}
               value={profile.aim}
               label={(aim) => t(`aim.${aim}`)}
-              onPick={(aim) => put({ aim })}
+              onPick={(aim) => put(withAim(profile, aim, dayOf(new Date())))}
             />
             {profile.aim !== "keep" && (
               <NumberField
@@ -3361,7 +3362,7 @@ function Goals({
         options={aims}
         value={profile.aim}
         label={(aim) => t(`aim.${aim}`)}
-        onPick={(aim) => put({ aim })}
+        onPick={(aim) => put(withAim(profile, aim, dayOf(new Date())))}
       />
       {profile.aim !== "keep" && (
         <div className="mt-3">
