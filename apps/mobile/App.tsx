@@ -69,6 +69,7 @@ import {
   type EdgeInsets,
 } from "react-native-safe-area-context";
 import { Tabs } from "react-native-screens";
+import { FormSheet } from "react-native-screens/experimental";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
   clockOn,
@@ -5875,36 +5876,6 @@ function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [drag] = useState(() => new Animated.Value(0));
-  const [enter] = useState(() => new Animated.Value(0));
-  const [shown, setShown] = useState(open);
-  if (open && !shown) setShown(true);
-  useEffect(() => {
-    if (open) {
-      drag.setValue(0);
-      Animated.spring(enter, {
-        toValue: 1,
-        stiffness: 320,
-        damping: 36,
-        overshootClamping: true,
-        useNativeDriver: true,
-      }).start();
-    } else
-      Animated.timing(enter, {
-        toValue: 0,
-        duration: 220,
-        easing: Easing.in((x) => Easing.quad(x)),
-        useNativeDriver: true,
-      }).start(({ finished }) => finished && setShown(false));
-  }, [open, drag, enter]);
-  const grab = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 96 || g.vy > 1) onClose();
-      else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
-    },
-  });
   const note = autosave && (
     <Text
       style={[
@@ -5959,95 +5930,42 @@ function Sheet({
         <UndoBar c={c} />
       </Modal>
     );
+  const stepBack = back && onBack;
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType="none"
-      onRequestClose={onBack ?? onClose}
-      {...edgeToEdge}
+    <FormSheet
+      isOpen={open}
+      detents="fitToContents"
+      prefersGrabberVisible
+      onNativeDismiss={onClose}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          inset: 0,
-          opacity: enter,
-          backgroundColor: c.scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.2)",
-        }}
-      />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable accessibilityLabel={t("close")} style={{ flex: 1 }} onPress={onClose} />
-        <Animated.View
-          style={{
-            maxHeight: "85%",
-            transform: [
-              {
-                translateY: Animated.add(
-                  enter.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }),
-                  drag,
-                ),
-              },
-            ],
-          }}
-        >
-          <Glass
-            c={c}
-            solid={c.bg}
-            style={{
-              margin: 8,
-              marginTop: 0,
-              borderRadius: 40,
-              overflow: "hidden",
-              paddingHorizontal: 24,
-              paddingBottom: Math.max(insets.bottom - 8, 0) + 24,
-            }}
+      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: insets.bottom + 16 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
+          <Round label={stepBack ? back : t("close")} c={c} onPress={stepBack ? onBack : onClose}>
+            <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
+          </Round>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={[
+              font("title"),
+              { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+            ]}
           >
-            <View {...grab.panHandlers} style={{ paddingTop: 8, marginBottom: 24 }}>
-              <View
-                style={{
-                  alignSelf: "center",
-                  width: 36,
-                  height: 5,
-                  borderRadius: 3,
-                  marginBottom: 12,
-                  backgroundColor: c.dim,
-                  opacity: 0.4,
-                }}
-              />
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <Round
-                  label={back && onBack ? back : t("close")}
-                  c={c}
-                  onPress={back && onBack ? onBack : onClose}
-                >
-                  <Icon c={c.ink} d={back && onBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
-                </Round>
-                <Text
-                  accessibilityRole="header"
-                  numberOfLines={2}
-                  style={[
-                    font("title"),
-                    { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-                  ]}
-                >
-                  {title}
-                </Text>
-                <View style={{ width: 44 }} />
-              </View>
-            </View>
-            {note}
-            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-              {children}
-            </ScrollView>
-          </Glass>
-        </Animated.View>
-      </KeyboardAvoidingView>
+            {title}
+          </Text>
+          <View style={{ width: 44 }} />
+        </View>
+        {note}
+        <ScrollView
+          style={{ maxHeight: height - insets.top - insets.bottom - 160 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          {children}
+        </ScrollView>
+      </View>
       <UndoBar c={c} />
-    </Modal>
+    </FormSheet>
   );
 }
 
