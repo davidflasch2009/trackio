@@ -1,9 +1,11 @@
 import { AccountError, type Chat } from "./account.ts";
-import { clockOf, dayOf, type Data, type Entry } from "./diary.ts";
-import { translator, type Key, type Language } from "./i18n.ts";
-import { mealName, settingsOf } from "./settings.ts";
+import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
+import { profileId, profileOf, targetDimension, targets } from "./goals.ts";
+import { dayFormat, translator, type Key, type Language } from "./i18n.ts";
+import { mealName, settingsOf, type Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { summary } from "./summary.ts";
+import { unitText } from "./units.ts";
 
 export type Action =
   | {
@@ -15,8 +17,10 @@ export type Action =
       protein: number;
       carbs: number;
       fat: number;
+      day?: string;
     }
-  | { type: "water"; ml: number };
+  | { type: "water"; ml: number; day?: string }
+  | { type: "goal"; target: Target; value: number; until?: string };
 export type Message = {
   kind: "message";
   role: "user" | "assistant";
@@ -26,6 +30,15 @@ export type Message = {
   done?: number[];
 };
 
+type Target = (typeof targets)[number];
+const ranges: Record<Target, number[]> = {
+  kcal: [800, 6000],
+  protein: [20, 400],
+  carbs: [0, 900],
+  fat: [10, 300],
+  waterMl: [500, 6000],
+};
+const isTarget = (value: unknown): value is Target => targets.some((target) => target === value);
 const history = 12;
 const t = translator("en");
 const example = { en: "Greek yogurt with berries", de: "Griechischer Joghurt mit Beeren" };
@@ -48,23 +61,30 @@ export const coachChat = (docs: Doc<Data>[], now: Date, language: Language): Cha
   const weekday = now.toLocaleDateString("en", { weekday: "long" });
   const data = summary(docs, day, now);
   const { nutrition_logged: eaten, water_ml: water } = data.today_context;
-  const targets = data.user_baseline_profile.daily_targets;
+  const daily = data.user_baseline_profile.daily_targets;
   const system = `You are the Trackio coach: a friendly, direct nutrition and health coach inside the user's food diary.
-- Answer in ${language === "de" ? "German" : "English"}, food names too. Plain text without Markdown. Keep it short: at most 4 sentences.
+- Answer in ${language === "de" ? "German, addressing the user with du" : "English"}, food names too. Plain text without Markdown. Keep it short: at most 4 sentences.
 - The user's data is below. Use it instead of asking for it, and name the numbers you base advice on. Take numbers from the data as they are; do not add them up yourself.
 - Ask at most one question back, and only when the answer changes your advice.
 - Asked what to eat: suggest 1 or 2 concrete dishes with portion sizes that fit the open kcal and protein.
+- Asked to change a goal, or plans that call for one (vacation, illness, a hard training day): pick a sensible value yourself and propose the goal change with its last day, without asking back.
 - Asked about tiredness or sleep: name the cause from the data and give one concrete tip for today.
 - Doctor's advice and blood values in the data win over your own ideas: never tell the user to stop or change what a doctor recommended. You do not replace a doctor; for symptoms that need one, say so. No diagnoses, no medication doses.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>
-  Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion) and "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food). Leave the line out when there is nothing to log.
+  When the user plans tomorrow, the same with its date:
+<actions>[{"type":"food","meal":"breakfast","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3,"day":"${shiftDay(day, 1)}"}]</actions>
+  Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion), "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food) and "goal" (a daily goal change: target is kcal, protein, carbs, fat or waterMl, e.g. {"type":"goal","target":"kcal","value":2400,"until":"2026-12-10"}; leave out until for a lasting change). Food and water are for today. When the user plans another day, every proposal for that day needs "day" with its date from the list below. Leave the line out when there is nothing to log.
 - You cannot log anything yourself: the user taps a button under your answer to log each proposal. Never write that something is logged, tracked or added.
 Now: ${weekday}, ${day}, ${clockOf(now)}.
+Next days: ${Array.from({ length: 14 }, (_, i) => {
+    const next = shiftDay(day, i + 1);
+    return `${new Date(`${next}T12:00`).toLocaleDateString("en", { weekday: "short" })} ${next}`;
+  }).join(", ")}.
 Meals (id: name): ${meals}.
-Today so far: ${eaten.calories_kcal} of ${targets.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${targets.water_ml} ml water.
+Today so far: ${eaten.calories_kcal} of ${daily.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${daily.water_ml} ml water.
 User data (JSON): ${JSON.stringify(data)}
-Remember: whenever you suggest a dish or the user reports food or drink, end with the <actions> line.`;
+Remember: whenever you suggest a dish or a goal change, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
   return [
     { role: "system", content: system },
     ...messagesOf(docs)
@@ -76,12 +96,23 @@ Remember: whenever you suggest a dish or the user reports food or drink, end wit
 const amount = (value: unknown, max: number) =>
   typeof value === "number" && value >= 0 && value <= max ? Math.round(value * 10) / 10 : undefined;
 
+const dateOf = (value: unknown) =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+
 const actionOf = (value: unknown, meals: string[]): Action | undefined => {
   if (typeof value !== "object" || value === null || !("type" in value)) return undefined;
   const v: Record<string, unknown> = { ...value };
+  const day = dateOf(v.day);
   if (v.type === "water") {
     const ml = amount(v.ml, 5000);
-    return ml ? { type: "water", ml } : undefined;
+    return ml ? { type: "water", ml, ...(day && { day }) } : undefined;
+  }
+  if (v.type === "goal") {
+    if (!isTarget(v.target) || typeof v.value !== "number") return undefined;
+    const [low = 0, high = 0] = ranges[v.target];
+    if (v.value < low || v.value > high) return undefined;
+    const until = dateOf(v.until);
+    return { type: "goal", target: v.target, value: Math.round(v.value), ...(until && { until }) };
   }
   const grams = amount(v.grams, 5000);
   const numbers = {
@@ -96,7 +127,7 @@ const actionOf = (value: unknown, meals: string[]): Action | undefined => {
   const { kcal, protein, carbs, fat } = numbers;
   if (kcal === undefined || protein === undefined || carbs === undefined || fat === undefined)
     return undefined;
-  return { type: "food", meal, name, grams, kcal, protein, carbs, fat };
+  return { type: "food", meal, name, grams, kcal, protein, carbs, fat, ...(day && { day }) };
 };
 
 const block =
@@ -122,11 +153,31 @@ export const parseReply = (reply: string, docs: Doc<Data>[]): Pick<Message, "tex
   return actions.length ? { text, actions } : { text };
 };
 
-export const entryOf = (action: Action, now: Date): Entry =>
-  action.type === "water"
-    ? { day: dayOf(now), kind: "water", ml: action.ml, time: clockOf(now) }
+export const actionText = (action: Action, settings: Settings, language: Language) => {
+  const say = translator(language);
+  const { units } = settings;
+  const date = dayFormat(language, { day: "numeric", month: "long" });
+  const on = action.type !== "goal" && action.day ? ` · ${date(action.day)}` : "";
+  if (action.type === "water")
+    return `${say("water.title")} · ${unitText(language, units, "volume", action.ml)}${on}`;
+  if (action.type === "food")
+    return `${action.name} · ${unitText(language, units, "mass", action.grams)} · ${unitText(language, units, "energy", action.kcal)} · ${mealName(say, settings, action.meal)}${on}`;
+  const dimension = targetDimension[action.target];
+  const value = dimension
+    ? unitText(language, units, dimension, action.value)
+    : `${action.value} g`;
+  const until = action.until
+    ? say("change.until", { date: date(action.until) })
+    : say("change.always");
+  return `${say(`change.${action.target}`)} ${value} · ${until}`;
+};
+
+export const entryOf = (action: Exclude<Action, { type: "goal" }>, now: Date): Entry => {
+  const day = action.day ?? dayOf(now);
+  return action.type === "water"
+    ? { day, kind: "water", ml: action.ml, ...(day === dayOf(now) && { time: clockOf(now) }) }
     : {
-        day: dayOf(now),
+        day,
         kind: "food",
         meal: action.meal,
         grams: action.grams,
@@ -140,6 +191,7 @@ export const entryOf = (action: Action, now: Date): Entry =>
           },
         },
       };
+};
 
 export type CoachState = { pending: boolean; error?: Key };
 
@@ -202,7 +254,35 @@ export function createCoach(
       const key = `${id}:${index}`;
       if (!action || current()?.done?.includes(index) || confirming.has(key)) return;
       confirming.add(key);
-      await store.put(entryOf(action, new Date()));
+      const now = new Date();
+      if (action.type !== "goal") await store.put(entryOf(action, now));
+      else if (action.until) {
+        const messages = messagesOf(store.docs());
+        const asked = messages
+          .slice(
+            0,
+            messages.findIndex((doc) => doc.id === id),
+          )
+          .reverse()
+          .find(({ data: m }) => m.role === "user")?.data.text;
+        await store.put(
+          {
+            kind: "override",
+            target: action.target,
+            value: action.value,
+            from: dayOf(now),
+            until: action.until,
+            reason: asked?.slice(0, 120),
+          },
+          `override:${newId()}`,
+        );
+      } else {
+        const profile = profileOf(store.docs());
+        await store.put(
+          { ...profile, targets: { ...profile.targets, [action.target]: action.value } },
+          profileId,
+        );
+      }
       const latest = current();
       if (latest) await store.put({ ...latest, done: [...(latest.done ?? []), index] }, id);
       confirming.delete(key);

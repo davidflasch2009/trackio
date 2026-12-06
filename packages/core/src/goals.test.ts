@@ -1,6 +1,14 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { goalsOf, needsOnboarding, profileId, week, weeklyKg, type Profile } from "./goals.ts";
+import {
+  goalsOf,
+  needsOnboarding,
+  overridesFrom,
+  profileId,
+  week,
+  weeklyKg,
+  type Profile,
+} from "./goals.ts";
 import type { Doc } from "./store.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
@@ -66,4 +74,23 @@ test("needsOnboarding only on a device without any data", () => {
   expect(needsOnboarding([])).toBe(true);
   expect(needsOnboarding(weighed)).toBe(false);
   expect(needsOnboarding([doc(profileId, { ...profile, onboarded: true })])).toBe(false);
+});
+
+const change = (id: string, value: number, from: string, until: string, updatedAt: number) => ({
+  id,
+  updatedAt,
+  data: { kind: "override", target: "kcal", value, from, until, reason: "Vacation" } as const,
+});
+
+test("a temporary goal change applies from its first to its last day, the latest one winning", () => {
+  const docs = [
+    change("o1", 2400, "2026-12-05", "2026-12-10", 1),
+    change("o2", 2600, "2026-12-08", "2026-12-08", 2),
+  ];
+  expect(goalsOf(docs, "2026-12-04").goals.kcal).toBe(2000);
+  expect(goalsOf(docs, "2026-12-05").goals.kcal).toBe(2400);
+  expect(goalsOf(docs, "2026-12-08").goals.kcal).toBe(2600);
+  expect(goalsOf(docs, "2026-12-10").goals.kcal).toBe(2400);
+  expect(goalsOf(docs, "2026-12-11").goals.kcal).toBe(2000);
+  expect(overridesFrom(docs, "2026-12-09").map(({ id }) => id)).toEqual(["o1"]);
 });

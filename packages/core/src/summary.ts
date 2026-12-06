@@ -1,7 +1,7 @@
 import { bloodTests, flagOf, markerName } from "./blood.ts";
 import { checkinsOf } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
-import { goalsOf, targetKg } from "./goals.ts";
+import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import { healthOn, ratings, sleptHours } from "./health.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
@@ -15,6 +15,7 @@ const t = translator("en");
 
 export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const { profile, goals } = goalsOf(docs, day);
+  const changes = overridesFrom(docs, day);
   const settings = settingsOf(docs);
   const foods = onDay(docs, day, "food");
   const eaten = total(foods);
@@ -57,6 +58,15 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
       ...(profile.diet && { diet: profile.diet }),
       ...(profile.pattern && { eating_pattern: profile.pattern }),
       ...(Object.keys(about).length > 0 && { about }),
+      ...(changes.length > 0 && {
+        goal_changes: changes.map(({ data }) => ({
+          goal: data.target,
+          value: data.value,
+          from: data.from,
+          until: data.until,
+          reason: data.reason,
+        })),
+      }),
       daily_targets: {
         calories_kcal: round(goals.kcal),
         protein_g: round(goals.protein),

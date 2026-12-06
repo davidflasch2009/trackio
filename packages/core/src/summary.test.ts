@@ -31,6 +31,14 @@ const basics = [
 ];
 
 const extras = [
+  doc("override:a", {
+    kind: "override",
+    target: "kcal",
+    value: 2400,
+    from: "2026-12-04",
+    until: "2026-12-06",
+    reason: "Vacation",
+  }),
   doc("b1", {
     day: "2026-12-04",
     kind: "bowel",
@@ -123,6 +131,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   product: undefined,
   recipe: undefined,
   message: undefined,
+  override: "user_baseline_profile",
 };
 
 test("summary leaves out what was never logged", () => {
