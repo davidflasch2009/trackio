@@ -5,7 +5,7 @@ import { createUndo } from "./undo.ts";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-test("undo restores a removed or changed doc until the next change or 5 s pass", async () => {
+test("undo restores a removed or changed doc until the next change or 5 s pass, each offer with its own number", async () => {
   let clock = 1;
   const store = createStore<string>(
     { load: async () => [], save: async () => {}, clear: async () => {} },
@@ -17,16 +17,19 @@ test("undo restores a removed or changed doc until the next change or 5 s pass",
   await store.put("tea", "b");
 
   undo.change(store.docs()[0]!);
+  const first = undo.pending();
+  expect(first).toBeGreaterThan(0);
   expect(store.docs().map((d) => d.id)).toEqual(["b"]);
   undo.undo();
   expect(store.docs().find((d) => d.id === "a")?.data).toBe("water");
-  expect(undo.pending()).toBe(false);
+  expect(undo.pending()).toBe(0);
 
   undo.change(
     store.docs().find((d) => d.id === "b")!,
     "coffee",
   );
   undo.change(store.docs().find((d) => d.id === "a")!);
+  expect(undo.pending()).not.toBe(first);
   undo.undo();
   expect(
     store
@@ -37,7 +40,7 @@ test("undo restores a removed or changed doc until the next change or 5 s pass",
 
   undo.change(store.docs().find((d) => d.id === "a")!);
   vi.advanceTimersByTime(5000);
-  expect(undo.pending()).toBe(false);
+  expect(undo.pending()).toBe(0);
   undo.undo();
   expect(store.docs().map((d) => d.data)).toEqual(["coffee"]);
 });

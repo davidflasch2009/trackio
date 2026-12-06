@@ -3,7 +3,15 @@ import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { errorKey } from "@trackio/core/account";
 import {
   actionText,
@@ -420,6 +428,16 @@ function Day() {
   const [onboarding, setOnboarding] = useState(false);
   const [ai, setAi] = useState(false);
   const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
+  const view = !panel
+    ? nav.tab
+    : typeof panel === "string"
+      ? panel
+      : "step" in panel
+        ? `meal:${panel.step}`
+        : `${Object.keys(panel)[0]}:`;
+  const offer = useSyncExternalStore(undo.subscribe, undo.pending);
+  const [undoAt, setUndoAt] = useState({ offer, view });
+  if (offer !== undoAt.offer) setUndoAt({ offer, view });
   const typing = useTyping();
 
   useEffect(() => {
@@ -1061,7 +1079,7 @@ function Day() {
     );
   };
 
-  return (
+  const page = (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {Platform.OS === "ios" ? (
         <Tabs.Host
@@ -1487,6 +1505,7 @@ function Day() {
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
+  return <UndoHere value={!!offer && undoAt.view === view}>{page}</UndoHere>;
 }
 
 function Goals({
@@ -5767,10 +5786,13 @@ function Account({
   );
 }
 
+const UndoHere = createContext(true);
+
 function UndoBar({ c, bottom }: { c: Palette; bottom?: number }) {
+  const here = useContext(UndoHere);
   const pending = useSyncExternalStore(undo.subscribe, undo.pending);
   const insets = useSafeAreaInsets();
-  if (!pending) return null;
+  if (!pending || !here) return null;
   return (
     <Glass
       c={c}
