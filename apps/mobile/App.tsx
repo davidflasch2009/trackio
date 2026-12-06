@@ -8,6 +8,17 @@ import { errorKey } from "@trackio/core/account";
 import { actionText, createCoach, messagesOf } from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
+import {
+  exportJson,
+  exportMarkdown,
+  exportOf,
+  formats,
+  groups,
+  periods,
+  phaseStart,
+  since,
+  type ExportGroup,
+} from "@trackio/core/export";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
@@ -1100,6 +1111,7 @@ function Day() {
           ))}
         </View>
         <Backup today={today} c={c} />
+        <Export docs={docs} today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
@@ -4858,6 +4870,178 @@ function Notes({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette })
       />
       <Button label={t("notes.add")} kind="secondary" disabled={!text.trim()} c={c} onPress={add} />
     </View>
+  );
+}
+
+const toggled = <T,>(list: readonly T[], item: T) =>
+  list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+
+const Check = ({
+  label,
+  checked,
+  c,
+  onPress,
+}: {
+  label: string;
+  checked: boolean;
+  c: Palette;
+  onPress: () => void;
+}) => (
+  <Tap
+    accessibilityRole="checkbox"
+    accessibilityState={{ checked }}
+    onPress={onPress}
+    style={{
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderColor: c.line,
+    }}
+  >
+    <View
+      style={{
+        width: 24,
+        height: 24,
+        borderRadius: 7,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: checked ? c.accent : undefined,
+        borderWidth: checked ? 0 : 1.5,
+        borderColor: c.dim,
+      }}
+    >
+      {checked && <Icon c="#ffffff" d="M5 12l5 5L20 7" size={16} />}
+    </View>
+    <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+      {label}
+    </Text>
+  </Tap>
+);
+
+function Export({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palette }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<readonly ExportGroup[]>(groups);
+  const [kinds, setKinds] = useState<readonly (typeof formats)[number][]>(formats);
+  const [range, setRange] = useState<"all" | "last" | "since">("all");
+  const [count, setCount] = useState("30");
+  const [period, setPeriod] = useState<(typeof periods)[number]>("days");
+  const [phase, setPhase] = useState(profileOf(docs).aim);
+  const days = Number(count);
+  const from =
+    range === "all"
+      ? undefined
+      : range === "last"
+        ? since(today, Math.max(1, Math.round(days) || 1), period)
+        : phaseStart(docs, phase);
+  const ready = picked.length > 0 && kinds.length > 0 && (range !== "since" || !!from);
+  const label = [font("body"), { color: c.dim, marginTop: 24, marginBottom: 8 }];
+  const share = async () => {
+    const exported = exportOf(store.docs(), [...picked], from, today);
+    const files = await Promise.all(
+      kinds.map(async (format) => {
+        const file = new File(Paths.cache, `trackio-export-${today}.${format}`);
+        await file.write(
+          format === "json"
+            ? exportJson(exported, from, today, new Date())
+            : exportMarkdown(exported, from, today, t),
+        );
+        return { format, file };
+      }),
+    );
+    await files.reduce<Promise<unknown>>(
+      (before, { format, file }) =>
+        before.then(() =>
+          shareAsync(
+            file.uri,
+            format === "json"
+              ? { mimeType: "application/json", UTI: "public.json" }
+              : { mimeType: "text/markdown", UTI: "net.daringfireball.markdown" },
+          ),
+        ),
+      Promise.resolve(),
+    );
+  };
+  return (
+    <>
+      <View style={{ marginTop: 32 }}>
+        <Row c={c} onPress={() => setOpen(true)}>
+          <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{t("export.title")}</Text>
+          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+        </Row>
+      </View>
+      <Sheet open={open} title={t("export.title")} c={c} onClose={() => setOpen(false)}>
+        <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
+        {groups.map((group) => (
+          <Check
+            key={group}
+            label={t(`export.group.${group}`)}
+            checked={picked.includes(group)}
+            c={c}
+            onPress={() => setPicked(toggled(picked, group))}
+          />
+        ))}
+        <Text style={label}>{t("export.format")}</Text>
+        {formats.map((format) => (
+          <Check
+            key={format}
+            label={format === "md" ? "Markdown" : "JSON"}
+            checked={kinds.includes(format)}
+            c={c}
+            onPress={() => setKinds(toggled(kinds, format))}
+          />
+        ))}
+        <Text style={label}>{t("export.range")}</Text>
+        <Segmented
+          options={["all", "last", "since"] as const}
+          value={range}
+          label={(r) => t(`export.${r}`)}
+          onPick={setRange}
+          c={c}
+        />
+        {range === "last" && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
+            <TextInput
+              accessibilityLabel={t("export.last")}
+              keyboardType="number-pad"
+              value={count}
+              onChangeText={setCount}
+              selectTextOnFocus
+              style={[fieldStyle(c), { width: 72, textAlign: "center" }]}
+            />
+            <View style={{ flex: 1 }}>
+              <Segmented
+                options={periods}
+                value={period}
+                label={(p) => t(`export.${p}`)}
+                onPick={setPeriod}
+                c={c}
+              />
+            </View>
+          </View>
+        )}
+        {range === "since" && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+            {aims.map((aim) => {
+              const start = phaseStart(docs, aim);
+              return (
+                <Chip
+                  key={aim}
+                  label={`${t(`export.phase.${aim}`)} · ${start ? t("export.phaseFrom", { date: longDate(start) }) : t("export.noPhase")}`}
+                  pressed={aim === phase}
+                  c={c}
+                  onPress={() => setPhase(aim)}
+                />
+              );
+            })}
+          </View>
+        )}
+        <View style={{ marginTop: 24, marginBottom: 8 }}>
+          <Button label={t("export.share")} disabled={!ready} c={c} onPress={() => void share()} />
+        </View>
+      </Sheet>
+    </>
   );
 }
 
