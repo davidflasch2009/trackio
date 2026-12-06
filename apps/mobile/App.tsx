@@ -116,9 +116,11 @@ import {
 } from "@trackio/core/blood";
 import {
   dueSupplements,
+  forms,
   fromSupplements,
   intakeId,
   intakesOf,
+  isForm,
   intervals,
   lowOn,
   pause,
@@ -2371,8 +2373,8 @@ function Supplements({
   c: Palette;
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
-  const stack = supplementsOf(docs);
   const due = dueSupplements(docs, day);
+  const rest = supplementsOf(docs).filter((doc) => due.every((d) => d.id !== doc.id));
   const heading = [font("body"), { color: c.dim }];
   return (
     <View style={{ gap: 12 }}>
@@ -2384,29 +2386,20 @@ function Supplements({
           {due.map(({ id, data, taken: done }) => {
             const left = stockLeft(data, intakesOf(docs, id));
             return (
-              <Tap
-                key={id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: !!done }}
-                accessibilityLabel={t("supp.take", { name: data.name })}
-                onPress={() =>
-                  done
-                    ? void store.remove(done)
-                    : void store.put(
-                        { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
-                        intakeId(id, day),
-                      )
-                }
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 12,
-                  paddingVertical: 12,
-                  borderBottomWidth: 1,
-                  borderColor: c.line,
-                }}
-              >
-                <View
+              <View key={id} style={listRow(c)}>
+                <Tap
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: !!done }}
+                  accessibilityLabel={t("supp.take", { name: data.name })}
+                  hitSlop={8}
+                  onPress={() =>
+                    done
+                      ? void store.remove(done)
+                      : void store.put(
+                          { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
+                          intakeId(id, day),
+                        )
+                  }
                   style={{
                     width: 28,
                     height: 28,
@@ -2419,45 +2412,63 @@ function Supplements({
                   }}
                 >
                   {done && <Icon c="#ffffff" d="M5 12l5 5L20 7" size={16} />}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={[font("body"), { color: c.ink }]}>
-                    {data.name}
-                  </Text>
-                  <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
-                    {data.dose.toLocaleString(language)} {data.form} · {t(`supp.${data.timing}`)}
-                  </Text>
-                </View>
-                {left !== undefined && (
-                  <Text
-                    style={[font("caption"), { color: lowOn(data, left) ? colors.danger : c.dim }]}
-                  >
-                    {t(lowOn(data, left) ? "supp.low" : "supp.left", { count: left })}
-                  </Text>
-                )}
-              </Tap>
+                </Tap>
+                <Tap
+                  onPress={() => onOpen(id)}
+                  style={{
+                    flex: 1,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    paddingVertical: 12,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={[font("body"), { color: c.ink }]}>
+                      {data.name}
+                    </Text>
+                    <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                      {data.dose.toLocaleString(language)}{" "}
+                      {isForm(data.form) ? t(`supp.${data.form}`, { count: data.dose }) : data.form}{" "}
+                      · {t(`supp.${data.timing}`)}
+                    </Text>
+                  </View>
+                  {left !== undefined && (
+                    <Text
+                      style={[
+                        font("caption"),
+                        { color: lowOn(data, left) ? colors.danger : c.dim },
+                      ]}
+                    >
+                      {t(lowOn(data, left) ? "supp.low" : "supp.left", { count: left })}
+                    </Text>
+                  )}
+                </Tap>
+              </View>
             );
           })}
         </View>
       ) : (
-        <Text style={[font("body"), { color: c.dim }]}>{t("supp.none")}</Text>
+        <Text style={[font("body"), { color: c.dim }]}>
+          {rest.length ? t("supp.none") : t("supp.empty")}
+        </Text>
       )}
-      <Text style={[heading, { marginTop: 20 }]}>{t("supp.stack")}</Text>
-      {stack.length ? (
-        <View>
-          {stack.map(({ id, data }) => (
-            <Row key={id} c={c} onPress={() => onOpen(id)}>
-              <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
-                {data.name}
-              </Text>
-              <Text style={[font("caption"), { color: c.dim }]}>
-                {periodOn(data, day) ? t(`supp.every${data.every}`) : t("supp.paused")}
-              </Text>
-            </Row>
-          ))}
-        </View>
-      ) : (
-        <Text style={[font("body"), { color: c.dim }]}>{t("supp.empty")}</Text>
+      {rest.length > 0 && (
+        <>
+          <Text style={[heading, { marginTop: 20 }]}>{t("supp.rest")}</Text>
+          <View>
+            {rest.map(({ id, data }) => (
+              <Row key={id} c={c} onPress={() => onOpen(id)}>
+                <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                  {data.name}
+                </Text>
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {periodOn(data, day) ? t(`supp.every${data.every}`) : t("supp.paused")}
+                </Text>
+              </Row>
+            ))}
+          </View>
+        </>
       )}
       <Button
         label={`+ ${t("supp.add")}`}
@@ -2467,7 +2478,7 @@ function Supplements({
             kind: "supplement",
             name: t("supp.new"),
             dose: 1,
-            form: "",
+            form: "capsule",
             timing: "any",
             every: 1,
             ingredients: [],
@@ -2529,14 +2540,16 @@ function SupplementForm({
           onChange={(dose) => dose && put({ dose })}
           c={c}
         />
-        <TextField
-          label={t("supp.form")}
-          value={s.form}
-          parse={(text) => text.trim()}
-          c={c}
-          onChange={(form) => put({ form: form ?? "" })}
-        />
       </View>
+      <Text style={caption}>{t("supp.form")}</Text>
+      <Segmented
+        options={forms}
+        value={isForm(s.form) ? s.form : undefined}
+        cols={5}
+        label={(form) => t(`supp.${form}`, { count: s.dose })}
+        onPick={(form) => put({ form })}
+        c={c}
+      />
       <Text style={caption}>{t("supp.timing")}</Text>
       <Segmented
         options={timings}
