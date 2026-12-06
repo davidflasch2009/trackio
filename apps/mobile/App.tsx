@@ -4046,7 +4046,7 @@ function Backup({ today, c }: { today: string; c: Palette }) {
         <Text style={[font("caption"), { color: c.dim }]}>{t("data.hint")}</Text>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Button label={t("data.export")} kind="primary" c={c} onPress={() => void share()} />
+        <Button label={t("data.export")} kind="secondary" c={c} onPress={() => void share()} />
         {Platform.OS === "android" && (
           <Button label={t("data.save")} kind="secondary" c={c} onPress={() => void save()} />
         )}
