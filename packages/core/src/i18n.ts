@@ -51,6 +51,7 @@ const en = {
   "nutrients.title": "Nutrients",
   "nutrients.hint": "Checked nutrients show as bars on the day, also before you log anything.",
   "nutrients.pick": "Choose nutrients",
+  "nutrients.limit": "max",
   "nutrients.info": "All nutrients as bars",
   "nutrients.chosen": "{count} of {total} chosen",
   "nutrients.reference":
@@ -443,6 +444,7 @@ const de: Record<Key, Message> = {
   "nutrient.vitaminE": "Vitamin E",
   "nutrient.vitaminK": "Vitamin K",
   "nutrients.all": "Alle Nährwerte",
+  "nutrients.limit": "max.",
   "nutrients.title": "Nährwerte",
   "nutrients.hint":
     "Angehakte Nährwerte stehen als Balken beim Tag, auch bevor du etwas einträgst.",
