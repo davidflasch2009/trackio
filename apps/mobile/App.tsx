@@ -3542,6 +3542,7 @@ function Amount({
       <Segmented
         options={meals}
         value={meal}
+        cols={2}
         name={t("food.meal")}
         label={(id) => mealName(t, settings, id)}
         onPick={setMeal}
@@ -3587,7 +3588,7 @@ function Amount({
       <Segmented
         options={quickAmounts(food)}
         value={value === undefined ? undefined : fromUnit(units, d, value)}
-        cols={Math.ceil(quickAmounts(food).length / 2)}
+        cols={2}
         name={t("food.quick")}
         label={(amount) =>
           amount === food.serving
