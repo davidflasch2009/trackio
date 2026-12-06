@@ -4790,8 +4790,8 @@ function Coach({
     <View style={{ gap: 4 }}>
       <Text
         style={[
-          font("day"),
-          { color: c.ink, fontWeight: "700", letterSpacing: -1.4, marginRight: 56 },
+          font("number"),
+          { color: c.ink, fontWeight: "700", letterSpacing: -0.9, marginRight: 56 },
         ]}
       >
         {t("tab.coach")}
