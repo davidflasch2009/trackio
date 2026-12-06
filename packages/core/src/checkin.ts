@@ -12,7 +12,6 @@ export const scales = [
   "weight",
   "routine",
 ] as const;
-export const lowIsGood: readonly (typeof scales)[number][] = ["stress", "cravings"];
 export const plans = ["workouts", "appointments", "travel", "meals", "busy", "window"] as const;
 
 export type CheckIn = {
@@ -62,20 +61,16 @@ export const doneCheckins = (docs: Doc<Data>[]) =>
   checkinsOf(docs).filter((c) => c.status === "done");
 
 const level = (value: number) => (value - 1) / (ratings.length - 1);
+const dayNumber = (day: string) => Date.parse(`${day}T00:00Z`) / 86_400_000;
 
 export const scaleHistory = (docs: Doc<Data>[], scale: (typeof scales)[number]) => {
   const done = doneCheckins(docs);
-  return done.flatMap((c, i) => {
+  const first = dayNumber(done[0]?.day ?? "");
+  const span = dayNumber(done.at(-1)?.day ?? "") - first;
+  return done.flatMap((c) => {
     const value = c.scales[scale];
     return value === undefined
       ? []
-      : [
-          {
-            day: c.day,
-            value,
-            x: done.length > 1 ? i / (done.length - 1) : 0.5,
-            y: lowIsGood.includes(scale) ? 1 - level(value) : level(value),
-          },
-        ];
+      : [{ day: c.day, value, x: span ? (dayNumber(c.day) - first) / span : 0.5, y: level(value) }];
   });
 };

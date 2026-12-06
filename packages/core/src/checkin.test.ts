@@ -53,19 +53,19 @@ test("pendingCheckin waits until a day before the due day was tracked", () => {
   expect(pendingCheckin([weighIn("2026-12-05")], sunday, 0)).toBe("2026-12-06");
 });
 
-test("scaleHistory places done check-ins on one shared axis, scaled 1–10 to 0–1 with better up", () => {
+test("scaleHistory places done check-ins by date on one shared axis, scaled 1–10 to 0–1", () => {
   const docs = [
     checkin("2026-12-06", "done", 8),
-    checkin("2026-11-22", "done", 1),
-    checkin("2026-11-29", "skipped", 9),
-    checkin("2026-11-15", "done"),
+    checkin("2026-11-29", "done", 1),
+    checkin("2026-11-22", "skipped", 9),
+    checkin("2026-11-01", "done"),
   ];
   expect(scaleHistory(docs, "energy")).toEqual([
-    { day: "2026-11-22", value: 1, x: 0.5, y: 0 },
+    { day: "2026-11-29", value: 1, x: 4 / 5, y: 0 },
     { day: "2026-12-06", value: 8, x: 1, y: 7 / 9 },
   ]);
   expect(scaleHistory([stress("2026-11-29", 10)], "stress")).toEqual([
-    { day: "2026-11-29", value: 10, x: 0.5, y: 0 },
+    { day: "2026-11-29", value: 10, x: 0.5, y: 1 },
   ]);
 });
 
