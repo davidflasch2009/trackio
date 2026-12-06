@@ -5212,7 +5212,7 @@ function Sheet({
   const insets = useSafeAreaInsets();
   const [drag] = useState(() => new Animated.Value(0));
   const grab = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx),
+    onStartShouldSetPanResponder: () => true,
     onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
       if (g.dy > 96 || g.vy > 1) onClose();
