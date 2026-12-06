@@ -38,7 +38,20 @@ export type Profile = {
   pattern?: (typeof patterns)[number] | undefined;
   about?: { [K in (typeof about)[number]]?: string | undefined };
   onboarded?: true;
+  phases?: { aim: (typeof aims)[number]; from: string }[];
 };
+
+export const withAim = (profile: Profile, aim: (typeof aims)[number], day: string): Profile =>
+  aim === profile.aim
+    ? profile
+    : {
+        ...profile,
+        aim,
+        phases: [
+          ...(profile.phases ?? []).filter((phase) => phase.from !== day),
+          { aim, from: day },
+        ],
+      };
 
 export const targetKg = (p: Profile) => (p.aim === "keep" ? undefined : p.targetWeight);
 

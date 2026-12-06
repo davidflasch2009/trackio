@@ -83,6 +83,7 @@ import {
   about,
   activities,
   aims,
+  withAim,
   diets,
   goalsOf,
   overridesFrom,
@@ -1484,7 +1485,7 @@ function Goals({
         options={aims}
         value={profile.aim}
         label={(aim) => t(`aim.${aim}`)}
-        onPick={(aim) => put({ aim })}
+        onPick={(aim) => put(withAim(profile, aim, dayOf(new Date())))}
         c={c}
       />
       {profile.aim !== "keep" && (
@@ -3253,7 +3254,7 @@ function Onboarding({
               options={aims}
               value={profile.aim}
               label={(aim) => t(`aim.${aim}`)}
-              onPick={(aim) => put({ aim })}
+              onPick={(aim) => put(withAim(profile, aim, dayOf(new Date())))}
               c={c}
             />
             {profile.aim !== "keep" && (
