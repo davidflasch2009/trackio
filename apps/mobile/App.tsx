@@ -1593,8 +1593,9 @@ function Track({
 }
 
 const fieldStyle = (c: Palette) => [
-  font("body"),
   {
+    fontSize: type.body[0],
+    minHeight: type.body[1] + 24,
     color: c.ink,
     borderRadius: 12,
     backgroundColor: c.surface,
