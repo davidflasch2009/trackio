@@ -3725,6 +3725,7 @@ function NutrientBar({
   c: Palette;
 }) {
   const share = shareOf(n, value, goals);
+  const limit = limits.includes(n);
   const name =
     n === "kcal"
       ? t("nutrient.kcal")
@@ -3736,6 +3737,9 @@ function NutrientBar({
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
         <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
           {name}
+          {limit && (
+            <Text style={[font("caption"), { color: c.dim }]}> {t("nutrients.limit")}</Text>
+          )}
         </Text>
         <Text style={[font("caption"), { color: c.dim }]}>
           {n === "kcal"
@@ -3749,8 +3753,10 @@ function NutrientBar({
       <Bar
         value={share}
         color={
-          limits.includes(n) && share > 1
-            ? colors.danger
+          limit
+            ? share > 1
+              ? colors.danger
+              : c.dim
             : n === "protein" || n === "carbs" || n === "fat"
               ? colors[n]
               : c.accent
