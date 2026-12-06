@@ -182,9 +182,9 @@ import {
   type Language,
 } from "@trackio/core/i18n";
 import {
-  all,
   extras,
   limits,
+  nutrientGroups,
   macroSplit,
   main,
   nutrients,
@@ -282,7 +282,7 @@ type Panel =
   | "water"
   | "digestion"
   | "nutrients"
-  | "nutrientInfo"
+  | { details: string }
   | "health"
   | "blood"
   | { blood: string; draft?: BloodTest }
@@ -391,6 +391,7 @@ function Day() {
         (panel.draft && { id: panel.supplement, updatedAt: 0, data: panel.draft }))
       : undefined;
   const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
+  const details = panel && typeof panel === "object" && "details" in panel ? panel : undefined;
   const weight = weekTrend(docs, day);
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
@@ -576,8 +577,7 @@ function Day() {
             goals={goals}
             settings={settings}
             c={c}
-            onPick={() => setPanel("nutrients")}
-            onInfo={() => setPanel("nutrientInfo")}
+            onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
           />
 
           {pending && (
@@ -1105,13 +1105,30 @@ function Day() {
           </Tap>
         ))}
       </Sheet>
-      <Sheet open={panel === "nutrientInfo"} title={t("nutrients.title")} c={c} onClose={close}>
-        <View style={{ gap: 16 }}>
-          {all.map((n) => (
-            <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} c={c} />
-          ))}
-        </View>
-        <Text style={[font("caption"), dim, { marginTop: 24 }]}>{t("nutrients.reference")}</Text>
+      <Sheet
+        open={!!details}
+        title={t("details.title")}
+        back={weekday(day)}
+        action={
+          details && {
+            label: `+ ${t("meal.add", { meal: nameOf(details.details) })}`,
+            onPress: () => setPanel({ meal: details.details, step: "add" }),
+          }
+        }
+        c={c}
+        onClose={close}
+      >
+        {details && (
+          <DayDetails
+            foods={foods}
+            eaten={eaten}
+            goals={goals}
+            settings={settings}
+            meal={details.details}
+            c={c}
+            onMeal={(meal) => setPanel({ details: meal })}
+          />
+        )}
       </Sheet>
       <Sheet open={panel === "weight"} title={t("weight.title")} autosave c={c} onClose={close}>
         <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
@@ -3899,34 +3916,180 @@ function Picked({
   goals,
   settings,
   c,
-  onPick,
-  onInfo,
+  onDetails,
 }: {
   values: Nutrients;
   goals: Record<Main, number>;
   settings: Settings;
   c: Palette;
-  onPick: () => void;
-  onInfo: () => void;
+  onDetails: () => void;
 }) {
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Tap
+        accessibilityRole="button"
+        onPress={onDetails}
+        style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 }}
+      >
         <Text style={[font("body"), { color: c.dim, flex: 1 }]}>{t("nutrients.title")}</Text>
-        <Tap accessibilityLabel={t("nutrients.info")} onPress={onInfo} style={{ padding: 10 }}>
-          <Icon c={c.dim} d="M6 20V10M12 20V4M18 20v-6" />
-        </Tap>
-        <Tap accessibilityLabel={t("nutrients.pick")} onPress={onPick} style={{ padding: 10 }}>
-          {settings.nutrients.length ? (
-            <Icon c={c.dim} d="M4 7h16M4 12h16M4 17h10" />
-          ) : (
-            <Text style={[font("body"), { color: c.dim }]}>{t("nutrients.pick")}</Text>
-          )}
-        </Tap>
-      </View>
+        <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+          {t("details.title")}
+        </Text>
+        <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+      </Tap>
       {shownExtras(settings).map((n) => (
         <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={settings.units} c={c} />
       ))}
+    </View>
+  );
+}
+
+function DayDetails({
+  foods,
+  eaten,
+  goals,
+  settings,
+  meal,
+  c,
+  onMeal,
+}: {
+  foods: EntryDoc<"food">[];
+  eaten: Nutrients;
+  goals: Record<Main, number>;
+  settings: Settings;
+  meal: string;
+  c: Palette;
+  onMeal: (meal: string) => void;
+}) {
+  const { units } = settings;
+  const inMeal = total(foods.filter((doc) => doc.data.meal === meal));
+  const split = macroSplit(eaten);
+  const target = macroSplit(goals);
+  const heading = (key: Key) => (
+    <Text
+      accessibilityRole="header"
+      style={[font("title"), { color: c.ink, fontWeight: "600", marginTop: 40, marginBottom: 16 }]}
+    >
+      {t(key)}
+    </Text>
+  );
+  const bars = (values: Nutrients) => (
+    <View style={{ gap: 16 }}>
+      {main.map((n) => (
+        <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={units} c={c} />
+      ))}
+    </View>
+  );
+  const row = (label: string, value: string, strong: boolean) => (
+    <View
+      key={label}
+      style={{
+        flexDirection: "row",
+        justifyContent: "space-between",
+        gap: 12,
+        paddingVertical: 8,
+        paddingLeft: strong ? 0 : 16,
+        borderTopWidth: strong ? 1 : 0,
+        borderColor: c.line,
+      }}
+    >
+      <Text
+        style={[
+          font("body"),
+          { color: strong ? c.ink : c.dim, fontWeight: strong ? "600" : "400" },
+        ]}
+      >
+        {label}
+      </Text>
+      <Text style={[font("body"), { color: c.ink, fontWeight: strong ? "600" : "400" }]}>
+        {value}
+      </Text>
+    </View>
+  );
+  return (
+    <View style={{ marginTop: -40 }}>
+      {heading("details.day")}
+      {bars(eaten)}
+      {heading("details.meals")}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+      >
+        {settings.meals
+          .filter((m) => !m.removed)
+          .map(({ id }) => (
+            <Chip
+              key={id}
+              label={mealName(t, settings, id)}
+              pressed={id === meal}
+              c={c}
+              onPress={() => onMeal(id)}
+            />
+          ))}
+      </ScrollView>
+      <View style={{ marginTop: 16 }}>{bars(inMeal)}</View>
+      {heading("details.split")}
+      {(
+        [
+          ["details.eaten", eaten],
+          ["details.goal", goals],
+        ] as const
+      ).map(([key, values]) => (
+        <View
+          key={key}
+          style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 }}
+        >
+          <Text style={[font("caption"), { color: c.dim, width: 64 }]}>{t(key)}</Text>
+          <View style={{ flex: 1, marginTop: -6 }}>
+            {macroSplit(values) ? (
+              <MacroSplit values={values} />
+            ) : (
+              <Text style={[font("caption"), { color: c.dim }]}>–</Text>
+            )}
+          </View>
+        </View>
+      ))}
+      <View style={{ flexDirection: "row", gap: 16, marginTop: 4 }}>
+        {macros.map((m) => (
+          <View key={m} style={{ flex: 1, flexDirection: "row", gap: 6 }}>
+            <View
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                marginTop: 6,
+                backgroundColor: colors[m],
+              }}
+            />
+            <View>
+              <Text style={[font("caption"), { color: c.dim }]}>{t(`macro.${m}`)}</Text>
+              <Text style={[font("body"), { color: c.ink }]}>
+                {split ? `${Math.round(split[m] * 100)} %` : "–"}
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {" "}
+                  / {target ? Math.round(target[m] * 100) : 0} %
+                </Text>
+              </Text>
+            </View>
+          </View>
+        ))}
+      </View>
+      {heading("details.facts")}
+      {row(t("nutrient.kcal"), unitText(language, units, "energy", eaten.kcal), true)}
+      {row(t("macro.protein"), nutrientText(language, "protein", eaten.protein), true)}
+      {nutrientGroups.map(([group, items]) => (
+        <View key={group}>
+          {group === "carbs" || group === "fat"
+            ? row(t(`macro.${group}`), nutrientText(language, group, eaten[group]), true)
+            : row(t(`details.${group}`), "", true)}
+          {items.map((n) => row(t(`nutrient.${n}`), nutrientText(language, n, eaten[n]), false))}
+        </View>
+      ))}
+      <Text style={[font("caption"), { color: c.dim, marginTop: 24 }]}>
+        {t("nutrients.reference")}
+      </Text>
     </View>
   );
 }
