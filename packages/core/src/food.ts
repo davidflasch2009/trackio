@@ -24,6 +24,8 @@ export const loadBls = async () => (await import("./bls.json")).default.filter(i
 const umlauts: Record<string, string> = { ä: "a", ö: "o", ü: "u", ß: "ss" };
 const fold = (text: string) => text.toLowerCase().replace(/[äöüß]/g, (c) => umlauts[c] ?? c);
 
+const drink = /^(N|P|[FG]...6|F...7|M1[1356A])/;
+
 export const searchBls = (rows: BlsRow[], query: string, language: Language, limit = 30) => {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const [first] = words;
@@ -33,22 +35,30 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
     .flatMap((row) => {
       const ranks = [row[column], row[column === 1 ? 2 : 1]].flatMap((name) => {
         const text = fold(name);
-        return words.every((word) => text.includes(word))
-          ? [(text.startsWith(first) ? 0 : 1000) + text.length]
-          : [];
+        if (!words.every((word) => text.includes(word))) return [];
+        const start = !text.startsWith(first)
+          ? 2000
+          : /\p{L}/u.test(text.charAt(first.length))
+            ? 1000
+            : 0;
+        return [start + text.length];
       });
       return ranks.length ? [{ row, rank: Math.min(...ranks) }] : [];
     })
     .sort((a, b) => a.rank - b.rank)
     .slice(0, limit)
-    .map(({ row }): Food => ({
-      name: row[column],
-      per100g: per100g((n) => {
-        const value = row[3 + all.indexOf(n)];
-        return typeof value === "number" ? value : undefined;
-      }),
-      source: `bls:${row[0]}`,
-    }));
+    .map(({ row }) => {
+      const food: Food = {
+        name: row[column],
+        per100g: per100g((n) => {
+          const value = row[3 + all.indexOf(n)];
+          return typeof value === "number" ? value : undefined;
+        }),
+        source: `bls:${row[0]}`,
+      };
+      if (drink.test(row[0]) && !/pulver/i.test(row[1])) food.liquid = true;
+      return food;
+    });
 };
 
 export type OffHit = { name: string; source: string };
@@ -109,6 +119,8 @@ export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | un
 };
 
 export const amountDimension = (food: Food) => (food.liquid ? "volume" : "mass");
+
+export const per100 = (food: Food) => (food.liquid ? "100 ml" : "100 g");
 
 export const quickAmounts = (food: Food) => [
   ...new Set([
