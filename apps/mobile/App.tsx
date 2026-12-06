@@ -3728,7 +3728,17 @@ function NutrientBar({
           {Math.round(share * 100)} %
         </Text>
       </View>
-      <Bar value={share} color={limits.includes(n) && share > 1 ? colors.danger : c.accent} c={c} />
+      <Bar
+        value={share}
+        color={
+          limits.includes(n) && share > 1
+            ? colors.danger
+            : n === "protein" || n === "carbs" || n === "fat"
+              ? colors[n]
+              : c.accent
+        }
+        c={c}
+      />
     </View>
   );
 }
