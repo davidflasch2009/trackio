@@ -86,6 +86,44 @@ export const references: Record<Extra, number> = {
   vitaminK: 75,
 };
 
+export const nutrientGroups = [
+  ["carbs", ["fiber", "sugar"]],
+  ["fat", ["saturatedFat", "monounsaturatedFat", "polyunsaturatedFat", "omega3", "omega6"]],
+  ["other", ["cholesterol", "salt", "sodium"]],
+  [
+    "vitamins",
+    [
+      "vitaminA",
+      "vitaminB1",
+      "vitaminB2",
+      "niacin",
+      "pantothenicAcid",
+      "vitaminB6",
+      "biotin",
+      "folate",
+      "vitaminB12",
+      "vitaminC",
+      "vitaminD",
+      "vitaminE",
+      "vitaminK",
+    ],
+  ],
+  [
+    "minerals",
+    [
+      "potassium",
+      "calcium",
+      "magnesium",
+      "phosphorus",
+      "iron",
+      "zinc",
+      "copper",
+      "manganese",
+      "iodine",
+    ],
+  ],
+] as const satisfies readonly (readonly [string, readonly Extra[]])[];
+
 export const limits: Nutrient[] = ["sugar", "saturatedFat", "cholesterol", "salt", "sodium"];
 
 export const shareOf = (n: Nutrient, value: number | undefined, goals: Record<Main, number>) => {
