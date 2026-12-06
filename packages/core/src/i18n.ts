@@ -382,7 +382,7 @@ const en = {
   "coach.logged": "Logged",
   "coach.apply": "Apply",
   "coach.applied": "Applied",
-  "coach.signIn": "Log in to your account in the profile to use the coach.",
+  "coach.signIn": "Log in to your account to use the coach.",
   "coach.busy": "The coach is busy or you reached today's limit. Try again later.",
   "coach.down": "The coach is not reachable right now. Try again later.",
   "coach.suggestDinner": "What should I eat tonight?",
@@ -846,7 +846,7 @@ const de: Record<Key, Message> = {
   "coach.logged": "Eingetragen",
   "coach.apply": "Übernehmen",
   "coach.applied": "Übernommen",
-  "coach.signIn": "Melde dich im Profil bei deinem Konto an, um den Coach zu nutzen.",
+  "coach.signIn": "Melde dich bei deinem Konto an, um den Coach zu nutzen.",
   "coach.busy":
     "Der Coach ist beschäftigt oder dein Tageslimit ist erreicht. Versuch es später nochmal.",
   "coach.down": "Der Coach ist gerade nicht erreichbar. Versuch es später nochmal.",

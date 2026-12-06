@@ -446,7 +446,7 @@ function Day() {
 
   const barBottom = Math.max(insets.bottom - 12, 8);
   const page = {
-    paddingTop: insets.top + 8,
+    paddingTop: insets.top + 24,
     paddingBottom: barBottom + 104,
     paddingHorizontal: 16,
     gap: 32,
@@ -788,7 +788,7 @@ function Day() {
               docs={docs}
               settings={settings}
               signedIn={signedIn}
-              top={insets.top + 8}
+              top={insets.top + 24}
               bottom={typing ? 8 : barBottom + 80}
               c={c}
               onProfile={() => setPanel("settings")}
@@ -809,7 +809,7 @@ function Day() {
       )}
       <EdgeFade top={insets.top} c={c} />
       <View
-        style={{ position: "absolute", top: insets.top + 8 + (type.day[1] - 44) / 2, right: 16 }}
+        style={{ position: "absolute", top: insets.top + 24 + (type.day[1] - 44) / 2, right: 16 }}
       >
         <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
           <Icon c={c.ink} d={gearIcon} />
