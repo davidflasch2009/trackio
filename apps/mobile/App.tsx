@@ -35,6 +35,7 @@ import {
   TextInput,
   View,
   useColorScheme,
+  useWindowDimensions,
   type PressableProps,
   type PressableStateCallbackType,
   type ScrollViewInstance,
@@ -42,7 +43,13 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaConsumer,
+  SafeAreaProvider,
+  useSafeAreaInsets,
+  type EdgeInsets,
+} from "react-native-safe-area-context";
+import { Tabs } from "react-native-screens";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
   clockOn,
@@ -78,6 +85,7 @@ import {
   type Data,
   type EntryDoc,
   type Food,
+  dayTitle,
 } from "@trackio/core/diary";
 import {
   about,
@@ -116,6 +124,7 @@ import {
   sleptHours,
   statuses,
   type Health,
+  burnedKcal,
 } from "@trackio/core/health";
 import {
   bloodTests,
@@ -280,7 +289,6 @@ type Panel =
   | "calendar"
   | "urine"
   | "profile"
-  | "settings"
   | "weight"
   | "water"
   | "digestion"
@@ -311,21 +319,28 @@ const Tap = ({ style, ...props }: PressableProps & { style?: StyleProp<ViewStyle
   <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: 0.55 }]} />
 );
 const squeeze = ({ pressed }: PressableStateCallbackType) =>
-  pressed && { transform: [{ scale: 0.94 }] };
+  !liquid && pressed && { transform: [{ scale: 0.94 }] };
 const gearIcon =
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z";
 const chatIcon =
   "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
 const tabs = [
-  ["diet", "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5"],
+  [
+    "diet",
+    "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5",
+    "fork.knife",
+    "fork.knife",
+  ],
   [
     "health",
     "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z",
+    "heart",
+    "heart.fill",
   ],
-  ["coach", chatIcon],
-  ["workout", "M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"],
+  ["coach", chatIcon, "ellipsis.bubble", "ellipsis.bubble.fill"],
+  ["workout", "M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11", "dumbbell", "dumbbell.fill"],
+  ["settings", gearIcon, "gearshape", "gearshape.fill"],
 ] as const;
-type Tab = (typeof tabs)[number][0];
 const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 const servingExamples = [
   "serving.vegetables",
@@ -384,7 +399,7 @@ function Day() {
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
   const [ai, setAi] = useState(false);
-  const [tab, setTab] = useState<Tab>("diet");
+  const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
   const typing = useTyping();
 
   useEffect(() => {
@@ -428,7 +443,9 @@ function Day() {
   const trend = chart(weighIns(docs), day, 7, units);
   const { goals, profile } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
-  const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
+  const burned = burnedKcal(docs, day);
+  const budget = goals.kcal + burned;
+  const left = unitNumber(language, units, "energy", Math.abs(budget - eaten.kcal));
   const close = () => setPanel(null);
   const titleOf = (p: MealPanel) =>
     p.step === "list"
@@ -465,376 +482,598 @@ function Day() {
   );
 
   const barBottom = Math.max(insets.bottom - 12, 8);
-  const page = {
-    paddingTop: insets.top + 24,
-    paddingBottom: barBottom + 104,
-    paddingHorizontal: 16,
-    gap: 32,
-  };
-  const title = [font("day"), ink, { fontWeight: "700" as const, letterSpacing: -1.4 }];
+  const title = [font("number"), ink, { fontWeight: "700" as const, letterSpacing: -0.9 }];
   const header = (
     <View>
-      <Text style={[title, { marginRight: 56 }]}>{weekday(day)}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
-        <Tap
-          accessibilityLabel={`${date(day)}, ${t("day.calendar")}`}
-          onPress={() => setPanel("calendar")}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            marginRight: "auto",
-            minHeight: 44,
-          }}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text
+          accessibilityRole="header"
+          accessibilityLabel={`${weekday(day)}, ${date(day)}`}
+          numberOfLines={1}
+          style={[font("number"), ink, { flex: 1, fontWeight: "700", letterSpacing: -0.9 }]}
         >
-          <Text style={[font("title"), dim]}>{date(day)}</Text>
+          {dayTitle(language, day, today)}
+        </Text>
+        <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
           <Icon
-            c={c.dim}
+            c={c.ink}
             d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
           />
-        </Tap>
-        {day !== today && (
-          <Tap
-            onPress={() => setDay(today)}
-            style={{
-              height: 40,
-              justifyContent: "center",
-              paddingHorizontal: 16,
-              borderRadius: 20,
-              backgroundColor: c.surface,
-            }}
-          >
-            <Text style={[font("body"), ink, { fontWeight: "600" }]}>{t("day.today")}</Text>
-          </Tap>
-        )}
-        <Round label={t("day.previous")} c={c} onPress={() => setDay((d) => shiftDay(d, -1))}>
-          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
-        </Round>
-        <Round label={t("day.next")} c={c} onPress={() => setDay((d) => shiftDay(d, 1))}>
-          <Icon c={c.dim} d="M9 5l7 7-7 7" />
         </Round>
       </View>
-      <View style={{ marginTop: 24 }}>
-        <Text accessibilityRole="header" style={[font("body"), dim]}>
-          {t("week.title", { energy: unitText(language, units, "energy", average) })}
-        </Text>
-        <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
-          {days.map(({ day: d, kcal, goal }) => (
-            <Tap
-              key={d}
-              accessibilityState={{ selected: d === day }}
-              onPress={() => setDay(d)}
+      <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
+        {days.map(({ day: d, kcal, goal }) => (
+          <Tap
+            key={d}
+            accessibilityLabel={`${weekday(d)}, ${date(d)}`}
+            accessibilityState={{ selected: d === day }}
+            onPress={() => setDay(d)}
+            style={{
+              flex: 1,
+              alignItems: "center",
+              gap: 4,
+              paddingVertical: 6,
+              borderRadius: 16,
+              backgroundColor: d === day ? c.surface : undefined,
+            }}
+          >
+            <Ring size={28} stroke={4} value={kcal / goal} c={c} />
+            <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
+              {short(d)} {Number(d.slice(8))}
+            </Text>
+            <View
               style={{
-                flex: 1,
-                alignItems: "center",
-                gap: 4,
-                paddingVertical: 8,
-                borderRadius: 16,
-                backgroundColor: d === day ? c.surface : undefined,
+                width: 4,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: d === today ? c.accent : undefined,
               }}
-            >
-              <Ring size={32} stroke={4} value={kcal / goal} c={c} />
-              <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
-                {short(d)} {Number(d.slice(8))}
-              </Text>
-              <View
-                style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: d === today ? c.accent : undefined,
-                }}
-              />
-            </Tap>
-          ))}
-        </View>
+            />
+          </Tap>
+        ))}
       </View>
     </View>
   );
+  const stat = (label: string, kcal: number) => (
+    <View accessible style={{ width: 88, alignItems: "center", gap: 2 }}>
+      <Text numberOfLines={1} style={[font("title"), ink, { fontWeight: "700" }]}>
+        {unitNumber(language, units, "energy", kcal)}
+      </Text>
+      <Text style={[font("caption"), dim]}>{label}</Text>
+    </View>
+  );
 
-  return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      {tab === "diet" && (
-        <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
-          {header}
-          <View style={{ alignItems: "center", gap: 32 }}>
-            <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal} c={c}>
-              <Text
-                style={[
-                  font("hero"),
-                  ink,
-                  { fontWeight: "700", letterSpacing: -2, fontSize: type.hero[0] * fit(left, 6) },
-                ]}
-              >
-                {left}
-              </Text>
-              <Text style={[font("body"), dim, { textAlign: "center" }]}>
-                {t(eaten.kcal > goals.kcal ? "kcal.over" : eaten.kcal ? "kcal.left" : "kcal.goal", {
-                  unit: units.energy,
-                  goal: unitNumber(language, units, "energy", goals.kcal),
-                })}
-              </Text>
-            </Ring>
-            <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
-              {macros.map((m) => (
-                <View key={m} style={{ flex: 1 }}>
-                  <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}
-                  >
-                    {Math.round(eaten[m])}{" "}
-                    <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
-                  </Text>
-                  <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
-                </View>
-              ))}
-            </View>
-          </View>
-          <Picked
-            values={eaten}
-            goals={goals}
-            settings={settings}
-            c={c}
-            onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
-          />
-
-          {pending && (
-            <View
-              style={{
-                padding: 16,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: c.line,
-              }}
-            >
-              <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
-                {t("checkin.title")}
-              </Text>
-              <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
+  const screen = (shown: string, inset: EdgeInsets) => {
+    const page = {
+      paddingTop: inset.top + 24,
+      paddingBottom: inset.bottom + 32,
+      paddingHorizontal: 16,
+      gap: 24,
+    };
+    return (
+      <>
+        {shown === "diet" && (
+          <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
+            {header}
+            <View style={{ alignItems: "center", gap: 20 }}>
               <View
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  justifyContent: "flex-end",
-                  gap: 12,
-                  marginTop: 16,
-                }}
-              >
-                <Button
-                  label={t("checkin.skip")}
-                  kind="secondary"
-                  c={c}
-                  onPress={() =>
-                    void store.put(
-                      { ...checkinOn(docs, pending), status: "skipped" },
-                      checkinId(pending),
-                    )
-                  }
-                />
-                <Button
-                  label={t(
-                    answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start",
-                  )}
-                  c={c}
-                  onPress={() => setPanel("checkin")}
-                />
-              </View>
-            </View>
-          )}
-          <View style={{ borderTopWidth: 1, borderColor: c.line }}>
-            {mealsOn(settings, foods).map((meal) => (
-              <View
-                key={meal}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 8,
-                  borderBottomWidth: 1,
+                  justifyContent: "space-between",
+                  alignSelf: "stretch",
+                }}
+              >
+                {stat(t("home.eaten"), eaten.kcal)}
+                <Ring size={156} stroke={12} value={eaten.kcal / budget} c={c}>
+                  <Text
+                    style={[
+                      font("number"),
+                      ink,
+                      {
+                        fontWeight: "700",
+                        letterSpacing: -1,
+                        fontSize: type.number[0] * fit(left, 6),
+                      },
+                    ]}
+                  >
+                    {left}
+                  </Text>
+                  <Text style={[font("caption"), dim, { textAlign: "center" }]}>
+                    {t(eaten.kcal > budget ? "home.over" : "home.left", { unit: units.energy })}
+                  </Text>
+                </Ring>
+                {stat(t("home.burned"), burned)}
+              </View>
+              <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
+                {macros.map((m) => (
+                  <View key={m} style={{ flex: 1 }}>
+                    <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}
+                    >
+                      {Math.round(eaten[m])}{" "}
+                      <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
+                    </Text>
+                    <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
+                  </View>
+                ))}
+              </View>
+            </View>
+            <Picked
+              values={eaten}
+              goals={goals}
+              settings={settings}
+              c={c}
+              onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
+            />
+
+            {pending && (
+              <View
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
                   borderColor: c.line,
                 }}
               >
-                <Tap
-                  onPress={() => setPanel({ meal, step: "list" })}
+                <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
+                  {t("checkin.title")}
+                </Text>
+                <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
+                <View
                   style={{
-                    flex: 1,
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    justifyContent: "flex-end",
+                    gap: 12,
+                    marginTop: 16,
+                  }}
+                >
+                  <Button
+                    label={t("checkin.skip")}
+                    kind="secondary"
+                    c={c}
+                    onPress={() =>
+                      void store.put(
+                        { ...checkinOn(docs, pending), status: "skipped" },
+                        checkinId(pending),
+                      )
+                    }
+                  />
+                  <Button
+                    label={t(
+                      answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start",
+                    )}
+                    c={c}
+                    onPress={() => setPanel("checkin")}
+                  />
+                </View>
+              </View>
+            )}
+            <View style={{ borderTopWidth: 1, borderColor: c.line }}>
+              {mealsOn(settings, foods).map((meal) => (
+                <View
+                  key={meal}
+                  style={{
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 8,
-                    paddingVertical: 12,
+                    borderBottomWidth: 1,
+                    borderColor: c.line,
                   }}
                 >
-                  <Text
-                    numberOfLines={1}
-                    style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}
+                  <Tap
+                    onPress={() => setPanel({ meal, step: "list" })}
+                    style={{
+                      flex: 1,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      paddingVertical: 12,
+                    }}
                   >
-                    {nameOf(meal)}
+                    <Text
+                      numberOfLines={1}
+                      style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}
+                    >
+                      {nameOf(meal)}
+                    </Text>
+                    <Text style={[font("body"), dim]}>
+                      {inMeal(meal).length
+                        ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
+                        : "–"}
+                    </Text>
+                    <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+                  </Tap>
+                  <Plus
+                    label={t("meal.add", { meal: nameOf(meal) })}
+                    c={c}
+                    onPress={() => setPanel({ meal, step: "add" })}
+                  />
+                </View>
+              ))}
+            </View>
+
+            <View>
+              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+                <Tap style={{ flex: 1 }} onPress={() => setPanel("water")}>
+                  <TileTitle c={c}>{t("water.title")}</TileTitle>
+                  <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
+                    {unitNumber(language, units, "volume", water)}{" "}
+                    <Text style={[font("body"), dim, { fontWeight: "400" }]}>
+                      {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
+                    </Text>
                   </Text>
-                  <Text style={[font("body"), dim]}>
-                    {inMeal(meal).length
-                      ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
-                      : "–"}
-                  </Text>
-                  <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
                 </Tap>
                 <Plus
-                  label={t("meal.add", { meal: nameOf(meal) })}
+                  label={t("water.add", {
+                    amount: unitText(language, units, "volume", lastWaterMl(docs)),
+                  })}
                   c={c}
-                  onPress={() => setPanel({ meal, step: "add" })}
+                  onPress={() => addWater(day, lastWaterMl(docs))}
                 />
               </View>
-            ))}
-          </View>
+              <View
+                accessibilityLabel={t("water.entries", { count: entries.length })}
+                style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
+              >
+                {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
+                  <View
+                    key={i}
+                    style={{
+                      flex: 1,
+                      borderRadius: 8,
+                      backgroundColor: i < water / glassMl ? colors.water : c.line,
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
 
-          <View>
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-              <Tap style={{ flex: 1 }} onPress={() => setPanel("water")}>
-                <TileTitle c={c}>{t("water.title")}</TileTitle>
-                <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
-                  {unitNumber(language, units, "volume", water)}{" "}
-                  <Text style={[font("body"), dim, { fontWeight: "400" }]}>
-                    {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
-                  </Text>
+            <Tap onPress={() => setPanel("weight")}>
+              <TileTitle c={c}>{t("weight.average")}</TileTitle>
+              <WeightValue {...weight} units={units} c={c} />
+              <View
+                style={{
+                  height: 32,
+                  marginTop: 16,
+                  borderBottomWidth: 1.5,
+                  borderStyle: "dashed",
+                  borderColor: c.line,
+                }}
+              >
+                {trend && <Line points={trend.points} color={c.accent} />}
+              </View>
+            </Tap>
+
+            <Tap onPress={() => setPanel("checkinHistory")}>
+              <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
+                {t("checkin.title")}
+              </Text>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {lastCheckin
+                  ? t("checkin.last", { date: date(lastCheckin.day) })
+                  : t("checkin.none")}
+              </Text>
+            </Tap>
+          </ScrollView>
+        )}
+        {shown === "health" && (
+          <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
+            {header}
+            <Tap onPress={() => setPanel("health")}>
+              <TileTitle c={c}>{t("health.title")}</TileTitle>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
+              </Text>
+            </Tap>
+            <Tap onPress={() => setPanel("digestion")}>
+              <TileTitle c={c}>{t("bowel.title")}</TileTitle>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {lastBowel
+                  ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                  : t("bowel.none")}
+              </Text>
+            </Tap>
+            {settings.urineCheck && (
+              <Tap onPress={() => setPanel("urine")}>
+                <TileTitle c={c}>{t("urine.title")}</TileTitle>
+                <Text numberOfLines={1} style={[font("body"), ink]}>
+                  {lastUrine
+                    ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
+                    : t("health.empty")}
                 </Text>
               </Tap>
-              <Plus
-                label={t("water.add", {
-                  amount: unitText(language, units, "volume", lastWaterMl(docs)),
-                })}
+            )}
+            <Tap onPress={() => setPanel("supplements")}>
+              <TileTitle c={c}>{t("supp.title")}</TileTitle>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {supplements.length
+                  ? t("supp.taken", {
+                      taken: supplements.filter((s) => s.taken).length,
+                      count: supplements.length,
+                    })
+                  : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
+              </Text>
+            </Tap>
+            <Tap onPress={() => setPanel("blood")}>
+              <TileTitle c={c}>{t("blood.title")}</TileTitle>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {lastBlood
+                  ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
+                  : t("health.empty")}
+              </Text>
+            </Tap>
+          </ScrollView>
+        )}
+        {shown === "coach" && (
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+          >
+            {coaching && ai ? (
+              <Coach
+                coach={coaching}
+                docs={docs}
+                settings={settings}
+                signedIn={signedIn}
+                top={inset.top + 24}
+                bottom={typing ? 8 : inset.bottom + 8}
                 c={c}
-                onPress={() => addWater(day, lastWaterMl(docs))}
+                onProfile={() => setNav({ ...nav, tab: "settings" })}
               />
+            ) : (
+              <View style={[page, { flex: 1 }]}>
+                <Text style={title}>{t("tab.coach")}</Text>
+                <Text style={[font("body"), dim]}>{t("coach.down")}</Text>
+              </View>
+            )}
+          </KeyboardAvoidingView>
+        )}
+        {shown === "settings" && (
+          <ScrollView
+            contentContainerStyle={[page, { gap: 0 }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
+            <Text style={title}>{t("settings.title")}</Text>
+            <Text style={[font("caption"), dim, { marginTop: 4, marginBottom: 24 }]}>
+              {t("autosave")}
+            </Text>
+            {configured && <Account account={configured} today={today} c={c} />}
+            <View style={{ marginBottom: 32 }}>
+              <Row c={c} onPress={() => setPanel("profile")}>
+                <Text style={[font("body"), ink, { flex: 1 }]}>{t("profile.title")}</Text>
+                <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+              </Row>
             </View>
-            <View
-              accessibilityLabel={t("water.entries", { count: entries.length })}
-              style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
-            >
-              {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
-                <View
-                  key={i}
-                  style={{
-                    flex: 1,
-                    borderRadius: 8,
-                    backgroundColor: i < water / glassMl ? colors.water : c.line,
+            <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
+            <Segmented
+              options={["auto" as const, ...languages]}
+              value={chosen}
+              label={(l) => t(`language.${l}`)}
+              onPick={(l) => {
+                SecureStore.setItem("language", l);
+                void reloadAppAsync();
+              }}
+              c={c}
+            />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+              {t("theme.title")}
+            </Text>
+            <Segmented
+              options={themes}
+              value={settings.theme}
+              label={(theme) => t(`theme.${theme}`)}
+              onPick={(theme) => save({ theme })}
+              c={c}
+            />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+              {t("accent.title")}
+            </Text>
+            <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+              {t("meals.title")}
+            </Text>
+            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
+            <View style={{ gap: 8 }}>
+              {shownMeals.map(({ id }, i) => (
+                <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <TextInput
+                    accessibilityLabel={t("meals.name")}
+                    defaultValue={nameOf(id)}
+                    onChangeText={(name) =>
+                      save({ meals: patchMeal(settings.meals, id, { name }) })
+                    }
+                    style={[fieldStyle(c), { flex: 1 }]}
+                  />
+                  {(
+                    [
+                      ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                      ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+                    ] as const
+                  ).map(([label, d, to, disabled]) => (
+                    <Tap
+                      key={label}
+                      accessibilityLabel={t(label, { meal: nameOf(id) })}
+                      disabled={disabled}
+                      onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                      style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
+                    >
+                      <Icon d={d} c={c.dim} />
+                    </Tap>
+                  ))}
+                  <Tap
+                    accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
+                    disabled={shownMeals.length === 1}
+                    onPress={() =>
+                      undo.change(
+                        { id: settingsId, data: settings },
+                        { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
+                      )
+                    }
+                    style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
+                  >
+                    <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+                  </Tap>
+                </View>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+              <Button
+                label={`+ ${t("meals.add")}`}
+                kind="secondary"
+                c={c}
+                onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
+              />
+              {settings.meals
+                .filter((m) => m.removed)
+                .map(({ id }) => (
+                  <Button
+                    key={id}
+                    label={t("meals.restore", { meal: nameOf(id) })}
+                    kind="secondary"
+                    c={c}
+                    onPress={() =>
+                      save({ meals: patchMeal(settings.meals, id, { removed: false }) })
+                    }
+                  />
+                ))}
+            </View>
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+              {t("nutrients.title")}
+            </Text>
+            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
+            <Button
+              label={t("nutrients.chosen", {
+                count: settings.nutrients.length,
+                total: extras.length,
+              })}
+              kind="secondary"
+              c={c}
+              onPress={() => setPanel("nutrients")}
+            />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+              {t("urine.title")}
+            </Text>
+            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
+            <Segmented
+              options={[false, true]}
+              value={settings.urineCheck}
+              label={(on) => t(on ? "urine.on" : "urine.off")}
+              onPick={(urineCheck) => save({ urineCheck })}
+              c={c}
+            />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+              {t("checkin.title")}
+            </Text>
+            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
+            <Segmented
+              options={weekdays}
+              value={settings.checkinDay}
+              label={weekdayOf}
+              onPick={(checkinDay) => save({ checkinDay })}
+              c={c}
+            />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+              {t("units.title")}
+            </Text>
+            <View style={{ gap: 8 }}>
+              <Segmented
+                options={[metric, imperial]}
+                value={systemOf(units)}
+                label={(system) => `${system.weight} · ${system.height}`}
+                onPick={(system) => save({ units: system })}
+                c={c}
+              />
+              {dimensions.map((d) => (
+                <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
+                  <View style={{ width: 176 }}>
+                    <Segmented
+                      options={unitChoices[d]}
+                      value={units[d]}
+                      label={(unit) => unit}
+                      onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                      c={c}
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+              {t("summary.title")}
+            </Text>
+            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>
+              {t("summary.shareHint")}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              {(["Markdown", "JSON"] as const).map((format) => (
+                <Button
+                  key={format}
+                  label={format}
+                  kind="secondary"
+                  c={c}
+                  onPress={() => {
+                    const data = summary(store.docs(), today, new Date());
+                    void Share.share({
+                      message:
+                        format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
+                    });
                   }}
                 />
               ))}
             </View>
+            <Backup today={today} c={c} />
+          </ScrollView>
+        )}
+        {shown === "workout" && (
+          <View style={[page, { flex: 1 }]}>
+            <Text style={title}>{t("tab.workout")}</Text>
+            <Text style={[font("body"), dim]}>{t("workout.soon")}</Text>
           </View>
+        )}
+        <UndoBar c={c} bottom={typing ? undefined : inset.bottom + 8} />
+      </>
+    );
+  };
 
-          <Tap onPress={() => setPanel("weight")}>
-            <TileTitle c={c}>{t("weight.average")}</TileTitle>
-            <WeightValue {...weight} units={units} c={c} />
-            <View
-              style={{
-                height: 32,
-                marginTop: 16,
-                borderBottomWidth: 1.5,
-                borderStyle: "dashed",
-                borderColor: c.line,
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {Platform.OS === "ios" ? (
+        <Tabs.Host
+          navStateRequest={{ selectedScreenKey: nav.tab, baseProvenance: nav.provenance }}
+          onTabSelected={({ nativeEvent: e }) =>
+            setNav({ tab: e.selectedScreenKey, provenance: e.provenance })
+          }
+          colorScheme={c.scheme}
+          ios={{ tabBarTintColor: c.accent }}
+        >
+          {tabs.map(([id, , icon, selected]) => (
+            <Tabs.Screen
+              key={id}
+              screenKey={id}
+              title={t(`tab.${id}`)}
+              style={{ backgroundColor: c.bg }}
+              ios={{
+                icon: { type: "sfSymbol", name: icon },
+                selectedIcon: { type: "sfSymbol", name: selected },
+                overrideScrollViewContentInsetAdjustmentBehavior: false,
               }}
             >
-              {trend && <Line points={trend.points} color={c.accent} />}
-            </View>
-          </Tap>
-
-          <Tap onPress={() => setPanel("checkinHistory")}>
-            <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
-              {t("checkin.title")}
-            </Text>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {lastCheckin ? t("checkin.last", { date: date(lastCheckin.day) }) : t("checkin.none")}
-            </Text>
-          </Tap>
-        </ScrollView>
-      )}
-      {tab === "health" && (
-        <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
-          {header}
-          <Tap onPress={() => setPanel("health")}>
-            <TileTitle c={c}>{t("health.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
-            </Text>
-          </Tap>
-          <Tap onPress={() => setPanel("digestion")}>
-            <TileTitle c={c}>{t("bowel.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {lastBowel
-                ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-                : t("bowel.none")}
-            </Text>
-          </Tap>
-          {settings.urineCheck && (
-            <Tap onPress={() => setPanel("urine")}>
-              <TileTitle c={c}>{t("urine.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {lastUrine
-                  ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
-                  : t("health.empty")}
-              </Text>
-            </Tap>
-          )}
-          <Tap onPress={() => setPanel("supplements")}>
-            <TileTitle c={c}>{t("supp.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {supplements.length
-                ? t("supp.taken", {
-                    taken: supplements.filter((s) => s.taken).length,
-                    count: supplements.length,
-                  })
-                : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-            </Text>
-          </Tap>
-          <Tap onPress={() => setPanel("blood")}>
-            <TileTitle c={c}>{t("blood.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {lastBlood
-                ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
-                : t("health.empty")}
-            </Text>
-          </Tap>
-        </ScrollView>
-      )}
-      {tab === "coach" && (
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          {coaching && ai ? (
-            <Coach
-              coach={coaching}
-              docs={docs}
-              settings={settings}
-              signedIn={signedIn}
-              top={insets.top + 24}
-              bottom={typing ? 8 : barBottom + 80}
-              c={c}
-              onProfile={() => setPanel("settings")}
-            />
-          ) : (
-            <View style={[page, { flex: 1 }]}>
-              <Text style={title}>{t("tab.coach")}</Text>
-              <Text style={[font("body"), dim]}>{t("coach.down")}</Text>
-            </View>
-          )}
-        </KeyboardAvoidingView>
-      )}
-      {tab === "workout" && (
-        <View style={[page, { flex: 1 }]}>
-          <Text style={title}>{t("tab.workout")}</Text>
-          <Text style={[font("body"), dim]}>{t("workout.soon")}</Text>
-        </View>
+              <SafeAreaProvider>
+                <SafeAreaConsumer>{(inset) => inset && screen(id, inset)}</SafeAreaConsumer>
+              </SafeAreaProvider>
+            </Tabs.Screen>
+          ))}
+        </Tabs.Host>
+      ) : (
+        screen(nav.tab, { ...insets, bottom: barBottom + 72 })
       )}
       <EdgeFade top={insets.top} c={c} />
-      <View
-        style={{ position: "absolute", top: insets.top + 24 + (type.day[1] - 44) / 2, right: 16 }}
-      >
-        <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
-          <Icon c={c.ink} d={gearIcon} />
-        </Round>
-      </View>
-      {!typing && (
+      {Platform.OS !== "ios" && !typing && (
         <Glass
           c={c}
           isInteractive
@@ -853,23 +1092,23 @@ function Day() {
             <Tap
               key={id}
               accessibilityRole="tab"
-              accessibilityState={{ selected: tab === id }}
-              onPress={() => setTab(id)}
+              accessibilityState={{ selected: nav.tab === id }}
+              onPress={() => setNav({ ...nav, tab: id })}
               style={{
                 flex: 1,
                 alignItems: "center",
                 gap: 2,
                 paddingVertical: 8,
                 borderRadius: 28,
-                backgroundColor: tab === id ? c.line : undefined,
+                backgroundColor: nav.tab === id ? c.line : undefined,
               }}
             >
-              <Icon c={tab === id ? c.accent : c.ink} d={d} size={24} />
+              <Icon c={nav.tab === id ? c.accent : c.ink} d={d} size={24} />
               <Text
                 numberOfLines={1}
                 style={[
                   font("caption"),
-                  { color: tab === id ? c.accent : c.ink, fontWeight: "600" },
+                  { color: nav.tab === id ? c.accent : c.ink, fontWeight: "600" },
                 ]}
               >
                 {t(`tab.${id}`)}
@@ -879,6 +1118,9 @@ function Day() {
         </Glass>
       )}
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
+        <Text style={[font("body"), dim, { marginBottom: 16 }]}>
+          {t("week.title", { energy: unitText(language, units, "energy", average) })}
+        </Text>
         <Calendar
           docs={docs}
           day={day}
@@ -890,15 +1132,7 @@ function Day() {
           }}
         />
       </Sheet>
-      <Sheet
-        open={panel === "profile"}
-        title={t("profile.title")}
-        back={t("settings.title")}
-        onBack={() => setPanel("settings")}
-        autosave
-        c={c}
-        onClose={close}
-      >
+      <Sheet open={panel === "profile"} title={t("profile.title")} autosave c={c} onClose={close}>
         <Goals
           key={Object.values(units).join()}
           docs={docs}
@@ -914,191 +1148,6 @@ function Day() {
           ))}
         </View>
         <Notes docs={docs} day={today} c={c} />
-      </Sheet>
-      <Sheet open={panel === "settings"} title={t("settings.title")} autosave c={c} onClose={close}>
-        {configured && <Account account={configured} today={today} c={c} />}
-        <View style={{ marginBottom: 32 }}>
-          <Row c={c} onPress={() => setPanel("profile")}>
-            <Text style={[font("body"), ink, { flex: 1 }]}>{t("profile.title")}</Text>
-            <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-          </Row>
-        </View>
-        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
-        <Segmented
-          options={["auto" as const, ...languages]}
-          value={chosen}
-          label={(l) => t(`language.${l}`)}
-          onPick={(l) => {
-            SecureStore.setItem("language", l);
-            void reloadAppAsync();
-          }}
-          c={c}
-        />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-          {t("theme.title")}
-        </Text>
-        <Segmented
-          options={themes}
-          value={settings.theme}
-          label={(theme) => t(`theme.${theme}`)}
-          onPick={(theme) => save({ theme })}
-          c={c}
-        />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-          {t("accent.title")}
-        </Text>
-        <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-          {t("meals.title")}
-        </Text>
-        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
-        <View style={{ gap: 8 }}>
-          {shownMeals.map(({ id }, i) => (
-            <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <TextInput
-                accessibilityLabel={t("meals.name")}
-                defaultValue={nameOf(id)}
-                onChangeText={(name) => save({ meals: patchMeal(settings.meals, id, { name }) })}
-                style={[fieldStyle(c), { flex: 1 }]}
-              />
-              {(
-                [
-                  ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
-                  ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
-                ] as const
-              ).map(([label, d, to, disabled]) => (
-                <Tap
-                  key={label}
-                  accessibilityLabel={t(label, { meal: nameOf(id) })}
-                  disabled={disabled}
-                  onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
-                  style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
-                >
-                  <Icon d={d} c={c.dim} />
-                </Tap>
-              ))}
-              <Tap
-                accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
-                disabled={shownMeals.length === 1}
-                onPress={() =>
-                  undo.change(
-                    { id: settingsId, data: settings },
-                    { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
-                  )
-                }
-                style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
-              >
-                <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
-              </Tap>
-            </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-          <Tap
-            accessibilityRole="button"
-            onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
-            style={{
-              borderRadius: 999,
-              paddingHorizontal: 16,
-              paddingVertical: 8,
-              backgroundColor: c.surface,
-            }}
-          >
-            <Text style={[font("body"), ink, { fontWeight: "600" }]}>+ {t("meals.add")}</Text>
-          </Tap>
-          {settings.meals
-            .filter((m) => m.removed)
-            .map(({ id }) => (
-              <Tap
-                key={id}
-                accessibilityRole="button"
-                onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
-                style={{ paddingHorizontal: 16, paddingVertical: 8 }}
-              >
-                <Text style={[font("body"), dim]}>{t("meals.restore", { meal: nameOf(id) })}</Text>
-              </Tap>
-            ))}
-        </View>
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-          {t("nutrients.title")}
-        </Text>
-        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
-        <Button
-          label={t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
-          kind="secondary"
-          c={c}
-          onPress={() => setPanel("nutrients")}
-        />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-          {t("urine.title")}
-        </Text>
-        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
-        <Segmented
-          options={[false, true]}
-          value={settings.urineCheck}
-          label={(on) => t(on ? "urine.on" : "urine.off")}
-          onPick={(urineCheck) => save({ urineCheck })}
-          c={c}
-        />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-          {t("checkin.title")}
-        </Text>
-        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
-        <Segmented
-          options={weekdays}
-          value={settings.checkinDay}
-          label={weekdayOf}
-          onPick={(checkinDay) => save({ checkinDay })}
-          c={c}
-        />
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-          {t("units.title")}
-        </Text>
-        <View style={{ gap: 8 }}>
-          <Segmented
-            options={[metric, imperial]}
-            value={systemOf(units)}
-            label={(system) => `${system.weight} · ${system.height}`}
-            onPick={(system) => save({ units: system })}
-            c={c}
-          />
-          {dimensions.map((d) => (
-            <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
-              <View style={{ width: 176 }}>
-                <Segmented
-                  options={unitChoices[d]}
-                  value={units[d]}
-                  label={(unit) => unit}
-                  onPick={(unit) => save({ units: { ...units, [d]: unit } })}
-                  c={c}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-        <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-          {t("summary.title")}
-        </Text>
-        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("summary.shareHint")}</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          {(["Markdown", "JSON"] as const).map((format) => (
-            <Button
-              key={format}
-              label={format}
-              kind="secondary"
-              c={c}
-              onPress={() => {
-                const data = summary(store.docs(), today, new Date());
-                void Share.share({
-                  message:
-                    format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
-                });
-              }}
-            />
-          ))}
-        </View>
-        <Backup today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
@@ -1414,7 +1463,6 @@ function Day() {
           onDone={() => setOnboarding(false)}
         />
       )}
-      <UndoBar c={c} bottom={typing ? undefined : barBottom + 80} />
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
@@ -1853,8 +1901,8 @@ const Row = ({
 
 const buttons = {
   primary: (c: Palette) => [c.ink, c.bg],
-  secondary: (c: Palette) => [c.surface, c.ink],
-  remove: (c: Palette) => [c.surface, colors.danger],
+  secondary: (c: Palette) => [undefined, c.ink],
+  remove: () => [undefined, colors.danger],
   danger: () => [colors.danger, "#ffffff"],
 };
 
@@ -1870,22 +1918,24 @@ const Button = ({
   kind?: keyof typeof buttons;
   disabled?: boolean;
   onPress: () => void;
-}) => (
-  <Tap
-    disabled={disabled}
-    onPress={onPress}
-    style={{
-      alignSelf: "flex-start",
-      opacity: disabled ? 0.5 : 1,
-      borderRadius: 999,
-      paddingHorizontal: 24,
-      paddingVertical: 12,
-      backgroundColor: buttons[kind](c)[0],
-    }}
-  >
-    <Text style={[font("body"), { fontWeight: "600", color: buttons[kind](c)[1] }]}>{label}</Text>
-  </Tap>
-);
+}) => {
+  const [tint, color] = buttons[kind](c);
+  return (
+    <GlassTap
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      c={c}
+      tint={tint}
+      outer={{ alignSelf: "flex-start" }}
+      style={{ borderRadius: 999, paddingHorizontal: 24, paddingVertical: 12 }}
+    >
+      <Text style={[font("body"), { fontWeight: "600", color, opacity: disabled ? 0.5 : 1 }]}>
+        {label}
+      </Text>
+    </GlassTap>
+  );
+};
 
 const addWater = (day: string, ml: number) =>
   void store.put({ day, kind: "water", ml, ...timeOn(day, new Date()) });
@@ -2121,22 +2171,23 @@ const Chip = ({
   c: Palette;
   onPress: () => void;
 }) => (
-  <Tap
+  <GlassTap
     accessibilityRole="switch"
     accessibilityState={{ checked: pressed }}
     onPress={onPress}
+    c={c}
+    tint={pressed ? c.accent : undefined}
     style={{
       minHeight: 44,
       justifyContent: "center",
       borderRadius: 999,
       paddingHorizontal: 16,
-      backgroundColor: pressed ? c.accent : c.surface,
     }}
   >
-    <Text style={[font("body"), pressed ? { color: "#fff", fontWeight: "600" } : { color: c.dim }]}>
+    <Text style={[font("body"), pressed ? { color: "#fff", fontWeight: "600" } : { color: c.ink }]}>
       {label}
     </Text>
-  </Tap>
+  </GlassTap>
 );
 
 function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
@@ -3605,26 +3656,27 @@ function AddFood({
                         )}
                       </Tap>
                       {food && grams && (
-                        <Tap
+                        <GlassTap
                           accessibilityLabel={t(done ? "food.added" : "food.quickAdd", {
                             food: food.name,
                             amount: unitText(language, units, amountDimension(food), grams),
                           })}
                           onPress={() => quick(food)}
+                          c={c}
+                          tint={done ? c.accent : undefined}
                           style={{
                             width: 40,
                             height: 40,
                             borderRadius: 20,
                             alignItems: "center",
                             justifyContent: "center",
-                            backgroundColor: done ? c.accent : c.surface,
                           }}
                         >
                           <Icon
                             c={done ? "#ffffff" : c.ink}
                             d={done ? "M5 12l5 5L20 7" : "M12 5v14M5 12h14"}
                           />
-                        </Tap>
+                        </GlassTap>
                       )}
                     </View>
                   );
@@ -3994,6 +4046,23 @@ function Amount({
               ))}
             </ScrollView>
           </View>
+          {onDelete && (
+            <GlassTap
+              accessibilityRole="button"
+              onPress={onDelete}
+              c={c}
+              style={{
+                minHeight: 48,
+                borderRadius: 24,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={[font("body"), { color: colors.danger, fontWeight: "600" }]}>
+                {t("food.delete")}
+              </Text>
+            </GlassTap>
+          )}
           <Prominent label={t(onDelete ? "food.save" : "food.add")} c={c} onPress={submit} />
         </>
       }
@@ -4041,7 +4110,7 @@ function Amount({
       <Text style={[dim, { marginTop: 24, marginBottom: 8 }]}>{t("food.day")}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
-          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+          <Icon c={c.ink} d="M15 5l-7 7 7 7" />
         </Round>
         <Text
           accessibilityLiveRegion="polite"
@@ -4050,7 +4119,7 @@ function Amount({
           {longDate(day)}
         </Text>
         <Round label={t("day.next")} c={c} onPress={() => setDay(shiftDay(day, 1))}>
-          <Icon c={c.dim} d="M9 5l7 7-7 7" />
+          <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
       </View>
       <Text
@@ -4069,7 +4138,7 @@ function Amount({
           <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
         </Row>
       </View>
-      {(onEdit || onRecipe || onDelete) && (
+      {(onEdit || onRecipe) && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 24 }}>
           {onEdit && (
             <Button label={t("food.editValues")} c={c} kind="secondary" onPress={onEdit} />
@@ -4077,43 +4146,29 @@ function Amount({
           {onRecipe && (
             <Button label={t("recipe.edit")} c={c} kind="secondary" onPress={onRecipe} />
           )}
-          {onDelete && <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />}
         </View>
       )}
-      <Modal
-        visible={examples}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setExamples(false)}
-      >
-        <Tap
-          accessibilityLabel={t("close")}
-          onPress={() => setExamples(false)}
-          style={{
-            flex: 1,
-            justifyContent: "flex-end",
-            padding: 8,
-            backgroundColor: "rgba(0,0,0,0.3)",
-          }}
-        >
-          <Glass c={c} solid={c.bg} style={{ borderRadius: 32, padding: 24, gap: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-              <Text style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
-                {t("serving.title")}
-              </Text>
-              <Round label={t("close")} c={c} onPress={() => setExamples(false)}>
-                <Icon c={c.ink} d="M6 6l12 12M18 6 6 18" />
-              </Round>
-            </View>
-            <Text style={[font("body"), { color: c.dim }]}>{t("serving.intro")}</Text>
-            {servingExamples.map((key) => (
-              <Text key={key} style={[font("body"), { color: c.ink }]}>
-                {t(key)}
-              </Text>
-            ))}
-          </Glass>
-        </Tap>
-      </Modal>
+      <Sheet open={examples} title={t("serving.title")} c={c} onClose={() => setExamples(false)}>
+        <Text style={[font("body"), { color: c.dim, marginBottom: 16 }]}>{t("serving.intro")}</Text>
+        <View style={{ borderRadius: 16, paddingHorizontal: 16, backgroundColor: c.surface }}>
+          {servingExamples.map((key, i) => (
+            <Text
+              key={key}
+              style={[
+                font("body"),
+                {
+                  color: c.ink,
+                  paddingVertical: 12,
+                  borderTopWidth: i ? 1 : 0,
+                  borderColor: c.line,
+                },
+              ]}
+            >
+              {t(key)}
+            </Text>
+          ))}
+        </View>
+      </Sheet>
     </Page>
   );
 }
@@ -4625,12 +4680,7 @@ function Coach({
   const body = [font("body"), { color: c.ink }];
 
   const heading = (
-    <Text
-      style={[
-        font("day"),
-        { color: c.ink, fontWeight: "700", letterSpacing: -1.4, marginRight: 56 },
-      ]}
-    >
+    <Text style={[font("number"), { color: c.ink, fontWeight: "700", letterSpacing: -0.9 }]}>
       {t("tab.coach")}
     </Text>
   );
@@ -5173,8 +5223,45 @@ function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [drag] = useState(() => new Animated.Value(0));
+  const [enter] = useState(() => new Animated.Value(0));
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  useEffect(() => {
+    if (open) {
+      drag.setValue(0);
+      Animated.spring(enter, {
+        toValue: 1,
+        stiffness: 320,
+        damping: 36,
+        overshootClamping: true,
+        useNativeDriver: true,
+      }).start();
+    } else
+      Animated.timing(enter, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.in((x) => Easing.quad(x)),
+        useNativeDriver: true,
+      }).start(({ finished }) => finished && setShown(false));
+  }, [open, drag, enter]);
+  const grab = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 96 || g.vy > 1) onClose();
+      else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
+    },
+  });
   const note = autosave && (
-    <Text style={[font("caption"), { color: c.dim, marginTop: -16, marginBottom: 24 }]}>
+    <Text
+      style={[
+        font("caption"),
+        { color: c.dim, marginTop: -16, marginBottom: 24 },
+        full ? undefined : { textAlign: "center" },
+      ]}
+    >
       {t("autosave")}
     </Text>
   );
@@ -5223,62 +5310,90 @@ function Sheet({
     );
   return (
     <Modal
-      visible={open}
+      visible={shown}
       transparent
-      animationType="slide"
+      animationType="none"
       onRequestClose={onBack ?? onClose}
       {...edgeToEdge}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          inset: 0,
+          opacity: enter,
+          backgroundColor: c.scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.2)",
+        }}
+      />
       <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }}
+        style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable style={{ flex: 1 }} onPress={onClose} />
-        <Glass
-          c={c}
-          solid={c.bg}
+        <Pressable accessibilityLabel={t("close")} style={{ flex: 1 }} onPress={onClose} />
+        <Animated.View
           style={{
-            margin: 8,
-            marginTop: 0,
             maxHeight: "85%",
-            borderRadius: 40,
-            overflow: "hidden",
-            padding: 24,
-            paddingBottom: Math.max(insets.bottom - 8, 0) + 24,
+            transform: [
+              {
+                translateY: Animated.add(
+                  enter.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }),
+                  drag,
+                ),
+              },
+            ],
           }}
         >
-          {back && onBack && (
-            <Tap
-              onPress={onBack}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginLeft: -4,
-                marginBottom: 8,
-              }}
-            >
-              <Icon c={c.accent} d="M15 5l-7 7 7 7" />
-              <Text numberOfLines={1} style={[font("body"), { color: c.accent, flexShrink: 1 }]}>
-                {back}
-              </Text>
-            </Tap>
-          )}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24 }}>
-            <Text
-              numberOfLines={2}
-              style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}
-            >
-              {title}
-            </Text>
-            <Round label={t("close")} c={c} onPress={onClose}>
-              <Icon c={c.ink} d="M6 6l12 12M18 6 6 18" />
-            </Round>
-          </View>
-          {note}
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            {children}
-          </ScrollView>
-        </Glass>
+          <Glass
+            c={c}
+            solid={c.bg}
+            style={{
+              margin: 8,
+              marginTop: 0,
+              borderRadius: 40,
+              overflow: "hidden",
+              paddingHorizontal: 24,
+              paddingBottom: Math.max(insets.bottom - 8, 0) + 24,
+            }}
+          >
+            <View {...grab.panHandlers} style={{ paddingTop: 8, marginBottom: 24 }}>
+              <View
+                style={{
+                  alignSelf: "center",
+                  width: 36,
+                  height: 5,
+                  borderRadius: 3,
+                  marginBottom: 12,
+                  backgroundColor: c.dim,
+                  opacity: 0.4,
+                }}
+              />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <Round
+                  label={back && onBack ? back : t("close")}
+                  c={c}
+                  onPress={back && onBack ? onBack : onClose}
+                >
+                  <Icon c={c.ink} d={back && onBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
+                </Round>
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={2}
+                  style={[
+                    font("title"),
+                    { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+                  ]}
+                >
+                  {title}
+                </Text>
+                <View style={{ width: 44 }} />
+              </View>
+            </View>
+            {note}
+            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+              {children}
+            </ScrollView>
+          </Glass>
+        </Animated.View>
       </KeyboardAvoidingView>
       <UndoBar c={c} />
     </Modal>
@@ -5305,7 +5420,7 @@ function Calendar({
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
         <Round label={t("month.previous")} c={c} onPress={() => setMonth(shiftMonth(month, -1))}>
-          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+          <Icon c={c.ink} d="M15 5l-7 7 7 7" />
         </Round>
         <Text
           style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
@@ -5313,7 +5428,7 @@ function Calendar({
           {monthName(month)}
         </Text>
         <Round label={t("month.next")} c={c} onPress={() => setMonth(shiftMonth(month, 1))}>
-          <Icon c={c.dim} d="M9 5l7 7-7 7" />
+          <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
@@ -5483,60 +5598,72 @@ const Bar = ({ value, color, c }: { value: number; color: string; c: Palette }) 
   </View>
 );
 
-const Round = ({
-  label,
+const GlassTap = ({
   c,
-  disabled,
-  onPress,
+  tint,
+  outer,
+  style,
   children,
-}: {
-  label: string;
+  ...props
+}: Omit<PressableProps, "style"> & {
   c: Palette;
-  disabled?: boolean;
-  onPress: () => void;
+  tint?: string;
+  outer?: StyleProp<ViewStyle>;
+  style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) => (
-  <Pressable
-    accessibilityLabel={label}
-    disabled={disabled}
-    onPress={onPress}
-    style={(state) => [squeeze(state), { opacity: disabled ? 0.4 : 1 }]}
-  >
-    <Glass
-      c={c}
-      isInteractive
-      style={{
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
+  <Pressable {...props} style={(state) => [squeeze(state), outer]}>
+    <Glass c={c} isInteractive tintColor={tint} style={style}>
       {children}
     </Glass>
   </Pressable>
 );
 
+const Round = ({
+  label,
+  c,
+  onPress,
+  children,
+}: {
+  label: string;
+  c: Palette;
+  onPress: () => void;
+  children: ReactNode;
+}) => (
+  <GlassTap
+    accessibilityLabel={label}
+    onPress={onPress}
+    c={c}
+    style={{
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+    }}
+  >
+    {children}
+  </GlassTap>
+);
+
 const Prominent = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={squeeze}>
-    <Glass
-      c={c}
-      isInteractive
-      tintColor={c.accent}
-      style={{
-        minHeight: 48,
-        borderRadius: 24,
-        paddingHorizontal: 24,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <Text numberOfLines={1} style={[font("body"), { color: "#ffffff", fontWeight: "600" }]}>
-        {label}
-      </Text>
-    </Glass>
-  </Pressable>
+  <GlassTap
+    accessibilityRole="button"
+    onPress={onPress}
+    c={c}
+    tint={c.accent}
+    style={{
+      minHeight: 48,
+      borderRadius: 24,
+      paddingHorizontal: 24,
+      alignItems: "center",
+      justifyContent: "center",
+    }}
+  >
+    <Text numberOfLines={1} style={[font("body"), { color: "#ffffff", fontWeight: "600" }]}>
+      {label}
+    </Text>
+  </GlassTap>
 );
 
 const Glass = ({
@@ -5611,21 +5738,22 @@ const Line = ({ points, color }: { points: { x: number; y: number }[]; color: st
 );
 
 const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
-  <Tap
+  <GlassTap
     accessibilityLabel={label}
     hitSlop={6}
     onPress={onPress}
+    c={c}
+    tint={c.ink}
     style={{
       width: 32,
       height: 32,
       borderRadius: 16,
-      backgroundColor: c.ink,
       alignItems: "center",
       justifyContent: "center",
     }}
   >
     <Text style={[font("title"), { color: c.bg }]}>+</Text>
-  </Tap>
+  </GlassTap>
 );
 
 const TileTitle = ({ c, children }: { c: Palette; children: string }) => (
