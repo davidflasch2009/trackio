@@ -28,7 +28,11 @@ export type Message = {
   at: number;
   actions?: Action[];
   done?: number[];
+  session?: string;
+  files?: Attachment[];
 };
+export type Attachment = { name: string; text: string };
+export type Session = { kind: "session"; title: string };
 
 type Target = (typeof targets)[number];
 const ranges: Record<Target, number[]> = {
@@ -43,15 +47,44 @@ const history = 12;
 const t = translator("en");
 const example = { en: "Greek yogurt with berries", de: "Griechischer Joghurt mit Beeren" };
 
-export const messagesOf = (docs: Doc<Data>[]) =>
+export const firstSession = "first";
+export const sessionId = (session: string) => `session:${session}`;
+const sessionOf = (message: Message) => message.session ?? firstSession;
+
+export const messagesOf = (docs: Doc<Data>[], session?: string) =>
   docs
     .filter((doc): doc is Doc<Message> => doc.data.kind === "message")
+    .filter(({ data }) => session === undefined || sessionOf(data) === session)
     .sort((a, b) => a.data.at - b.data.at);
 
-const withActions = ({ text, actions }: Message) =>
-  actions?.length ? `${text}\n<actions>${JSON.stringify(actions)}</actions>` : text;
+export const sessionsOf = (docs: Doc<Data>[]) => {
+  const titles = new Map(
+    docs.flatMap(({ id, data }) =>
+      data.kind === "session" ? [[id.slice(sessionId("").length), data.title] as const] : [],
+    ),
+  );
+  const messages = messagesOf(docs);
+  return [...new Set([...messages.map(({ data }) => sessionOf(data)), ...titles.keys()])]
+    .map((id) => {
+      const own = messages.filter(({ data }) => sessionOf(data) === id);
+      const asked = own.find(({ data }) => data.role === "user")?.data.text ?? "";
+      return { id, title: titles.get(id) || asked.slice(0, 60), at: own.at(-1)?.data.at ?? 0 };
+    })
+    .sort((a, b) => b.at - a.at);
+};
 
-export const coachChat = (docs: Doc<Data>[], now: Date, language: Language): Chat => {
+const contentOf = ({ text, actions, files }: Message) =>
+  [
+    actions?.length ? `${text}\n<actions>${JSON.stringify(actions)}</actions>` : text,
+    ...(files ?? []).map(({ name, text: file }) => `<file name="${name}">\n${file}\n</file>`),
+  ].join("\n\n");
+
+export const coachChat = (
+  docs: Doc<Data>[],
+  now: Date,
+  language: Language,
+  session = firstSession,
+): Chat => {
   const day = dayOf(now);
   const settings = settingsOf(docs);
   const meals = settings.meals
@@ -63,7 +96,9 @@ export const coachChat = (docs: Doc<Data>[], now: Date, language: Language): Cha
   const { nutrition_logged: eaten, water_ml: water } = data.today_context;
   const daily = data.user_baseline_profile.daily_targets;
   const system = `You are the Trackio coach: a friendly, direct nutrition and health coach inside the user's food diary.
-- Answer in ${language === "de" ? "German, addressing the user with du" : "English"}, food names too. Plain text without Markdown. Keep it short: at most 4 sentences.
+- Answer every question, also ones on other topics (general knowledge, cooking, sport, school, work, tech, everyday life). Never refuse or turn a question away because it is off-topic: answer it properly. Your focus stays the user's tracked data: bring it in wherever it helps, without forcing it.
+- Answer in ${language === "de" ? "German, addressing the user with du" : "English"}, food names too. Plain text without Markdown. Keep it short, usually at most 4 sentences; longer only when the question needs it.
+- Files the user attaches come in <file> tags after their message. Use them.
 - The user's data is below. Use it instead of asking for it, and name the numbers you base advice on. Take numbers from the data as they are; do not add them up yourself.
 - Ask at most one question back, and only when the answer changes your advice.
 - Asked what to eat: suggest 1 or 2 concrete dishes with portion sizes that fit the open kcal and protein.
@@ -87,9 +122,9 @@ User data (JSON): ${JSON.stringify(data)}
 Remember: whenever you suggest a dish or a goal change, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
   return [
     { role: "system", content: system },
-    ...messagesOf(docs)
+    ...messagesOf(docs, session)
       .slice(-history)
-      .map(({ data: message }) => ({ role: message.role, content: withActions(message) })),
+      .map(({ data: message }) => ({ role: message.role, content: contentOf(message) })),
   ];
 };
 
@@ -214,22 +249,30 @@ export function createCoach(
     state = next;
     for (const listener of listeners) listener();
   };
-  const answer = async (question?: string) => {
+  const answer = async (session: string, question?: string, files?: Attachment[]) => {
     if (state.pending) return;
     set({ pending: true });
+    const tag = session === firstSession ? {} : { session };
     try {
       if (question)
         await store.put(
-          { kind: "message", role: "user", text: question, at: Date.now() },
+          {
+            kind: "message",
+            role: "user",
+            text: question,
+            at: Date.now(),
+            ...tag,
+            ...(files?.length && { files }),
+          },
           `message:${newId()}`,
         );
       const reply = parseReply(
-        await send(coachChat(store.docs(), new Date(), language)),
+        await send(coachChat(store.docs(), new Date(), language, session)),
         store.docs(),
       );
       if (!reply.text && !reply.actions) throw new AccountError(502);
       await store.put(
-        { kind: "message", role: "assistant", at: Date.now(), ...reply },
+        { kind: "message", role: "assistant", at: Date.now(), ...tag, ...reply },
         `message:${newId()}`,
       );
       set({ pending: false });
@@ -246,8 +289,9 @@ export function createCoach(
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    ask: (text: string) => (text.trim() ? answer(text.trim()) : Promise.resolve()),
-    retry: () => answer(),
+    ask: (text: string, session = firstSession, files?: Attachment[]) =>
+      text.trim() || files?.length ? answer(session, text.trim(), files) : Promise.resolve(),
+    retry: (session = firstSession) => answer(session),
     confirm: async (id: string, index: number) => {
       const current = () => messagesOf(store.docs()).find((doc) => doc.id === id)?.data;
       const action = current()?.actions?.[index];
@@ -287,9 +331,14 @@ export function createCoach(
       if (latest) await store.put({ ...latest, done: [...(latest.done ?? []), index] }, id);
       confirming.delete(key);
     },
-    clear: async () => {
+    rename: (session: string, title: string) =>
+      store.put({ kind: "session", title: title.slice(0, 60) }, sessionId(session)),
+    clear: async (session = firstSession) => {
       set({ pending: state.pending });
-      await Promise.all(messagesOf(store.docs()).map(store.remove));
+      const own = store.docs().find((doc) => doc.id === sessionId(session));
+      await Promise.all(
+        [...messagesOf(store.docs(), session), ...(own ? [own] : [])].map(store.remove),
+      );
     },
   };
 }

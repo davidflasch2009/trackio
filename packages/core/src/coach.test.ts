@@ -7,6 +7,7 @@ import {
   entryOf,
   messagesOf,
   parseReply,
+  sessionsOf,
   type Message,
 } from "./coach.ts";
 import { goalsOf, overridesFrom } from "./goals.ts";
@@ -247,4 +248,45 @@ test("a goal proposal changes the goal until its last day, or for good without o
   expect(actionText(reply.actions![0]!, settingsOf([]), "en")).toBe(
     "Energy goal 2,400 kcal · until December 10",
   );
+});
+
+test("each session sends only its own messages, attached files after the text", () => {
+  const docs = [
+    message("a1", { role: "user", text: "Dinner?", at: 1 }),
+    message("b1", {
+      role: "user",
+      text: "Read this",
+      at: 2,
+      session: "b",
+      files: [{ name: "plan.md", text: "Run 5 km" }],
+    }),
+  ];
+  const now = new Date(2026, 11, 5, 17, 15);
+  expect(coachChat(docs, now, "en").slice(1)).toEqual([{ role: "user", content: "Dinner?" }]);
+  expect(coachChat(docs, now, "en", "b").slice(1)).toEqual([
+    { role: "user", content: 'Read this\n\n<file name="plan.md">\nRun 5 km\n</file>' },
+  ]);
+});
+
+test("sessions list the newest first, named by their first question unless renamed", async () => {
+  const docs = [
+    message("a1", { role: "user", text: "Dinner?", at: 1 }),
+    message("b1", { role: "user", text: "Plan my week", at: 2, session: "b" }),
+    doc("session:c", { kind: "session", title: "Empty" }),
+  ];
+  expect(sessionsOf(docs).map(({ id, title }) => [id, title])).toEqual([
+    ["b", "Plan my week"],
+    ["first", "Dinner?"],
+    ["c", "Empty"],
+  ]);
+  const store = await memoryStore();
+  const coach = createCoach(store, async () => "Sure.", "en");
+  await coach.ask("Dinner?");
+  await coach.ask("Plan my week", "b");
+  expect(messagesOf(store.docs(), "b").map(({ data }) => data.session)).toEqual(["b", "b"]);
+  await coach.rename("b", "Week");
+  expect(sessionsOf(store.docs()).find(({ id }) => id === "b")?.title).toBe("Week");
+  await coach.clear("b");
+  expect(sessionsOf(store.docs()).map(({ id }) => id)).toEqual(["first"]);
+  expect(messagesOf(store.docs())).toHaveLength(2);
 });

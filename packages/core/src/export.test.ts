@@ -13,6 +13,7 @@ const docs = [
   doc("h1", { kind: "health", day: "2026-12-05", steps: 9000 }),
   doc("n1", { kind: "note", text: "No dairy" }),
   doc("m1", { kind: "message", role: "user", text: "Hi", at: new Date(2026, 9, 1, 12).getTime() }),
+  doc("session:b", { kind: "session", title: "Plan my week" }),
 ];
 
 test("an export keeps the chosen kinds inside the range, undated ones always", () => {
@@ -22,7 +23,7 @@ test("an export keeps the chosen kinds inside the range, undated ones always", (
     ["notes", ["n1"]],
   ]);
   const everything = exportOf(docs, ["weight", "coach"], undefined, "2026-12-06");
-  expect(everything.map(({ docs: kept }) => kept.length)).toEqual([2, 1]);
+  expect(everything.map(({ docs: kept }) => kept.length)).toEqual([2, 2]);
 });
 
 test("ranges count back whole days, months and years, today included", () => {

@@ -13,7 +13,7 @@ export const exportGroups = {
   blood: ["blood"],
   checkins: ["checkin"],
   notes: ["note"],
-  coach: ["message"],
+  coach: ["message", "session"],
   recipes: ["recipe", "product"],
   profile: ["profile", "override", "settings"],
 } as const satisfies Record<string, Data["kind"][]>;
