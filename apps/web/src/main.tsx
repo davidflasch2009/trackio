@@ -2350,7 +2350,7 @@ function Accent({ color, onPick }: { color: string; onPick: (color: string) => v
   };
   return (
     <>
-      <div className="grid grid-cols-9 gap-2">
+      <div className="grid grid-cols-8 gap-2">
         {accents.map((accent) => (
           <button
             key={accent}
@@ -3010,7 +3010,13 @@ function NutrientBar({
       </div>
       <Bar
         value={share}
-        color={limits.includes(n) && share > 1 ? "var(--danger)" : "var(--accent)"}
+        color={
+          limits.includes(n) && share > 1
+            ? "var(--danger)"
+            : n === "protein" || n === "carbs" || n === "fat"
+              ? `var(--${n})`
+              : "var(--accent)"
+        }
       />
     </div>
   );

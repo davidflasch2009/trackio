@@ -3,7 +3,6 @@ export const accents = [
   "#0a84ff",
   "#5e5ce6",
   "#bf5af2",
-  "#ff375f",
   "#ff9f0a",
   "#30b0c7",
   "#8e8e93",
@@ -15,7 +14,7 @@ export const palettes = {
 };
 
 export const colors = {
-  protein: "#e5604f",
+  protein: "#9166e0",
   carbs: "#e6a23c",
   fat: "#4f7be5",
   water: "#3a8ee6",
