@@ -1,6 +1,6 @@
 import type { BloodTest } from "./blood.ts";
 import type { CheckIn } from "./checkin.ts";
-import type { Message } from "./coach.ts";
+import type { Message, Session } from "./coach.ts";
 import { foodKey, uniqueFoods } from "./food.ts";
 import type { Override, Profile } from "./goals.ts";
 import type { Health } from "./health.ts";
@@ -65,6 +65,7 @@ export type Data =
   | Recipe
   | CheckIn
   | Message
+  | Session
   | Override
   | Note;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;

@@ -137,7 +137,7 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
-import { actionText, createCoach, messagesOf } from "@trackio/core/coach";
+import { actionText, createCoach, firstSession, messagesOf } from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -3526,7 +3526,7 @@ function Coach({
 }) {
   const state = useSyncExternalStore(coach.subscribe, coach.state);
   const [text, setText] = useState("");
-  const messages = messagesOf(docs);
+  const messages = messagesOf(docs, firstSession);
   const ask = (question: string) => {
     setText("");
     void coach.ask(question);

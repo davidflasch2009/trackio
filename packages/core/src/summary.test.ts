@@ -132,6 +132,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   product: undefined,
   recipe: undefined,
   message: undefined,
+  session: undefined,
   override: "user_baseline_profile",
   note: "user_baseline_profile",
 };
