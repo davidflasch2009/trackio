@@ -773,7 +773,7 @@ function Day() {
             <About key={part} profile={profile} part={part} c={c} />
           ))}
         </View>
-            <Notes docs={docs} day={today} c={c} />
+        <Notes docs={docs} day={today} c={c} />
       </Sheet>
       <Sheet open={panel === "settings"} title={t("settings.title")} autosave c={c} onClose={close}>
         <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>

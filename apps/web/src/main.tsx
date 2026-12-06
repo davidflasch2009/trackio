@@ -701,7 +701,7 @@ function App() {
               <About key={part} profile={profile} part={part} />
             ))}
           </div>
-              <Notes docs={docs} day={today} />
+          <Notes docs={docs} day={today} />
         </Sheet>
       )}
       {panel === "settings" && (
