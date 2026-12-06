@@ -105,6 +105,7 @@ import {
 } from "@trackio/core/supplements";
 import { rawGrams, recipeFood, recipeFoods, recipesOf, type Recipe } from "@trackio/core/recipes";
 import {
+  answered,
   checkinId,
   checkinOn,
   doneCheckins,
@@ -558,7 +559,7 @@ function App() {
               className="rounded-full bg-ink px-4 py-2 font-semibold text-bg"
               onClick={() => setPanel("checkin")}
             >
-              {t("checkin.start")}
+              {t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
             </button>
           </div>
         )}
@@ -648,7 +649,7 @@ function App() {
         </Sheet>
       )}
       {panel === "profile" && (
-        <Sheet title={t("profile.title")} onClose={close}>
+        <Sheet title={t("profile.title")} autosave onClose={close}>
           {configured && <Account account={configured} today={today} />}
           <Goals
             key={Object.values(units).join()}
@@ -666,7 +667,7 @@ function App() {
         </Sheet>
       )}
       {panel === "settings" && (
-        <Sheet title={t("settings.title")} onClose={close}>
+        <Sheet title={t("settings.title")} autosave onClose={close}>
           <h3 className="mb-3 text-dim">{t("language.title")}</h3>
           <Segmented
             options={["auto" as const, ...languages]}
@@ -826,7 +827,7 @@ function App() {
         </Sheet>
       )}
       {panel === "weight" && (
-        <Sheet title={t("weight.title")} onClose={close}>
+        <Sheet title={t("weight.title")} autosave onClose={close}>
           <Weight key={units.weight} docs={docs} start={day} units={units} />
         </Sheet>
       )}
@@ -841,7 +842,7 @@ function App() {
         </Sheet>
       )}
       {panel === "health" && (
-        <Sheet title={t("health.title")} onClose={close}>
+        <Sheet title={t("health.title")} autosave onClose={close}>
           <HealthForm key={day} health={health} units={units} />
         </Sheet>
       )}
@@ -858,6 +859,7 @@ function App() {
         <Sheet
           title={longDate(bloodDoc.data.day)}
           back={t("blood.title")}
+          autosave
           onClose={() => setPanel("blood")}
         >
           <BloodForm
@@ -894,6 +896,7 @@ function App() {
         <Sheet
           title={supplement.data.name}
           back={t("supp.title")}
+          autosave
           onClose={() => setPanel("supplements")}
         >
           <SupplementForm
@@ -906,7 +909,7 @@ function App() {
         </Sheet>
       )}
       {panel === "checkin" && (
-        <Sheet title={t("checkin.title")} onClose={close}>
+        <Sheet title={t("checkin.title")} autosave onClose={close}>
           <CheckInForm key={due} checkin={checkinOn(docs, due)} onDone={close} />
         </Sheet>
       )}
@@ -3137,23 +3140,28 @@ function Weight({ docs, start, units }: { docs: Doc<Data>[]; start: string; unit
 function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
   const entry = onDay(docs, day, "weight")[0];
   const saved = entry && unitInput(units, "weight", entry.data.kg);
-  const [text, setText] = useState(saved ?? "");
-  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
-  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
-  const [stomach, setStomach] = useState(entry?.data.stomach);
-  const value = parseAmount(text);
-  const at = parseClock(time);
-  const next: WeighIn | undefined =
-    value && (at || !time)
-      ? {
-          day,
-          kind: "weight",
-          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
-          ...(at && { time: at }),
-          ...(fasted && { fasted }),
-          ...(stomach && { stomach }),
-        }
-      : undefined;
+  const [form, setForm] = useState(() => ({
+    text: saved ?? "",
+    time: entry?.data.time ?? clockOn(day, new Date()) ?? "",
+    fasted: entry?.data.fasted ?? false,
+    stomach: entry?.data.stomach,
+  }));
+  const change = (patch: Partial<typeof form>) => {
+    const next = { ...form, ...patch };
+    setForm(next);
+    const value = parseAmount(next.text);
+    const at = parseClock(next.time);
+    if (!value || (next.time && !at)) return;
+    const weighIn: WeighIn = {
+      day,
+      kind: "weight",
+      kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+      ...(at && { time: at }),
+      ...(next.fasted && { fasted: true }),
+      ...(next.stomach && { stomach: next.stomach }),
+    };
+    if (!sameWeighIn(entry?.data, weighIn)) void store.put(weighIn, weightId(day));
+  };
   const toggle = (key: Key, pressed: boolean, onClick: () => void) => (
     <button key={key} type="button" className={chip} aria-pressed={pressed} onClick={onClick}>
       {t(key)}
@@ -3161,13 +3169,7 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
   );
   const latest = latestWeight(docs, day);
   return (
-    <form
-      className="flex flex-wrap items-end gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (next) void store.put(next, weightId(day));
-      }}
-    >
+    <div className="flex flex-wrap items-end gap-3">
       <label className="flex w-full flex-col gap-1 text-caption text-dim">
         {t("weight.in", { unit: units.weight, day: date(day) })}
         <input
@@ -3175,8 +3177,8 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
           inputMode="decimal"
           className={`${field} text-body text-ink`}
           placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
+          value={form.text}
+          onChange={(event) => change({ text: event.target.value })}
         />
       </label>
       <label className="flex w-28 flex-col gap-1 text-caption text-dim">
@@ -3184,37 +3186,36 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
         <input
           type="time"
           className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
-          aria-invalid={!!time && !at}
-          value={time}
-          onChange={(event) => setTime(event.target.value)}
+          aria-invalid={!!form.time && !parseClock(form.time)}
+          value={form.time}
+          onChange={(event) => change({ time: event.target.value })}
         />
       </label>
       <div className="flex w-full flex-wrap gap-2">
-        {toggle("weight.fasted", fasted, () => setFasted(!fasted))}
+        {toggle("weight.fasted", form.fasted, () => change({ fasted: !form.fasted }))}
       </div>
       <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
       <div className="flex w-full flex-wrap items-center gap-2">
         <span className="mr-1 text-caption text-dim">{t("stomach.title")}</span>
         {stomachs.map((s) =>
-          toggle(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+          toggle(`stomach.${s}`, form.stomach === s, () =>
+            change({ stomach: form.stomach === s ? undefined : s }),
+          ),
         )}
       </div>
-      <button className={primary} disabled={!next || sameWeighIn(entry?.data, next)}>
-        {t("food.save")}
-      </button>
       {entry && (
         <button
           type="button"
           className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
           onClick={() => {
             undo.change(entry);
-            setText("");
+            setForm({ ...form, text: "" });
           }}
         >
           {t("food.delete")}
         </button>
       )}
-    </form>
+    </div>
   );
 }
 
@@ -3651,11 +3652,13 @@ function Sheet({
   title,
   back,
   side = "right",
+  autosave,
   onBack,
   onClose,
   children,
 }: {
   title: string;
+  autosave?: boolean;
   back?: string | undefined;
   side?: "left" | "right";
   onBack?: () => void;
@@ -3734,6 +3737,7 @@ function Sheet({
             <Icon d="M6 6l12 12M18 6 6 18" />
           </button>
         </header>
+        {autosave && <p className="-mt-4 mb-6 text-caption text-dim">{t("autosave")}</p>}
         {children}
       </section>
     </div>

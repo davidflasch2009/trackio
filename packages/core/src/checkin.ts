@@ -47,6 +47,9 @@ export const checkinOn = (docs: Doc<Data>[], day: string): CheckIn =>
     plan: {},
   };
 
+export const answered = (c: CheckIn) =>
+  [...Object.values(c.scales), ...Object.values(c.plan)].some((v) => v !== undefined && v !== "");
+
 export const pendingCheckin = (docs: Doc<Data>[], now: Date, weekday: number) => {
   const day = dueDay(now, weekday);
   const tracked = docs.some(
