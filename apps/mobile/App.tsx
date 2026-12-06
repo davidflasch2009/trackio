@@ -385,7 +385,13 @@ function Day() {
   const ink = { color: c.ink };
   const dim = { color: c.dim };
 
-  useEffect(() => store.subscribe(animateLayout), []);
+  useEffect(() => {
+    let count = store.docs().length;
+    return store.subscribe(() => {
+      if (store.docs().length !== count) animateLayout();
+      count = store.docs().length;
+    });
+  }, []);
 
   const [swipe] = useState(() =>
     PanResponder.create({
@@ -1610,8 +1616,9 @@ function Track({
 }
 
 const fieldStyle = (c: Palette) => [
-  font("body"),
   {
+    fontSize: type.body[0],
+    minHeight: type.body[1] + 24,
     color: c.ink,
     borderRadius: 12,
     backgroundColor: c.surface,
@@ -4581,7 +4588,9 @@ function Sheet({
             </Round>
           </View>
           {note}
-          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {children}
+          </ScrollView>
           <UndoBar c={c} />
         </View>
       </KeyboardAvoidingView>
