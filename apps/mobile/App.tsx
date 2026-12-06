@@ -1154,7 +1154,14 @@ function Day() {
           }}
         />
       </Sheet>
-      <Sheet open={panel === "profile"} title={t("profile.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "profile"}
+        title={t("profile.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <Goals
           key={Object.values(units).join()}
           docs={docs}
@@ -1171,7 +1178,7 @@ function Day() {
         </View>
         <Notes docs={docs} day={today} c={c} />
       </Sheet>
-      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
+      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} full c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
         {extras.map((n) => (
           <Tap
@@ -1221,7 +1228,14 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "weight"} title={t("weight.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "weight"}
+        title={t("weight.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
@@ -1248,6 +1262,7 @@ function Day() {
         open={!!bloodDoc}
         title={t("blood.test")}
         autosave
+        full
         c={c}
         onClose={() => setPanel("blood")}
       >
@@ -1285,6 +1300,7 @@ function Day() {
         open={!!supplement}
         title={supplement?.data.name ?? ""}
         autosave
+        full
         c={c}
         onClose={() => setPanel("supplements")}
       >
@@ -1299,10 +1315,23 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "checkin"} title={t("checkin.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkin"}
+        title={t("checkin.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
-      <Sheet open={panel === "checkinHistory"} title={t("checkin.history")} c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkinHistory"}
+        title={t("checkin.history")}
+        full
+        c={c}
+        onClose={close}
+      >
         <View style={{ flexDirection: "row", marginBottom: 24 }}>
           <Button
             label={t("checkin.now")}
@@ -5252,6 +5281,7 @@ function Coach({
       <Sheet
         open={sheet === "sessions"}
         title={t("coach.sessions")}
+        full
         c={c}
         onClose={() => setSheet(undefined)}
       >
@@ -5480,7 +5510,7 @@ function Export({
   };
   return (
     <>
-      <Sheet open={open} title={t("export.title")} c={c} onClose={onClose}>
+      <Sheet open={open} title={t("export.title")} full c={c} onClose={onClose}>
         <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
         {groups.map((group) => (
           <Check
