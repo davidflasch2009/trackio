@@ -6,6 +6,7 @@ import {
   clockOn,
   consistencyOf,
   dayOf,
+  dayTitle,
   monthGrid,
   onDay,
   parseAmount,
@@ -273,4 +274,17 @@ test("foodInput fills the new-food form so parseFood gives the same food back, e
   const kj = { ...metric, energy: "kJ" } as const;
   expect(parseFood(food.name, foodInput(food, kj), kj)?.per100g.kcal).toBeCloseTo(372, 1);
   expect(parseFood(food.name, foodInput(food, metric), metric)).toEqual(food);
+});
+
+test("dayTitle names today, yesterday and tomorrow, other days by short weekday and date", () => {
+  const today = "2026-12-06";
+  expect(["2026-12-05", today, "2026-12-07"].map((d) => dayTitle("de", d, today))).toEqual([
+    "Gestern",
+    "Heute",
+    "Morgen",
+  ]);
+  expect(dayTitle("de", "2026-12-08", today)).toBe("Di 8.12.");
+  expect(dayTitle("de", "2026-12-12", today)).toBe("Sa 12.12.");
+  expect(dayTitle("en", "2026-12-08", today)).toBe("Tue 12/8");
+  expect(dayTitle("en", "2026-12-07", today)).toBe("Tomorrow");
 });

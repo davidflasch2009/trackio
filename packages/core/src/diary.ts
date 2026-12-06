@@ -4,6 +4,7 @@ import type { Message, Session } from "./coach.ts";
 import { foodKey, uniqueFoods } from "./food.ts";
 import type { Override, Profile } from "./goals.ts";
 import type { Health } from "./health.ts";
+import { dayFormat, translator, type Language } from "./i18n.ts";
 import type { Recipe } from "./recipes.ts";
 import type { Settings } from "./settings.ts";
 import type { Note } from "./notes.ts";
@@ -116,6 +117,16 @@ export const shiftDay = (day: string, days: number) => {
   const date = new Date(`${day}T00:00`);
   date.setDate(date.getDate() + days);
   return dayOf(date);
+};
+
+export const dayTitle = (language: Language, day: string, today: string) => {
+  const say = translator(language);
+  if (day === today) return say("day.today");
+  if (day === shiftDay(today, -1)) return say("day.yesterday");
+  if (day === shiftDay(today, 1)) return say("day.tomorrow");
+  const weekday = dayFormat(language, { weekday: "short" })(day).replace(".", "");
+  const [, month, date] = day.split("-").map(Number);
+  return `${weekday} ${language === "de" ? `${date}.${month}.` : `${month}/${date}`}`;
 };
 
 export const shiftMonth = (day: string, months: number) => {
