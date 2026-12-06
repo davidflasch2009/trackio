@@ -138,6 +138,7 @@ import {
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import { actionText, createCoach, messagesOf } from "@trackio/core/coach";
+import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
@@ -700,6 +701,7 @@ function App() {
               <About key={part} profile={profile} part={part} />
             ))}
           </div>
+          <Notes docs={docs} day={today} />
         </Sheet>
       )}
       {panel === "settings" && (
@@ -3637,6 +3639,60 @@ function Coach({
         ref={(node) => node?.scrollIntoView({ block: "end" })}
       />
     </div>
+  );
+}
+
+function Notes({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+  const [text, setText] = useState("");
+  const [span, setSpan] = useState<(typeof spans)[number]>("always");
+  const add = () => {
+    const until = untilOf(span, day);
+    void store.put({ kind: "note", text: text.trim(), ...(until && { until }) }, `note:${newId()}`);
+    setText("");
+  };
+  return (
+    <>
+      <h3 className="mt-8 mb-1 text-dim">{t("notes.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("notes.hint")}</p>
+      {notesOn(docs, day).map(({ id, data }) => (
+        <div key={id} className="flex items-center gap-2 py-1">
+          <div className="min-w-0 flex-1">
+            <input
+              className={field}
+              aria-label={t("notes.title")}
+              defaultValue={data.text}
+              onChange={(event) => void store.put({ ...data, text: event.target.value }, id)}
+            />
+            {data.until && (
+              <p className="mt-1 text-caption text-dim">
+                {t("notes.until", { date: date(data.until) })}
+              </p>
+            )}
+          </div>
+          <button
+            className="grid size-10 shrink-0 place-items-center text-dim"
+            aria-label={t("notes.remove")}
+            onClick={() => undo.change({ id, data })}
+          >
+            <Icon d="M6 6l12 12M18 6 6 18" />
+          </button>
+        </div>
+      ))}
+      <div className="mt-3 flex flex-col gap-3">
+        <input
+          className={field}
+          aria-label={t("notes.new")}
+          placeholder={t("notes.new")}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && text.trim() && add()}
+        />
+        <Segmented options={spans} value={span} label={(s) => t(`notes.${s}`)} onPick={setSpan} />
+        <button className={`${secondary} self-start`} disabled={!text.trim()} onClick={add}>
+          {t("notes.add")}
+        </button>
+      </div>
+    </>
   );
 }
 

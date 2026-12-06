@@ -308,6 +308,16 @@ const en = {
   "onboarding.goals":
     "Your daily goals: {energy}, {protein} g protein, {carbs} g carbs, {fat} g fat. You can change them in your profile.",
   "profile.about": "About you",
+  "notes.title": "Notes for the coach",
+  "notes.hint":
+    'What the coach should always know, like "my left knee hurts this week". Every chat and the AI summary include the notes that still count.',
+  "notes.new": "New note",
+  "notes.add": "Add note",
+  "notes.always": "Always",
+  "notes.week": "This week",
+  "notes.today": "Today",
+  "notes.until": "Until {date}",
+  "notes.remove": "Remove note",
   "profile.targetWeight": "Target weight in {unit}",
   "diet.title": "Diet",
   "diet.omnivore": "Omnivore",
@@ -754,6 +764,16 @@ const de: Record<Key, Message> = {
   "onboarding.goals":
     "Deine Tagesziele: {energy}, {protein} g Protein, {carbs} g Kohlenhydrate, {fat} g Fett. Du kannst sie im Profil ändern.",
   "profile.about": "Über dich",
+  "notes.title": "Notizen für den Coach",
+  "notes.hint":
+    'Was der Coach immer wissen soll, etwa "mein linkes Knie tut diese Woche weh". Jeder Chat und die KI-Zusammenfassung enthalten die Notizen, die noch gelten.',
+  "notes.new": "Neue Notiz",
+  "notes.add": "Notiz hinzufügen",
+  "notes.always": "Immer",
+  "notes.week": "Diese Woche",
+  "notes.today": "Heute",
+  "notes.until": "Bis {date}",
+  "notes.remove": "Notiz entfernen",
   "profile.targetWeight": "Zielgewicht in {unit}",
   "diet.title": "Ernährung",
   "diet.omnivore": "Alles",

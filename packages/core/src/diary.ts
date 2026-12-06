@@ -6,6 +6,7 @@ import type { Override, Profile } from "./goals.ts";
 import type { Health } from "./health.ts";
 import type { Recipe } from "./recipes.ts";
 import type { Settings } from "./settings.ts";
+import type { Note } from "./notes.ts";
 import type { Intake, Supplement } from "./supplements.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
@@ -64,7 +65,8 @@ export type Data =
   | Recipe
   | CheckIn
   | Message
-  | Override;
+  | Override
+  | Note;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
