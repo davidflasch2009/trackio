@@ -5928,7 +5928,11 @@ function Sheet({
   if (open && kept !== children) setKept(children);
   const content = open ? children : kept;
   const [measured, setMeasured] = useState(false);
-  if (!open && !presented && measured) setMeasured(false);
+  const [filled, setFilled] = useState(false);
+  if (!open && !presented && (measured || filled)) {
+    setMeasured(false);
+    setFilled(false);
+  }
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
@@ -6002,40 +6006,50 @@ function Sheet({
       prefersGrabberVisible
       onNativeDismiss={onClose}
     >
-      <View
-        onLayout={() => setMeasured(true)}
-        style={{
-          paddingHorizontal: 24,
-          paddingTop: 24,
-          paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 16,
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
-          <Round label={stepBack ? back : t("close")} c={c} onPress={stepBack ? onBack : onClose}>
-            <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
-          </Round>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={2}
-            style={[
-              font("title"),
-              { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-            ]}
+      {filled ? (
+        <>
+          <View
+            onLayout={() => setMeasured(true)}
+            style={{
+              paddingHorizontal: 24,
+              paddingTop: 24,
+              paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 16,
+            }}
           >
-            {title}
-          </Text>
-          <View style={{ width: 44 }} />
-        </View>
-        {note}
-        <ScrollView
-          style={{ maxHeight: height - insets.top - insets.bottom - 160 }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          {content}
-        </ScrollView>
-      </View>
-      <UndoBar c={c} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
+              <Round
+                label={stepBack ? back : t("close")}
+                c={c}
+                onPress={stepBack ? onBack : onClose}
+              >
+                <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
+              </Round>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={2}
+                style={[
+                  font("title"),
+                  { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+                ]}
+              >
+                {title}
+              </Text>
+              <View style={{ width: 44 }} />
+            </View>
+            {note}
+            <ScrollView
+              style={{ maxHeight: height - insets.top - insets.bottom - 160 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              {content}
+            </ScrollView>
+          </View>
+          <UndoBar c={c} />
+        </>
+      ) : (
+        <View onLayout={() => setFilled(true)} />
+      )}
     </FormSheet>
   );
 }
