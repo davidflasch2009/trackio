@@ -1,3 +1,4 @@
+import { toJson } from "./backup.ts";
 import { dayOf, shiftDay, type Data } from "./diary.ts";
 import { profileOf, type aims } from "./goals.ts";
 import type { Key } from "./i18n.ts";
@@ -61,31 +62,19 @@ export const exportOf = (
     const kinds: readonly Data["kind"][] = exportGroups[group];
     return {
       group,
-      entries: docs
-        .map(({ data }) => data)
-        .filter((data) => kinds.includes(data.kind))
-        .filter((data) => {
+      docs: docs
+        .filter(({ data }) => kinds.includes(data.kind))
+        .filter(({ data }) => {
           const day = dayOfData(data);
           return !day || ((!from || day >= from) && day <= to);
         })
-        .sort((a, b) => (dayOfData(a) ?? "").localeCompare(dayOfData(b) ?? "")),
+        .sort((a, b) => (dayOfData(a.data) ?? "").localeCompare(dayOfData(b.data) ?? "")),
     };
   });
 
 type Exported = ReturnType<typeof exportOf>;
 
-export const exportJson = (exported: Exported, from: string | undefined, to: string, now: Date) =>
-  JSON.stringify(
-    {
-      app: "Trackio",
-      exported_at: now.toISOString(),
-      from: from ?? null,
-      to,
-      ...Object.fromEntries(exported.map(({ group, entries }) => [group, entries])),
-    },
-    null,
-    2,
-  );
+export const exportJson = (exported: Exported) => toJson(exported.flatMap(({ docs }) => docs));
 
 const value = (key: string, item: unknown): string =>
   key === "food" && typeof item === "object" && item !== null && "name" in item
@@ -113,7 +102,7 @@ export const exportMarkdown = (
     `# ${say("export.title")}`,
     `${from ?? "…"} – ${to}`,
     ...exported.map(
-      ({ group, entries }) =>
-        `## ${say(`export.group.${group}`)}\n\n${entries.length ? entries.map(line).join("\n") : "–"}`,
+      ({ group, docs }) =>
+        `## ${say(`export.group.${group}`)}\n\n${docs.length ? docs.map(({ data }) => line(data)).join("\n") : "–"}`,
     ),
   ].join("\n\n") + "\n";

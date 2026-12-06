@@ -3,7 +3,8 @@ import type { Data } from "./diary.ts";
 import { exportJson, exportMarkdown, exportOf, phaseStart, since } from "./export.ts";
 import { profileOf, withAim, type Profile } from "./goals.ts";
 import { translator } from "./i18n.ts";
-import type { Doc } from "./store.ts";
+import { importJson } from "./backup.ts";
+import { createStore, type Doc } from "./store.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 const docs = [
@@ -15,12 +16,13 @@ const docs = [
 ];
 
 test("an export keeps the chosen kinds inside the range, undated ones always", () => {
-  expect(exportOf(docs, ["weight", "notes"], "2026-12-01", "2026-12-06")).toEqual([
-    { group: "weight", entries: [{ kind: "weight", day: "2026-12-05", kg: 80 }] },
-    { group: "notes", entries: [{ kind: "note", text: "No dairy" }] },
+  const picked = exportOf(docs, ["weight", "notes"], "2026-12-01", "2026-12-06");
+  expect(picked.map(({ group, docs: kept }) => [group, kept.map(({ id }) => id)])).toEqual([
+    ["weight", ["w2"]],
+    ["notes", ["n1"]],
   ]);
   const everything = exportOf(docs, ["weight", "coach"], undefined, "2026-12-06");
-  expect(everything.map(({ entries }) => entries.length)).toEqual([2, 1]);
+  expect(everything.map(({ docs: kept }) => kept.length)).toEqual([2, 1]);
 });
 
 test("ranges count back whole days, months and years, today included", () => {
@@ -49,13 +51,18 @@ test("a phase starts when its aim was last chosen; the current one without a rec
   });
 });
 
-test("markdown and json carry the range and every chosen group", () => {
+test("markdown carries the range and every chosen group; json imports like a backup", async () => {
   const exported = exportOf(docs, ["weight", "blood"], "2026-12-01", "2026-12-06");
   const md = exportMarkdown(exported, "2026-12-01", "2026-12-06", translator("de"));
   expect(md).toContain("# Daten exportieren\n\n2026-12-01 – 2026-12-06");
   expect(md).toContain("## Gewicht\n\n- **2026-12-05** · weight · kg: 80");
   expect(md).toContain("## Blutwerte\n\n–");
-  const json = JSON.parse(exportJson(exported, "2026-12-01", "2026-12-06", new Date(0)));
-  expect(json).toMatchObject({ from: "2026-12-01", to: "2026-12-06", blood: [] });
-  expect(json.weight).toHaveLength(1);
+  const store = createStore<Data>({
+    load: async () => [],
+    save: async () => {},
+    clear: async () => {},
+  });
+  await store.ready;
+  expect(await importJson(store, exportJson(exported))).toBe(1);
+  expect(store.docs()[0]?.data).toEqual({ kind: "weight", day: "2026-12-05", kg: 80 });
 });

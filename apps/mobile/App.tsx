@@ -1110,8 +1110,7 @@ function Day() {
             />
           ))}
         </View>
-        <Backup today={today} c={c} />
-        <Export docs={docs} today={today} c={c} />
+        <Backup docs={docs} today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
@@ -4920,8 +4919,19 @@ const Check = ({
   </Tap>
 );
 
-function Export({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palette }) {
-  const [open, setOpen] = useState(false);
+function Export({
+  docs,
+  today,
+  open,
+  c,
+  onClose,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  open: boolean;
+  c: Palette;
+  onClose: () => void;
+}) {
   const [picked, setPicked] = useState<readonly ExportGroup[]>(groups);
   const [kinds, setKinds] = useState<readonly (typeof formats)[number][]>(formats);
   const [range, setRange] = useState<"all" | "last" | "since">("all");
@@ -4943,9 +4953,7 @@ function Export({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
       kinds.map(async (format) => {
         const file = new File(Paths.cache, `trackio-export-${today}.${format}`);
         await file.write(
-          format === "json"
-            ? exportJson(exported, from, today, new Date())
-            : exportMarkdown(exported, from, today, t),
+          format === "json" ? exportJson(exported) : exportMarkdown(exported, from, today, t),
         );
         return { format, file };
       }),
@@ -4965,13 +4973,7 @@ function Export({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
   };
   return (
     <>
-      <View style={{ marginTop: 32 }}>
-        <Row c={c} onPress={() => setOpen(true)}>
-          <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{t("export.title")}</Text>
-          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-        </Row>
-      </View>
-      <Sheet open={open} title={t("export.title")} c={c} onClose={() => setOpen(false)}>
+      <Sheet open={open} title={t("export.title")} c={c} onClose={onClose}>
         <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
         {groups.map((group) => (
           <Check
@@ -5045,13 +5047,9 @@ function Export({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
   );
 }
 
-function Backup({ today, c }: { today: string; c: Palette }) {
+function Backup({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palette }) {
   const [note, setNote] = useState<{ text: string; failed?: true }>();
-  const share = async () => {
-    const file = new File(Paths.cache, `trackio-${today}.json`);
-    await file.write(toJson(store.all()));
-    await shareAsync(file.uri, { mimeType: "application/json", UTI: "public.json" });
-  };
+  const [exporting, setExporting] = useState(false);
   const save = async () => {
     try {
       const file = (await Directory.pickDirectoryAsync()).createFile(
@@ -5095,7 +5093,12 @@ function Backup({ today, c }: { today: string; c: Palette }) {
         <Text style={[font("caption"), { color: c.dim }]}>{t("data.hint")}</Text>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Button label={t("data.export")} kind="secondary" c={c} onPress={() => void share()} />
+        <Button
+          label={t("data.export")}
+          kind="secondary"
+          c={c}
+          onPress={() => setExporting(true)}
+        />
         {Platform.OS === "android" && (
           <Button label={t("data.save")} kind="secondary" c={c} onPress={() => void save()} />
         )}
@@ -5106,6 +5109,13 @@ function Backup({ today, c }: { today: string; c: Palette }) {
           {note.text}
         </Text>
       )}
+      <Export
+        docs={docs}
+        today={today}
+        open={exporting}
+        c={c}
+        onClose={() => setExporting(false)}
+      />
     </View>
   );
 }
