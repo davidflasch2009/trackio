@@ -5924,6 +5924,9 @@ function Sheet({
   const free = useSyncExternalStore(watchPresentations, () => presentations === 0);
   const [presented, setPresented] = useState(false);
   const shown = open && (presented || free);
+  const [kept, setKept] = useState(children);
+  if (open && kept !== children) setKept(children);
+  const content = open ? children : kept;
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
@@ -5956,11 +5959,11 @@ function Sheet({
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           {fill ? (
-            children
+            content
           ) : (
             <Page title={title} c={c}>
               {note}
-              {children}
+              {content}
             </Page>
           )}
           <EdgeFade top={insets.top} c={c} />
@@ -6025,7 +6028,7 @@ function Sheet({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          {children}
+          {content}
         </ScrollView>
       </View>
       <UndoBar c={c} />
