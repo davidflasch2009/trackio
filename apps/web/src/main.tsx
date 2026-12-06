@@ -133,6 +133,7 @@ import { errorKey } from "@trackio/core/account";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
+  clockFormat,
   dayFormat,
   languages,
   pickLanguage,
@@ -207,6 +208,7 @@ const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
+const hhmm = clockFormat(language);
 const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
 const root = document.documentElement;
@@ -608,7 +610,7 @@ function App() {
             <h2 className="mb-1 text-dim">{t("bowel.title")}</h2>
             <p className="truncate">
               {lastBowel
-                ? `${t("bowel.count", { count: bowels.length, time: lastBowel.time })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
                 : t("bowel.none")}
             </p>
           </button>
@@ -1136,8 +1138,8 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
             const water = doc.data.kind === "water" ? { ...doc, data: doc.data } : undefined;
             return (
               <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
-                <span className="w-14 shrink-0 text-dim tabular-nums select-text">
-                  {doc.data.time ?? "–"}
+                <span className="w-20 shrink-0 text-dim tabular-nums select-text">
+                  {hhmm(doc.data.time) || "–"}
                 </span>
                 {water ? (
                   <button
@@ -1224,7 +1226,7 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           setEditing(undefined);
         }}
       >
-        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+        <label className="flex w-36 flex-col gap-1 text-caption text-dim">
           {t("bowel.time")}
           <input
             type="time"
@@ -1265,7 +1267,7 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           <li key={doc.id} className="flex items-center gap-3 border-b border-line py-1">
             <button
               className={`flex min-w-0 flex-1 items-center gap-3 py-2 text-left ${editing?.id === doc.id ? "font-semibold" : ""}`}
-              aria-label={t("bowel.edit", { time: doc.data.time })}
+              aria-label={t("bowel.edit", { time: hhmm(doc.data.time) })}
               aria-pressed={editing?.id === doc.id}
               onClick={() => {
                 setEditing(doc);
@@ -1273,7 +1275,7 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
                 setBristol(bristolOf(doc.data));
               }}
             >
-              <span className="w-14 shrink-0 text-dim tabular-nums">{doc.data.time}</span>
+              <span className="w-20 shrink-0 text-dim tabular-nums">{hhmm(doc.data.time)}</span>
               <span className="min-w-0 flex-1 truncate">
                 {doc.data.bristol
                   ? `${t("bowel.bristolType", { type: doc.data.bristol })} · ${t(`bowel.bristol${doc.data.bristol}`)}`
@@ -1282,7 +1284,7 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
             </button>
             <button
               className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
-              aria-label={t("bowel.remove", { time: doc.data.time })}
+              aria-label={t("bowel.remove", { time: hhmm(doc.data.time) })}
               onClick={() => {
                 if (editing?.id === doc.id) setEditing(undefined);
                 undo.change(doc);
@@ -1392,7 +1394,7 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
           if (at) put({ caffeine: [...new Set([...caffeine, at])].sort() });
         }}
       >
-        <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+        <label className="flex w-36 flex-col gap-1 text-caption text-dim">
           {t("health.caffeineAt")}
           <input
             type="time"
@@ -1410,10 +1412,10 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
         <ul className="mt-3">
           {caffeine.map((when) => (
             <li key={when} className="flex items-center gap-3 border-b border-line py-1">
-              <span className="flex-1 tabular-nums select-text">{when}</span>
+              <span className="flex-1 tabular-nums select-text">{hhmm(when)}</span>
               <button
                 className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
-                aria-label={t("health.caffeineRemove", { time: when })}
+                aria-label={t("health.caffeineRemove", { time: hhmm(when) })}
                 onClick={() =>
                   undo.change(
                     { id: healthId(health.day), data: health },
@@ -3115,7 +3117,7 @@ function Weight({ docs, start, units }: { docs: Doc<Data>[]; start: string; unit
                     {date(p.day)}
                     {(p.weighIn.time || p.weighIn.fasted) && (
                       <small className="truncate text-caption font-normal text-dim">
-                        {[p.weighIn.time, p.weighIn.fasted && t("weight.fasted")]
+                        {[hhmm(p.weighIn.time), p.weighIn.fasted && t("weight.fasted")]
                           .filter(Boolean)
                           .join(" · ")}
                       </small>
@@ -3178,7 +3180,7 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
           onChange={(event) => change({ text: event.target.value })}
         />
       </label>
-      <label className="flex w-28 flex-col gap-1 text-caption text-dim">
+      <label className="flex w-36 flex-col gap-1 text-caption text-dim">
         {t("weight.time")}
         <input
           type="time"

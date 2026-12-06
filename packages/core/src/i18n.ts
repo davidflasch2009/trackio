@@ -823,5 +823,5 @@ export const dayFormat = (language: Language, options: Intl.DateTimeFormatOption
 
 export const clockFormat = (language: Language) => {
   const format = new Intl.DateTimeFormat(language, { timeStyle: "short" });
-  return (time: string) => format.format(new Date(`2000-01-01T${time}`));
+  return (time: string | undefined) => (time ? format.format(new Date(`2000-01-01T${time}`)) : "");
 };

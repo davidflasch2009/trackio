@@ -29,4 +29,5 @@ test("dayFormat reads the day as a local date", () => {
 test("clockFormat shows a stored 24-hour time in the language's clock", () => {
   expect(clockFormat("en")("23:08")).toMatch(/^11:08\sPM$/);
   expect(clockFormat("de")("08:30")).toBe("08:30");
+  expect(clockFormat("de")(undefined)).toBe("");
 });

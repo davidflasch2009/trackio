@@ -155,6 +155,7 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import {
+  clockFormat,
   dayFormat,
   languages,
   pickLanguage,
@@ -230,6 +231,7 @@ const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
+const hhmm = clockFormat(language);
 const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
 const macros = ["protein", "carbs", "fat"] as const;
@@ -677,7 +679,7 @@ function Day() {
           <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("bowel.title")}</Text>
           <Text numberOfLines={1} style={[font("body"), ink]}>
             {lastBowel
-              ? `${t("bowel.count", { count: bowels.length, time: lastBowel.time })} · ${t(`bowel.${lastBowel.consistency}`)}`
+              ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
               : t("bowel.none")}
           </Text>
         </Tap>
@@ -1717,8 +1719,8 @@ function Water({
             const water = doc.data.kind === "water" ? { ...doc, data: doc.data } : undefined;
             const body = (
               <>
-                <Text style={[font("body"), { color: c.dim, width: 56 }]}>
-                  {doc.data.time ?? "–"}
+                <Text style={[font("body"), { color: c.dim, width: 80 }]}>
+                  {hhmm(doc.data.time) || "–"}
                 </Text>
                 <Text
                   numberOfLines={1}
@@ -1827,7 +1829,7 @@ const Chip = ({
 );
 
 function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
-  const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
+  const [time, setTime] = useState(() => hhmm(clockOn(day, new Date())));
   const [bristol, setBristol] = useState<Bristol>(4);
   const [editing, setEditing] = useState<EntryDoc<"bowel">>();
   const at = parseClock(time);
@@ -1840,7 +1842,7 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
         keyboardType="numbers-and-punctuation"
         value={time}
         onChangeText={setTime}
-        style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
+        style={[fieldStyle(c), { width: 128, color: at ? c.ink : colors.danger }]}
       />
       <Text style={caption}>{t("bowel.bristol")}</Text>
       <View style={{ gap: 4 }}>
@@ -1896,16 +1898,16 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
         {bowelsOn(docs, day).map((doc) => (
           <View key={doc.id} style={listRow(c)}>
             <Tap
-              accessibilityLabel={t("bowel.edit", { time: doc.data.time })}
+              accessibilityLabel={t("bowel.edit", { time: hhmm(doc.data.time) })}
               accessibilityState={{ selected: editing?.id === doc.id }}
               onPress={() => {
                 setEditing(doc);
-                setTime(doc.data.time);
+                setTime(hhmm(doc.data.time));
                 setBristol(bristolOf(doc.data));
               }}
               style={{ flex: 1, flexDirection: "row", gap: 12, paddingVertical: 10 }}
             >
-              <Text style={[font("body"), { color: c.dim, width: 56 }]}>{doc.data.time}</Text>
+              <Text style={[font("body"), { color: c.dim, width: 80 }]}>{hhmm(doc.data.time)}</Text>
               <Text
                 numberOfLines={1}
                 style={[
@@ -1919,7 +1921,7 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
               </Text>
             </Tap>
             <RemoveButton
-              label={t("bowel.remove", { time: doc.data.time })}
+              label={t("bowel.remove", { time: hhmm(doc.data.time) })}
               c={c}
               onPress={() => {
                 if (editing?.id === doc.id) setEditing(undefined);
@@ -1937,7 +1939,7 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
-  const [time, setTime] = useState(() => clockOn(health.day, new Date()) ?? "");
+  const [time, setTime] = useState(() => hhmm(clockOn(health.day, new Date())));
   const at = parseClock(time);
   const caffeine = health.caffeine ?? [];
   const heading = (text: string) => (
@@ -2046,7 +2048,7 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
           keyboardType="numbers-and-punctuation"
           value={time}
           onChangeText={setTime}
-          style={[fieldStyle(c), { width: 112, color: at ? c.ink : colors.danger }]}
+          style={[fieldStyle(c), { width: 128, color: at ? c.ink : colors.danger }]}
         />
         <Button
           label={t("health.caffeineLog")}
@@ -2059,9 +2061,9 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
       <View>
         {caffeine.map((when) => (
           <View key={when} style={listRow(c)}>
-            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{when}</Text>
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{hhmm(when)}</Text>
             <RemoveButton
-              label={t("health.caffeineRemove", { time: when })}
+              label={t("health.caffeineRemove", { time: hhmm(when) })}
               c={c}
               onPress={() =>
                 undo.change(
@@ -3065,7 +3067,7 @@ function TextField({
   c: Palette;
   onChange: (value: string | undefined) => void;
 }) {
-  const [text, setText] = useState(value ?? "");
+  const [text, setText] = useState((time ? hhmm(value) : value) ?? "");
   const invalid = !!text.trim() && !parse(text);
   return (
     <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
@@ -3899,7 +3901,7 @@ function Weight({
                   </Text>
                   {(p.weighIn.time || p.weighIn.fasted) && (
                     <Text numberOfLines={1} style={label}>
-                      {[p.weighIn.time, p.weighIn.fasted && t("weight.fasted")]
+                      {[hhmm(p.weighIn.time), p.weighIn.fasted && t("weight.fasted")]
                         .filter(Boolean)
                         .join(" · ")}
                     </Text>
@@ -3939,7 +3941,7 @@ function WeighInForm({
   const saved = entry && unitInput(units, "weight", entry.data.kg);
   const [form, setForm] = useState(() => ({
     text: saved ?? "",
-    time: entry?.data.time ?? clockOn(day, new Date()) ?? "",
+    time: hhmm(entry?.data.time ?? clockOn(day, new Date())),
     fasted: entry?.data.fasted ?? false,
     stomach: entry?.data.stomach,
   }));
@@ -3984,7 +3986,7 @@ function WeighInForm({
         keyboardType="numbers-and-punctuation"
         value={form.time}
         onChangeText={(time) => change({ time })}
-        style={[fieldStyle(c), { width: 112, color: at || !form.time ? c.ink : colors.danger }]}
+        style={[fieldStyle(c), { width: 128, color: at || !form.time ? c.ink : colors.danger }]}
       />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {chip("weight.fasted", form.fasted, () => change({ fasted: !form.fasted }))}
