@@ -309,7 +309,7 @@ function App() {
   const today = dayOf(now);
   const due = dueDay(now, settings.checkinDay);
   const [picked, setPicked] = useState<string>();
-  const day = picked && picked < today ? picked : today;
+  const day = picked ?? today;
   const setDay = (next: string | ((day: string) => string)) =>
     setPicked((old) => pickDay(old, next, dayOf(new Date())));
   const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
@@ -461,7 +461,6 @@ function App() {
                 aria-label={t(by < 0 ? "day.previous" : "day.next")}
                 aria-keyshortcuts={by < 0 ? "ArrowLeft" : "ArrowRight"}
                 title={`${t(by < 0 ? "day.previous" : "day.next")} (${by < 0 ? "←" : "→"})`}
-                disabled={by > 0 && day === today}
                 onClick={() => setDay((d) => shiftDay(d, by))}
               >
                 <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
@@ -478,7 +477,6 @@ function App() {
                   key={d}
                   className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption disabled:opacity-40 ${d === day ? "bg-surface font-semibold text-ink" : "text-dim"}`}
                   aria-current={d === day ? "date" : undefined}
-                  disabled={d > today}
                   onClick={() => setDay(d)}
                 >
                   <Ring size={32} stroke={4} value={kcal / goal} />
@@ -1079,7 +1077,6 @@ function App() {
               settings={settings}
               meal={open.meal}
               day={open.entry?.data.day ?? day}
-              today={today}
               grams={open.entry?.data.grams}
               onSave={(grams, meal, on) => {
                 const { food, entry } = open;
@@ -2842,7 +2839,6 @@ function Amount({
   settings,
   meal: initialMeal,
   day: initialDay,
-  today,
   grams,
   onSave,
   onEdit,
@@ -2853,7 +2849,6 @@ function Amount({
   settings: Settings;
   meal: string;
   day: string;
-  today: string;
   grams: number | undefined;
   onSave: (grams: number, meal: string, day: string) => void;
   onEdit: (() => void) | undefined;
@@ -2896,7 +2891,6 @@ function Amount({
               type="button"
               className={`grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40 ${by > 0 ? "order-last" : ""}`}
               aria-label={t(by < 0 ? "day.previous" : "day.next")}
-              disabled={by > 0 && day === today}
               onClick={() => setDay(shiftDay(day, by))}
             >
               <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
@@ -3991,7 +3985,6 @@ function Calendar({
               key={d}
               className={`flex flex-col items-center gap-1 py-1 disabled:opacity-30 ${d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"}`}
               aria-current={d === day ? "date" : undefined}
-              disabled={d > today}
               onClick={() => onPick(d)}
             >
               <Ring size={40} stroke={3} value={kcal / goal}>

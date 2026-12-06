@@ -86,8 +86,8 @@ export const pickDay = (
   next: string | ((day: string) => string),
   today: string,
 ) => {
-  const day = typeof next === "string" ? next : next(old && old < today ? old : today);
-  return day < today ? day : undefined;
+  const day = typeof next === "string" ? next : next(old ?? today);
+  return day === today ? undefined : day;
 };
 
 export const parseClock = (text: string) => {
