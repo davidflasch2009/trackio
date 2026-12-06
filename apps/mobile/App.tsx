@@ -4012,20 +4012,12 @@ function Amount({
           ] as const
         ).map(([key, shown, color]) => (
           <View key={key} style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+            <Text numberOfLines={1} style={[font("title"), { color, fontWeight: "600" }]}>
               {shown}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-                style={[dim, { flex: 1, marginRight: 4 }]}
-              >
-                {t(key)}
-              </Text>
-            </View>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={dim}>
+              {t(key)}
+            </Text>
           </View>
         ))}
       </View>
