@@ -84,6 +84,7 @@ import {
   type Data,
   type EntryDoc,
   type Food,
+  dayTitle,
 } from "@trackio/core/diary";
 import {
   about,
@@ -122,6 +123,7 @@ import {
   sleptHours,
   statuses,
   type Health,
+  burnedKcal,
 } from "@trackio/core/health";
 import {
   bloodTests,
@@ -319,6 +321,8 @@ const squeeze = ({ pressed }: PressableStateCallbackType) =>
   !liquid && pressed && { transform: [{ scale: 0.94 }] };
 const gearIcon =
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z";
+const flameIcon =
+  "M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.4 3.6-8.3.4 2 1.4 3.2 2.6 3.8.2-2.8 1.6-5.2 3.8-6.8-.2 3 1.2 4.6 2.4 6.2 1.1 1.5 1.6 3 1.6 5.1 0 3.6-2.6 6.2-7.5 6.2Z";
 const chatIcon =
   "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
 const tabs = [
@@ -440,7 +444,9 @@ function Day() {
   const trend = chart(weighIns(docs), day, 7, units);
   const { goals, profile } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
-  const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
+  const burned = burnedKcal(docs, day);
+  const budget = goals.kcal + burned;
+  const left = unitNumber(language, units, "energy", Math.abs(budget - eaten.kcal));
   const close = () => setPanel(null);
   const titleOf = (p: MealPanel) =>
     p.step === "list"
@@ -480,65 +486,65 @@ function Day() {
   const title = [font("day"), ink, { fontWeight: "700" as const, letterSpacing: -1.4 }];
   const header = (
     <View>
-      <Text style={title}>{weekday(day)}</Text>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginTop: 4,
-        }}
-      >
-        <Tap
-          accessibilityLabel={`${date(day)}, ${t("day.calendar")}`}
-          onPress={() => setPanel("calendar")}
-          style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text
+          accessibilityRole="header"
+          accessibilityLabel={`${weekday(day)}, ${date(day)}`}
+          numberOfLines={1}
+          style={[font("number"), ink, { flex: 1, fontWeight: "700", letterSpacing: -0.9 }]}
         >
-          <Text style={[font("title"), dim]}>{date(day)}</Text>
-          <Icon
-            c={c.dim}
-            d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
-          />
-        </Tap>
+          {dayTitle(language, day, today)}
+        </Text>
         {day !== today && (
           <Button label={t("day.today")} kind="secondary" c={c} onPress={() => setDay(today)} />
         )}
+        <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
+          <Icon
+            c={c.ink}
+            d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+          />
+        </Round>
       </View>
-      <View style={{ marginTop: 24 }}>
-        <Text accessibilityRole="header" style={[font("body"), dim]}>
-          {t("week.title", { energy: unitText(language, units, "energy", average) })}
-        </Text>
-        <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
-          {days.map(({ day: d, kcal, goal }) => (
-            <Tap
-              key={d}
-              accessibilityState={{ selected: d === day }}
-              onPress={() => setDay(d)}
+      <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
+        {days.map(({ day: d, kcal, goal }) => (
+          <Tap
+            key={d}
+            accessibilityLabel={`${weekday(d)}, ${date(d)}`}
+            accessibilityState={{ selected: d === day }}
+            onPress={() => setDay(d)}
+            style={{
+              flex: 1,
+              alignItems: "center",
+              gap: 4,
+              paddingVertical: 6,
+              borderRadius: 16,
+              backgroundColor: d === day ? c.surface : undefined,
+            }}
+          >
+            <Ring size={28} stroke={4} value={kcal / goal} c={c} />
+            <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
+              {short(d)} {Number(d.slice(8))}
+            </Text>
+            <View
               style={{
-                flex: 1,
-                alignItems: "center",
-                gap: 4,
-                paddingVertical: 8,
-                borderRadius: 16,
-                backgroundColor: d === day ? c.surface : undefined,
+                width: 4,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: d === today ? c.accent : undefined,
               }}
-            >
-              <Ring size={32} stroke={4} value={kcal / goal} c={c} />
-              <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
-                {short(d)} {Number(d.slice(8))}
-              </Text>
-              <View
-                style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: d === today ? c.accent : undefined,
-                }}
-              />
-            </Tap>
-          ))}
-        </View>
+            />
+          </Tap>
+        ))}
       </View>
+    </View>
+  );
+  const stat = (label: string, kcal: number, color: string, icon: string) => (
+    <View accessible style={{ width: 88, alignItems: "center", gap: 2 }}>
+      <Icon c={color} d={icon} />
+      <Text numberOfLines={1} style={[font("title"), ink, { fontWeight: "700" }]}>
+        {unitNumber(language, units, "energy", kcal)}
+      </Text>
+      <Text style={[font("caption"), dim]}>{label}</Text>
     </View>
   );
 
@@ -547,34 +553,43 @@ function Day() {
       paddingTop: inset.top + 24,
       paddingBottom: inset.bottom + 32,
       paddingHorizontal: 16,
-      gap: 32,
+      gap: 24,
     };
     return (
       <>
         {shown === "diet" && (
           <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
             {header}
-            <View style={{ alignItems: "center", gap: 32 }}>
-              <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal} c={c}>
-                <Text
-                  style={[
-                    font("hero"),
-                    ink,
-                    { fontWeight: "700", letterSpacing: -2, fontSize: type.hero[0] * fit(left, 6) },
-                  ]}
-                >
-                  {left}
-                </Text>
-                <Text style={[font("body"), dim, { textAlign: "center" }]}>
-                  {t(
-                    eaten.kcal > goals.kcal ? "kcal.over" : eaten.kcal ? "kcal.left" : "kcal.goal",
-                    {
-                      unit: units.energy,
-                      goal: unitNumber(language, units, "energy", goals.kcal),
-                    },
-                  )}
-                </Text>
-              </Ring>
+            <View style={{ alignItems: "center", gap: 20 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  alignSelf: "stretch",
+                }}
+              >
+                {stat(t("home.eaten"), eaten.kcal, c.accent, tabs[0][1])}
+                <Ring size={156} stroke={12} value={eaten.kcal / budget} c={c}>
+                  <Text
+                    style={[
+                      font("number"),
+                      ink,
+                      {
+                        fontWeight: "700",
+                        letterSpacing: -1,
+                        fontSize: type.number[0] * fit(left, 6),
+                      },
+                    ]}
+                  >
+                    {left}
+                  </Text>
+                  <Text style={[font("caption"), dim, { textAlign: "center" }]}>
+                    {t(eaten.kcal > budget ? "home.over" : "home.left", { unit: units.energy })}
+                  </Text>
+                </Ring>
+                {stat(t("home.burned"), burned, colors.burned, flameIcon)}
+              </View>
               <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
                 {macros.map((m) => (
                   <View key={m} style={{ flex: 1 }}>
@@ -1108,6 +1123,9 @@ function Day() {
         </Glass>
       )}
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
+        <Text style={[font("body"), dim, { marginBottom: 16 }]}>
+          {t("week.title", { energy: unitText(language, units, "energy", average) })}
+        </Text>
         <Calendar
           docs={docs}
           day={day}

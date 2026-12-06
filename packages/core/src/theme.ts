@@ -19,6 +19,7 @@ export const colors = {
   fat: "#4f7be5",
   water: "#3a8ee6",
   danger: "#d93b3b",
+  burned: "#ef7d3c",
 };
 
 // Font sizes are 15 px × 1.25ⁿ, line heights sit on a 4 px grid.

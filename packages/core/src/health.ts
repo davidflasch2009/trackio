@@ -1,5 +1,6 @@
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
+import { latestWeight } from "./weight.ts";
 
 export const ratings = Array.from({ length: 10 }, (_, i) => i + 1);
 
@@ -34,3 +35,8 @@ const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock
 
 export const sleptHours = ({ bed, wake }: Health) =>
   bed && wake ? ((minutes(wake) - minutes(bed) + 1440) % 1440) / 60 : undefined;
+
+export const burnedKcal = (docs: Doc<Data>[], day: string) => {
+  const { steps } = healthOn(docs, day);
+  return steps ? Math.round(steps * (latestWeight(docs, day)?.kg ?? 70) * 0.0005) : 0;
+};
