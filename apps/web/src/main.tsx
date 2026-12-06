@@ -3491,7 +3491,7 @@ function Backup({ today }: { today: string }) {
       <h3 className="mt-8 mb-1 text-dim">{t("data.title")}</h3>
       <p className="mb-3 text-caption text-dim">{t("data.hint")}</p>
       <div className="flex flex-wrap gap-3">
-        <button className={primary} onClick={download}>
+        <button className={secondary} onClick={download}>
           {t("data.export")}
         </button>
         <label className={`${secondary} cursor-pointer has-focus-visible:outline-2`}>
