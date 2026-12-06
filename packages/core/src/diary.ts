@@ -151,10 +151,11 @@ export const lastWaterMl = (docs: Doc<Data>[]) =>
       undefined,
     )?.data.ml ?? glassMl;
 
+export const byTime = <T extends { data: { time?: string } }>(docs: T[]) =>
+  [...docs].sort((a, b) => (a.data.time ?? "").localeCompare(b.data.time ?? ""));
+
 export const timeline = (docs: Doc<Data>[], day: string) =>
-  [...onDay(docs, day, "water"), ...onDay(docs, day, "urine")].sort((a, b) =>
-    (a.data.time ?? "").localeCompare(b.data.time ?? ""),
-  );
+  byTime([...onDay(docs, day, "water"), ...onDay(docs, day, "urine")]);
 
 export const nutrientsOf = (food: Food, grams: number) => addUp([[food.per100g, grams]]);
 
