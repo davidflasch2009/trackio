@@ -4034,9 +4034,21 @@ function Amount({
             </ScrollView>
           </View>
           {onDelete && (
-            <View style={{ alignItems: "center" }}>
-              <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />
-            </View>
+            <GlassTap
+              accessibilityRole="button"
+              onPress={onDelete}
+              c={c}
+              style={{
+                minHeight: 48,
+                borderRadius: 24,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={[font("body"), { color: colors.danger, fontWeight: "600" }]}>
+                {t("food.delete")}
+              </Text>
+            </GlassTap>
           )}
           <Prominent label={t(onDelete ? "food.save" : "food.add")} c={c} onPress={submit} />
         </>
