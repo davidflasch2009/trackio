@@ -340,6 +340,19 @@ const servingExamples = [
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
+function useTyping() {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardWillShow", () => setTyping(true));
+    const hidden = Keyboard.addListener("keyboardWillHide", () => setTyping(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return typing;
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -372,20 +385,12 @@ function Day() {
   const [onboarding, setOnboarding] = useState(false);
   const [ai, setAi] = useState(false);
   const [tab, setTab] = useState<Tab>("diet");
-  const [typing, setTyping] = useState(false);
+  const typing = useTyping();
 
   useEffect(() => {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
   useEffect(() => void aiReady.then(setAi), []);
-  useEffect(() => {
-    const shown = Keyboard.addListener("keyboardWillShow", () => setTyping(true));
-    const hidden = Keyboard.addListener("keyboardWillHide", () => setTyping(false));
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
@@ -3419,6 +3424,7 @@ function AddFood({
   const [scanning, setScanning] = useState(false);
   const [list, setList] = useState<(typeof lists)[number]>("food.frequent");
   const [added, setAdded] = useState<string[]>([]);
+  const typing = useTyping();
   const q = query.trim();
   useEffect(() => {
     if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
@@ -3482,11 +3488,13 @@ function AddFood({
       title={title}
       c={c}
       footer={
-        <Prominent
-          label={added.length ? `${t("food.done")} (${added.length})` : t("food.done")}
-          c={c}
-          onPress={onDone}
-        />
+        !typing && (
+          <Prominent
+            label={added.length ? `${t("food.done")} (${added.length})` : t("food.done")}
+            c={c}
+            onPress={onDone}
+          />
+        )
       }
     >
       <View
@@ -4009,7 +4017,12 @@ function Amount({
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-              <Text numberOfLines={1} style={dim}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[dim, { flexShrink: 1 }]}
+              >
                 {t(key)}
               </Text>
             </View>
