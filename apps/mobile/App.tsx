@@ -1410,7 +1410,7 @@ function Segmented<T>({
           onPress={() => onPick(option)}
           style={{
             width: `${100 / cols}%`,
-            minHeight: 40,
+            minHeight: 44,
             justifyContent: "center",
             alignItems: cols === 1 ? "flex-start" : "center",
             paddingHorizontal: cols === 1 ? 16 : 8,

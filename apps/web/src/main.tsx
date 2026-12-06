@@ -2798,6 +2798,7 @@ function Amount({
         <Segmented
           options={meals}
           value={meal}
+          cols={2}
           name={t("food.meal")}
           label={(id) => mealName(t, settings, id)}
           onPick={setMeal}
@@ -2838,7 +2839,7 @@ function Amount({
       <Segmented
         options={quickAmounts(food)}
         value={value === undefined ? undefined : fromUnit(units, d, value)}
-        cols={Math.ceil(quickAmounts(food).length / 2)}
+        cols={2}
         name={t("food.quick")}
         label={(amount) =>
           amount === food.serving
@@ -3391,7 +3392,7 @@ function Segmented<T>({
         <button
           key={label(option)}
           type="button"
-          className={`min-h-10 rounded-full px-2 py-2 ${cols === 1 ? "px-4 text-left" : ""} ${value === option ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
+          className={`min-h-11 rounded-full px-2 py-2 ${cols === 1 ? "px-4 text-left" : ""} ${value === option ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
           aria-pressed={value === option}
           onClick={() => onPick(option)}
         >
