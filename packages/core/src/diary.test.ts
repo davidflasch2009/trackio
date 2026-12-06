@@ -66,9 +66,15 @@ test("parseClock reads typed times and rejects impossible ones", () => {
     "07:05",
   ]);
   expect(parseClock("23:59")).toBe("23:59");
-  expect(["24:00", "7:60", "7", "", "ab:cd", "12345"].map(parseClock)).toEqual(
-    Array(6).fill(undefined),
-  );
+  expect(["11:08 PM", "12:00 am", "12:30pm", "7.05 a.m."].map(parseClock)).toEqual([
+    "23:08",
+    "00:00",
+    "12:30",
+    "07:05",
+  ]);
+  expect(
+    ["24:00", "7:60", "7", "", "ab:cd", "12345", "13:00 PM", "0:30 AM"].map(parseClock),
+  ).toEqual(Array(8).fill(undefined));
 });
 
 const bowel = (id: string, day: string, time: string): Doc<Data> => ({

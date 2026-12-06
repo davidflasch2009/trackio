@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
-import { dayFormat, pickLanguage, translator } from "./i18n.ts";
+import { clockFormat, dayFormat, pickLanguage, translator } from "./i18n.ts";
 
 test("pickLanguage takes the first supported language and falls back to English", () => {
   expect(pickLanguage(["fr-FR", "de-AT", "en-US"])).toBe("de");
@@ -24,4 +24,10 @@ test("dayFormat reads the day as a local date", () => {
   expect(dayFormat("de", { weekday: "long", day: "numeric", month: "long" })("2026-12-01")).toBe(
     "Dienstag, 1. Dezember",
   );
+});
+
+test("clockFormat shows a stored 24-hour time in the language's clock", () => {
+  expect(clockFormat("en")("23:08")).toMatch(/^11:08\sPM$/);
+  expect(clockFormat("de")("08:30")).toBe("08:30");
+  expect(clockFormat("de")(undefined)).toBe("");
 });
