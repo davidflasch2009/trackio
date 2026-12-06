@@ -35,6 +35,7 @@ import {
   TextInput,
   View,
   useColorScheme,
+  useWindowDimensions,
   type PressableProps,
   type PressableStateCallbackType,
   type ScrollViewInstance,
@@ -321,8 +322,6 @@ const squeeze = ({ pressed }: PressableStateCallbackType) =>
   !liquid && pressed && { transform: [{ scale: 0.94 }] };
 const gearIcon =
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z";
-const flameIcon =
-  "M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.4 3.6-8.3.4 2 1.4 3.2 2.6 3.8.2-2.8 1.6-5.2 3.8-6.8-.2 3 1.2 4.6 2.4 6.2 1.1 1.5 1.6 3 1.6 5.1 0 3.6-2.6 6.2-7.5 6.2Z";
 const chatIcon =
   "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
 const tabs = [
@@ -495,9 +494,6 @@ function Day() {
         >
           {dayTitle(language, day, today)}
         </Text>
-        {day !== today && (
-          <Button label={t("day.today")} kind="secondary" c={c} onPress={() => setDay(today)} />
-        )}
         <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
           <Icon
             c={c.ink}
@@ -538,9 +534,8 @@ function Day() {
       </View>
     </View>
   );
-  const stat = (label: string, kcal: number, color: string, icon: string) => (
+  const stat = (label: string, kcal: number) => (
     <View accessible style={{ width: 88, alignItems: "center", gap: 2 }}>
-      <Icon c={color} d={icon} />
       <Text numberOfLines={1} style={[font("title"), ink, { fontWeight: "700" }]}>
         {unitNumber(language, units, "energy", kcal)}
       </Text>
@@ -569,7 +564,7 @@ function Day() {
                   alignSelf: "stretch",
                 }}
               >
-                {stat(t("home.eaten"), eaten.kcal, c.accent, tabs[0][1])}
+                {stat(t("home.eaten"), eaten.kcal)}
                 <Ring size={156} stroke={12} value={eaten.kcal / budget} c={c}>
                   <Text
                     style={[
@@ -588,7 +583,7 @@ function Day() {
                     {t(eaten.kcal > budget ? "home.over" : "home.left", { unit: units.energy })}
                   </Text>
                 </Ring>
-                {stat(t("home.burned"), burned, colors.burned, flameIcon)}
+                {stat(t("home.burned"), burned)}
               </View>
               <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
                 {macros.map((m) => (
@@ -5228,7 +5223,29 @@ function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const [drag] = useState(() => new Animated.Value(0));
+  const [enter] = useState(() => new Animated.Value(0));
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  useEffect(() => {
+    if (open) {
+      drag.setValue(0);
+      Animated.spring(enter, {
+        toValue: 1,
+        stiffness: 320,
+        damping: 36,
+        overshootClamping: true,
+        useNativeDriver: true,
+      }).start();
+    } else
+      Animated.timing(enter, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.in((x) => Easing.quad(x)),
+        useNativeDriver: true,
+      }).start(({ finished }) => finished && setShown(false));
+  }, [open, drag, enter]);
   const grab = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
@@ -5293,19 +5310,39 @@ function Sheet({
     );
   return (
     <Modal
-      visible={open}
+      visible={shown}
       transparent
-      animationType="slide"
-      onShow={() => drag.setValue(0)}
+      animationType="none"
       onRequestClose={onBack ?? onClose}
       {...edgeToEdge}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          inset: 0,
+          opacity: enter,
+          backgroundColor: c.scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.2)",
+        }}
+      />
       <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.3)" }}
+        style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable style={{ flex: 1 }} onPress={onClose} />
-        <Animated.View style={{ maxHeight: "85%", transform: [{ translateY: drag }] }}>
+        <Pressable accessibilityLabel={t("close")} style={{ flex: 1 }} onPress={onClose} />
+        <Animated.View
+          style={{
+            maxHeight: "85%",
+            transform: [
+              {
+                translateY: Animated.add(
+                  enter.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }),
+                  drag,
+                ),
+              },
+            ],
+          }}
+        >
           <Glass
             c={c}
             solid={c.bg}
