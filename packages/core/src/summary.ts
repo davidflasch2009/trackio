@@ -1,7 +1,7 @@
 import { bloodTests, flagOf, markerName } from "./blood.ts";
 import { checkinsOf } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
-import { goalsOf } from "./goals.ts";
+import { goalsOf, targetKg } from "./goals.ts";
 import { healthOn, ratings, sleptHours } from "./health.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
@@ -38,6 +38,10 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const supplements = supplementsOf(docs);
   const active = supplements.filter(({ data }) => periodOn(data, day));
   const blood = bloodTests(docs).find(({ data }) => data.day <= day)?.data;
+  const target = targetKg(profile);
+  const about = Object.fromEntries(
+    Object.entries(profile.about ?? {}).filter(([, text]) => text?.trim()),
+  );
   const checkin = checkinsOf(docs)
     .reverse()
     .find((c) => c.status === "done" && c.day <= day);
@@ -49,6 +53,10 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
       ...(profile.height && { height_cm: round(profile.height) }),
       activity: profile.activity,
       goal: goal[profile.aim],
+      ...(target && { target_weight_kg: round(target, 2) }),
+      ...(profile.diet && { diet: profile.diet }),
+      ...(profile.pattern && { eating_pattern: profile.pattern }),
+      ...(Object.keys(about).length > 0 && { about }),
       daily_targets: {
         calories_kcal: round(goals.kcal),
         protein_g: round(goals.protein),
