@@ -5,6 +5,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
+import { createCoach, messagesOf, type Action } from "@trackio/core/coach";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { getDocumentAsync } from "expo-document-picker";
@@ -233,6 +234,8 @@ const language = pickLanguage(
   chosen === "auto" ? getLocales().map((locale) => locale.languageTag) : [chosen],
 );
 const t = translator(language);
+const coaching = configured && createCoach(store, configured.ask, language);
+const aiReady = configured?.aiAvailable() ?? Promise.resolve(false);
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
@@ -261,6 +264,7 @@ const font = (name: keyof typeof type): TextStyle => ({
 
 type Panel =
   | "calendar"
+  | "coach"
   | "profile"
   | "settings"
   | "weight"
@@ -324,10 +328,12 @@ function Day() {
   const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
+  const [ai, setAi] = useState(false);
 
   useEffect(() => {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
+  useEffect(() => void aiReady.then(setAi), []);
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
@@ -403,6 +409,11 @@ function Day() {
       >
         <View>
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+            {ai && coaching && (
+              <Round label={t("coach.title")} c={c} onPress={() => setPanel("coach")}>
+                <Icon c={c.dim} d={chatIcon} />
+              </Round>
+            )}
             <Round label={t("blood.title")} c={c} onPress={() => setPanel("blood")}>
               <Icon c={c.dim} d="M8.5 3h7M10 3v15a2 2 0 0 0 4 0V3M10 12h4" />
             </Round>
@@ -721,6 +732,18 @@ function Day() {
         </Tap>
       </ScrollView>
 
+      {coaching && (
+        <Sheet open={panel === "coach"} title={t("coach.title")} c={c} onClose={close}>
+          <Coach
+            coach={coaching}
+            docs={docs}
+            settings={settings}
+            signedIn={signedIn}
+            c={c}
+            onProfile={() => setPanel("profile")}
+          />
+        </Sheet>
+      )}
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
         <Calendar
           docs={docs}
@@ -4050,6 +4073,172 @@ function WeighInForm({
             }}
           />
         </View>
+      )}
+    </View>
+  );
+}
+
+const chatIcon =
+  "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
+const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
+
+function Coach({
+  coach,
+  docs,
+  settings,
+  signedIn,
+  c,
+  onProfile,
+}: {
+  coach: NonNullable<typeof coaching>;
+  docs: Doc<Data>[];
+  settings: Settings;
+  signedIn: boolean;
+  c: Palette;
+  onProfile: () => void;
+}) {
+  const state = useSyncExternalStore(coach.subscribe, coach.state);
+  const [text, setText] = useState("");
+  const messages = messagesOf(docs);
+  const { units } = settings;
+  const ask = (question: string) => {
+    setText("");
+    void coach.ask(question);
+  };
+  const label = (action: Action) =>
+    action.type === "water"
+      ? `${t("water.title")} · ${unitText(language, units, "volume", action.ml)}`
+      : `${action.name} · ${unitText(language, units, "mass", action.grams)} · ${unitText(language, units, "energy", action.kcal)} · ${mealName(t, settings, action.meal)}`;
+  const body = [font("body"), { color: c.ink }];
+
+  if (!signedIn)
+    return (
+      <View style={{ gap: 24 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("coach.signIn")}</Text>
+        <Button label={t("profile.title")} c={c} onPress={onProfile} />
+      </View>
+    );
+  return (
+    <View style={{ gap: 16 }}>
+      {messages.length === 0 && (
+        <>
+          <Text style={[font("body"), { color: c.dim }]}>{t("coach.intro")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {suggestions.map((key) => (
+              <Button key={key} label={t(key)} kind="secondary" c={c} onPress={() => ask(t(key))} />
+            ))}
+          </View>
+        </>
+      )}
+      {messages.map(({ id, data }) =>
+        data.role === "user" ? (
+          <Text
+            key={id}
+            selectable
+            style={[
+              body,
+              {
+                alignSelf: "flex-end",
+                maxWidth: "85%",
+                borderRadius: 16,
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+                backgroundColor: c.surface,
+              },
+            ]}
+          >
+            {data.text}
+          </Text>
+        ) : (
+          <View key={id} style={{ gap: 8, alignItems: "flex-start" }}>
+            {!!data.text && (
+              <Text selectable style={body}>
+                {data.text}
+              </Text>
+            )}
+            {data.actions?.map((action, i) =>
+              data.done?.includes(i) ? (
+                <View
+                  key={JSON.stringify(action)}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                >
+                  <Icon c={c.dim} d="M5 12l5 5L20 7" size={16} />
+                  <Text style={[font("body"), { color: c.dim, flexShrink: 1 }]}>
+                    {t("coach.logged")} · {label(action)}
+                  </Text>
+                </View>
+              ) : (
+                <Tap
+                  key={JSON.stringify(action)}
+                  accessibilityRole="button"
+                  onPress={() => void coach.confirm(id, i)}
+                  style={{
+                    borderRadius: 16,
+                    paddingHorizontal: 16,
+                    paddingVertical: 8,
+                    backgroundColor: c.surface,
+                  }}
+                >
+                  <Text style={body}>
+                    <Text style={{ color: c.accent, fontWeight: "600" }}>{t("coach.log")}</Text> ·{" "}
+                    {label(action)}
+                  </Text>
+                </Tap>
+              ),
+            )}
+          </View>
+        ),
+      )}
+      {state.pending && (
+        <Text accessibilityLiveRegion="polite" style={[font("body"), { color: c.dim }]}>
+          {t("coach.pending")}
+        </Text>
+      )}
+      {!state.pending && messages.at(-1)?.data.role === "user" && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          {state.error && (
+            <Text style={[font("body"), { color: colors.danger }]}>{t(state.error)}</Text>
+          )}
+          <Button
+            label={t("coach.retry")}
+            kind="secondary"
+            c={c}
+            onPress={() => void coach.retry()}
+          />
+        </View>
+      )}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <TextInput
+          accessibilityLabel={t("coach.placeholder")}
+          placeholder={t("coach.placeholder")}
+          placeholderTextColor={c.dim}
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={() => ask(text)}
+          returnKeyType="send"
+          style={[fieldStyle(c), { flex: 1 }]}
+        />
+        <Tap
+          accessibilityLabel={t("coach.send")}
+          disabled={state.pending || !text.trim()}
+          onPress={() => ask(text)}
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: c.ink,
+            opacity: state.pending || !text.trim() ? 0.5 : 1,
+          }}
+        >
+          <Icon c={c.bg} d="M12 19V5M5 12l7-7 7 7" />
+        </Tap>
+      </View>
+      {messages.length > 0 && (
+        <Tap onPress={() => void coach.clear()} style={{ alignSelf: "flex-start" }}>
+          <Text style={[font("body"), { color: c.dim }]}>{t("coach.clear")}</Text>
+        </Tap>
       )}
     </View>
   );

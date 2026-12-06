@@ -136,6 +136,7 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
+import { createCoach, messagesOf, type Action } from "@trackio/core/coach";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
@@ -210,6 +211,8 @@ const chosen: Language | "auto" =
   languages.find((l) => l === localStorage.getItem("language")) ?? "auto";
 const language = pickLanguage(chosen === "auto" ? navigator.languages : [chosen]);
 const t = translator(language);
+const coaching = configured && createCoach(store, configured.ask, language);
+const aiReady = configured?.aiAvailable() ?? Promise.resolve(false);
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
@@ -263,6 +266,7 @@ const tools = [
 
 type Panel =
   | "calendar"
+  | "coach"
   | "profile"
   | "settings"
   | "weight"
@@ -312,6 +316,7 @@ function App() {
   const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
+  const [ai, setAi] = useState(false);
   const touch = useRef({ x: 0, y: 0 });
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
@@ -363,6 +368,8 @@ function App() {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
 
+  useEffect(() => void aiReady.then(setAi), []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (panel || event.target instanceof HTMLInputElement) return;
@@ -405,6 +412,17 @@ function App() {
       <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr] wide:overflow-y-auto">
         <header className="px-4 pt-4 wide:px-16 wide:pt-16">
           <nav className="flex justify-end gap-2">
+            {ai && coaching && (
+              <button
+                className="flex h-10 items-center gap-2 rounded-full bg-surface px-2.5 text-dim aria-[current]:text-accent wide:px-4"
+                aria-label={t("coach.title")}
+                aria-current={panel === "coach" ? "true" : undefined}
+                onClick={() => setPanel("coach")}
+              >
+                <Icon d={chatIcon} />
+                <span className="narrow:hidden">{t("coach.title")}</span>
+              </button>
+            )}
             {tools.map(([p, key, d]) => (
               <button
                 key={p}
@@ -643,6 +661,17 @@ function App() {
         </section>
       </div>
 
+      {panel === "coach" && coaching && (
+        <Sheet title={t("coach.title")} onClose={close}>
+          <Coach
+            coach={coaching}
+            docs={docs}
+            settings={settings}
+            signedIn={signedIn}
+            onProfile={() => setPanel("profile")}
+          />
+        </Sheet>
+      )}
       {panel === "calendar" && (
         <Sheet title={t("day.calendar")} onClose={close}>
           <Calendar
@@ -3452,6 +3481,143 @@ function Segmented<T>({
           {label(option)}
         </button>
       ))}
+    </div>
+  );
+}
+
+const chatIcon =
+  "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
+const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
+
+function Coach({
+  coach,
+  docs,
+  settings,
+  signedIn,
+  onProfile,
+}: {
+  coach: NonNullable<typeof coaching>;
+  docs: Doc<Data>[];
+  settings: Settings;
+  signedIn: boolean;
+  onProfile: () => void;
+}) {
+  const state = useSyncExternalStore(coach.subscribe, coach.state);
+  const [text, setText] = useState("");
+  const messages = messagesOf(docs);
+  const { units } = settings;
+  const ask = (question: string) => {
+    setText("");
+    void coach.ask(question);
+  };
+  const label = (action: Action) =>
+    action.type === "water"
+      ? `${t("water.title")} · ${unitText(language, units, "volume", action.ml)}`
+      : `${action.name} · ${unitText(language, units, "mass", action.grams)} · ${unitText(language, units, "energy", action.kcal)} · ${mealName(t, settings, action.meal)}`;
+
+  if (!signedIn)
+    return (
+      <>
+        <p className="text-dim">{t("coach.signIn")}</p>
+        <button className={`${primary} mt-6`} onClick={onProfile}>
+          {t("profile.title")}
+        </button>
+      </>
+    );
+  return (
+    <div className="flex flex-col gap-4">
+      {messages.length === 0 && (
+        <>
+          <p className="text-dim">{t("coach.intro")}</p>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((key) => (
+              <button
+                key={key}
+                className="rounded-full bg-surface px-4 py-2"
+                disabled={state.pending}
+                onClick={() => ask(t(key))}
+              >
+                {t(key)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {messages.map(({ id, data }) =>
+        data.role === "user" ? (
+          <p
+            key={id}
+            className="max-w-[85%] self-end rounded-2xl bg-surface px-4 py-2 whitespace-pre-wrap select-text"
+          >
+            {data.text}
+          </p>
+        ) : (
+          <div key={id} className="flex flex-col items-start gap-2">
+            {data.text && <p className="whitespace-pre-wrap select-text">{data.text}</p>}
+            {data.actions?.map((action, i) =>
+              data.done?.includes(i) ? (
+                <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
+                  <Icon d="M5 12l5 5L20 7" size={16} />
+                  {t("coach.logged")} · {label(action)}
+                </p>
+              ) : (
+                <button
+                  key={JSON.stringify(action)}
+                  className="rounded-2xl bg-surface px-4 py-2 text-left"
+                  onClick={() => void coach.confirm(id, i)}
+                >
+                  <span className="font-semibold text-accent">{t("coach.log")}</span> ·{" "}
+                  {label(action)}
+                </button>
+              ),
+            )}
+          </div>
+        ),
+      )}
+      {state.pending && (
+        <p role="status" className="animate-pulse text-dim">
+          {t("coach.pending")}
+        </p>
+      )}
+      {!state.pending && messages.at(-1)?.data.role === "user" && (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          {state.error && <p className="text-danger">{t(state.error)}</p>}
+          <button className="rounded-full bg-surface px-4 py-2" onClick={() => void coach.retry()}>
+            {t("coach.retry")}
+          </button>
+        </div>
+      )}
+      <form
+        className="sticky bottom-0 -mx-1 flex gap-2 bg-bg px-1 py-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          ask(text);
+        }}
+      >
+        <input
+          className={field}
+          aria-label={t("coach.placeholder")}
+          placeholder={t("coach.placeholder")}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <button
+          className="grid size-12 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-50"
+          aria-label={t("coach.send")}
+          disabled={state.pending || !text.trim()}
+        >
+          <Icon d="M12 19V5M5 12l7-7 7 7" />
+        </button>
+      </form>
+      {messages.length > 0 && (
+        <button className="self-start text-dim" onClick={() => void coach.clear()}>
+          {t("coach.clear")}
+        </button>
+      )}
+      <div
+        key={`${messages.length}${state.pending}`}
+        ref={(node) => node?.scrollIntoView({ block: "end" })}
+      />
     </div>
   );
 }

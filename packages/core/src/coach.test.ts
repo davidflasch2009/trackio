@@ -1,0 +1,187 @@
+import { expect, test } from "vite-plus/test";
+import { AccountError, type Chat } from "./account.ts";
+import { coachChat, createCoach, entryOf, messagesOf, parseReply, type Message } from "./coach.ts";
+import type { Data } from "./diary.ts";
+import { uniqueFoods } from "./food.ts";
+import { createStore, type Doc } from "./store.ts";
+
+const doc = (id: string, data: Data, updatedAt = 1): Doc<Data> => ({ id, updatedAt, data });
+const message = (id: string, data: Omit<Message, "kind">) => doc(id, { kind: "message", ...data });
+const yogurt = {
+  type: "food",
+  meal: "dinner",
+  name: "Yogurt",
+  grams: 250,
+  kcal: 210,
+  protein: 20,
+  carbs: 25,
+  fat: 3,
+} as const;
+
+test("a reply loses its action line and keeps only valid proposals", () => {
+  const reply = `Have a yogurt.\n<actions>[${JSON.stringify(yogurt)},{"type":"water","ml":500},{"type":"water","ml":-1},{"type":"food","name":"x"}]</actions>`;
+  expect(parseReply(reply, [])).toEqual({
+    text: "Have a yogurt.",
+    actions: [yogurt, { type: "water", ml: 500 }],
+  });
+});
+
+test("a reply without a closing tag, in a code fence or with broken json still reads", () => {
+  expect(parseReply(`Ok.\n<actions>[{"type":"water","ml":250}]`, [])).toEqual({
+    text: "Ok.",
+    actions: [{ type: "water", ml: 250 }],
+  });
+  expect(parseReply('Ok.\n```json\n[{"type":"water","ml":250}]\n```', [])).toEqual({
+    text: "Ok.",
+    actions: [{ type: "water", ml: 250 }],
+  });
+  expect(parseReply("Ok.\n<actions>[{type: water}]</actions>", [])).toEqual({ text: "Ok." });
+  expect(parseReply('Ok.\n\n{"type":"water","ml":250}\n', [])).toEqual({
+    text: "Ok.",
+    actions: [{ type: "water", ml: 250 }],
+  });
+  expect(parseReply('Ok.\n[{"type":"water","ml":250}]', [])).toEqual({
+    text: "Ok.",
+    actions: [{ type: "water", ml: 250 }],
+  });
+  expect(parseReply('Use {"type": "x"} as a word.', [])).toEqual({
+    text: 'Use {"type": "x"} as a word.',
+  });
+  expect(parseReply("Just text.", [])).toEqual({ text: "Just text." });
+});
+
+test("a food proposal for an unknown meal goes to the last meal", () => {
+  const reply = `<actions>${JSON.stringify({ ...yogurt, meal: "brunch" })}</actions>`;
+  expect(parseReply(reply, []).actions).toEqual([{ ...yogurt, meal: "snacks" }]);
+});
+
+test("a confirmed proposal becomes a diary entry for the whole portion", () => {
+  const now = new Date(2026, 11, 5, 18, 30);
+  expect(entryOf(yogurt, now)).toEqual({
+    day: "2026-12-05",
+    kind: "food",
+    meal: "dinner",
+    grams: 250,
+    food: {
+      name: "Yogurt",
+      per100g: { kcal: 84, protein: 8, carbs: 10, fat: 1.2 },
+    },
+  });
+  expect(entryOf({ type: "water", ml: 500 }, now)).toEqual({
+    day: "2026-12-05",
+    kind: "water",
+    ml: 500,
+    time: "18:30",
+  });
+  const foods = [yogurt, { ...yogurt, name: "Apple" }].map((a) => entryOf(a, now));
+  expect(uniqueFoods(foods.flatMap((e) => (e.kind === "food" ? [e.food] : [])))).toHaveLength(2);
+});
+
+test("the chat sends the day's data, the meals and the last messages with their proposals", () => {
+  const docs = [
+    message("m2", { role: "assistant", text: "Have a yogurt.", at: 2, actions: [yogurt] }),
+    message("m1", { role: "user", text: "Dinner?", at: 1 }),
+    ...Array.from({ length: 12 }, (_, i) =>
+      message(`old${i}`, { role: "user", text: "old", at: -i }),
+    ),
+  ];
+  const chat = coachChat(docs, new Date(2026, 11, 5, 17, 15), "de");
+  expect(chat[0]?.content).toContain("Answer in German");
+  expect(chat[0]?.content).toContain("Saturday, 2026-12-05, 17:15");
+  expect(chat[0]?.content).toContain("dinner: Dinner");
+  expect(chat[0]?.content).toContain('"today_context"');
+  expect(chat.slice(-2)).toEqual([
+    { role: "user", content: "Dinner?" },
+    {
+      role: "assistant",
+      content: `Have a yogurt.\n<actions>${JSON.stringify([yogurt])}</actions>`,
+    },
+  ]);
+  expect(chat).toHaveLength(13);
+  expect(messagesOf(docs).at(-1)?.id).toBe("m2");
+});
+
+const memoryStore = async () => {
+  const store = createStore<Data>({
+    load: async () => [],
+    save: async () => {},
+    clear: async () => {},
+  });
+  await store.ready;
+  return store;
+};
+
+test("asking saves the question, shows it pending and saves the parsed answer", async () => {
+  const store = await memoryStore();
+  let reply!: (text: string) => void;
+  let started!: () => void;
+  const sending = new Promise<void>((resolve) => (started = resolve));
+  const sent: Chat[] = [];
+  const coach = createCoach(
+    store,
+    (chat) => {
+      sent.push(chat);
+      started();
+      return new Promise((resolve) => (reply = resolve));
+    },
+    "en",
+  );
+  const asking = coach.ask("  Dinner?  ");
+  await sending;
+  expect(coach.state()).toEqual({ pending: true });
+  await coach.ask("Again?");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.at(-1)).toEqual({ role: "user", content: "Dinner?" });
+  reply(`Yogurt.\n<actions>[{"type":"water","ml":300}]</actions>`);
+  await asking;
+  expect(coach.state()).toEqual({ pending: false });
+  expect(messagesOf(store.docs()).map(({ data }) => [data.role, data.text, data.actions])).toEqual([
+    ["user", "Dinner?", undefined],
+    ["assistant", "Yogurt.", [{ type: "water", ml: 300 }]],
+  ]);
+});
+
+test("a failed answer keeps the question, names the reason and can be retried", async () => {
+  const store = await memoryStore();
+  const replies = [new AccountError(429), "", "Here."];
+  const coach = createCoach(
+    store,
+    async () => {
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return reply ?? "";
+    },
+    "en",
+  );
+  await coach.ask("Dinner?");
+  expect(coach.state()).toEqual({ pending: false, error: "coach.busy" });
+  await coach.retry();
+  expect(coach.state()).toEqual({ pending: false, error: "coach.down" });
+  expect(messagesOf(store.docs())).toHaveLength(1);
+  await coach.retry();
+  expect(coach.state()).toEqual({ pending: false });
+  expect(messagesOf(store.docs()).map(({ data }) => data.text)).toEqual(["Dinner?", "Here."]);
+});
+
+test("confirming logs each proposal once, even when tapped twice, and clearing removes the chat", async () => {
+  const store = await memoryStore();
+  const coach = createCoach(store, async () => "", "en");
+  await store.put(
+    {
+      kind: "message",
+      role: "assistant",
+      text: "Drink.",
+      at: 1,
+      actions: [yogurt, { type: "water", ml: 500 }],
+    },
+    "message:a",
+  );
+  await Promise.all([coach.confirm("message:a", 0), coach.confirm("message:a", 0)]);
+  await coach.confirm("message:a", 1);
+  expect(store.docs().filter(({ data }) => data.kind === "food")).toHaveLength(1);
+  expect(store.docs().filter(({ data }) => data.kind === "water")).toHaveLength(1);
+  expect(messagesOf(store.docs())[0]?.data.done).toEqual([0, 1]);
+  await coach.clear();
+  expect(messagesOf(store.docs())).toEqual([]);
+  expect(store.docs()).toHaveLength(2);
+});
