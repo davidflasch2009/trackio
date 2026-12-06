@@ -1,5 +1,12 @@
 import { expect, test } from "vite-plus/test";
-import { checkinId, dueDay, pendingCheckin, scaleHistory, type CheckIn } from "./checkin.ts";
+import {
+  answered,
+  checkinId,
+  dueDay,
+  pendingCheckin,
+  scaleHistory,
+  type CheckIn,
+} from "./checkin.ts";
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 
@@ -60,4 +67,18 @@ test("scaleHistory places done check-ins on one shared axis, scaled 1â€“10 to 0â
   expect(scaleHistory([stress("2026-11-29", 10)], "stress")).toEqual([
     { day: "2026-11-29", value: 10, x: 0.5, y: 0 },
   ]);
+});
+
+test("answered sees a check-in once a scale or plan has a value", () => {
+  const empty: CheckIn = {
+    kind: "checkin",
+    day: "2026-12-06",
+    status: "open",
+    scales: {},
+    plan: {},
+  };
+  expect(answered(empty)).toBe(false);
+  expect(answered({ ...empty, scales: { energy: undefined }, plan: { travel: "" } })).toBe(false);
+  expect(answered({ ...empty, scales: { energy: 3 } })).toBe(true);
+  expect(answered({ ...empty, plan: { travel: "Vienna" } })).toBe(true);
 });

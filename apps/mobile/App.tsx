@@ -130,6 +130,7 @@ import {
 } from "@trackio/core/supplements";
 import { rawGrams, recipeFood, recipeFoods, recipesOf, type Recipe } from "@trackio/core/recipes";
 import {
+  answered,
   checkinId,
   checkinOn,
   doneCheckins,
@@ -562,7 +563,11 @@ function Day() {
             >
               <Text style={[font("body"), dim]}>{t("checkin.skip")}</Text>
             </Tap>
-            <Button label={t("checkin.start")} c={c} onPress={() => setPanel("checkin")} />
+            <Button
+              label={t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+              c={c}
+              onPress={() => setPanel("checkin")}
+            />
           </View>
         )}
 
@@ -696,7 +701,7 @@ function Day() {
           }}
         />
       </Sheet>
-      <Sheet open={panel === "profile"} title={t("profile.title")} c={c} onClose={close}>
+      <Sheet open={panel === "profile"} title={t("profile.title")} autosave c={c} onClose={close}>
         {configured && <Account account={configured} today={today} c={c} />}
         <Goals
           key={Object.values(units).join()}
@@ -713,7 +718,7 @@ function Day() {
           ))}
         </View>
       </Sheet>
-      <Sheet open={panel === "settings"} title={t("settings.title")} c={c} onClose={close}>
+      <Sheet open={panel === "settings"} title={t("settings.title")} autosave c={c} onClose={close}>
         <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
         <Segmented
           options={["auto" as const, ...languages]}
@@ -924,7 +929,7 @@ function Day() {
         </View>
         <Text style={[font("caption"), dim, { marginTop: 24 }]}>{t("nutrients.reference")}</Text>
       </Sheet>
-      <Sheet open={panel === "weight"} title={t("weight.title")} c={c} onClose={close}>
+      <Sheet open={panel === "weight"} title={t("weight.title")} autosave c={c} onClose={close}>
         <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
@@ -933,7 +938,7 @@ function Day() {
       <Sheet open={panel === "digestion"} title={t("bowel.title")} c={c} onClose={close}>
         <Digestion docs={docs} day={day} c={c} />
       </Sheet>
-      <Sheet open={panel === "health"} title={t("health.title")} c={c} onClose={close}>
+      <Sheet open={panel === "health"} title={t("health.title")} autosave c={c} onClose={close}>
         <HealthForm key={day} health={health} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "blood"} title={t("blood.title")} c={c} onClose={close}>
@@ -947,6 +952,7 @@ function Day() {
       <Sheet
         open={!!bloodDoc}
         title={bloodDoc ? longDate(bloodDoc.data.day) : ""}
+        autosave
         c={c}
         onClose={() => setPanel("blood")}
       >
@@ -983,6 +989,7 @@ function Day() {
       <Sheet
         open={!!supplement}
         title={supplement?.data.name ?? ""}
+        autosave
         c={c}
         onClose={() => setPanel("supplements")}
       >
@@ -997,7 +1004,7 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "checkin"} title={t("checkin.title")} c={c} onClose={close}>
+      <Sheet open={panel === "checkin"} title={t("checkin.title")} autosave c={c} onClose={close}>
         <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
       <Sheet
@@ -3919,28 +3926,33 @@ function WeighInForm({
 }) {
   const entry = onDay(docs, day, "weight")[0];
   const saved = entry && unitInput(units, "weight", entry.data.kg);
-  const [text, setText] = useState(saved ?? "");
-  const [time, setTime] = useState(() => entry?.data.time ?? clockOn(day, new Date()) ?? "");
-  const [fasted, setFasted] = useState(entry?.data.fasted ?? false);
-  const [stomach, setStomach] = useState(entry?.data.stomach);
-  const value = parseAmount(text);
-  const at = parseClock(time);
-  const next: WeighIn | undefined =
-    value && (at || !time)
-      ? {
-          day,
-          kind: "weight",
-          kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
-          ...(at && { time: at }),
-          ...(fasted && { fasted }),
-          ...(stomach && { stomach }),
-        }
-      : undefined;
+  const [form, setForm] = useState(() => ({
+    text: saved ?? "",
+    time: entry?.data.time ?? clockOn(day, new Date()) ?? "",
+    fasted: entry?.data.fasted ?? false,
+    stomach: entry?.data.stomach,
+  }));
+  const change = (patch: Partial<typeof form>) => {
+    const next = { ...form, ...patch };
+    setForm(next);
+    const value = parseAmount(next.text);
+    const at = parseClock(next.time);
+    if (!value || (next.time && !at)) return;
+    const weighIn: WeighIn = {
+      day,
+      kind: "weight",
+      kg: entry && value === Number(saved) ? entry.data.kg : fromUnit(units, "weight", value),
+      ...(at && { time: at }),
+      ...(next.fasted && { fasted: true }),
+      ...(next.stomach && { stomach: next.stomach }),
+    };
+    if (!sameWeighIn(entry?.data, weighIn)) void store.put(weighIn, weightId(day));
+  };
   const chip = (key: Key, pressed: boolean, onPress: () => void) => (
     <Chip key={key} label={t(key)} pressed={pressed} c={c} onPress={onPress} />
   );
   const latest = latestWeight(docs, day);
-  const save = () => next && void store.put(next, weightId(day));
+  const at = parseClock(form.time);
   const label = [font("caption"), { color: c.dim }];
   const title = t("weight.in", { unit: units.weight, day: date(day) });
   return (
@@ -3951,48 +3963,43 @@ function WeighInForm({
         keyboardType="decimal-pad"
         placeholder={latest && unitNumber(language, units, "weight", latest.kg)}
         placeholderTextColor={c.dim}
-        value={text}
-        onChangeText={setText}
-        onSubmitEditing={save}
+        value={form.text}
+        onChangeText={(text) => change({ text })}
         style={fieldStyle(c)}
       />
       <Text style={label}>{t("weight.time")}</Text>
       <TextInput
         accessibilityLabel={t("weight.time")}
         keyboardType="numbers-and-punctuation"
-        value={time}
-        onChangeText={setTime}
-        style={[fieldStyle(c), { width: 112, color: at || !time ? c.ink : colors.danger }]}
+        value={form.time}
+        onChangeText={(time) => change({ time })}
+        style={[fieldStyle(c), { width: 112, color: at || !form.time ? c.ink : colors.danger }]}
       />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {chip("weight.fasted", fasted, () => setFasted(!fasted))}
+        {chip("weight.fasted", form.fasted, () => change({ fasted: !form.fasted }))}
       </View>
       <Text style={label}>{t("weight.flags")}</Text>
       <Text style={label}>{t("stomach.title")}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {stomachs.map((s) =>
-          chip(`stomach.${s}`, stomach === s, () => setStomach(stomach === s ? undefined : s)),
+          chip(`stomach.${s}`, form.stomach === s, () =>
+            change({ stomach: form.stomach === s ? undefined : s }),
+          ),
         )}
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Button
-          label={t("food.save")}
-          c={c}
-          disabled={!next || sameWeighIn(entry?.data, next)}
-          onPress={save}
-        />
-        {entry && (
+      {entry && (
+        <View style={{ flexDirection: "row" }}>
           <Button
             label={t("food.delete")}
             c={c}
             kind="remove"
             onPress={() => {
               undo.change(entry);
-              setText("");
+              setForm({ ...form, text: "" });
             }}
           />
-        )}
-      </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -4236,6 +4243,7 @@ function Sheet({
   open,
   title,
   back,
+  autosave,
   c,
   onBack,
   onClose,
@@ -4244,12 +4252,18 @@ function Sheet({
   open: boolean;
   title: string;
   back?: string;
+  autosave?: boolean;
   c: Palette;
   onBack?: () => void;
   onClose: () => void;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const note = autosave && (
+    <Text style={[font("caption"), { color: c.dim, marginTop: -16, marginBottom: 24 }]}>
+      {t("autosave")}
+    </Text>
+  );
   if (back && !onBack)
     return (
       <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
@@ -4270,6 +4284,7 @@ function Sheet({
           >
             {title}
           </Text>
+          {note}
           {children}
         </View>
         <UndoBar c={c} />
@@ -4325,6 +4340,7 @@ function Sheet({
               <Icon c={c.dim} d="M6 6l12 12M18 6 6 18" />
             </Round>
           </View>
+          {note}
           <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
           <UndoBar c={c} />
         </View>

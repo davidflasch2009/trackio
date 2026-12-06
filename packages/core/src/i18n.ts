@@ -3,6 +3,7 @@ type Message = string | Plural;
 
 const en = {
   close: "Close",
+  autosave: "Every change is saved right away.",
   "day.calendar": "Calendar",
   "day.previous": "Previous day",
   "day.next": "Next day",
@@ -336,6 +337,7 @@ const en = {
   "checkin.title": "Weekly check-in",
   "checkin.prompt": "How was your week, and what is coming?",
   "checkin.start": "Start",
+  "checkin.continue": "Continue",
   "checkin.skip": "Skip",
   "checkin.done": "Done",
   "checkin.now": "Check in now",
@@ -396,6 +398,7 @@ export type Key = keyof typeof en;
 
 const de: Record<Key, Message> = {
   close: "Schließen",
+  autosave: "Jede Änderung wird sofort gespeichert.",
   "day.calendar": "Kalender",
   "day.previous": "Voriger Tag",
   "day.next": "Nächster Tag",
@@ -733,6 +736,7 @@ const de: Record<Key, Message> = {
   "checkin.title": "Wöchentlicher Check-in",
   "checkin.prompt": "Wie war deine Woche, und was steht an?",
   "checkin.start": "Starten",
+  "checkin.continue": "Fortsetzen",
   "checkin.skip": "Überspringen",
   "checkin.done": "Fertig",
   "checkin.now": "Jetzt einchecken",
