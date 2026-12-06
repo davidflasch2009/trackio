@@ -87,6 +87,24 @@ test("a confirmed proposal becomes a diary entry for the whole portion", () => {
   expect(uniqueFoods(foods.flatMap((e) => (e.kind === "food" ? [e.food] : [])))).toHaveLength(2);
 });
 
+test("a proposal for another day is logged on that day, water there without a time", () => {
+  const reply = `<actions>[${JSON.stringify({ ...yogurt, day: "2026-12-07" })},{"type":"water","ml":500,"day":"2026-12-07"},{"type":"water","ml":250,"day":"tomorrow"}]</actions>`;
+  const actions = parseReply(reply, []).actions!;
+  expect(actions).toEqual([
+    { ...yogurt, day: "2026-12-07" },
+    { type: "water", ml: 500, day: "2026-12-07" },
+    { type: "water", ml: 250 },
+  ]);
+  const now = new Date(2026, 11, 5, 18, 30);
+  expect(entryOf({ ...yogurt, day: "2026-12-07" }, now)).toMatchObject({ day: "2026-12-07" });
+  expect(entryOf({ type: "water", ml: 500, day: "2026-12-07" }, now)).toEqual({
+    day: "2026-12-07",
+    kind: "water",
+    ml: 500,
+  });
+  expect(actionText(actions[1]!, settingsOf([]), "en")).toBe("Water · 0.5 l · December 7");
+});
+
 test("the chat sends the day's data, the meals and the last messages with their proposals", () => {
   const docs = [
     message("m2", { role: "assistant", text: "Have a yogurt.", at: 2, actions: [yogurt] }),
