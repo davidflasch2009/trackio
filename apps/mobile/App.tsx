@@ -316,6 +316,7 @@ function Day() {
     setPicked((old) => pickDay(old, next, dayOf(new Date())));
   const due = dueDay(now, settings.checkinDay);
   const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
+  const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
 
@@ -702,6 +703,14 @@ function Day() {
               : t("supp.none")}
           </Text>
         </Tap>
+        <Tap onPress={() => setPanel("checkinHistory")}>
+          <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
+            {t("checkin.title")}
+          </Text>
+          <Text numberOfLines={1} style={[font("body"), ink]}>
+            {lastCheckin ? t("checkin.last", { date: date(lastCheckin.day) }) : t("checkin.none")}
+          </Text>
+        </Tap>
       </ScrollView>
 
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
@@ -862,14 +871,6 @@ function Day() {
           onPick={(checkinDay) => save({ checkinDay })}
           c={c}
         />
-        <View style={{ flexDirection: "row", marginTop: 12 }}>
-          <Button
-            label={t("checkin.history")}
-            kind="secondary"
-            c={c}
-            onPress={() => setPanel("checkinHistory")}
-          />
-        </View>
         <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
           {t("units.title")}
         </Text>
@@ -1022,13 +1023,7 @@ function Day() {
       <Sheet open={panel === "checkin"} title={t("checkin.title")} autosave c={c} onClose={close}>
         <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
-      <Sheet
-        open={panel === "checkinHistory"}
-        title={t("checkin.history")}
-        back={t("settings.title")}
-        c={c}
-        onClose={() => setPanel("settings")}
-      >
+      <Sheet open={panel === "checkinHistory"} title={t("checkin.history")} c={c} onClose={close}>
         <View style={{ flexDirection: "row", marginBottom: 24 }}>
           <Button
             label={t("checkin.now")}
@@ -1413,7 +1408,7 @@ function Segmented<T>({
             minHeight: 44,
             justifyContent: "center",
             alignItems: cols === 1 ? "flex-start" : "center",
-            paddingHorizontal: cols === 1 ? 16 : 8,
+            paddingHorizontal: cols === 1 ? 16 : 4,
             paddingVertical: 8,
             borderRadius: 999,
             backgroundColor: value === option ? c.bg : undefined,
@@ -2682,7 +2677,7 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
           <Segmented
             options={ratings}
             value={checkin.scales[scale]}
-            cols={5}
+            cols={10}
             name={t(`scale.${scale}`)}
             label={String}
             onPick={(n) =>
@@ -2709,6 +2704,7 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
         <Button
           label={t("checkin.done")}
           c={c}
+          disabled={!answered(checkin)}
           onPress={() => {
             put({ status: "done" });
             onDone();
@@ -2728,7 +2724,7 @@ function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
   return (
     <View style={{ gap: 24 }}>
       <View style={{ gap: 8 }}>
-        <Text style={caption}>{t("checkin.better")}</Text>
+        <Text style={caption}>{t("checkin.range")}</Text>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <Text style={caption}>{date(done[0].day)}</Text>
           {done.length > 1 && <Text style={caption}>{date(done.at(-1)!.day)}</Text>}

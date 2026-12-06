@@ -304,6 +304,7 @@ function App() {
   const setDay = (next: string | ((day: string) => string)) =>
     setPicked((old) => pickDay(old, next, dayOf(new Date())));
   const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
+  const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
   const touch = useRef({ x: 0, y: 0 });
@@ -632,6 +633,12 @@ function App() {
                 : t("supp.none")}
             </p>
           </button>
+          <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
+            <h2 className="mb-1 truncate text-dim">{t("checkin.title")}</h2>
+            <p className="truncate">
+              {lastCheckin ? t("checkin.last", { date: date(lastCheckin.day) }) : t("checkin.none")}
+            </p>
+          </button>
         </section>
       </div>
 
@@ -772,9 +779,6 @@ function App() {
             label={weekdayOf}
             onPick={(checkinDay) => save({ checkinDay })}
           />
-          <button className={`${secondary} mt-3`} onClick={() => setPanel("checkinHistory")}>
-            {t("checkin.history")}
-          </button>
           <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
           <div className="flex flex-col gap-2">
             {dimensions.map((d) => (
@@ -914,11 +918,7 @@ function App() {
         </Sheet>
       )}
       {panel === "checkinHistory" && (
-        <Sheet
-          title={t("checkin.history")}
-          back={t("settings.title")}
-          onClose={() => setPanel("settings")}
-        >
+        <Sheet title={t("checkin.history")} onClose={close}>
           <button className={`${secondary} mb-6`} onClick={() => setPanel("checkin")}>
             {t("checkin.now")}
           </button>
@@ -1973,7 +1973,7 @@ function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void
             <Segmented
               options={ratings}
               value={checkin.scales[scale]}
-              cols={5}
+              cols={10}
               name={t(`scale.${scale}`)}
               label={String}
               onPick={(n) =>
@@ -2002,6 +2002,7 @@ function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void
       </div>
       <button
         className={`mt-8 ${primary}`}
+        disabled={!answered(checkin)}
         onClick={() => {
           put({ status: "done" });
           onDone();
@@ -2018,7 +2019,7 @@ function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
   const planned = done.filter((c) => plans.some((plan) => c.plan[plan])).toReversed();
   return done.length ? (
     <>
-      <p className="text-caption text-dim">{t("checkin.better")}</p>
+      <p className="text-caption text-dim">{t("checkin.range")}</p>
       <div className="mt-2 flex justify-between text-caption text-dim">
         <span>{date(done[0]!.day)}</span>
         {done.length > 1 && <span>{date(done.at(-1)!.day)}</span>}
