@@ -4,6 +4,10 @@ import type { Doc } from "./store.ts";
 
 export const timings = ["any", "fatty", "sleep"] as const;
 export const intervals = [1, 2, 7] as const;
+export const forms = ["capsule", "tablet", "drop", "g", "ml"] as const;
+
+export const isForm = (form: string): form is (typeof forms)[number] =>
+  (forms as readonly string[]).includes(form);
 
 export type Ingredient = {
   name: string;
@@ -50,10 +54,12 @@ export const dueOn = (s: Supplement, day: string) => {
 };
 
 export const dueSupplements = (docs: Doc<Data>[], day: string) =>
-  supplementsOf(docs).flatMap((doc) => {
-    const taken = docs.find((d) => d.id === intakeId(doc.id, day));
-    return dueOn(doc.data, day) || taken ? [{ ...doc, taken }] : [];
-  });
+  supplementsOf(docs)
+    .flatMap((doc) => {
+      const taken = docs.find((d) => d.id === intakeId(doc.id, day));
+      return dueOn(doc.data, day) || taken ? [{ ...doc, taken }] : [];
+    })
+    .sort((a, b) => timings.indexOf(a.data.timing) - timings.indexOf(b.data.timing));
 
 export const pause = (s: Supplement, day: string): Period[] =>
   s.periods.map((p) => (p === periodOn(s, day) ? { ...p, to: day } : p));
