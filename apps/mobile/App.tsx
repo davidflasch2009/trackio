@@ -5989,6 +5989,7 @@ function Sheet({
         <UndoBar c={c} />
       </Modal>
     );
+  if (!shown && !presented) return null;
   const stepBack = back && onBack;
   return (
     <FormSheet
