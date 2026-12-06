@@ -966,7 +966,7 @@ function Day() {
       </Sheet>
       <Sheet
         open={!!bloodDoc}
-        title={bloodDoc ? longDate(bloodDoc.data.day) : ""}
+        title={t("blood.test")}
         autosave
         c={c}
         onClose={() => setPanel("blood")}
@@ -2181,10 +2181,17 @@ function BloodForm({
             style={{ gap: 8, paddingVertical: 12, borderBottomWidth: 1, borderColor: c.line }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Tap style={{ flex: 1 }} onPress={() => onMarker(r.marker)}>
-                <Text numberOfLines={1} style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              <Tap
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 4 }}
+                onPress={() => onMarker(r.marker)}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[font("body"), { flexShrink: 1, color: c.ink, fontWeight: "600" }]}
+                >
                   {name}
                 </Text>
+                <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
               </Tap>
               {flag && (
                 <Text style={[font("caption"), { color: colors.danger }]}>

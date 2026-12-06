@@ -857,7 +857,7 @@ function App() {
       )}
       {bloodDoc && (
         <Sheet
-          title={longDate(bloodDoc.data.day)}
+          title={t("blood.test")}
           back={t("blood.title")}
           autosave
           onClose={() => setPanel("blood")}
@@ -876,7 +876,7 @@ function App() {
       {panel && typeof panel === "object" && "marker" in panel && (
         <Sheet
           title={markerName(language, panel.marker)}
-          back={t("blood.title")}
+          back={t("blood.test")}
           onClose={() => setPanel({ blood: panel.test })}
         >
           <MarkerHistory docs={docs} marker={panel.marker} />
@@ -1535,10 +1535,13 @@ function BloodForm({
             <li key={r.marker} className="border-b border-line py-3">
               <div className="flex items-center gap-2">
                 <button
-                  className="min-w-0 flex-1 truncate text-left font-semibold"
+                  className="flex min-w-0 flex-1 items-center gap-1 text-left font-semibold"
                   onClick={() => onMarker(r.marker)}
                 >
-                  {name}
+                  <span className="truncate">{name}</span>
+                  <span className="shrink-0 text-dim">
+                    <Icon d="M9 6l6 6-6 6" size={16} />
+                  </span>
                 </button>
                 {flag && <span className="text-caption text-danger">{t(`blood.${flag}`)}</span>}
                 <button
