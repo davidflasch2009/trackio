@@ -21,6 +21,7 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
+      "./screens-gamma.js",
       "expo-sqlite",
       "expo-localization",
       "expo-secure-store",
