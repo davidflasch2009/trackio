@@ -1205,9 +1205,6 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
   );
 }
 
-const chip =
-  "min-h-11 rounded-full bg-surface px-3 py-1.5 text-caption text-dim aria-pressed:bg-ink aria-pressed:text-bg";
-
 function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
   const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
   const [bristol, setBristol] = useState<Bristol>(4);
@@ -1238,20 +1235,14 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           />
         </label>
         <p className="mt-2 text-caption text-dim">{t("bowel.bristol")}</p>
-        <div className="flex flex-col gap-1">
-          {bristols.map((b) => (
-            <button
-              key={b}
-              type="button"
-              className={`${chip} flex items-center gap-3 rounded-xl text-left`}
-              aria-pressed={bristol === b}
-              onClick={() => setBristol(b)}
-            >
-              <span className="w-4 text-body tabular-nums">{b}</span>
-              {t(`bowel.bristol${b}`)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          options={bristols}
+          value={bristol}
+          cols={1}
+          name={t("bowel.bristol")}
+          label={(b) => `${b}  ${t(`bowel.bristol${b}`)}`}
+          onPick={setBristol}
+        />
         <div className="mt-3 flex gap-3">
           <button className={primary} disabled={!at}>
             {t(editing ? "food.save" : "bowel.log")}
@@ -1340,18 +1331,14 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
         />
       </div>
       <p className="mt-4 mb-2 text-caption text-dim">{t("health.rested")}</p>
-      <div className="grid grid-cols-5 gap-2">
-        {ratings.map((n) => (
-          <button
-            key={n}
-            className={`${chip} text-body`}
-            aria-pressed={health.rested === n}
-            onClick={() => put({ rested: health.rested === n ? undefined : n })}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={ratings}
+        value={health.rested}
+        cols={5}
+        name={t("health.rested")}
+        label={String}
+        onPick={(n) => put({ rested: health.rested === n ? undefined : n })}
+      />
       <div className="mt-8">
         <NumberField
           label={t("health.steps")}
@@ -1361,18 +1348,13 @@ function HealthForm({ health, units }: { health: Health; units: Units }) {
         />
       </div>
       <h3 className="mt-8 mb-3 text-dim">{t("health.status")}</h3>
-      <div className="flex flex-wrap gap-2">
-        {statuses.map((s) => (
-          <button
-            key={s}
-            className={chip}
-            aria-pressed={health.status === s}
-            onClick={() => put({ status: health.status === s ? undefined : s })}
-          >
-            {t(`health.${s}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={statuses}
+        value={health.status}
+        cols={2}
+        label={(s) => t(`health.${s}`)}
+        onPick={(s) => put({ status: health.status === s ? undefined : s })}
+      />
       <div className="mt-4 flex flex-col gap-3">
         <TextField
           label={t("health.symptoms")}
@@ -1839,31 +1821,20 @@ function SupplementForm({
         />
       </div>
       <p className="mt-4 mb-2 text-caption text-dim">{t("supp.timing")}</p>
-      <div className="flex flex-wrap gap-2">
-        {timings.map((timing) => (
-          <button
-            key={timing}
-            className={chip}
-            aria-pressed={s.timing === timing}
-            onClick={() => put({ timing })}
-          >
-            {t(`supp.${timing}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={timings}
+        value={s.timing}
+        cols={1}
+        label={(timing) => t(`supp.${timing}`)}
+        onPick={(timing) => put({ timing })}
+      />
       <p className="mt-4 mb-2 text-caption text-dim">{t("supp.every")}</p>
-      <div className="flex flex-wrap gap-2">
-        {intervals.map((every) => (
-          <button
-            key={every}
-            className={chip}
-            aria-pressed={s.every === every}
-            onClick={() => put({ every })}
-          >
-            {t(`supp.every${every}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={intervals}
+        value={s.every}
+        label={(every) => t(`supp.every${every}`)}
+        onPick={(every) => put({ every })}
+      />
       <div className="mt-4 grid grid-cols-2 gap-3">
         <NumberField
           label={t("supp.stock")}
@@ -1996,26 +1967,21 @@ function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void
         {scales.map((scale) => (
           <div key={scale}>
             <p className="mb-1.5">{t(`scale.${scale}`)}</p>
-            <div className="grid grid-cols-5 gap-2">
-              {ratings.map((n) => (
-                <button
-                  key={n}
-                  className={`${chip} text-body`}
-                  aria-label={`${t(`scale.${scale}`)} ${n}`}
-                  aria-pressed={checkin.scales[scale] === n}
-                  onClick={() =>
-                    put({
-                      scales: {
-                        ...checkin.scales,
-                        [scale]: checkin.scales[scale] === n ? undefined : n,
-                      },
-                    })
-                  }
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              options={ratings}
+              value={checkin.scales[scale]}
+              cols={5}
+              name={t(`scale.${scale}`)}
+              label={String}
+              onPick={(n) =>
+                put({
+                  scales: {
+                    ...checkin.scales,
+                    [scale]: checkin.scales[scale] === n ? undefined : n,
+                  },
+                })
+              }
+            />
           </div>
         ))}
       </div>
@@ -2117,7 +2083,7 @@ function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | 
           options={diets}
           value={profile.diet}
           label={(diet) => t(`diet.${diet}`)}
-          onPick={(diet) => put({ diet })}
+          onPick={(diet) => put({ diet: profile.diet === diet ? undefined : diet })}
         />
         {text("allergies")}
         {text("dislikes")}
@@ -2125,18 +2091,13 @@ function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | 
     );
   if (part === "eating")
     return (
-      <div className="flex flex-wrap gap-2">
-        {patterns.map((pattern) => (
-          <button
-            key={pattern}
-            className={chip}
-            aria-pressed={profile.pattern === pattern}
-            onClick={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
-          >
-            {t(`pattern.${pattern}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={patterns}
+        value={profile.pattern}
+        cols={1}
+        label={(pattern) => t(`pattern.${pattern}`)}
+        onPick={(pattern) => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+      />
     );
   return (
     <div className="flex flex-col gap-3">
@@ -2834,19 +2795,13 @@ function Amount({
     >
       <div className="flex flex-col gap-1 text-caption text-dim">
         {t("food.meal")}
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t("food.meal")}>
-          {meals.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={chip}
-              aria-pressed={id === meal}
-              onClick={() => setMeal(id)}
-            >
-              {mealName(t, settings, id)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          options={meals}
+          value={meal}
+          name={t("food.meal")}
+          label={(id) => mealName(t, settings, id)}
+          onPick={setMeal}
+        />
       </div>
       {onDelete && (
         <div className="flex flex-col gap-1 text-caption text-dim">
@@ -2880,21 +2835,18 @@ function Amount({
           onChange={(event) => setText(event.target.value)}
         />
       </label>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t("food.quick")}>
-        {quickAmounts(food).map((amount) => (
-          <button
-            key={amount}
-            type="button"
-            className={chip}
-            aria-pressed={value !== undefined && fromUnit(units, d, value) === amount}
-            onClick={() => setText(unitInput(units, d, amount))}
-          >
-            {amount === food.serving
-              ? t("food.serving", { amount: unitText(language, units, d, amount) })
-              : unitText(language, units, d, amount)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={quickAmounts(food)}
+        value={value === undefined ? undefined : fromUnit(units, d, value)}
+        cols={Math.ceil(quickAmounts(food).length / 2)}
+        name={t("food.quick")}
+        label={(amount) =>
+          amount === food.serving
+            ? t("food.serving", { amount: unitText(language, units, d, amount) })
+            : unitText(language, units, d, amount)
+        }
+        onPick={(amount) => setText(unitInput(units, d, amount))}
+      />
       <p className="mt-3 text-number font-semibold tracking-[-0.02em] select-text">
         {unitNumber(language, units, "energy", n.kcal)}{" "}
         <span className="text-body font-normal tracking-normal text-dim">{units.energy}</span>
@@ -3178,11 +3130,6 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
     };
     if (!sameWeighIn(entry?.data, weighIn)) void store.put(weighIn, weightId(day));
   };
-  const toggle = (key: Key, pressed: boolean, onClick: () => void) => (
-    <button key={key} type="button" className={chip} aria-pressed={pressed} onClick={onClick}>
-      {t(key)}
-    </button>
-  );
   const latest = latestWeight(docs, day);
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -3207,17 +3154,24 @@ function WeighInForm({ docs, day, units }: { docs: Doc<Data>[]; day: string; uni
           onChange={(event) => change({ time: event.target.value })}
         />
       </label>
-      <div className="flex w-full flex-wrap gap-2">
-        {toggle("weight.fasted", form.fasted, () => change({ fasted: !form.fasted }))}
-      </div>
+      <button
+        type="button"
+        className="min-h-11 rounded-full bg-surface px-4 text-dim aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-white"
+        aria-pressed={form.fasted}
+        onClick={() => change({ fasted: !form.fasted })}
+      >
+        {t("weight.fasted")}
+      </button>
       <p className="w-full text-caption text-dim">{t("weight.flags")}</p>
-      <div className="flex w-full flex-wrap items-center gap-2">
-        <span className="mr-1 text-caption text-dim">{t("stomach.title")}</span>
-        {stomachs.map((s) =>
-          toggle(`stomach.${s}`, form.stomach === s, () =>
-            change({ stomach: form.stomach === s ? undefined : s }),
-          ),
-        )}
+      <div className="flex w-full flex-col gap-1 text-caption text-dim">
+        {t("stomach.title")}
+        <Segmented
+          options={stomachs}
+          value={form.stomach}
+          name={t("stomach.title")}
+          label={(s) => t(`stomach.${s}`)}
+          onPick={(s) => change({ stomach: form.stomach === s ? undefined : s })}
+        />
       </div>
       {entry && (
         <button
@@ -3416,18 +3370,28 @@ function Segmented<T>({
   value,
   label,
   onPick,
+  cols = Math.min(options.length, 4),
+  name,
 }: {
   options: readonly T[];
   value: T | undefined;
   label: (option: T) => string;
   onPick: (option: T) => void;
+  cols?: number;
+  name?: string;
 }) {
   return (
-    <div className="flex rounded-full bg-surface p-1">
+    <div
+      role="group"
+      aria-label={name}
+      className={`grid bg-surface p-1 text-body text-ink ${cols < options.length ? "rounded-3xl" : "rounded-full"}`}
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+    >
       {options.map((option) => (
         <button
           key={label(option)}
-          className={`flex-1 rounded-full py-2 ${value === option ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
+          type="button"
+          className={`min-h-10 rounded-full px-2 py-2 ${cols === 1 ? "px-4 text-left" : ""} ${value === option ? "bg-bg font-semibold shadow-sm" : "text-dim"}`}
           aria-pressed={value === option}
           onClick={() => onPick(option)}
         >

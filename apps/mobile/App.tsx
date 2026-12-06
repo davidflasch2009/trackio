@@ -1380,16 +1380,27 @@ function Segmented<T>({
   label,
   onPick,
   c,
+  cols = Math.min(options.length, 4),
+  name,
 }: {
   options: readonly T[];
   value: T | undefined;
   label: (option: T) => string;
   onPick: (option: T) => void;
   c: Palette;
+  cols?: number;
+  name?: string;
 }) {
   return (
     <View
-      style={{ flexDirection: "row", borderRadius: 999, backgroundColor: c.surface, padding: 4 }}
+      accessibilityLabel={name}
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        borderRadius: cols < options.length ? 24 : 999,
+        backgroundColor: c.surface,
+        padding: 4,
+      }}
     >
       {options.map((option) => (
         <Tap
@@ -1398,8 +1409,11 @@ function Segmented<T>({
           accessibilityState={{ selected: value === option }}
           onPress={() => onPick(option)}
           style={{
-            flex: 1,
-            alignItems: "center",
+            width: `${100 / cols}%`,
+            minHeight: 40,
+            justifyContent: "center",
+            alignItems: cols === 1 ? "flex-start" : "center",
+            paddingHorizontal: cols === 1 ? 16 : 8,
             paddingVertical: 8,
             borderRadius: 999,
             backgroundColor: value === option ? c.bg : undefined,
@@ -1800,9 +1814,6 @@ function Water({
   );
 }
 
-const ratingGrid = { flexDirection: "row", flexWrap: "wrap", gap: 4 } as const;
-const rating = { flexBasis: "18%", flexGrow: 1, height: 44 } as const;
-
 const Chip = ({
   label,
   pressed,
@@ -1822,11 +1833,13 @@ const Chip = ({
       minHeight: 44,
       justifyContent: "center",
       borderRadius: 999,
-      paddingHorizontal: 12,
-      backgroundColor: pressed ? c.ink : c.surface,
+      paddingHorizontal: 16,
+      backgroundColor: pressed ? c.accent : c.surface,
     }}
   >
-    <Text style={[font("caption"), { color: pressed ? c.bg : c.dim }]}>{label}</Text>
+    <Text style={[font("body"), pressed ? { color: "#fff", fontWeight: "600" } : { color: c.dim }]}>
+      {label}
+    </Text>
   </Tap>
 );
 
@@ -1847,32 +1860,15 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
         style={[fieldStyle(c), { width: 128, color: at ? c.ink : colors.danger }]}
       />
       <Text style={caption}>{t("bowel.bristol")}</Text>
-      <View style={{ gap: 4 }}>
-        {bristols.map((b) => (
-          <Tap
-            key={b}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: bristol === b }}
-            onPress={() => setBristol(b)}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              minHeight: 44,
-              paddingHorizontal: 12,
-              borderRadius: 12,
-              backgroundColor: bristol === b ? c.ink : c.surface,
-            }}
-          >
-            <Text style={[font("body"), { width: 16, color: bristol === b ? c.bg : c.dim }]}>
-              {b}
-            </Text>
-            <Text style={[font("caption"), { flex: 1, color: bristol === b ? c.bg : c.dim }]}>
-              {t(`bowel.bristol${b}`)}
-            </Text>
-          </Tap>
-        ))}
-      </View>
+      <Segmented
+        options={bristols}
+        value={bristol}
+        cols={1}
+        name={t("bowel.bristol")}
+        label={(b) => `${b}  ${t(`bowel.bristol${b}`)}`}
+        onPick={setBristol}
+        c={c}
+      />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button
           label={t(editing ? "food.save" : "bowel.log")}
@@ -1948,12 +1944,6 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
     <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
   );
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
-  const chip = (selected: boolean) => ({
-    backgroundColor: selected ? c.ink : c.surface,
-    borderRadius: 999,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  });
   return (
     <View style={{ gap: 12 }}>
       <Text style={[font("body"), { color: c.dim }]}>{t("health.sleep")}</Text>
@@ -1991,18 +1981,15 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
         />
       </View>
       <Text style={[font("caption"), { color: c.dim }]}>{t("health.rested")}</Text>
-      <View style={ratingGrid}>
-        {ratings.map((n) => (
-          <Tap
-            key={n}
-            accessibilityState={{ selected: health.rested === n }}
-            onPress={() => put({ rested: health.rested === n ? undefined : n })}
-            style={[chip(health.rested === n), rating]}
-          >
-            <Text style={[font("body"), { color: health.rested === n ? c.bg : c.dim }]}>{n}</Text>
-          </Tap>
-        ))}
-      </View>
+      <Segmented
+        options={ratings}
+        value={health.rested}
+        cols={5}
+        name={t("health.rested")}
+        label={String}
+        onPick={(n) => put({ rested: health.rested === n ? undefined : n })}
+        c={c}
+      />
       <View style={[grid, { marginTop: 20 }]}>
         <NumberField
           label={t("health.steps")}
@@ -2013,21 +2000,14 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
         />
       </View>
       {heading(t("health.status"))}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {statuses.map((s) => (
-          <Tap
-            key={s}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: health.status === s }}
-            onPress={() => put({ status: health.status === s ? undefined : s })}
-            style={[chip(health.status === s), { paddingHorizontal: 12, paddingVertical: 6 }]}
-          >
-            <Text style={[font("caption"), { color: health.status === s ? c.bg : c.dim }]}>
-              {t(`health.${s}`)}
-            </Text>
-          </Tap>
-        ))}
-      </View>
+      <Segmented
+        options={statuses}
+        value={health.status}
+        cols={2}
+        label={(s) => t(`health.${s}`)}
+        onPick={(s) => put({ status: health.status === s ? undefined : s })}
+        c={c}
+      />
       <TextField
         label={t("health.symptoms")}
         value={health.symptoms}
@@ -2517,7 +2497,6 @@ function SupplementForm({
   };
   const active = periodOn(s, day);
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
-  const chips = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
   const caption = [font("caption"), { color: c.dim }];
   return (
     <View style={{ gap: 12 }}>
@@ -2545,29 +2524,22 @@ function SupplementForm({
         />
       </View>
       <Text style={caption}>{t("supp.timing")}</Text>
-      <View style={chips}>
-        {timings.map((timing) => (
-          <Chip
-            key={timing}
-            label={t(`supp.${timing}`)}
-            pressed={s.timing === timing}
-            c={c}
-            onPress={() => put({ timing })}
-          />
-        ))}
-      </View>
+      <Segmented
+        options={timings}
+        value={s.timing}
+        cols={1}
+        label={(timing) => t(`supp.${timing}`)}
+        onPick={(timing) => put({ timing })}
+        c={c}
+      />
       <Text style={caption}>{t("supp.every")}</Text>
-      <View style={chips}>
-        {intervals.map((every) => (
-          <Chip
-            key={every}
-            label={t(`supp.every${every}`)}
-            pressed={s.every === every}
-            c={c}
-            onPress={() => put({ every })}
-          />
-        ))}
-      </View>
+      <Segmented
+        options={intervals}
+        value={s.every}
+        label={(every) => t(`supp.every${every}`)}
+        onPick={(every) => put({ every })}
+        c={c}
+      />
       <View style={grid}>
         <NumberField
           label={t("supp.stock")}
@@ -2700,32 +2672,19 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
       {scales.map((scale) => (
         <View key={scale} style={{ gap: 6 }}>
           <Text style={[font("body"), { color: c.ink }]}>{t(`scale.${scale}`)}</Text>
-          <View style={ratingGrid}>
-            {ratings.map((n) => {
-              const on = checkin.scales[scale] === n;
-              return (
-                <Tap
-                  key={n}
-                  accessibilityLabel={`${t(`scale.${scale}`)} ${n}`}
-                  accessibilityState={{ selected: on }}
-                  onPress={() =>
-                    put({ scales: { ...checkin.scales, [scale]: on ? undefined : n } })
-                  }
-                  style={[
-                    rating,
-                    {
-                      borderRadius: 999,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: on ? c.ink : c.surface,
-                    },
-                  ]}
-                >
-                  <Text style={[font("caption"), { color: on ? c.bg : c.dim }]}>{n}</Text>
-                </Tap>
-              );
-            })}
-          </View>
+          <Segmented
+            options={ratings}
+            value={checkin.scales[scale]}
+            cols={5}
+            name={t(`scale.${scale}`)}
+            label={String}
+            onPick={(n) =>
+              put({
+                scales: { ...checkin.scales, [scale]: checkin.scales[scale] === n ? undefined : n },
+              })
+            }
+            c={c}
+          />
         </View>
       ))}
       <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("checkin.ahead")}</Text>
@@ -2852,7 +2811,7 @@ function About({
           options={diets}
           value={profile.diet}
           label={(diet) => t(`diet.${diet}`)}
-          onPick={(diet) => put({ diet })}
+          onPick={(diet) => put({ diet: profile.diet === diet ? undefined : diet })}
           c={c}
         />
         {text("allergies")}
@@ -2861,17 +2820,14 @@ function About({
     );
   if (part === "eating")
     return (
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {patterns.map((pattern) => (
-          <Chip
-            key={pattern}
-            label={t(`pattern.${pattern}`)}
-            pressed={profile.pattern === pattern}
-            c={c}
-            onPress={() => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
-          />
-        ))}
-      </View>
+      <Segmented
+        options={patterns}
+        value={profile.pattern}
+        cols={1}
+        label={(pattern) => t(`pattern.${pattern}`)}
+        onPick={(pattern) => put({ pattern: profile.pattern === pattern ? undefined : pattern })}
+        c={c}
+      />
     );
   return (
     <View style={{ gap: 12 }}>
@@ -3580,21 +3536,17 @@ function Amount({
   const n = nutrientsOf(food, fromUnit(units, d, value ?? 0));
   const submit = () => value && onSave(fromUnit(units, d, value), meal, day);
   const label = t("food.amount", { unit: units[d] });
-  const row = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
   return (
     <View style={{ gap: 12 }}>
       <Text style={[font("caption"), { color: c.dim }]}>{t("food.meal")}</Text>
-      <View accessibilityLabel={t("food.meal")} style={row}>
-        {meals.map((id) => (
-          <Chip
-            key={id}
-            label={mealName(t, settings, id)}
-            pressed={id === meal}
-            c={c}
-            onPress={() => setMeal(id)}
-          />
-        ))}
-      </View>
+      <Segmented
+        options={meals}
+        value={meal}
+        name={t("food.meal")}
+        label={(id) => mealName(t, settings, id)}
+        onPick={setMeal}
+        c={c}
+      />
       {onDelete && (
         <>
           <Text style={[font("caption"), { color: c.dim }]}>{t("food.day")}</Text>
@@ -3632,21 +3584,19 @@ function Amount({
         onSubmitEditing={submit}
         style={[fieldStyle(c), font("title"), { fontWeight: "600" }]}
       />
-      <View accessibilityLabel={t("food.quick")} style={row}>
-        {quickAmounts(food).map((amount) => (
-          <Chip
-            key={amount}
-            label={
-              amount === food.serving
-                ? t("food.serving", { amount: unitText(language, units, d, amount) })
-                : unitText(language, units, d, amount)
-            }
-            pressed={value !== undefined && fromUnit(units, d, value) === amount}
-            c={c}
-            onPress={() => setText(unitInput(units, d, amount))}
-          />
-        ))}
-      </View>
+      <Segmented
+        options={quickAmounts(food)}
+        value={value === undefined ? undefined : fromUnit(units, d, value)}
+        cols={Math.ceil(quickAmounts(food).length / 2)}
+        name={t("food.quick")}
+        label={(amount) =>
+          amount === food.serving
+            ? t("food.serving", { amount: unitText(language, units, d, amount) })
+            : unitText(language, units, d, amount)
+        }
+        onPick={(amount) => setText(unitInput(units, d, amount))}
+        c={c}
+      />
       <Text style={[font("number"), { color: c.ink, fontWeight: "600", marginTop: 8 }]}>
         {unitNumber(language, units, "energy", n.kcal)}{" "}
         <Text style={[font("body"), { color: c.dim, fontWeight: "400" }]}>{units.energy}</Text>
@@ -3979,9 +3929,6 @@ function WeighInForm({
     };
     if (!sameWeighIn(entry?.data, weighIn)) void store.put(weighIn, weightId(day));
   };
-  const chip = (key: Key, pressed: boolean, onPress: () => void) => (
-    <Chip key={key} label={t(key)} pressed={pressed} c={c} onPress={onPress} />
-  );
   const latest = latestWeight(docs, day);
   const at = parseClock(form.time);
   const label = [font("caption"), { color: c.dim }];
@@ -4006,18 +3953,24 @@ function WeighInForm({
         onChangeText={(time) => change({ time })}
         style={[fieldStyle(c), { width: 128, color: at || !form.time ? c.ink : colors.danger }]}
       />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {chip("weight.fasted", form.fasted, () => change({ fasted: !form.fasted }))}
+      <View style={{ flexDirection: "row" }}>
+        <Chip
+          label={t("weight.fasted")}
+          pressed={form.fasted}
+          c={c}
+          onPress={() => change({ fasted: !form.fasted })}
+        />
       </View>
       <Text style={label}>{t("weight.flags")}</Text>
       <Text style={label}>{t("stomach.title")}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {stomachs.map((s) =>
-          chip(`stomach.${s}`, form.stomach === s, () =>
-            change({ stomach: form.stomach === s ? undefined : s }),
-          ),
-        )}
-      </View>
+      <Segmented
+        options={stomachs}
+        value={form.stomach}
+        name={t("stomach.title")}
+        label={(s) => t(`stomach.${s}`)}
+        onPick={(s) => change({ stomach: form.stomach === s ? undefined : s })}
+        c={c}
+      />
       {entry && (
         <View style={{ flexDirection: "row" }}>
           <Button
