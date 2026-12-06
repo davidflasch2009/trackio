@@ -5,7 +5,14 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorKey } from "@trackio/core/account";
-import { actionText, createCoach, messagesOf } from "@trackio/core/coach";
+import {
+  actionText,
+  createCoach,
+  firstSession,
+  messagesOf,
+  sessionsOf,
+  type Attachment,
+} from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -18,6 +25,7 @@ import {
   type GlassViewProps,
 } from "expo-glass-effect";
 import { shareAsync } from "expo-sharing";
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import {
   Animated,
   AppState,
@@ -812,6 +820,7 @@ function Day() {
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === "ios" ? "padding" : undefined}
+            keyboardVerticalOffset={-inset.bottom}
           >
             {coaching && ai ? (
               <Coach
@@ -820,7 +829,7 @@ function Day() {
                 settings={settings}
                 signedIn={signedIn}
                 top={inset.top + 24}
-                bottom={typing ? 8 : inset.bottom + 8}
+                bottom={Platform.OS === "ios" || !typing ? inset.bottom + 8 : 8}
                 c={c}
                 onProfile={() => setNav({ ...nav, tab: "settings" })}
               />
@@ -4650,6 +4659,106 @@ function WeighInForm({
 
 const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
 
+const coachIcons = {
+  plus: "M12 5v14M5 12h14",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM19 11a7 7 0 0 1-14 0M12 18v3",
+  stop: "M7 7h10v10H7Z",
+  send: "M12 19V5M5 12l7-7 7 7",
+  close: "M6 6l12 12M18 6 6 18",
+  camera:
+    "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+  photos:
+    "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 16l5-5 4 4 3-3 4 4M15.5 8.5h.01",
+  file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8ZM14 3v5h5",
+  session: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+  sessions: "M4 7h16M4 12h16M4 17h10",
+  compose: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z",
+  clip: "M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5",
+  chevron: "M9 6l6 6-6 6",
+  check: "M5 12l5 5L20 7",
+};
+
+const Card = ({ c, children }: { c: Palette; children: ReactNode }) => (
+  <View style={{ borderRadius: 16, paddingHorizontal: 16, backgroundColor: c.surface }}>
+    {children}
+  </View>
+);
+
+const Option = ({
+  icon,
+  label,
+  hint,
+  value,
+  badge,
+  checked,
+  first,
+  c,
+  onPress,
+}: {
+  icon?: string;
+  label: string;
+  hint?: string;
+  value?: string;
+  badge?: string;
+  checked?: boolean;
+  first?: boolean;
+  c: Palette;
+  onPress?: () => void;
+}) => (
+  <Tap
+    accessibilityRole="button"
+    accessibilityState={{ disabled: !onPress, selected: checked }}
+    disabled={!onPress}
+    onPress={onPress}
+    style={{
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 48,
+      paddingVertical: 12,
+      borderTopWidth: first ? 0 : 1,
+      borderColor: c.line,
+    }}
+  >
+    {icon && <Icon c={onPress ? c.ink : c.dim} d={icon} />}
+    <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={[font("body"), { color: onPress ? c.ink : c.dim, flexShrink: 1 }]}>
+          {label}
+        </Text>
+        {badge && (
+          <Text
+            style={[
+              font("caption"),
+              {
+                color: c.dim,
+                borderRadius: 999,
+                paddingHorizontal: 8,
+                backgroundColor: c.line,
+                overflow: "hidden",
+              },
+            ]}
+          >
+            {badge}
+          </Text>
+        )}
+      </View>
+      {hint && <Text style={[font("caption"), { color: c.dim }]}>{hint}</Text>}
+    </View>
+    {value && (
+      <Text numberOfLines={1} style={[font("body"), { color: c.dim, maxWidth: "45%" }]}>
+        {value}
+      </Text>
+    )}
+    {checked && <Icon c={c.accent} d={coachIcons.check} />}
+    {value !== undefined && <Icon c={c.dim} d={coachIcons.chevron} size={16} />}
+  </Tap>
+);
+
+const binary = (text: string) => text.includes("\uFFFD") || text.includes("\0");
+const joined = (text: string, heard: string) =>
+  [text.trim(), heard.trim()].filter(Boolean).join(" ");
+
 function Coach({
   coach,
   docs,
@@ -4671,18 +4780,101 @@ function Coach({
 }) {
   const state = useSyncExternalStore(coach.subscribe, coach.state);
   const list = useRef<ScrollViewInstance>(null);
+  const sessions = sessionsOf(docs);
+  const [picked, setPicked] = useState<string>();
+  const session = picked ?? sessions[0]?.id ?? firstSession;
+  const named = sessions.find(({ id }) => id === session)?.title || t("coach.newSession");
   const [text, setText] = useState("");
-  const messages = messagesOf(docs);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [sheet, setSheet] = useState<"add" | "model" | "sessions" | "session">();
+  const [notice, setNotice] = useState<"coach.fileUnreadable" | "coach.dictationFailed">();
+  const [heard, setHeard] = useState<string>();
+  const [level, setLevel] = useState(-2);
+  const messages = messagesOf(docs, session);
   const ask = (question: string) => {
     setText("");
-    void coach.ask(question);
+    setFiles([]);
+    void coach.ask(question, session, files);
   };
   const body = [font("body"), { color: c.ink }];
+  const canSend = !state.pending && (!!text.trim() || files.length > 0);
+
+  useSpeechRecognitionEvent("result", ({ results, isFinal }) => {
+    const said = results[0]?.transcript ?? "";
+    if (!isFinal) return setHeard(said);
+    setText((before) => joined(before, said));
+    setHeard("");
+  });
+  useSpeechRecognitionEvent("volumechange", ({ value }) => setLevel(value));
+  useSpeechRecognitionEvent("end", () => setHeard(undefined));
+  useSpeechRecognitionEvent("error", ({ error }) => {
+    if (error !== "aborted" && error !== "no-speech") setNotice("coach.dictationFailed");
+    setHeard(undefined);
+  });
+  const dictate = async () => {
+    const { granted } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (!granted) return setNotice("coach.dictationFailed");
+    setNotice(undefined);
+    setHeard("");
+    ExpoSpeechRecognitionModule.start({
+      lang: language === "de" ? "de-DE" : "en-US",
+      interimResults: true,
+      continuous: true,
+      volumeChangeEventOptions: { enabled: true, intervalMillis: 120 },
+    });
+  };
+  const addFiles = async () => {
+    const result = await getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+    if (result.canceled) return;
+    const read = await Promise.all(
+      result.assets.map(async ({ uri, name }) => ({
+        name,
+        text: (await new File(uri).text().catch(() => "")).slice(0, 20_000),
+      })),
+    );
+    const readable = read.filter((file) => file.text.trim() && !binary(file.text));
+    setNotice(readable.length < read.length ? "coach.fileUnreadable" : undefined);
+    setFiles((before) => [
+      ...before.filter((file) => !readable.some(({ name }) => name === file.name)),
+      ...readable,
+    ]);
+    setSheet(undefined);
+  };
 
   const heading = (
-    <Text style={[font("number"), { color: c.ink, fontWeight: "700", letterSpacing: -0.9 }]}>
-      {t("tab.coach")}
-    </Text>
+    <View style={{ gap: 4 }}>
+      <Text style={[font("number"), { color: c.ink, fontWeight: "700", letterSpacing: -0.9 }]}>
+        {t("tab.coach")}
+      </Text>
+      {signedIn && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Tap
+            accessibilityLabel={`${t("coach.session")}: ${named}`}
+            onPress={() => setSheet("session")}
+            style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 }}
+          >
+            <Text numberOfLines={1} style={[font("title"), { color: c.dim, flexShrink: 1 }]}>
+              {named}
+            </Text>
+            <Icon c={c.dim} d={coachIcons.chevron} size={16} />
+          </Tap>
+          <Round label={t("coach.sessions")} c={c} onPress={() => setSheet("sessions")}>
+            <Icon c={c.ink} d={coachIcons.sessions} />
+          </Round>
+          <Round
+            label={t("coach.newSession")}
+            c={c}
+            onPress={() => {
+              setPicked(newId());
+              setText("");
+              setFiles([]);
+            }}
+          >
+            <Icon c={c.ink} d={coachIcons.compose} />
+          </Round>
+        </View>
+      )}
+    </View>
   );
   if (!signedIn)
     return (
@@ -4699,6 +4891,7 @@ function Coach({
       <ScrollView
         ref={list}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
         onContentSizeChange={() => list.current?.scrollToEnd()}
         onLayout={() => list.current?.scrollToEnd()}
         contentContainerStyle={{
@@ -4727,23 +4920,42 @@ function Coach({
         )}
         {messages.map(({ id, data }) =>
           data.role === "user" ? (
-            <Text
-              key={id}
-              selectable
-              style={[
-                body,
-                {
-                  alignSelf: "flex-end",
-                  maxWidth: "85%",
-                  borderRadius: 16,
-                  paddingHorizontal: 16,
-                  paddingVertical: 8,
-                  backgroundColor: c.surface,
-                },
-              ]}
-            >
-              {data.text}
-            </Text>
+            <View key={id} style={{ alignSelf: "flex-end", maxWidth: "85%", gap: 4 }}>
+              {!!data.text && (
+                <Text
+                  selectable
+                  style={[
+                    body,
+                    {
+                      alignSelf: "flex-end",
+                      borderRadius: 16,
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                      backgroundColor: c.surface,
+                      overflow: "hidden",
+                    },
+                  ]}
+                >
+                  {data.text}
+                </Text>
+              )}
+              {data.files?.map((file) => (
+                <View
+                  key={file.name}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    alignSelf: "flex-end",
+                  }}
+                >
+                  <Icon c={c.dim} d={coachIcons.clip} size={16} />
+                  <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                    {file.name}
+                  </Text>
+                </View>
+              ))}
+            </View>
           ) : (
             <View key={id} style={{ gap: 8, alignItems: "flex-start" }}>
               {!!data.text && (
@@ -4757,7 +4969,7 @@ function Coach({
                     key={JSON.stringify(action)}
                     style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
                   >
-                    <Icon c={c.dim} d="M5 12l5 5L20 7" size={16} />
+                    <Icon c={c.dim} d={coachIcons.check} size={16} />
                     <Text style={[font("body"), { color: c.dim, flexShrink: 1 }]}>
                       {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
                       {actionText(action, settings, language)}
@@ -4801,53 +5013,297 @@ function Coach({
               label={t("coach.retry")}
               kind="secondary"
               c={c}
-              onPress={() => void coach.retry()}
+              onPress={() => void coach.retry(session)}
             />
           </View>
         )}
-        {messages.length > 0 && (
-          <Tap onPress={() => void coach.clear()} style={{ alignSelf: "flex-start" }}>
-            <Text style={[font("body"), { color: c.dim }]}>{t("coach.clear")}</Text>
+      </ScrollView>
+      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom, gap: 8 }}>
+        {notice && (
+          <Tap onPress={() => setNotice(undefined)}>
+            <Text style={[font("caption"), { color: c.dim, textAlign: "center" }]}>
+              {t(notice)}
+            </Text>
           </Tap>
         )}
-      </ScrollView>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 16,
-          paddingTop: 8,
-          paddingBottom: bottom,
-        }}
-      >
-        <TextInput
-          accessibilityLabel={t("coach.placeholder")}
-          placeholder={t("coach.placeholder")}
-          placeholderTextColor={c.dim}
-          value={text}
-          onChangeText={setText}
-          onSubmitEditing={() => ask(text)}
-          returnKeyType="send"
-          style={[fieldStyle(c), { flex: 1 }]}
-        />
-        <Tap
-          accessibilityLabel={t("coach.send")}
-          disabled={state.pending || !text.trim()}
-          onPress={() => ask(text)}
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 24,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: c.ink,
-            opacity: state.pending || !text.trim() ? 0.5 : 1,
-          }}
-        >
-          <Icon c={c.bg} d="M12 19V5M5 12l7-7 7 7" />
-        </Tap>
+        <Glass c={c} style={{ borderRadius: 24, padding: 12, gap: 8 }}>
+          {files.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {files.map((file, i) => (
+                <View
+                  key={file.name}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    borderRadius: 12,
+                    paddingLeft: 10,
+                    backgroundColor: c.surface,
+                  }}
+                >
+                  <Icon c={c.dim} d={coachIcons.file} size={16} />
+                  <Text
+                    numberOfLines={1}
+                    style={[font("caption"), { color: c.ink, maxWidth: 160 }]}
+                  >
+                    {file.name}
+                  </Text>
+                  <Tap
+                    accessibilityLabel={t("coach.removeFile", { name: file.name })}
+                    onPress={() => setFiles(files.filter((_, j) => j !== i))}
+                    style={{ padding: 8 }}
+                  >
+                    <Icon c={c.dim} d={coachIcons.close} size={14} />
+                  </Tap>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+          <TextInput
+            accessibilityLabel={t("coach.placeholder")}
+            placeholder={t("coach.placeholder")}
+            placeholderTextColor={c.dim}
+            multiline
+            editable={heard === undefined}
+            value={heard === undefined ? text : joined(text, heard)}
+            onChangeText={setText}
+            style={[
+              font("body"),
+              { color: c.ink, maxHeight: 144, paddingHorizontal: 4, paddingTop: 4 },
+            ]}
+          />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {heard === undefined ? (
+              <>
+                <Tap
+                  accessibilityLabel={t("coach.add")}
+                  onPress={() => setSheet("add")}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    borderWidth: 1,
+                    borderColor: c.line,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon c={c.ink} d={coachIcons.plus} />
+                </Tap>
+                <Tap
+                  accessibilityLabel={`${t("coach.model")}: ${t("coach.modelTrackio")}`}
+                  onPress={() => setSheet("model")}
+                  style={{
+                    height: 36,
+                    justifyContent: "center",
+                    borderRadius: 18,
+                    paddingHorizontal: 12,
+                    backgroundColor: c.surface,
+                  }}
+                >
+                  <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                    {t("coach.modelTrackio")}
+                  </Text>
+                </Tap>
+                <View style={{ flex: 1 }} />
+                <Tap
+                  accessibilityLabel={t("coach.dictate")}
+                  onPress={() => void dictate()}
+                  style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icon c={c.ink} d={coachIcons.mic} />
+                </Tap>
+              </>
+            ) : (
+              <>
+                <Tap
+                  accessibilityLabel={t("coach.cancelDictation")}
+                  onPress={() => ExpoSpeechRecognitionModule.abort()}
+                  style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icon c={c.ink} d={coachIcons.close} />
+                </Tap>
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 3 }}
+                >
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <View
+                      key={i}
+                      style={{
+                        width: 3,
+                        height: 3 + Math.max(0, level + 2) * 1.6 * Math.abs(Math.sin(i * 1.7)),
+                        borderRadius: 2,
+                        backgroundColor: c.dim,
+                      }}
+                    />
+                  ))}
+                </View>
+                <Tap
+                  accessibilityLabel={t("coach.stopDictation")}
+                  onPress={() => ExpoSpeechRecognitionModule.stop()}
+                  style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icon c={c.ink} d={coachIcons.stop} size={16} />
+                </Tap>
+              </>
+            )}
+            <Tap
+              accessibilityLabel={t("coach.send")}
+              disabled={!canSend || heard !== undefined}
+              onPress={() => ask(text)}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: c.accent,
+                opacity: canSend && heard === undefined ? 1 : 0.4,
+              }}
+            >
+              <Icon c="#ffffff" d={coachIcons.send} />
+            </Tap>
+          </View>
+        </Glass>
       </View>
+      <Sheet
+        open={sheet === "add"}
+        title={t("coach.add")}
+        c={c}
+        onClose={() => setSheet(undefined)}
+      >
+        <View style={{ gap: 16 }}>
+          <Card c={c}>
+            <Option
+              first
+              icon={coachIcons.camera}
+              label={t("coach.camera")}
+              badge={t("coach.soon")}
+              c={c}
+            />
+            <Option
+              icon={coachIcons.photos}
+              label={t("coach.photos")}
+              badge={t("coach.soon")}
+              c={c}
+            />
+            <Option
+              icon={coachIcons.file}
+              label={t("coach.files")}
+              c={c}
+              onPress={() => void addFiles()}
+            />
+          </Card>
+          <Card c={c}>
+            <Option
+              first
+              icon={coachIcons.session}
+              label={t("coach.session")}
+              value={named}
+              c={c}
+              onPress={() => setSheet("sessions")}
+            />
+          </Card>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("coach.imagesLater")}</Text>
+        </View>
+      </Sheet>
+      <Sheet
+        open={sheet === "model"}
+        title={t("coach.model")}
+        c={c}
+        onClose={() => setSheet(undefined)}
+      >
+        <Card c={c}>
+          <Option
+            first
+            label={t("coach.modelTrackio")}
+            hint={t("coach.modelTrackioHint")}
+            checked
+            c={c}
+            onPress={() => setSheet(undefined)}
+          />
+          <Option
+            label={t("coach.modelOwn")}
+            hint={t("coach.modelOwnHint")}
+            badge={t("coach.soon")}
+            c={c}
+          />
+        </Card>
+      </Sheet>
+      <Sheet
+        open={sheet === "sessions"}
+        title={t("coach.sessions")}
+        c={c}
+        onClose={() => setSheet(undefined)}
+      >
+        <View style={{ gap: 16 }}>
+          <Button
+            label={`+ ${t("coach.newSession")}`}
+            kind="secondary"
+            c={c}
+            onPress={() => {
+              setPicked(newId());
+              setSheet(undefined);
+            }}
+          />
+          {sessions.length > 0 && (
+            <Card c={c}>
+              {sessions.map(({ id, title, at }, i) => (
+                <Option
+                  key={id}
+                  first={i === 0}
+                  label={title || t("coach.newSession")}
+                  hint={at ? longDate(dayOf(new Date(at))) : undefined}
+                  checked={id === session}
+                  c={c}
+                  onPress={() => {
+                    setPicked(id);
+                    setSheet(undefined);
+                  }}
+                />
+              ))}
+            </Card>
+          )}
+        </View>
+      </Sheet>
+      <Sheet
+        open={sheet === "session"}
+        title={t("coach.session")}
+        c={c}
+        onClose={() => setSheet(undefined)}
+      >
+        <View style={{ gap: 16 }}>
+          <View style={{ gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("coach.sessionName")}</Text>
+            <TextInput
+              accessibilityLabel={t("coach.sessionName")}
+              key={session}
+              defaultValue={named}
+              selectTextOnFocus
+              onEndEditing={({ nativeEvent }) =>
+                nativeEvent.text.trim() && void coach.rename(session, nativeEvent.text.trim())
+              }
+              style={fieldStyle(c)}
+            />
+          </View>
+          <Button
+            label={t("coach.deleteSession")}
+            kind="remove"
+            c={c}
+            onPress={() => {
+              void coach.clear(session);
+              setPicked(undefined);
+              setSheet(undefined);
+            }}
+          />
+        </View>
+      </Sheet>
     </View>
   );
 }

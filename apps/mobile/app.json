@@ -29,8 +29,14 @@
         "expo-camera",
         {
           "cameraPermission": "Trackio scans barcodes to look up food.",
-          "microphonePermission": false,
-          "recordAudioAndroid": false
+          "microphonePermission": "Trackio listens while you dictate to the coach."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Trackio listens while you dictate to the coach.",
+          "speechRecognitionPermission": "Trackio turns what you say into text for the coach."
         }
       ]
     ]
