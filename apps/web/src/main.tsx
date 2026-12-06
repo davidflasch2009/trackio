@@ -91,9 +91,11 @@ import {
 } from "@trackio/core/blood";
 import {
   dueSupplements,
+  forms,
   fromSupplements,
   intakeId,
   intakesOf,
+  isForm,
   intervals,
   lowOn,
   pause,
@@ -1685,8 +1687,8 @@ function Supplements({
   today: string;
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
-  const stack = supplementsOf(docs);
   const due = dueSupplements(docs, day);
+  const rest = supplementsOf(docs).filter((doc) => due.every((d) => d.id !== doc.id));
   return (
     <>
       <h3 className="mb-2 text-dim">
@@ -1697,9 +1699,9 @@ function Supplements({
           {due.map(({ id, data, taken: done }) => {
             const left = stockLeft(data, intakesOf(docs, id));
             return (
-              <li key={id}>
+              <li key={id} className="flex items-center gap-1 border-b border-line">
                 <button
-                  className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                  className="-ml-2 grid size-11 shrink-0 place-items-center"
                   aria-pressed={!!done}
                   aria-label={t("supp.take", { name: data.name })}
                   onClick={() =>
@@ -1712,14 +1714,21 @@ function Supplements({
                   }
                 >
                   <span
-                    className={`grid size-7 shrink-0 place-items-center rounded-full ${done ? "bg-accent text-white" : "border-[1.5px] border-line"}`}
+                    className={`grid size-7 place-items-center rounded-full ${done ? "bg-accent text-white" : "border-[1.5px] border-line"}`}
                   >
                     {done && <Icon d="M5 12l5 5L20 7" size={16} />}
                   </span>
+                </button>
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
+                  onClick={() => onOpen(id)}
+                >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{data.name}</span>
                     <small className="truncate text-caption text-dim">
-                      {data.dose.toLocaleString(language)} {data.form} · {t(`supp.${data.timing}`)}
+                      {data.dose.toLocaleString(language)}{" "}
+                      {isForm(data.form) ? t(`supp.${data.form}`, { count: data.dose }) : data.form}{" "}
+                      · {t(`supp.${data.timing}`)}
                     </small>
                   </span>
                   {left !== undefined && (
@@ -1735,27 +1744,27 @@ function Supplements({
           })}
         </ul>
       ) : (
-        <p className="text-dim">{t("supp.none")}</p>
+        <p className="text-dim">{rest.length ? t("supp.none") : t("supp.empty")}</p>
       )}
-      <h3 className="mt-8 mb-2 text-dim">{t("supp.stack")}</h3>
-      {stack.length ? (
-        <ul>
-          {stack.map(({ id, data }) => (
-            <li key={id}>
-              <button
-                className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
-                onClick={() => onOpen(id)}
-              >
-                <span className="min-w-0 flex-1 truncate">{data.name}</span>
-                <span className="shrink-0 text-caption text-dim">
-                  {periodOn(data, day) ? t(`supp.every${data.every}`) : t("supp.paused")}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-dim">{t("supp.empty")}</p>
+      {rest.length > 0 && (
+        <>
+          <h3 className="mt-8 mb-2 text-dim">{t("supp.rest")}</h3>
+          <ul>
+            {rest.map(({ id, data }) => (
+              <li key={id}>
+                <button
+                  className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+                  onClick={() => onOpen(id)}
+                >
+                  <span className="min-w-0 flex-1 truncate">{data.name}</span>
+                  <span className="shrink-0 text-caption text-dim">
+                    {periodOn(data, day) ? t(`supp.every${data.every}`) : t("supp.paused")}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <button
         className={`mt-6 ${primary}`}
@@ -1764,7 +1773,7 @@ function Supplements({
             kind: "supplement",
             name: t("supp.new"),
             dose: 1,
-            form: "",
+            form: "capsule",
             timing: "any",
             every: 1,
             ingredients: [],
@@ -1809,28 +1818,28 @@ function SupplementForm({
   const active = periodOn(s, day);
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2">
-          <TextField
-            label={t("supp.name")}
-            value={s.name}
-            parse={(text) => text.trim()}
-            onChange={(name) => name && put({ name })}
-          />
-        </div>
+      <TextField
+        label={t("supp.name")}
+        value={s.name}
+        parse={(text) => text.trim()}
+        onChange={(name) => name && put({ name })}
+      />
+      <div className="mt-3 grid grid-cols-2 gap-3">
         <NumberField
           label={t("supp.dose")}
           units={units}
           value={s.dose}
           onChange={(dose) => dose && put({ dose })}
         />
-        <TextField
-          label={t("supp.form")}
-          value={s.form}
-          parse={(text) => text.trim()}
-          onChange={(form) => put({ form: form ?? "" })}
-        />
       </div>
+      <p className="mt-4 mb-2 text-caption text-dim">{t("supp.form")}</p>
+      <Segmented
+        options={forms}
+        value={isForm(s.form) ? s.form : undefined}
+        cols={3}
+        label={(form) => t(`supp.${form}`, { count: s.dose })}
+        onPick={(form) => put({ form })}
+      />
       <p className="mt-4 mb-2 text-caption text-dim">{t("supp.timing")}</p>
       <Segmented
         options={timings}

@@ -58,6 +58,8 @@ test("dueSupplements lists what is due on a day and what was taken although not 
   ]);
   expect(due("2026-12-03")).toEqual([["d3", true]]);
   expect(due("2026-11-25")).toEqual([]);
+  docs.push({ id: "zinc", updatedAt: 1, data: { ...d3, name: "Zinc", timing: "any" } });
+  expect(due("2026-12-03").map(([id]) => id)).toEqual(["zinc", "d3"]);
 });
 
 test("pause ends the active period on a day, resume starts a new one and keeps the old ones", () => {
