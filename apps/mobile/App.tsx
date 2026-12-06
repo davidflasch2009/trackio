@@ -4021,7 +4021,7 @@ function Amount({
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.75}
-                style={[dim, { flexShrink: 1 }]}
+                style={[dim, { flex: 1, marginRight: 4 }]}
               >
                 {t(key)}
               </Text>
