@@ -5927,6 +5927,8 @@ function Sheet({
   const [kept, setKept] = useState(children);
   if (open && kept !== children) setKept(children);
   const content = open ? children : kept;
+  const [measured, setMeasured] = useState(false);
+  if (!open && !presented && measured) setMeasured(false);
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
@@ -5989,11 +5991,11 @@ function Sheet({
         <UndoBar c={c} />
       </Modal>
     );
-  if (!shown && !presented) return null;
+  if (!open && !presented) return null;
   const stepBack = back && onBack;
   return (
     <FormSheet
-      isOpen={shown}
+      isOpen={shown && measured}
       onWillAppear={appeared}
       onDidDisappear={gone}
       detents="fitToContents"
@@ -6001,6 +6003,7 @@ function Sheet({
       onNativeDismiss={onClose}
     >
       <View
+        onLayout={() => setMeasured(true)}
         style={{
           paddingHorizontal: 24,
           paddingTop: 24,
