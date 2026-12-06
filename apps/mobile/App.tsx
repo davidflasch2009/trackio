@@ -480,46 +480,25 @@ function Day() {
   const title = [font("day"), ink, { fontWeight: "700" as const, letterSpacing: -1.4 }];
   const header = (
     <View>
-      <Text style={[title, { marginRight: 56 }]}>{weekday(day)}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
-        <Tap
-          accessibilityLabel={`${date(day)}, ${t("day.calendar")}`}
-          onPress={() => setPanel("calendar")}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            marginRight: "auto",
-            minHeight: 44,
-          }}
-        >
-          <Text style={[font("title"), dim]}>{date(day)}</Text>
-          <Icon
-            c={c.dim}
-            d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
-          />
-        </Tap>
-        {day !== today && (
-          <Tap
-            onPress={() => setDay(today)}
-            style={{
-              height: 40,
-              justifyContent: "center",
-              paddingHorizontal: 16,
-              borderRadius: 20,
-              backgroundColor: c.surface,
-            }}
-          >
-            <Text style={[font("body"), ink, { fontWeight: "600" }]}>{t("day.today")}</Text>
-          </Tap>
-        )}
-        <Round label={t("day.previous")} c={c} onPress={() => setDay((d) => shiftDay(d, -1))}>
-          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
-        </Round>
-        <Round label={t("day.next")} c={c} onPress={() => setDay((d) => shiftDay(d, 1))}>
-          <Icon c={c.dim} d="M9 5l7 7-7 7" />
-        </Round>
-      </View>
+      <Text style={title}>{weekday(day)}</Text>
+      <Tap
+        accessibilityLabel={`${date(day)}, ${t("day.calendar")}`}
+        onPress={() => setPanel("calendar")}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          alignSelf: "flex-start",
+          gap: 8,
+          marginTop: 4,
+          minHeight: 44,
+        }}
+      >
+        <Text style={[font("title"), dim]}>{date(day)}</Text>
+        <Icon
+          c={c.dim}
+          d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+        />
+      </Tap>
       <View style={{ marginTop: 24 }}>
         <Text accessibilityRole="header" style={[font("body"), dim]}>
           {t("week.title", { energy: unitText(language, units, "energy", average) })}
@@ -560,7 +539,7 @@ function Day() {
 
   const screen = (id: string, inset: EdgeInsets) => {
     const page = {
-      paddingTop: inset.top + 24,
+      paddingTop: inset.top + 68,
       paddingBottom: inset.bottom + 32,
       paddingHorizontal: 16,
       gap: 32,
@@ -825,7 +804,7 @@ function Day() {
                 docs={docs}
                 settings={settings}
                 signedIn={signedIn}
-                top={inset.top + 24}
+                top={inset.top + 68}
                 bottom={typing ? 8 : inset.bottom + 8}
                 c={c}
                 onProfile={() => setPanel("settings")}
@@ -883,8 +862,44 @@ function Day() {
       )}
       <EdgeFade top={insets.top} c={c} />
       <View
-        style={{ position: "absolute", top: insets.top + 24 + (type.day[1] - 44) / 2, right: 16 }}
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          top: insets.top + 8,
+          left: 16,
+          right: 16,
+          flexDirection: "row",
+          justifyContent: "space-between",
+        }}
       >
+        {nav.tab === "diet" || nav.tab === "health" ? (
+          <Glass c={c} isInteractive style={{ flexDirection: "row", borderRadius: 22 }}>
+            <Tap
+              accessibilityLabel={t("day.previous")}
+              onPress={() => setDay((d) => shiftDay(d, -1))}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            >
+              <Icon c={c.ink} d="M15 5l-7 7 7 7" />
+            </Tap>
+            {day !== today && (
+              <Tap
+                onPress={() => setDay(today)}
+                style={{ height: 44, justifyContent: "center", paddingHorizontal: 4 }}
+              >
+                <Text style={[font("body"), ink, { fontWeight: "600" }]}>{t("day.today")}</Text>
+              </Tap>
+            )}
+            <Tap
+              accessibilityLabel={t("day.next")}
+              onPress={() => setDay((d) => shiftDay(d, 1))}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            >
+              <Icon c={c.ink} d="M9 5l7 7-7 7" />
+            </Tap>
+          </Glass>
+        ) : (
+          <View />
+        )}
         <Round label={t("settings.title")} c={c} onPress={() => setPanel("settings")}>
           <Icon c={c.ink} d={gearIcon} />
         </Round>
@@ -4095,7 +4110,7 @@ function Amount({
       <Text style={[dim, { marginTop: 24, marginBottom: 8 }]}>{t("food.day")}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
-          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+          <Icon c={c.ink} d="M15 5l-7 7 7 7" />
         </Round>
         <Text
           accessibilityLiveRegion="polite"
@@ -4104,7 +4119,7 @@ function Amount({
           {longDate(day)}
         </Text>
         <Round label={t("day.next")} c={c} onPress={() => setDay(shiftDay(day, 1))}>
-          <Icon c={c.dim} d="M9 5l7 7-7 7" />
+          <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
       </View>
       <Text
@@ -4679,12 +4694,7 @@ function Coach({
   const body = [font("body"), { color: c.ink }];
 
   const heading = (
-    <Text
-      style={[
-        font("day"),
-        { color: c.ink, fontWeight: "700", letterSpacing: -1.4, marginRight: 56 },
-      ]}
-    >
+    <Text style={[font("day"), { color: c.ink, fontWeight: "700", letterSpacing: -1.4 }]}>
       {t("tab.coach")}
     </Text>
   );
@@ -5359,7 +5369,7 @@ function Calendar({
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
         <Round label={t("month.previous")} c={c} onPress={() => setMonth(shiftMonth(month, -1))}>
-          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+          <Icon c={c.ink} d="M15 5l-7 7 7 7" />
         </Round>
         <Text
           style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
@@ -5367,7 +5377,7 @@ function Calendar({
           {monthName(month)}
         </Text>
         <Round label={t("month.next")} c={c} onPress={() => setMonth(shiftMonth(month, 1))}>
-          <Icon c={c.dim} d="M9 5l7 7-7 7" />
+          <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
