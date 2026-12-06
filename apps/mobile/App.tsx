@@ -1477,16 +1477,15 @@ function Day() {
           />
         )}
       </Sheet>
-      {onboarding && (
-        <Onboarding
-          docs={docs}
-          day={today}
-          units={units}
-          c={c}
-          onUnits={(next) => save({ units: next })}
-          onDone={() => setOnboarding(false)}
-        />
-      )}
+      <Onboarding
+        open={onboarding}
+        docs={docs}
+        day={today}
+        units={units}
+        c={c}
+        onUnits={(next) => save({ units: next })}
+        onDone={() => setOnboarding(false)}
+      />
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
@@ -3195,6 +3194,7 @@ function About({
 const steps = ["body", "aim", "diet", "eating", "health"] as const;
 
 function Onboarding({
+  open,
   docs,
   day,
   units,
@@ -3202,6 +3202,7 @@ function Onboarding({
   onUnits,
   onDone,
 }: {
+  open: boolean;
   docs: Doc<Data>[];
   day: string;
   units: Units;
@@ -3222,7 +3223,7 @@ function Onboarding({
   const last = step === steps.length - 1;
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
-    <Modal visible animationType="fade" onRequestClose={finish} {...edgeToEdge}>
+    <Modal visible={open} animationType="fade" onRequestClose={finish} {...edgeToEdge}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
