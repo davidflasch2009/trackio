@@ -4536,6 +4536,8 @@ function Sheet({
       <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
         <View style={{ flex: 1, backgroundColor: c.bg }}>
           <ScrollView
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={{
               paddingTop: insets.top + 68,
               paddingHorizontal: 16,
