@@ -343,6 +343,9 @@ function App() {
     root.style.setProperty("--accent", settings.accent);
     root.style.setProperty("--accent-soft", mix(settings.accent, palettes[scheme].bg, 0.45));
     root.style.setProperty("color-scheme", scheme);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", palettes[scheme].bg);
   }, [scheme, settings.accent]);
 
   useEffect(() => {
