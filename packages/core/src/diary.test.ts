@@ -16,6 +16,8 @@ import {
   parseFood,
   pickDay,
   recentFoods,
+  frequentFoods,
+  usualGrams,
   shiftDay,
   shiftMonth,
   timeline,
@@ -190,6 +192,19 @@ test("onDay picks one kind of entry on one day; lastWaterMl is the latest drink;
     fiber: 5,
   });
   expect(total([])).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
+});
+
+test("frequentFoods puts the most logged food first; usualGrams is the amount logged last", () => {
+  expect(frequentFoods(docs)).toEqual([oats, milk]);
+  const more = [
+    ...docs,
+    doc("m1", 7, { day: "2026-12-03", kind: "food", meal: "lunch", food: milk, grams: 300 }),
+    doc("m2", 8, { day: "2026-12-03", kind: "food", meal: "dinner", food: milk, grams: 150 }),
+  ];
+  expect(frequentFoods(more)).toEqual([milk, oats]);
+  expect(usualGrams(more, milk)).toBe(150);
+  expect(usualGrams(more, { ...oats, name: "OATS" })).toBe(80);
+  expect(usualGrams(more, { ...milk, name: "Rice" })).toBeUndefined();
 });
 
 test("recentFoods lists each logged food once, last logged first, filtered by name", () => {
