@@ -64,6 +64,8 @@ import {
   parseFood,
   shareFood,
   recentFoods,
+  frequentFoods,
+  usualGrams,
   shiftDay,
   shiftMonth,
   byTime,
@@ -160,6 +162,7 @@ import {
 } from "@trackio/core/checkin";
 import {
   barcodeOf,
+  foodKey,
   loadBls,
   offMinLength,
   searchBls,
@@ -323,6 +326,17 @@ const tabs = [
   ["workout", "M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"],
 ] as const;
 type Tab = (typeof tabs)[number][0];
+const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
+const servingExamples = [
+  "serving.vegetables",
+  "serving.fruit",
+  "serving.potatoes",
+  "serving.grains",
+  "serving.meat",
+  "serving.cheese",
+  "serving.nuts",
+  "serving.fat",
+] as const;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
@@ -415,7 +429,7 @@ function Day() {
     p.step === "list"
       ? nameOf(p.meal)
       : p.step === "add"
-        ? t("meal.add", { meal: nameOf(p.meal) })
+        ? nameOf(p.meal)
         : p.step === "new"
           ? t("food.new")
           : p.step === "recipe"
@@ -1108,6 +1122,7 @@ function Day() {
       <Sheet
         open={!!details}
         title={t("details.title")}
+        full
         back={weekday(day)}
         action={
           details && {
@@ -1225,6 +1240,7 @@ function Day() {
       <Sheet
         open={open?.step === "list"}
         title={open ? nameOf(open.meal) : ""}
+        full
         back={weekday(day)}
         action={
           open && {
@@ -1257,7 +1273,10 @@ function Day() {
       <Sheet
         open={!!open && open.step !== "list"}
         title={open ? titleOf(open) : ""}
-        {...(open?.back && { back: titleOf(open.back), onBack: () => setPanel(open.back ?? null) })}
+        full
+        fill={open?.step === "add" || open?.step === "amount"}
+        back={open?.back ? titleOf(open.back) : weekday(day)}
+        onBack={() => setPanel(open?.back ?? null)}
         c={c}
         onClose={close}
       >
@@ -1265,8 +1284,12 @@ function Day() {
           <AddFood
             docs={docs}
             units={units}
+            title={titleOf(open)}
+            meal={open.meal}
+            day={day}
             query={open.query ?? ""}
             c={c}
+            onDone={() => setPanel(open.back ?? null)}
             onPick={(food, query) =>
               setPanel({ meal: open.meal, step: "amount", food, back: { ...open, query } })
             }
@@ -1337,6 +1360,7 @@ function Day() {
           <Amount
             food={open.food}
             settings={settings}
+            title={titleOf(open)}
             meal={open.meal}
             day={open.entry?.data.day ?? day}
             grams={open.entry?.data.grams}
@@ -1347,7 +1371,7 @@ function Day() {
                 { kind: "food", ...entry?.data, day: on, meal, food, grams },
                 entry?.id,
               );
-              close();
+              setPanel(open.back ?? null);
             }}
             onEdit={
               signedIn && open.food.source?.startsWith("trackio:")
@@ -3365,19 +3389,27 @@ let blsRows: BlsRow[] | undefined;
 function AddFood({
   docs,
   units,
+  title,
+  meal,
+  day,
   query: initial,
   c,
   onPick,
   onNew,
   onRecipe,
+  onDone,
 }: {
   docs: Doc<Data>[];
   units: Units;
+  title: string;
+  meal: string;
+  day: string;
   query: string;
   c: Palette;
   onPick: (food: Food, query: string) => void;
   onNew: (name: string) => void;
   onRecipe: (name: string) => void;
+  onDone: () => void;
 }) {
   const [query, setQuery] = useState(initial);
   const [rows, setRows] = useState(blsRows);
@@ -3385,6 +3417,8 @@ function AddFood({
   const [picked, setPicked] = useState<{ source: string; failed?: true }>();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
+  const [list, setList] = useState<(typeof lists)[number]>("food.frequent");
+  const [added, setAdded] = useState<string[]>([]);
   const q = query.trim();
   useEffect(() => {
     if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
@@ -3412,44 +3446,81 @@ function AddFood({
     ...(offHits ?? []),
   ]);
   const rest = found.slice(recent.length);
-  const groups = [
-    ["food.recentTitle", found.slice(0, recent.length)],
-    ["food.recipesTitle", rest.filter((item) => item.source?.startsWith("recipe:"))],
-    ["food.resultsTitle", rest.filter((item) => !item.source?.startsWith("recipe:"))],
-  ] as const;
+  const sections: [Key | undefined, (Food | OffHit)[]][] = q
+    ? [
+        ["food.recentTitle", found.slice(0, recent.length)],
+        ["food.recipesTitle", rest.filter((item) => item.source?.startsWith("recipe:"))],
+        ["food.resultsTitle", rest.filter((item) => !item.source?.startsWith("recipe:"))],
+      ]
+    : [
+        [
+          undefined,
+          list === "food.frequent"
+            ? frequentFoods(docs)
+            : list === "food.recentTitle"
+              ? recentFoods(docs)
+              : recipeFoods(docs, ""),
+        ],
+      ];
   const pick = (item: Food | OffHit) => {
     if ("per100g" in item) return onPick(item, query);
     const failed = () => setPicked({ source: item.source, failed: true });
     setPicked({ source: item.source });
     offFood(item).then((food) => (food ? onPick(food, query) : failed()), failed);
   };
+  const usual = (food: Food) => usualGrams(docs, food) ?? food.serving ?? 100;
+  const quick = (food: Food) => {
+    void store.put({ kind: "food", day, meal, food, grams: usual(food) });
+    setAdded((keys) => [...keys, foodKey(food)]);
+  };
   const detail = (item: OffHit) =>
     picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
   const note = [font("caption"), { color: c.dim, marginTop: 16 }];
+  const canScan = !(permission?.granted === false && !permission.canAskAgain);
   return (
-    <>
-      <TextInput
-        autoFocus
-        accessibilityLabel={t("food.search")}
-        placeholder={t("food.search")}
-        placeholderTextColor={c.dim}
-        value={query}
-        onChangeText={setQuery}
-        style={fieldStyle(c)}
-      />
-      {permission?.granted === false && !permission.canAskAgain ? (
-        <Text style={note}>{t("food.cameraDenied")}</Text>
-      ) : (
-        <View style={{ marginTop: 12 }}>
-          <Button
-            label={t(scanning ? "close" : "food.scan")}
-            c={c}
+    <Page
+      title={title}
+      c={c}
+      footer={
+        <Prominent
+          label={added.length ? `${t("food.done")} (${added.length})` : t("food.done")}
+          c={c}
+          onPress={onDone}
+        />
+      }
+    >
+      <View
+        style={[
+          fieldStyle(c),
+          { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 0 },
+        ]}
+      >
+        <Icon c={c.dim} d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" size={18} />
+        <TextInput
+          accessibilityLabel={t("food.search")}
+          placeholder={t("food.search")}
+          placeholderTextColor={c.dim}
+          returnKeyType="search"
+          value={query}
+          onChangeText={setQuery}
+          style={{ flex: 1, fontSize: type.body[0], minHeight: 48, color: c.ink }}
+        />
+        {canScan && (
+          <Tap
+            accessibilityLabel={t(scanning ? "close" : "food.scan")}
             onPress={async () =>
               setScanning(!scanning && (permission?.granted || (await requestPermission()).granted))
             }
-          />
-        </View>
-      )}
+            style={{ padding: 8, marginRight: -8 }}
+          >
+            <Icon
+              c={scanning ? c.accent : c.ink}
+              d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"
+            />
+          </Tap>
+        )}
+      </View>
+      {!canScan && <Text style={note}>{t("food.cameraDenied")}</Text>}
       {scanning && (
         <CameraView
           barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"] }}
@@ -3460,56 +3531,104 @@ function AddFood({
           style={{ height: 240, marginTop: 12, borderRadius: 12, overflow: "hidden" }}
         />
       )}
+      {!q && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -16, marginTop: 16 }}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+        >
+          {lists.map((key) => (
+            <Chip
+              key={key}
+              label={t(key)}
+              pressed={key === list}
+              c={c}
+              onPress={() => setList(key)}
+            />
+          ))}
+        </ScrollView>
+      )}
       <View style={{ marginVertical: 16 }}>
-        {found.length
-          ? groups.map(
-              ([title, items]) =>
-                items.length > 0 && (
-                  <View key={title} style={{ marginTop: 8 }}>
-                    <Text style={[font("caption"), { color: c.dim }]}>{t(title)}</Text>
-                    {items.map((item) => (
+        {sections.map(
+          ([heading, items]) =>
+            items.length > 0 && (
+              <View key={heading ?? list} style={{ marginTop: 8 }}>
+                {heading && <Text style={[font("caption"), { color: c.dim }]}>{t(heading)}</Text>}
+                {items.map((item) => {
+                  const food = "per100g" in item ? item : undefined;
+                  const grams = food && usual(food);
+                  const done = food && added.includes(foodKey(food));
+                  return (
+                    <View
+                      key={item.source ?? item.name}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 12,
+                        borderBottomWidth: 1,
+                        borderColor: c.line,
+                      }}
+                    >
                       <Tap
-                        key={item.source ?? item.name}
                         onPress={() => pick(item)}
                         style={{
+                          flex: 1,
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 16,
+                          gap: 12,
                           paddingVertical: 12,
-                          borderBottomWidth: 1,
-                          borderColor: c.line,
                         }}
                       >
                         <View style={{ flex: 1 }}>
                           <Text numberOfLines={2} style={[font("body"), { color: c.ink }]}>
                             {item.name}
                           </Text>
-                          {"per100g" in item ? (
-                            <MacroSplit values={item.per100g} width={96} />
-                          ) : (
-                            <Text style={[font("caption"), { color: c.dim }]}>{detail(item)}</Text>
-                          )}
+                          <Text style={[font("caption"), { color: c.dim }]}>
+                            {"per100g" in item
+                              ? unitText(language, units, amountDimension(item), usual(item))
+                              : detail(item)}
+                          </Text>
                         </View>
-                        {"per100g" in item && (
-                          <View style={{ alignItems: "flex-end" }}>
-                            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
-                              {unitNumber(language, units, "energy", item.per100g.kcal)}
-                            </Text>
-                            <Text style={[font("caption"), { color: c.dim }]}>
-                              {units.energy} / {per100(item)}
-                            </Text>
-                          </View>
+                        {food && grams && (
+                          <Text style={[font("body"), { color: c.ink }]}>
+                            {unitText(language, units, "energy", nutrientsOf(food, grams).kcal)}
+                          </Text>
                         )}
                       </Tap>
-                    ))}
-                  </View>
-                ),
-            )
-          : !searching && (
-              <Text style={[font("body"), { color: c.dim, marginTop: 8 }]}>
-                {t(q ? "food.none" : "food.recent")}
-              </Text>
-            )}
+                      {food && grams && (
+                        <Tap
+                          accessibilityLabel={t(done ? "food.added" : "food.quickAdd", {
+                            food: food.name,
+                            amount: unitText(language, units, amountDimension(food), grams),
+                          })}
+                          onPress={() => quick(food)}
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 20,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor: done ? c.accent : c.surface,
+                          }}
+                        >
+                          <Icon
+                            c={done ? "#ffffff" : c.ink}
+                            d={done ? "M5 12l5 5L20 7" : "M12 5v14M5 12h14"}
+                          />
+                        </Tap>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            ),
+        )}
+        {sections.every(([, items]) => !items.length) && !searching && (
+          <Text style={[font("body"), { color: c.dim, marginTop: 8 }]}>
+            {t(q ? "food.none" : "food.recent")}
+          </Text>
+        )}
         {(searching || !offHits) && (
           <Text style={note}>{t(searching ? "food.offSearching" : "food.offFailed")}</Text>
         )}
@@ -3519,7 +3638,7 @@ function AddFood({
         <Button label={`+ ${t("recipe.new")}`} kind="secondary" c={c} onPress={() => onRecipe(q)} />
       </View>
       <Text style={note}>{t("food.sources")}</Text>
-    </>
+    </Page>
   );
 }
 
@@ -3795,6 +3914,7 @@ function NewFood({
 function Amount({
   food,
   settings,
+  title,
   meal: initialMeal,
   day: initialDay,
   grams,
@@ -3806,6 +3926,7 @@ function Amount({
 }: {
   food: Food;
   settings: Settings;
+  title: string;
   meal: string;
   day: string;
   grams: number | undefined;
@@ -3820,94 +3941,175 @@ function Amount({
   const [text, setText] = useState(unitInput(units, d, grams ?? food.serving ?? 100));
   const [meal, setMeal] = useState(initialMeal);
   const [day, setDay] = useState(initialDay);
+  const [examples, setExamples] = useState(false);
   const meals = [...new Set([...settings.meals.filter((m) => !m.removed).map((m) => m.id), meal])];
   const value = parseAmount(text);
   const n = nutrientsOf(food, fromUnit(units, d, value ?? 0));
   const submit = () => value && onSave(fromUnit(units, d, value), meal, day);
   const label = t("food.amount", { unit: units[d] });
+  const dim = [font("caption"), { color: c.dim }];
   return (
-    <View style={{ gap: 12 }}>
-      <Text style={[font("caption"), { color: c.dim }]}>{t("food.meal")}</Text>
-      <Segmented
-        options={meals}
-        value={meal}
-        cols={2}
-        name={t("food.meal")}
-        label={(id) => mealName(t, settings, id)}
-        onPick={setMeal}
-        c={c}
-      />
-      <>
-        <Text style={[font("caption"), { color: c.dim }]}>{t("food.day")}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
-            <Icon c={c.dim} d="M15 5l-7 7 7 7" />
-          </Round>
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[
-              font("body"),
-              { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-            ]}
-          >
-            {longDate(day)}
-          </Text>
-          <Round label={t("day.next")} c={c} onPress={() => setDay(shiftDay(day, 1))}>
-            <Icon c={c.dim} d="M9 5l7 7-7 7" />
-          </Round>
-        </View>
-      </>
-      <Text style={[font("caption"), { color: c.dim, marginTop: 12 }]}>{label}</Text>
-      <TextInput
-        autoFocus
-        accessibilityLabel={label}
-        keyboardType="decimal-pad"
-        value={text}
-        onChangeText={setText}
-        onSubmitEditing={submit}
-        style={[fieldStyle(c), font("title"), { fontWeight: "600" }]}
-      />
-      <Segmented
-        options={quickAmounts(food)}
-        value={value === undefined ? undefined : fromUnit(units, d, value)}
-        cols={2}
-        name={t("food.quick")}
-        label={(amount) =>
-          amount === food.serving
-            ? t("food.serving", { amount: unitText(language, units, d, amount) })
-            : unitText(language, units, d, amount)
-        }
-        onPick={(amount) => setText(unitInput(units, d, amount))}
-        c={c}
-      />
-      <Text style={[font("number"), { color: c.ink, fontWeight: "600", marginTop: 8 }]}>
-        {unitNumber(language, units, "energy", n.kcal)}{" "}
-        <Text style={[font("body"), { color: c.dim, fontWeight: "400" }]}>{units.energy}</Text>
-      </Text>
-      <MacroSplit values={n} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
-        {macros.map((m) => (
-          <View key={m} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[m] }} />
-            <Text style={[font("body"), { color: c.dim }]}>
-              {t(`macro.${m}`)} {Math.round(n[m]).toLocaleString(language)} g
+    <Page
+      title={title}
+      c={c}
+      footer={
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TextInput
+              accessibilityLabel={label}
+              keyboardType="decimal-pad"
+              value={text}
+              onChangeText={setText}
+              onSubmitEditing={submit}
+              selectTextOnFocus
+              style={[fieldStyle(c), { width: 96, fontSize: type.title[0], fontWeight: "600" }]}
+            />
+            <Text style={[font("body"), { color: c.dim }]}>{units[d]}</Text>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {quickAmounts(food).map((amount) => (
+                <Chip
+                  key={amount}
+                  label={
+                    amount === food.serving
+                      ? t("food.serving", { amount: unitText(language, units, d, amount) })
+                      : unitText(language, units, d, amount)
+                  }
+                  pressed={value !== undefined && fromUnit(units, d, value) === amount}
+                  c={c}
+                  onPress={() => setText(unitInput(units, d, amount))}
+                />
+              ))}
+            </ScrollView>
+          </View>
+          <Prominent label={t(onDelete ? "food.save" : "food.add")} c={c} onPress={submit} />
+        </>
+      }
+    >
+      <View style={{ flexDirection: "row", marginTop: -8 }}>
+        {(
+          [
+            ["nutrient.kcal", unitText(language, units, "energy", n.kcal), c.ink],
+            ["macro.carbs", `${Math.round(n.carbs).toLocaleString(language)} g`, colors.carbs],
+            [
+              "macro.protein",
+              `${Math.round(n.protein).toLocaleString(language)} g`,
+              colors.protein,
+            ],
+            ["macro.fat", `${Math.round(n.fat).toLocaleString(language)} g`, colors.fat],
+          ] as const
+        ).map(([key, shown, color]) => (
+          <View key={key} style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+              {shown}
             </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
+              <Text numberOfLines={1} style={dim}>
+                {t(key)}
+              </Text>
+            </View>
           </View>
         ))}
       </View>
-      <Details values={n} c={c} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
-        <Button
-          label={t(onDelete ? "food.save" : "food.add")}
-          c={c}
-          disabled={!value}
-          onPress={submit}
-        />
-        {onEdit && <Button label={t("food.editValues")} c={c} kind="secondary" onPress={onEdit} />}
-        {onRecipe && <Button label={t("recipe.edit")} c={c} kind="secondary" onPress={onRecipe} />}
-        {onDelete && <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />}
+      <Text style={[dim, { marginTop: 32, marginBottom: 8 }]}>{t("food.meal")}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+      >
+        {meals.map((id) => (
+          <Chip
+            key={id}
+            label={mealName(t, settings, id)}
+            pressed={id === meal}
+            c={c}
+            onPress={() => setMeal(id)}
+          />
+        ))}
+      </ScrollView>
+      <Text style={[dim, { marginTop: 24, marginBottom: 8 }]}>{t("food.day")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Round label={t("day.previous")} c={c} onPress={() => setDay(shiftDay(day, -1))}>
+          <Icon c={c.dim} d="M15 5l-7 7 7 7" />
+        </Round>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
+        >
+          {longDate(day)}
+        </Text>
+        <Round label={t("day.next")} c={c} onPress={() => setDay(shiftDay(day, 1))}>
+          <Icon c={c.dim} d="M9 5l7 7-7 7" />
+        </Round>
       </View>
-    </View>
+      <Text
+        accessibilityRole="header"
+        style={[
+          font("title"),
+          { color: c.ink, fontWeight: "600", marginTop: 40, marginBottom: 16 },
+        ]}
+      >
+        {t("details.facts")}
+      </Text>
+      <NutritionTable values={n} units={units} c={c} />
+      <View style={{ marginTop: 24 }}>
+        <Row c={c} onPress={() => setExamples(true)}>
+          <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{t("serving.title")}</Text>
+          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+        </Row>
+      </View>
+      {(onEdit || onRecipe || onDelete) && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 24 }}>
+          {onEdit && (
+            <Button label={t("food.editValues")} c={c} kind="secondary" onPress={onEdit} />
+          )}
+          {onRecipe && (
+            <Button label={t("recipe.edit")} c={c} kind="secondary" onPress={onRecipe} />
+          )}
+          {onDelete && <Button label={t("food.delete")} c={c} kind="remove" onPress={onDelete} />}
+        </View>
+      )}
+      <Modal
+        visible={examples}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setExamples(false)}
+      >
+        <Tap
+          accessibilityLabel={t("close")}
+          onPress={() => setExamples(false)}
+          style={{
+            flex: 1,
+            justifyContent: "flex-end",
+            padding: 8,
+            backgroundColor: "rgba(0,0,0,0.3)",
+          }}
+        >
+          <Glass c={c} solid={c.bg} style={{ borderRadius: 32, padding: 24, gap: 12 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+              <Text style={[font("heading"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
+                {t("serving.title")}
+              </Text>
+              <Round label={t("close")} c={c} onPress={() => setExamples(false)}>
+                <Icon c={c.ink} d="M6 6l12 12M18 6 6 18" />
+              </Round>
+            </View>
+            <Text style={[font("body"), { color: c.dim }]}>{t("serving.intro")}</Text>
+            {servingExamples.map((key) => (
+              <Text key={key} style={[font("body"), { color: c.ink }]}>
+                {t(key)}
+              </Text>
+            ))}
+          </Glass>
+        </Tap>
+      </Modal>
+    </Page>
   );
 }
 
@@ -3978,32 +4180,6 @@ function DayDetails({
       {main.map((n) => (
         <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={units} c={c} />
       ))}
-    </View>
-  );
-  const row = (label: string, value: string, strong: boolean) => (
-    <View
-      key={label}
-      style={{
-        flexDirection: "row",
-        justifyContent: "space-between",
-        gap: 12,
-        paddingVertical: 8,
-        paddingLeft: strong ? 0 : 16,
-        borderTopWidth: strong ? 1 : 0,
-        borderColor: c.line,
-      }}
-    >
-      <Text
-        style={[
-          font("body"),
-          { color: strong ? c.ink : c.dim, fontWeight: strong ? "600" : "400" },
-        ]}
-      >
-        {label}
-      </Text>
-      <Text style={[font("body"), { color: c.ink, fontWeight: strong ? "600" : "400" }]}>
-        {value}
-      </Text>
     </View>
   );
   return (
@@ -4077,19 +4253,53 @@ function DayDetails({
         ))}
       </View>
       {heading("details.facts")}
-      {row(t("nutrient.kcal"), unitText(language, units, "energy", eaten.kcal), true)}
-      {row(t("macro.protein"), nutrientText(language, "protein", eaten.protein), true)}
-      {nutrientGroups.map(([group, items]) => (
-        <View key={group}>
-          {group === "carbs" || group === "fat"
-            ? row(t(`macro.${group}`), nutrientText(language, group, eaten[group]), true)
-            : row(t(`details.${group}`), "", true)}
-          {items.map((n) => row(t(`nutrient.${n}`), nutrientText(language, n, eaten[n]), false))}
-        </View>
-      ))}
+      <NutritionTable values={eaten} units={units} c={c} />
       <Text style={[font("caption"), { color: c.dim, marginTop: 24 }]}>
         {t("nutrients.reference")}
       </Text>
+    </View>
+  );
+}
+
+function NutritionTable({ values, units, c }: { values: Nutrients; units: Units; c: Palette }) {
+  const row = (label: string, value: string, strong: boolean) => (
+    <View
+      key={label}
+      style={{
+        flexDirection: "row",
+        justifyContent: "space-between",
+        gap: 12,
+        paddingVertical: 8,
+        paddingLeft: strong ? 0 : 16,
+        borderTopWidth: strong ? 1 : 0,
+        borderColor: c.line,
+      }}
+    >
+      <Text
+        style={[
+          font("body"),
+          { color: strong ? c.ink : c.dim, fontWeight: strong ? "600" : "400" },
+        ]}
+      >
+        {label}
+      </Text>
+      <Text style={[font("body"), { color: c.ink, fontWeight: strong ? "600" : "400" }]}>
+        {value}
+      </Text>
+    </View>
+  );
+  return (
+    <View>
+      {row(t("nutrient.kcal"), unitText(language, units, "energy", values.kcal), true)}
+      {row(t("macro.protein"), nutrientText(language, "protein", values.protein), true)}
+      {nutrientGroups.map(([group, items]) => (
+        <View key={group}>
+          {group === "carbs" || group === "fat"
+            ? row(t(`macro.${group}`), nutrientText(language, group, values[group]), true)
+            : row(t(`details.${group}`), "", true)}
+          {items.map((n) => row(t(`nutrient.${n}`), nutrientText(language, n, values[n]), false))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -4173,45 +4383,6 @@ const MacroSplit = ({ values, width }: { values: Nutrients; width?: number }) =>
     </View>
   );
 };
-
-function Details({ values, c }: { values: Nutrients; c: Palette }) {
-  const [open, setOpen] = useState(false);
-  const known = extras.filter((n) => values[n] !== undefined);
-  if (!known.length) return null;
-  return (
-    <View>
-      <Tap
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 8 }}
-      >
-        <Text style={[font("body"), { color: c.dim }]}>{t("nutrients.all")}</Text>
-        <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
-          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-        </View>
-      </Tap>
-      {open &&
-        known.map((n) => (
-          <View
-            key={n}
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              paddingVertical: 8,
-              borderBottomWidth: 1,
-              borderColor: c.line,
-            }}
-          >
-            <Text style={[font("body"), { color: c.dim }]}>{t(`nutrient.${n}`)}</Text>
-            <Text style={[font("body"), { color: c.ink }]}>
-              {nutrientText(language, n, values[n])}
-            </Text>
-          </View>
-        ))}
-    </View>
-  );
-}
 
 function Weight({
   docs,
@@ -4922,11 +5093,62 @@ function UndoBar({ c, bottom }: { c: Palette; bottom?: number }) {
   );
 }
 
+function Page({
+  title,
+  footer,
+  c,
+  children,
+}: {
+  title: string;
+  footer?: ReactNode;
+  c: Palette;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{
+          paddingTop: insets.top + 68,
+          paddingHorizontal: 16,
+          paddingBottom: footer ? 24 : insets.bottom + 96,
+        }}
+      >
+        <Text
+          numberOfLines={2}
+          style={[font("number"), { color: c.ink, fontWeight: "700", marginBottom: 24 }]}
+        >
+          {title}
+        </Text>
+        {children}
+      </ScrollView>
+      {footer && (
+        <View
+          style={{
+            gap: 12,
+            paddingHorizontal: 16,
+            paddingTop: 12,
+            paddingBottom: insets.bottom + 8,
+            borderTopWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          {footer}
+        </View>
+      )}
+    </>
+  );
+}
+
 function Sheet({
   open,
   title,
   back,
   autosave,
+  full,
+  fill,
   action,
   c,
   onBack,
@@ -4937,6 +5159,8 @@ function Sheet({
   title: string;
   back?: string;
   autosave?: boolean;
+  full?: boolean;
+  fill?: boolean;
   action?: { label: string; onPress: () => void };
   c: Palette;
   onBack?: () => void;
@@ -4949,31 +5173,29 @@ function Sheet({
       {t("autosave")}
     </Text>
   );
-  if (back && !onBack)
+  if (full)
     return (
-      <Modal visible={open} animationType="slide" onRequestClose={onClose} {...edgeToEdge}>
-        <View style={{ flex: 1, backgroundColor: c.bg }}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            contentContainerStyle={{
-              paddingTop: insets.top + 68,
-              paddingHorizontal: 16,
-              paddingBottom: insets.bottom + 96,
-            }}
-          >
-            <Text
-              numberOfLines={2}
-              style={[font("number"), { color: c.ink, fontWeight: "700", marginBottom: 24 }]}
-            >
-              {title}
-            </Text>
-            {note}
-            {children}
-          </ScrollView>
+      <Modal
+        visible={open}
+        animationType="slide"
+        onRequestClose={onBack ?? onClose}
+        {...edgeToEdge}
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1, backgroundColor: c.bg }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          {fill ? (
+            children
+          ) : (
+            <Page title={title} c={c}>
+              {note}
+              {children}
+            </Page>
+          )}
           <EdgeFade top={insets.top} c={c} />
           <View style={{ position: "absolute", top: insets.top + 8, left: 16 }}>
-            <Round label={back} c={c} onPress={onClose}>
+            <Round label={back ?? t("close")} c={c} onPress={onBack ?? onClose}>
               <Icon c={c.ink} d="M15 5l-7 7 7 7" />
             </Round>
           </View>
@@ -4990,7 +5212,7 @@ function Sheet({
               <Prominent label={action.label} c={c} onPress={action.onPress} />
             </View>
           )}
-        </View>
+        </KeyboardAvoidingView>
         <UndoBar c={c} />
       </Modal>
     );
