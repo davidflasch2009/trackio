@@ -430,7 +430,7 @@ function App() {
           <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
           <div className="mt-1 flex items-center gap-2">
             <button
-              className="mr-auto flex min-w-0 items-center gap-2 text-title text-dim"
+              className="mr-auto flex min-h-11 min-w-0 items-center gap-2 text-title text-dim"
               aria-label={`${date(day)}, ${t("day.calendar")}`}
               onClick={() => setPanel("calendar")}
             >
@@ -506,13 +506,10 @@ function App() {
       <div className="pane narrow:contents wide:overflow-y-auto wide:bg-bg">
         <section className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:mt-16">
           {mealsOn(settings, foods).map((meal) => (
-            <div
-              key={meal}
-              className="flex items-center gap-2 border-b border-line py-3 wide:gap-3 wide:py-4"
-            >
+            <div key={meal} className="flex items-center gap-2 border-b border-line wide:gap-3">
               <h2 className="min-w-0 flex-1 text-title font-semibold wide:text-heading wide:tracking-[-0.015em]">
                 <button
-                  className="flex w-full items-center gap-2 rounded-xl text-left aria-[current]:text-accent"
+                  className="flex w-full items-center gap-2 rounded-xl py-3 text-left aria-[current]:text-accent wide:py-4"
                   aria-current={open?.step === "list" && open.meal === meal ? "true" : undefined}
                   onClick={() => setPanel({ meal, step: "list" })}
                 >
