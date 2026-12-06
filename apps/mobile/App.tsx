@@ -68,6 +68,11 @@ import {
   useSafeAreaInsets,
   type EdgeInsets,
 } from "react-native-safe-area-context";
+import {
+  KeyboardChatScrollView,
+  KeyboardProvider,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import { Tabs } from "react-native-screens";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
@@ -390,9 +395,11 @@ function useTyping() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <Day />
-    </SafeAreaProvider>
+    <KeyboardProvider enabled={Platform.OS === "ios"}>
+      <SafeAreaProvider>
+        <Day />
+      </SafeAreaProvider>
+    </KeyboardProvider>
   );
 }
 
@@ -829,11 +836,7 @@ function Day() {
           </ScrollView>
         )}
         {shown === "coach" && (
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            keyboardVerticalOffset={-inset.bottom}
-          >
+          <View style={{ flex: 1 }}>
             {coaching && ai ? (
               <Coach
                 coach={coaching}
@@ -841,7 +844,7 @@ function Day() {
                 settings={settings}
                 signedIn={signedIn}
                 top={inset.top + 24}
-                bottom={Platform.OS === "ios" || !typing ? inset.bottom + 8 : 8}
+                bottom={Platform.OS === "ios" || !typing ? inset.bottom : 0}
                 c={c}
                 onProfile={() => setNav({ ...nav, tab: "settings" })}
               />
@@ -851,7 +854,7 @@ function Day() {
                 <Text style={[font("body"), dim]}>{t("coach.down")}</Text>
               </View>
             )}
-          </KeyboardAvoidingView>
+          </View>
         )}
         {shown === "settings" && (
           <ScrollView
@@ -4900,8 +4903,9 @@ function Coach({
     );
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView
+      <KeyboardChatScrollView
         ref={list}
+        offset={bottom}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         onContentSizeChange={() => list.current?.scrollToEnd()}
@@ -5029,8 +5033,11 @@ function Coach({
             />
           </View>
         )}
-      </ScrollView>
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom, gap: 8 }}>
+      </KeyboardChatScrollView>
+      <KeyboardStickyView
+        offset={{ opened: bottom }}
+        style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom + 8, gap: 8 }}
+      >
         {notice && (
           <Tap onPress={() => setNotice(undefined)}>
             <Text style={[font("caption"), { color: c.dim, textAlign: "center" }]}>
@@ -5183,7 +5190,7 @@ function Coach({
             </Tap>
           </View>
         </Glass>
-      </View>
+      </KeyboardStickyView>
       <Sheet
         open={sheet === "add"}
         title={t("coach.add")}
