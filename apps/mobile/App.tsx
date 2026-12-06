@@ -5879,6 +5879,21 @@ function Page({
   );
 }
 
+let presentations = 0;
+const presentationWatchers = new Set<() => void>();
+const watchPresentations = (onChange: () => void) => {
+  presentationWatchers.add(onChange);
+  return () => void presentationWatchers.delete(onChange);
+};
+const changePresentations = (by: number) => {
+  presentations += by;
+  for (const onChange of presentationWatchers) onChange();
+};
+const holdPresentation = () => {
+  changePresentations(1);
+  return () => changePresentations(-1);
+};
+
 function Sheet({
   open,
   title,
@@ -5906,6 +5921,15 @@ function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const free = useSyncExternalStore(watchPresentations, () => presentations === 0);
+  const [presented, setPresented] = useState(false);
+  const shown = open && (presented || free);
+  useEffect(
+    () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
+    [presented],
+  );
+  const appeared = () => setPresented(true);
+  const gone = () => setPresented(false);
   const note = autosave && (
     <Text
       style={[
@@ -5920,7 +5944,9 @@ function Sheet({
   if (full)
     return (
       <Modal
-        visible={open}
+        visible={shown}
+        onShow={appeared}
+        onDismiss={gone}
         animationType="slide"
         onRequestClose={onBack ?? onClose}
         {...edgeToEdge}
@@ -5963,12 +5989,20 @@ function Sheet({
   const stepBack = back && onBack;
   return (
     <FormSheet
-      isOpen={open}
+      isOpen={shown}
+      onWillAppear={appeared}
+      onDidDisappear={gone}
       detents="fitToContents"
       prefersGrabberVisible
       onNativeDismiss={onClose}
     >
-      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: insets.bottom + 16 }}>
+      <View
+        style={{
+          paddingHorizontal: 24,
+          paddingTop: 24,
+          paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 16,
+        }}
+      >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
           <Round label={stepBack ? back : t("close")} c={c} onPress={stepBack ? onBack : onClose}>
             <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
