@@ -89,9 +89,10 @@ export const pickDay = (
 };
 
 export const parseClock = (text: string) => {
-  const match = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim());
-  const [hours, minutes] = [Number(match?.[1]), Number(match?.[2])];
-  return match && hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined;
+  const match = /^(\d{1,2})[:.]?(\d{2})\s*(?:([ap])\.?\s*m\.?)?$/i.exec(text.trim());
+  const [hours, minutes, half] = [Number(match?.[1]), Number(match?.[2]), match?.[3]];
+  if (!match || minutes > 59 || hours > (half ? 12 : 23) || (half && !hours)) return;
+  return `${pad(half ? (hours % 12) + (/p/i.test(half) ? 12 : 0) : hours)}:${pad(minutes)}`;
 };
 
 export const consistencyOf = (bristol: Bristol) =>
