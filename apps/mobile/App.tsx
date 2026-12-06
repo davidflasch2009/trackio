@@ -417,7 +417,13 @@ function Day() {
             <Tap
               accessibilityLabel={`${date(day)}, ${t("day.calendar")}`}
               onPress={() => setPanel("calendar")}
-              style={{ flexDirection: "row", alignItems: "center", gap: 8, marginRight: "auto" }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                marginRight: "auto",
+                minHeight: 44,
+              }}
             >
               <Text style={[font("title"), dim]}>{date(day)}</Text>
               <Icon
@@ -503,14 +509,19 @@ function Day() {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 8,
-                paddingVertical: 12,
                 borderBottomWidth: 1,
                 borderColor: c.line,
               }}
             >
               <Tap
                 onPress={() => setPanel({ meal, step: "list" })}
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
+                style={{
+                  flex: 1,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingVertical: 12,
+                }}
               >
                 <Text
                   numberOfLines={1}

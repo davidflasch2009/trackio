@@ -90,7 +90,7 @@ body {
 
 @media (min-width: 64rem) and (orientation: landscape) {
   html {
-    font-size: min(1.25vw, 2svh);
+    font-size: calc(87.5% + 0.3vw);
   }
   body {
     background: linear-gradient(to right, var(--bg) 50%, var(--surface) 50%);
@@ -103,7 +103,7 @@ body {
 
 @media (min-width: 46rem) and (orientation: portrait) {
   html {
-    font-size: min(2.5vw, 1.45svh);
+    font-size: calc(87.5% + 0.5vw);
   }
 }
 
