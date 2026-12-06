@@ -22,6 +22,7 @@ const rows = [
   row("F110600", "Apfelsaft", "Apple juice", 46, 0.1, 10.6, 0.1),
   row("A2", "Apfel roh", "Apple raw", 54, 0.3, 12.4, 0.2),
   row("Y843143", "Apfelmus", "Apple sauce", 75, 0.3, 17, 0.2),
+  row("D288300", "Apfel-Mohntorte", "Poppy seed apple torte", 266, 4, 35, 12),
   row("N420900", "Instantkaffeepulver", "Instant coffee powder", 350, 14, 65, 0.5),
   row("B1", "Bratapfel", "Baked apple", 80, 0.4, 18, 0.2),
   row("K1", "Käse Gouda", "Cheese gouda", 356, 25, null, 28, 0, null, 18.7),
@@ -32,6 +33,7 @@ test("searchBls matches every word in either language, umlaut-insensitive, whole
     "Apfel roh",
     "Apfelmus",
     "Apfelsaft",
+    "Apfel-Mohntorte",
     "Bratapfel",
   ]);
   expect(searchBls(rows, "kase GOU", "de")).toEqual([

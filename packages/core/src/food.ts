@@ -38,7 +38,7 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
         if (!words.every((word) => text.includes(word))) return [];
         const start = !text.startsWith(first)
           ? 2000
-          : /\p{L}/u.test(text.charAt(first.length))
+          : /[\p{L}-]/u.test(text.charAt(first.length))
             ? 1000
             : 0;
         return [start + text.length];
