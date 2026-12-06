@@ -76,8 +76,10 @@ import {
   patterns,
   kcalOn,
   profileId,
+  profileOf,
   sexes,
   targetDimension,
+  targetKg,
   targets,
   week,
   type Profile,
@@ -3847,11 +3849,21 @@ function Weight({
   const [range, setRange] = useState<(typeof ranges)[number]>(ranges[0]);
   const shown = chart(weighIns(docs), day, range[1], units);
   const label = [font("caption"), { color: c.dim }];
+  const trend = weekTrend(docs, day);
+  const target = targetKg(profileOf(docs));
   return (
     <View style={{ gap: 12 }}>
       <View style={{ marginBottom: 20 }}>
-        <WeightValue {...weekTrend(docs, day)} units={units} c={c} />
+        <WeightValue {...trend} units={units} c={c} />
         <Text style={[label, { marginTop: 4 }]}>{t("weight.trend")}</Text>
+        {target !== undefined && trend.kg !== undefined && (
+          <Text style={[font("body"), { color: c.dim, marginTop: 4 }]}>
+            {t("weight.target", {
+              target: unitText(language, units, "weight", target),
+              left: unitText(language, units, "weight", Math.abs(trend.kg - target)),
+            })}
+          </Text>
+        )}
       </View>
       <WeighInForm key={day} docs={docs} day={day} units={units} c={c} />
       <View style={{ marginTop: 20 }}>

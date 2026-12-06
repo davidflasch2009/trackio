@@ -32,6 +32,8 @@ export type Profile = {
   onboarded?: true;
 };
 
+export const targetKg = (p: Profile) => (p.aim === "keep" ? undefined : p.targetWeight);
+
 export const needsOnboarding = (docs: Doc<Data>[]) =>
   docs.length === 0 && !profileOf(docs).onboarded;
 
