@@ -89,7 +89,10 @@ import {
   type SleepTip,
 } from "@trackio/core/health";
 import {
+  bloodCueText,
+  bloodSummary,
   bloodTests,
+  bloodTrendText,
   dueBloodCheck,
   findMarkers,
   flagOf,
@@ -1935,6 +1938,8 @@ function BloodTests({
   onOpen: (id: string, draft?: BloodTest) => void;
 }) {
   const tests = bloodTests(docs);
+  const info = bloodSummary(docs, day);
+  const latestAdvice = info.doctorAdvice[0];
   return (
     <>
       <button
@@ -1945,6 +1950,34 @@ function BloodTests({
       >
         + {t("blood.new")}
       </button>
+      {(latestAdvice || info.cues.length > 0) && (
+        <div className="mt-6 flex flex-col gap-3">
+          {latestAdvice && (
+            <div className="flex flex-col gap-1 rounded-2xl border border-line px-4 py-3">
+              <p className="text-caption text-dim">
+                {t("blood.advice")} · {date(latestAdvice.day)}
+              </p>
+              <p>{latestAdvice.advice}</p>
+            </div>
+          )}
+          {info.cues.length > 0 && (
+            <div className="flex flex-col gap-2 rounded-2xl border border-line px-4 py-3">
+              <p className="text-caption text-dim">{t("blood.coachTitle")}</p>
+              <ul className="flex flex-col gap-2">
+                {info.cues.map((cue) => (
+                  <li key={cue.kind} className="flex flex-col gap-0.5">
+                    <p>{bloodCueText(t, language, cue)}</p>
+                    {cue.trend && (
+                      <p className="text-caption text-dim">{bloodTrendText(t, cue.trend)}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-caption text-dim">{t("blood.notADoctor")}</p>
+            </div>
+          )}
+        </div>
+      )}
       {tests.length ? (
         <ul className="mt-6">
           {tests.map(({ id, data }) => {
