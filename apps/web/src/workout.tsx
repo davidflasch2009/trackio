@@ -81,6 +81,19 @@ import {
 } from "@trackio/core/workouts";
 import { ratings } from "@trackio/core/health";
 import {
+  experiences,
+  profileId,
+  profileOf,
+  sessionMinutes,
+  splits,
+  trainingDays,
+  trainingFocuses,
+  trainingNotes,
+  trainingPlaces,
+  type Profile,
+  type Training,
+} from "@trackio/core/goals";
+import {
   barbellPlates,
   defaultBarKg,
   estimatedMaxHr,
@@ -96,7 +109,7 @@ import {
   workoutScore,
 } from "@trackio/core/workoutExtras";
 import { store, undo, workoutDraft } from "./store.ts";
-import { Segmented } from "./main.tsx";
+import { Segmented, TextField } from "./main.tsx";
 
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
 
@@ -172,6 +185,8 @@ export function WorkoutView({
   } | null>(null);
   const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
   const [checkId, setCheckId] = useState<string>();
+  const [editingTraining, setEditingTraining] = useState(false);
+  const profile = profileOf(docs);
   const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
 
@@ -201,6 +216,17 @@ export function WorkoutView({
   }, [hasLiveDraft]);
 
   const exercisesCount = allExercises(docs, language).length;
+
+  if (!draft && (!profile.training || editingTraining)) {
+    return (
+      <TrainingForm
+        profile={profile}
+        t={t}
+        onEdit={() => setEditingTraining(true)}
+        onDone={() => setEditingTraining(false)}
+      />
+    );
+  }
 
   if (draft) {
     const editing = Boolean(draft.editingId);
@@ -743,7 +769,14 @@ export function WorkoutView({
         )}
       </section>
 
-      <section className="space-y-2 pt-2">
+      <section className="flex flex-wrap gap-2 pt-2">
+        <button
+          type="button"
+          onClick={() => setEditingTraining(true)}
+          className="min-h-11 rounded-full bg-surface px-4 text-caption font-medium text-dim"
+        >
+          {t("training.edit")}
+        </button>
         <label className="relative inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-surface px-4 text-caption font-medium text-dim has-focus-visible:outline-2">
           {t("workout.importTrainio")}
           <input
@@ -760,12 +793,87 @@ export function WorkoutView({
         {importNote && (
           <p
             role="status"
-            className={`text-caption ${importNote.failed ? "text-danger" : "text-dim"}`}
+            className={`w-full text-caption ${importNote.failed ? "text-danger" : "text-dim"}`}
           >
             {importNote.text}
           </p>
         )}
       </section>
+    </div>
+  );
+}
+
+function TrainingForm({
+  profile,
+  t,
+  onEdit,
+  onDone,
+}: {
+  profile: Profile;
+  t: Say;
+  onEdit: () => void;
+  onDone: () => void;
+}) {
+  const training = profile.training ?? {};
+  const save = (next: Training) => {
+    onEdit();
+    void store.put({ ...profile, training: next }, profileId);
+  };
+  const put = <K extends keyof Training>(key: K, value: Training[K]) => {
+    const { [key]: old, ...rest } = training;
+    save(old === value || value === undefined ? rest : { ...rest, [key]: value });
+  };
+  const row = <K extends "experience" | "focus" | "place" | "days" | "minutes" | "split">(
+    key: K,
+    options: readonly NonNullable<Training[K]>[],
+    label: (option: NonNullable<Training[K]>) => string,
+    cols?: number,
+  ) => (
+    <div>
+      <p className="mb-1.5 text-body">{t(`training.${key}`)}</p>
+      <Segmented<Training[K]>
+        options={options}
+        value={training[key]}
+        name={t(`training.${key}`)}
+        label={(option) => (option === undefined ? "" : label(option))}
+        onPick={(option) => put(key, option)}
+        {...(cols ? { cols } : {})}
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-6 pb-24">
+      <div>
+        <h1 className="text-day font-bold tracking-[-0.03em]">{t("training.title")}</h1>
+        <p className="mt-2 text-dim">{t("training.intro")}</p>
+      </div>
+      <div className="flex flex-col gap-4">
+        {row("experience", experiences, (x) => t(`experience.${x}`), 3)}
+        {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
+        {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
+        {row("days", trainingDays, String, 7)}
+        {row("minutes", sessionMinutes, (x) => `${x} min`)}
+        {row("split", splits, (x) => t(`split.${x}`), 2)}
+        {trainingNotes.map((key) => (
+          <TextField
+            key={key}
+            label={t(`training.${key}`)}
+            value={training[key]}
+            parse={(text) => text.trim()}
+            onChange={(text) => put(key, text)}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          if (!profile.training) save({});
+          onDone();
+        }}
+        className="min-h-11 rounded-full bg-ink px-6 font-semibold text-bg"
+      >
+        {t(Object.keys(training).length > 0 ? "checkin.done" : "checkin.skip")}
+      </button>
     </div>
   );
 }

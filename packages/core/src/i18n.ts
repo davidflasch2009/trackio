@@ -646,7 +646,8 @@ const en = {
   "joint.knee": "Knee",
   "joint.ankle": "Ankle",
   "training.title": "Your training",
-  "training.intro": "A few answers so plans and the coach fit you. Skip what you like and change it later.",
+  "training.intro":
+    "A few answers so plans and the coach fit you. Skip what you like and change it later.",
   "training.edit": "Training profile",
   "training.experience": "Experience",
   "experience.beginner": "Beginner",
@@ -1485,7 +1486,8 @@ const de: Record<Key, Message> = {
   "joint.knee": "Knie",
   "joint.ankle": "Sprunggelenk",
   "training.title": "Dein Training",
-  "training.intro": "Ein paar Antworten, damit Pläne und Coach zu dir passen. Überspring, was du willst, und ändere es später.",
+  "training.intro":
+    "Ein paar Antworten, damit Pläne und Coach zu dir passen. Überspring, was du willst, und ändere es später.",
   "training.edit": "Trainingsprofil",
   "training.experience": "Erfahrung",
   "experience.beginner": "Anfänger",

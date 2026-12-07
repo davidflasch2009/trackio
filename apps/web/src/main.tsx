@@ -2685,7 +2685,7 @@ function Onboarding({
   );
 }
 
-function TextField({
+export function TextField({
   label,
   time,
   value,
