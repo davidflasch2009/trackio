@@ -191,6 +191,17 @@ import {
   burnedKcal,
 } from "@trackio/core/health";
 import {
+  alcoholGrams,
+  alcoholSummary,
+  drinkKcal,
+  drinkPresets,
+  drinksOn,
+  drinkTypes,
+  standardDrinks,
+  withDrinks,
+  type DrinkType,
+} from "@trackio/core/alcohol";
+import {
   bloodCueText,
   bloodSummary,
   bloodTests,
@@ -411,6 +422,7 @@ type Panel =
   | "nutrients"
   | { details: string }
   | "health"
+  | "alcohol"
   | "blood"
   | { blood: string; draft?: BloodTest }
   | { marker: MarkerId; test: string }
@@ -579,7 +591,9 @@ function Day() {
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
-  const eaten = withSupplements(total(foods), fromSupplements(docs, day));
+  const todayDrinks = drinksOn(docs, day);
+  const eaten = withDrinks(withSupplements(total(foods), fromSupplements(docs, day)), todayDrinks);
+  const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
@@ -1209,6 +1223,23 @@ function Day() {
                   : t("health.empty")}
               </Text>
             </Tap>
+            <Tap onPress={() => setPanel("alcohol")}>
+              <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
+              <Text
+                numberOfLines={1}
+                style={[font("body"), alcohol.limitReached ? { color: colors.danger } : ink]}
+              >
+                {alcohol.limitReached && alcohol.weeklyLimit !== undefined
+                  ? t("alcohol.tileLimit", {
+                      drinks: decimal(alcohol.week.standardDrinks),
+                      limit: decimal(alcohol.weeklyLimit),
+                    })
+                  : t("alcohol.tileSummary", {
+                      drinks: decimal(alcohol.week.standardDrinks),
+                      free: alcohol.week.alcoholFreeDays,
+                    })}
+              </Text>
+            </Tap>
           </ScrollView>
         )}
         {shown === "coach" && (
@@ -1691,6 +1722,16 @@ function Day() {
       </Sheet>
       <Sheet open={panel === "health"} title={t("health.title")} autosave c={c} onClose={close}>
         <HealthForm key={day} health={health} units={units} tip={dailySleepTip} c={c} />
+      </Sheet>
+      <Sheet open={panel === "alcohol"} title={t("alcohol.title")} c={c} onClose={close}>
+        <Alcohol
+          docs={docs}
+          day={day}
+          units={units}
+          weeklyLimit={settings.weeklyDrinkLimit}
+          c={c}
+          onLimit={(weeklyDrinkLimit) => save({ weeklyDrinkLimit })}
+        />
       </Sheet>
       <Sheet open={panel === "blood"} title={t("blood.title")} c={c} onClose={close}>
         <BloodTests
@@ -3251,6 +3292,242 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function Alcohol({
+  docs,
+  day,
+  units,
+  weeklyLimit,
+  c,
+  onLimit,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  weeklyLimit?: number | undefined;
+  c: Palette;
+  onLimit: (value: number | undefined) => void;
+}) {
+  const [drinkType, setDrinkType] = useState<DrinkType>("beer");
+  const [volume, setVolume] = useState<number | undefined>(500);
+  const [abv, setAbv] = useState<number | undefined>(5);
+  const info = alcoholSummary(docs, day, weeklyLimit);
+  const todayList = drinksOn(docs, day);
+  const previewGrams = Math.round(alcoholGrams(volume ?? 0, abv ?? 0) * 10) / 10;
+  const previewDrinks = Math.round(standardDrinks(previewGrams) * 10) / 10;
+  const previewKcal = drinkKcal(volume ?? 0, abv ?? 0, drinkType);
+
+  const log = (drinkKind: DrinkType, name: string, volumeMl: number, abvPct: number) => {
+    if (volumeMl <= 0) return;
+    void store.put(
+      {
+        kind: "drink",
+        day,
+        time: clockOf(new Date()),
+        drinkType: drinkKind,
+        name,
+        volumeMl,
+        abv: abvPct,
+      },
+      `drink:${newId()}`,
+    );
+  };
+
+  return (
+    <View style={{ gap: 20 }}>
+      {info.limitReached && info.weeklyLimit !== undefined ? (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: colors.danger,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+          }}
+        >
+          <Text style={[font("body"), { color: colors.danger }]}>
+            {t("alcohol.limitReached", {
+              drinks: decimal(info.week.standardDrinks),
+              limit: decimal(info.weeklyLimit),
+            })}
+          </Text>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <View
+          style={{
+            flex: 1,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 14,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("alcohol.today")}</Text>
+          <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+            {t("alcohol.drinks", { count: decimal(info.today.standardDrinks) })}
+          </Text>
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {t("alcohol.grams", { grams: decimal(info.today.grams) })} ·{" "}
+            {unitText(language, units, "energy", info.today.kcal)}
+          </Text>
+        </View>
+        <View
+          style={{
+            flex: 1,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 14,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("alcohol.week")}</Text>
+          <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+            {t("alcohol.drinks", { count: decimal(info.week.standardDrinks) })}
+          </Text>
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {t("alcohol.freeDays", { count: info.week.alcoholFreeDays })}
+          </Text>
+          {info.trend ? (
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t(`alcohol.trend.${info.trend}`)}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={{ gap: 10 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("alcohol.presets")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {drinkPresets.map((preset) => {
+            const name = t(`alcohol.preset.${preset.id}`);
+            return (
+              <Button
+                key={preset.id}
+                label={`+ ${name}`}
+                kind="secondary"
+                c={c}
+                onPress={() => log(preset.drinkType, name, preset.volumeMl, preset.abv)}
+              />
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={{ gap: 12 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("alcohol.custom")}</Text>
+        <Segmented
+          options={drinkTypes}
+          value={drinkType}
+          cols={2}
+          label={(kind) => t(`alcohol.type.${kind}`)}
+          onPick={(kind) => {
+            setDrinkType(kind);
+            if (kind === "beer") {
+              setVolume(500);
+              setAbv(5);
+            } else if (kind === "wine") {
+              setVolume(200);
+              setAbv(12.5);
+            } else if (kind === "spirits") {
+              setVolume(40);
+              setAbv(40);
+            } else {
+              setVolume(250);
+              setAbv(10);
+            }
+          }}
+          c={c}
+        />
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <NumberField
+            label={t("alcohol.volume")}
+            units={units}
+            value={volume}
+            onChange={setVolume}
+            c={c}
+          />
+          <NumberField label={t("alcohol.abv")} units={units} value={abv} onChange={setAbv} c={c} />
+        </View>
+        <Text style={[font("caption"), { color: c.dim }]}>
+          {t("alcohol.grams", { grams: decimal(previewGrams) })} ·{" "}
+          {t("alcohol.drinks", { count: decimal(previewDrinks) })} ·{" "}
+          {unitText(language, units, "energy", previewKcal)}
+        </Text>
+        <View style={{ alignItems: "flex-start" }}>
+          <Button
+            label={`+ ${t("alcohol.add")}`}
+            disabled={!volume || volume <= 0}
+            c={c}
+            onPress={() => log(drinkType, t(`alcohol.type.${drinkType}`), volume ?? 0, abv ?? 0)}
+          />
+        </View>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("alcohol.today")}</Text>
+        {todayList.length ? (
+          <View>
+            {todayList.map((doc) => {
+              const g = Math.round(alcoholGrams(doc.data.volumeMl, doc.data.abv) * 10) / 10;
+              const kcal = drinkKcal(doc.data.volumeMl, doc.data.abv, doc.data.drinkType);
+              return (
+                <View key={doc.id} style={listRow(c)}>
+                  <View style={{ flex: 1, paddingVertical: 10 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={[font("body"), { color: c.ink, fontWeight: "500" }]}
+                    >
+                      {doc.data.name}
+                      {doc.data.time ? (
+                        <Text style={{ fontWeight: "400", color: c.dim }}>
+                          {" "}
+                          · {hhmm(doc.data.time)}
+                        </Text>
+                      ) : null}
+                    </Text>
+                    <Text style={[font("caption"), { color: c.dim }]}>
+                      {doc.data.volumeMl} ml · {decimal(doc.data.abv)}% ·{" "}
+                      {t("alcohol.grams", { grams: decimal(g) })} ·{" "}
+                      {unitText(language, units, "energy", kcal)}
+                    </Text>
+                  </View>
+                  <Tap
+                    accessibilityLabel={t("alcohol.remove", { name: doc.data.name })}
+                    onPress={() => undo.change(doc)}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text style={[font("title"), { color: c.dim }]}>×</Text>
+                  </Tap>
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <Text style={[font("body"), { color: c.dim }]}>{t("alcohol.noneToday")}</Text>
+        )}
+      </View>
+
+      <View style={{ gap: 6 }}>
+        <NumberField
+          label={t("alcohol.limit")}
+          units={units}
+          value={weeklyLimit}
+          onChange={onLimit}
+          c={c}
+        />
+        <Text style={[font("caption"), { color: c.dim }]}>{t("alcohol.limitHint")}</Text>
+      </View>
+    </View>
+  );
+}
 
 function BloodTests({
   docs,
