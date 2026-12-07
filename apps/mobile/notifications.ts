@@ -1,4 +1,5 @@
 import { nextEveningReminderDate } from "@trackio/core/supplements";
+import { requireOptionalNativeModule } from "expo";
 import type * as ExpoNotifications from "expo-notifications";
 
 let mod: typeof ExpoNotifications | null | undefined;
@@ -8,6 +9,10 @@ let lastEveningKey = "";
 
 const load = async (): Promise<typeof ExpoNotifications | null> => {
   if (mod !== undefined) return mod;
+  if (!requireOptionalNativeModule("ExpoPushTokenManager")) {
+    mod = null;
+    return null;
+  }
   try {
     const loaded = await import("expo-notifications");
     loaded.setNotificationHandler({
