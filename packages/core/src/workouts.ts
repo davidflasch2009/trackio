@@ -42,6 +42,155 @@ export const sports = [
 ] as const;
 export type Sport = (typeof sports)[number];
 
+export const sportGroups = [
+  "endurance",
+  "strength",
+  "mind_body",
+  "team_racket",
+  "outdoor_winter",
+  "combat_other",
+] as const;
+export type SportGroup = (typeof sportGroups)[number];
+
+export type PaceMode = "pace_km" | "speed" | "pace_100m" | "pace_500m" | "none";
+
+export type SportMeta = {
+  group: SportGroup;
+  strength?: true;
+  distance?: true;
+  elevation?: true;
+  swimming?: true;
+  cadence?: true;
+  power?: true;
+  paceMode: PaceMode;
+};
+
+export const sportCatalog: Record<Sport, SportMeta> = {
+  strength: { group: "strength", strength: true, paceMode: "none" },
+  calisthenics: { group: "strength", strength: true, paceMode: "none" },
+  crossfit: { group: "strength", strength: true, paceMode: "none" },
+  running: {
+    group: "endurance",
+    distance: true,
+    elevation: true,
+    cadence: true,
+    paceMode: "pace_km",
+  },
+  cycling: {
+    group: "endurance",
+    distance: true,
+    elevation: true,
+    cadence: true,
+    power: true,
+    paceMode: "speed",
+  },
+  swimming: { group: "endurance", distance: true, swimming: true, paceMode: "pace_100m" },
+  walking: {
+    group: "endurance",
+    distance: true,
+    elevation: true,
+    cadence: true,
+    paceMode: "pace_km",
+  },
+  hiking: { group: "endurance", distance: true, elevation: true, paceMode: "pace_km" },
+  rowing: {
+    group: "endurance",
+    distance: true,
+    cadence: true,
+    power: true,
+    paceMode: "pace_500m",
+  },
+  elliptical: { group: "endurance", distance: true, paceMode: "pace_km" },
+  stair_climber: { group: "endurance", elevation: true, paceMode: "none" },
+  hiit: { group: "endurance", paceMode: "none" },
+  cardio: { group: "endurance", distance: true, paceMode: "none" },
+  yoga: { group: "mind_body", paceMode: "none" },
+  pilates: { group: "mind_body", paceMode: "none" },
+  mobility: { group: "mind_body", paceMode: "none" },
+  football: { group: "team_racket", distance: true, paceMode: "none" },
+  basketball: { group: "team_racket", paceMode: "none" },
+  volleyball: { group: "team_racket", paceMode: "none" },
+  tennis: { group: "team_racket", paceMode: "none" },
+  badminton: { group: "team_racket", paceMode: "none" },
+  climbing: { group: "outdoor_winter", elevation: true, paceMode: "none" },
+  skiing: { group: "outdoor_winter", distance: true, elevation: true, paceMode: "speed" },
+  snowboarding: { group: "outdoor_winter", distance: true, elevation: true, paceMode: "speed" },
+  skating: { group: "outdoor_winter", distance: true, paceMode: "speed" },
+  boxing: { group: "combat_other", paceMode: "none" },
+  martial_arts: { group: "combat_other", paceMode: "none" },
+  dancing: { group: "combat_other", paceMode: "none" },
+  other: { group: "combat_other", distance: true, paceMode: "none" },
+};
+
+export const popularSports: readonly Sport[] = [
+  "running",
+  "cycling",
+  "swimming",
+  "walking",
+  "hiking",
+  "hiit",
+  "yoga",
+  "rowing",
+  "football",
+  "climbing",
+];
+
+export const sportMeta = (sport: Sport): SportMeta => sportCatalog[sport];
+
+export const isActivityWorkout = (workout: Pick<Workout, "sport" | "entries">) =>
+  !sportMeta(workout.sport).strength && (!workout.entries || workout.entries.length === 0);
+
+export const formatDistance = (
+  distanceM: number,
+  units: Units,
+  language: Language,
+  sport?: Sport,
+) => {
+  if (!Number.isFinite(distanceM) || distanceM <= 0) return "";
+  const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  if (sport === "swimming" || (units.height !== "in" && distanceM < 1000)) {
+    return `${new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(Math.round(distanceM))} m`;
+  }
+  if (units.height === "in") {
+    return `${fmt.format(distanceM / 1609.344)} mi`;
+  }
+  return `${fmt.format(distanceM / 1000)} km`;
+};
+
+export const derivedPace = (
+  sport: Sport,
+  durationSec: number,
+  distanceM: number | undefined,
+  units: Units,
+): { label: string; paceSecPerKm?: number; speedKmh?: number } | undefined => {
+  if (!distanceM || distanceM <= 0 || !durationSec || durationSec <= 0) return undefined;
+  const mode = sportMeta(sport).paceMode;
+  if (mode === "none") return undefined;
+  const imperialDist = units.height === "in";
+  if (mode === "speed") {
+    const kmh = distanceM / 1000 / (durationSec / 3600);
+    const val = imperialDist ? kmh / 1.609344 : kmh;
+    return {
+      label: `${val.toFixed(1)} ${imperialDist ? "mph" : "km/h"}`,
+      speedKmh: Math.round(kmh * 10) / 10,
+    };
+  }
+  if (mode === "pace_100m") {
+    const secPer100 = Math.round(durationSec / (distanceM / 100));
+    return { label: `${formatTimerClock(secPer100)} /100m` };
+  }
+  if (mode === "pace_500m") {
+    const secPer500 = Math.round(durationSec / (distanceM / 500));
+    return { label: `${formatTimerClock(secPer500)} /500m` };
+  }
+  const paceSecPerKm = durationSec / (distanceM / 1000);
+  const shownSec = Math.round(imperialDist ? paceSecPerKm * 1.609344 : paceSecPerKm);
+  return {
+    label: `${formatTimerClock(shownSec)} ${imperialDist ? "/mi" : "/km"}`,
+    paceSecPerKm: Math.round(paceSecPerKm),
+  };
+};
+
 export type WorkoutSet = {
   weightKg?: number;
   reps?: number;
@@ -602,19 +751,103 @@ export const weeklyWorkoutSummary = (docs: Doc<Data>[], day: string) => {
   let workingSets = 0;
   let volumeKg = 0;
   let durationSec = 0;
+  let distanceM = 0;
+  let kcal = 0;
   for (const { data } of recent) {
     const stats = workoutStats(data);
     workingSets += stats.workingSets;
     volumeKg += stats.volumeKg;
     durationSec += stats.durationSec;
+    distanceM += data.metrics?.distanceM ?? 0;
+    kcal += data.metrics?.kcal ?? 0;
   }
   return {
     sessions: recent.length,
     workingSets,
     volumeKg: Math.round(volumeKg),
     durationMin: Math.round(durationSec / 60),
+    distanceM: Math.round(distanceM),
+    kcal: Math.round(kcal),
     recent,
   };
+};
+
+export type SportSummary = {
+  sport: Sport;
+  sessions: number;
+  durationMin: number;
+  distanceM: number;
+  kcal: number;
+};
+
+export const weeklySportBreakdown = (
+  docs: Doc<Data>[],
+  today: string,
+  days = 7,
+): SportSummary[] => {
+  const from = shiftDay(today, -(days - 1));
+  const map = new Map<Sport, SportSummary>();
+  for (const { data } of workoutsOf(docs)) {
+    if (data.day < from || data.day > today) continue;
+    const stats = workoutStats(data);
+    const cur = map.get(data.sport) ?? {
+      sport: data.sport,
+      sessions: 0,
+      durationMin: 0,
+      distanceM: 0,
+      kcal: 0,
+    };
+    cur.sessions++;
+    cur.durationMin += Math.round(stats.durationSec / 60);
+    cur.distanceM += Math.round(data.metrics?.distanceM ?? 0);
+    cur.kcal += Math.round(data.metrics?.kcal ?? 0);
+    map.set(data.sport, cur);
+  }
+  return [...map.values()].sort((a, b) => b.durationMin - a.durationMin || b.sessions - a.sessions);
+};
+
+export type SportWeeklyPoint = {
+  weekStart: string;
+  sessions: number;
+  durationMin: number;
+  distanceM: number;
+};
+
+export const sportWeeklySeries = (
+  docs: Doc<Data>[],
+  sport: Sport,
+  today: string,
+  weeks = 8,
+): SportWeeklyPoint[] => {
+  const thisMonday = shiftDay(today, -weekdayMon(today));
+  const buckets: SportWeeklyPoint[] = Array.from({ length: weeks }, (_, i) => ({
+    weekStart: shiftDay(thisMonday, (i - (weeks - 1)) * 7),
+    sessions: 0,
+    durationMin: 0,
+    distanceM: 0,
+  }));
+  const firstDay = buckets[0]?.weekStart;
+  if (!firstDay) return [];
+  const lastDay = shiftDay(thisMonday, 6);
+
+  for (const { data } of workoutsOf(docs)) {
+    if (data.sport !== sport || data.day < firstDay || data.day > lastDay) continue;
+    const monday = shiftDay(data.day, -weekdayMon(data.day));
+    const bucket = buckets.find((b) => b.weekStart === monday);
+    if (!bucket) continue;
+    bucket.sessions++;
+    bucket.durationMin += Math.round(workoutStats(data).durationSec / 60);
+    bucket.distanceM += Math.round(data.metrics?.distanceM ?? 0);
+  }
+  return buckets;
+};
+
+export const loggedActivitySports = (docs: Doc<Data>[]): Sport[] => {
+  const seen = new Set<Sport>();
+  for (const { data } of workoutsOf(docs)) {
+    if (!sportMeta(data.sport).strength) seen.add(data.sport);
+  }
+  return [...seen];
 };
 
 export const templatesOf = (docs: Doc<Data>[]) =>

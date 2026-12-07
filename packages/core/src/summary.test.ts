@@ -271,6 +271,7 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     working_sets: 1,
     volume_kg: 640,
     duration_min: 45,
+    by_sport: [{ sport: "strength", sessions: 1, duration_min: 45 }],
     recent: [
       {
         date: "2026-12-03",

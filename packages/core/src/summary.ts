@@ -9,7 +9,13 @@ import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
 import { intakesOf, periodOn, supplementsOf } from "./supplements.ts";
 import { latestWeight, weekTrend } from "./weight.ts";
-import { weeklyWorkoutSummary, workoutStats } from "./workouts.ts";
+import { metric } from "./units.ts";
+import {
+  derivedPace,
+  weeklySportBreakdown,
+  weeklyWorkoutSummary,
+  workoutStats,
+} from "./workouts.ts";
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
@@ -50,6 +56,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
     .reverse()
     .find((c) => c.status === "done" && c.day <= day);
   const training = weeklyWorkoutSummary(docs, day);
+  const bySport = weeklySportBreakdown(docs, day, 7);
   return {
     export_meta: { app: "Trackio", schema_version: "1.0.0", generated_at: now.toISOString() },
     user_baseline_profile: {
@@ -172,19 +179,58 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         working_sets: training.workingSets,
         volume_kg: training.volumeKg,
         duration_min: training.durationMin,
+        ...(training.distanceM > 0 && { distance_km: round(training.distanceM / 1000, 2) }),
+        ...(training.kcal > 0 && { calories_kcal: training.kcal }),
+        ...(bySport.length > 0 && {
+          by_sport: bySport.map((s) => {
+            const row: {
+              sport: string;
+              sessions: number;
+              duration_min: number;
+              distance_km?: number;
+            } = {
+              sport: s.sport,
+              sessions: s.sessions,
+              duration_min: s.durationMin,
+            };
+            if (s.distanceM > 0) row.distance_km = round(s.distanceM / 1000, 2);
+            return row;
+          }),
+        }),
         recent: training.recent.slice(0, 7).map(({ data }) => {
           const stats = workoutStats(data);
-          return {
+          const pace = derivedPace(data.sport, stats.durationSec, data.metrics?.distanceM, metric);
+          const row: {
+            date: string;
+            sport: string;
+            name: string;
+            duration_min: number;
+            working_sets?: number;
+            volume_kg?: number;
+            distance_km?: number;
+            pace?: string;
+            elevation_gain_m?: number;
+            avg_hr?: number;
+            calories_kcal?: number;
+            exercises?: string;
+          } = {
             date: data.day,
             sport: data.sport,
             name: data.name,
             duration_min: Math.round(stats.durationSec / 60),
-            working_sets: stats.workingSets,
-            volume_kg: stats.volumeKg,
-            exercises: data.entries?.length
-              ? data.entries.map((e) => e.exerciseName).join(", ")
-              : undefined,
           };
+          if (stats.workingSets > 0) row.working_sets = stats.workingSets;
+          if (stats.volumeKg > 0) row.volume_kg = stats.volumeKg;
+          if (data.metrics?.distanceM) row.distance_km = round(data.metrics.distanceM / 1000, 2);
+          if (pace) row.pace = pace.label;
+          if (data.metrics?.elevationGainM) {
+            row.elevation_gain_m = Math.round(data.metrics.elevationGainM);
+          }
+          if (data.metrics?.avgHr) row.avg_hr = Math.round(data.metrics.avgHr);
+          if (data.metrics?.kcal) row.calories_kcal = Math.round(data.metrics.kcal);
+          if (data.entries?.length)
+            row.exercises = data.entries.map((e) => e.exerciseName).join(", ");
+          return row;
         }),
       },
     }),
