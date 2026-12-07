@@ -5502,7 +5502,10 @@ function DescribeMeal({
                   accessibilityLabel={t("food.name")}
                   value={item.food.name}
                   onChangeText={(name) => editItem(item.id, { food: { ...item.food, name } })}
-                  style={[font("body"), { flex: 1, color: c.ink, paddingVertical: 4 }]}
+                  style={[
+                    font("body"),
+                    { flex: 1, color: c.ink, paddingVertical: 4, paddingHorizontal: 0 },
+                  ]}
                 />
                 <Tap
                   accessibilityLabel={t("mealLog.remove", { name: item.food.name })}
