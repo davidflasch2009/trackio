@@ -37,7 +37,12 @@ import {
   adjustRestTimer,
   clearRestTimer,
   defaultRestSec,
+  detectWorkoutPRs,
+  draftFromWorkout,
   estimateTemplateMinutes,
+  exerciseChart,
+  exerciseHistory,
+  exercisePRs,
   finishDraft,
   formatDuration,
   formatTimerClock,
@@ -45,22 +50,29 @@ import {
   plansOf,
   removeDraftExercise,
   removeDraftSet,
+  repeatWorkout,
   restRemainingSec,
   startDraft,
   startDraftFromTemplate,
   templatesOf,
   toggleDraftSetDone,
+  trainedExercises,
   updateDraftEntry,
   updateDraftSet,
   weekdayMon,
+  weeklyMuscleSets,
+  weeklyVolumeSeries,
   weeklyWorkoutSummary,
+  workoutPRs,
   workoutsOf,
   workoutStats,
   type DraftEntry,
+  type ProgressMetric,
   type TemplateExercise,
   type Workout,
   type WorkoutDraft,
   type WorkoutPlan,
+  type WorkoutPR,
   type WorkoutTemplate,
 } from "@trackio/core/workouts";
 import { store, undo, workoutDraft } from "./store";
@@ -88,8 +100,11 @@ export type WorkoutPrimitives = {
     onPress: () => void;
   }) => ReactNode;
   Prominent: (props: { label: string; c: MobilePalette; onPress: () => void }) => ReactNode;
+  Line: (props: { points: { x: number; y: number }[]; color: string }) => ReactNode;
   font: FontFn;
 };
+
+const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
 
 const weekdayKeys = [
   "weekday.0",
@@ -107,6 +122,9 @@ const launchTemplate = (
   language: Language,
   planId?: string,
 ) => workoutDraft.set(startDraftFromTemplate(tpl, docs, language, Date.now(), planId));
+
+const launchRepeat = (doc: Doc<Workout>, docs: Doc<Data>[], language: Language) =>
+  workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
 
 const parseOptionalNumber = (raw: string) => {
   const cleaned = raw.replace(",", ".").trim();
@@ -130,6 +148,7 @@ export function WorkoutScreen({
   bottomInset,
   ui,
   onOpenLibrary,
+  onOpenProgress,
   onPickExercise,
   onOpenWorkout,
   onEditTemplate,
@@ -146,6 +165,7 @@ export function WorkoutScreen({
   bottomInset: number;
   ui: WorkoutPrimitives;
   onOpenLibrary: () => void;
+  onOpenProgress: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
   onEditTemplate: (id?: string) => void;
@@ -154,20 +174,26 @@ export function WorkoutScreen({
   const { Tap, Button, Prominent, font } = ui;
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
+  const [prBanner, setPrBanner] = useState<{
+    workoutId: string;
+    name: string;
+    prs: WorkoutPR[];
+  } | null>(null);
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
-  const hasDraft = Boolean(draft);
+  const hasLiveDraft = Boolean(draft && !draft.editingId);
 
   useEffect(() => {
-    if (!hasDraft) return undefined;
+    if (!hasLiveDraft) return undefined;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [hasDraft]);
+  }, [hasLiveDraft]);
 
   const exercisesCount = allExercises(docs, language).length;
 
   if (draft) {
+    const editing = Boolean(draft.editingId);
     const elapsedSec = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
-    const restSec = restRemainingSec(draft.rest, now);
+    const restSec = editing ? 0 : restRemainingSec(draft.rest, now);
 
     const onFinish = () => {
       const saved = finishDraft(draft, Date.now());
@@ -176,7 +202,14 @@ export function WorkoutScreen({
         return;
       }
       setNotice("");
-      void store.put(saved);
+      if (draft.editingId) {
+        void store.put(saved, draft.editingId);
+      } else {
+        const id = newId();
+        const prs = detectWorkoutPRs(docs, saved);
+        void store.put(saved, id);
+        if (prs.length > 0) setPrBanner({ workoutId: id, name: saved.name, prs });
+      }
       workoutDraft.set(null);
     };
 
@@ -207,7 +240,7 @@ export function WorkoutScreen({
               }}
             >
               <Text style={[font("body"), { fontWeight: "600", color: c.dim }]}>
-                {formatTimerClock(elapsedSec)}
+                {editing ? t("workout.edit") : formatTimerClock(elapsedSec)}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Tap
@@ -219,7 +252,12 @@ export function WorkoutScreen({
                     {t("workout.discard")}
                   </Text>
                 </Tap>
-                <Button label={t("workout.finish")} kind="primary" c={c} onPress={onFinish} />
+                <Button
+                  label={editing ? t("food.save") : t("workout.finish")}
+                  kind="primary"
+                  c={c}
+                  onPress={onFinish}
+                />
               </View>
             </View>
             <TextInput
@@ -393,6 +431,49 @@ export function WorkoutScreen({
             onPress={onOpenLibrary}
           />
         </View>
+
+        {prBanner && (
+          <View
+            style={{
+              backgroundColor: `${c.accent}1f`,
+              borderWidth: 1,
+              borderColor: c.accent,
+              borderRadius: 16,
+              padding: 14,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <Tap
+              onPress={() => {
+                onOpenWorkout(prBanner.workoutId);
+                setPrBanner(null);
+              }}
+              style={{ flex: 1, gap: 2 }}
+            >
+              <Text style={[font("body"), { fontWeight: "600", color: c.accent }]}>
+                {t("workout.prBanner", { count: prBanner.prs.length, name: prBanner.name })}
+              </Text>
+              <Text numberOfLines={1} style={[font("caption"), { color: c.ink }]}>
+                {[...new Set(prBanner.prs.map((p) => p.exerciseName))].join(" · ")}
+              </Text>
+            </Tap>
+            <Tap
+              hitSlop={10}
+              accessibilityLabel={t("close")}
+              onPress={() => setPrBanner(null)}
+              style={{
+                minWidth: 32,
+                minHeight: 32,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={[font("body"), { color: c.dim }]}>×</Text>
+            </Tap>
+          </View>
+        )}
 
         {nextUp && (
           <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 10 }}>
@@ -617,11 +698,25 @@ export function WorkoutScreen({
           )}
         </View>
 
-        {week.sessions > 0 && (
-          <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 12 }}>
-            <Text style={[font("caption"), { color: c.dim, fontWeight: "600" }]}>
-              {t("workout.last7d")}
-            </Text>
+        {history.length > 0 && (
+          <Tap
+            onPress={onOpenProgress}
+            style={{ backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 12 }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text style={[font("caption"), { color: c.dim, fontWeight: "600" }]}>
+                {t("workout.last7d")}
+              </Text>
+              <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                {t("workout.progress")} ›
+              </Text>
+            </View>
             <View style={{ flexDirection: "row", gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Text
@@ -655,7 +750,7 @@ export function WorkoutScreen({
                 <Text style={[font("caption"), { color: c.dim }]}>{t("workout.volume")}</Text>
               </View>
             </View>
-          </View>
+          </Tap>
         )}
 
         <View style={{ gap: 8 }}>
@@ -673,6 +768,7 @@ export function WorkoutScreen({
             <View>
               {history.map(({ id, data }) => {
                 const stats = workoutStats(data);
+                const prs = workoutPRs(docs, id);
                 return (
                   <Tap
                     key={id}
@@ -688,12 +784,29 @@ export function WorkoutScreen({
                     }}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={[font("body"), { fontWeight: "600", color: c.ink }]}
-                      >
-                        {data.name}
-                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Text
+                          numberOfLines={1}
+                          style={[font("body"), { fontWeight: "600", color: c.ink, flexShrink: 1 }]}
+                        >
+                          {data.name}
+                        </Text>
+                        {prs.length > 0 && (
+                          <View
+                            style={{
+                              backgroundColor: `${c.accent}1f`,
+                              borderRadius: 10,
+                              paddingHorizontal: 7,
+                              paddingVertical: 2,
+                            }}
+                          >
+                            <Text style={[font("caption"), { color: c.accent, fontWeight: "700" }]}>
+                              {t("workout.prBadge")}
+                              {prs.length > 1 ? ` ×${prs.length}` : ""}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                       <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
                         {formatDay(data.day)}
                         {stats.durationSec > 0 ? ` · ${formatDuration(stats.durationSec)}` : ""}
@@ -1083,6 +1196,7 @@ export function MobileExerciseLibrary({
   onPick,
   onNew,
   onEdit,
+  onProgress,
 }: {
   docs: Doc<Data>[];
   language: Language;
@@ -1093,12 +1207,14 @@ export function MobileExerciseLibrary({
   onPick: (exercise: ResolvedExercise) => void;
   onNew: () => void;
   onEdit: (id: string) => void;
+  onProgress?: (id: string) => void;
 }) {
   const { Tap, Button, Chip, font } = ui;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const [limit, setLimit] = useState(40);
   const all = allExercises(docs, language);
+  const trainedIds = new Set(trainedExercises(docs, language).map((item) => item.exerciseId));
   const items = searchExercises(
     all,
     query,
@@ -1164,29 +1280,50 @@ export function MobileExerciseLibrary({
       ) : (
         <View>
           {visible.map((ex) => (
-            <Tap
+            <View
               key={ex.id}
-              onPress={() => (mode === "pick" ? onPick(ex) : onEdit(ex.id))}
               style={{
-                paddingVertical: 12,
+                flexDirection: "row",
+                alignItems: "center",
                 borderBottomWidth: 1,
                 borderColor: c.line,
-                gap: 2,
+                gap: 8,
               }}
             >
-              <Text numberOfLines={1} style={[font("body"), { fontWeight: "600", color: c.ink }]}>
-                {ex.name}
-              </Text>
-              <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
-                {ex.muscles.map((m) => t(`exercise.muscle.${m}`)).join(", ")} ·{" "}
-                {t(`exercise.eq.${ex.equipment}`)}
-              </Text>
-              {!!ex.note && (
-                <Text numberOfLines={1} style={[font("caption"), { color: c.accent }]}>
-                  {ex.note}
+              <Tap
+                onPress={() => (mode === "pick" ? onPick(ex) : onEdit(ex.id))}
+                style={{ flex: 1, paddingVertical: 12, gap: 2 }}
+              >
+                <Text numberOfLines={1} style={[font("body"), { fontWeight: "600", color: c.ink }]}>
+                  {ex.name}
                 </Text>
+                <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                  {ex.muscles.map((m) => t(`exercise.muscle.${m}`)).join(", ")} ·{" "}
+                  {t(`exercise.eq.${ex.equipment}`)}
+                </Text>
+                {!!ex.note && (
+                  <Text numberOfLines={1} style={[font("caption"), { color: c.accent }]}>
+                    {ex.note}
+                  </Text>
+                )}
+              </Tap>
+              {mode === "browse" && onProgress && trainedIds.has(ex.id) && (
+                <Tap
+                  onPress={() => onProgress(ex.id)}
+                  style={{
+                    minHeight: 36,
+                    paddingHorizontal: 12,
+                    borderRadius: 18,
+                    backgroundColor: c.surface,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                    {t("workout.progress")}
+                  </Text>
+                </Tap>
               )}
-            </Tap>
+            </View>
           ))}
           {items.length > visible.length && (
             <View style={{ paddingTop: 16, alignItems: "center" }}>
@@ -1400,6 +1537,7 @@ export function MobileWorkoutDetail({
   c,
   ui,
   onClose,
+  onOpenExercise,
 }: {
   doc: Doc<Workout>;
   docs: Doc<Data>[];
@@ -1409,10 +1547,18 @@ export function MobileWorkoutDetail({
   c: MobilePalette;
   ui: WorkoutPrimitives;
   onClose: () => void;
+  onOpenExercise: (exerciseId: string) => void;
 }) {
-  const { Button, font } = ui;
+  const { Tap, Button, font } = ui;
   const workout = doc.data;
   const stats = workoutStats(workout);
+  const prs = workoutPRs(docs, doc.id);
+  const prsByExercise = new Map<string, WorkoutPR[]>();
+  for (const pr of prs) {
+    const list = prsByExercise.get(pr.exerciseId) ?? [];
+    list.push(pr);
+    prsByExercise.set(pr.exerciseId, list);
+  }
   const formatDay = dayFormat(language, { weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -1431,50 +1577,470 @@ export function MobileWorkoutDetail({
         {!!workout.notes && <Text style={[font("body"), { color: c.dim }]}>{workout.notes}</Text>}
       </View>
 
-      {(workout.entries ?? []).map((entry, idx) => (
-        <View
-          key={`${entry.exerciseId}:${String(idx + 1)}`}
-          style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 6 }}
-        >
-          <Text style={[font("body"), { fontWeight: "600", color: c.ink }]}>
-            {exerciseName(docs, entry.exerciseId, language, entry.exerciseName)}
-          </Text>
-          {!!entry.note && <Text style={[font("caption"), { color: c.dim }]}>{entry.note}</Text>}
-          {entry.sets.map((set, sIdx) => (
-            <View
-              key={`${entry.exerciseId}:${String(idx + 1)}:${String(sIdx + 1)}`}
-              style={{ flexDirection: "row", justifyContent: "space-between" }}
+      {(workout.entries ?? []).map((entry, idx) => {
+        const entryPrs = prsByExercise.get(entry.exerciseId) ?? [];
+        return (
+          <View
+            key={`${entry.exerciseId}:${String(idx + 1)}`}
+            style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 6 }}
+          >
+            <Tap
+              onPress={() => onOpenExercise(entry.exerciseId)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
             >
-              <Text style={[font("caption"), { color: c.dim }]}>
-                {set.warmup ? t("workout.warmup") : `${t("workout.set")} ${String(sIdx + 1)}`}
+              <Text
+                numberOfLines={1}
+                style={[font("body"), { fontWeight: "600", color: c.ink, flex: 1 }]}
+              >
+                {exerciseName(docs, entry.exerciseId, language, entry.exerciseName)}
               </Text>
-              <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
-                {set.weightKg !== undefined && set.weightKg > 0
-                  ? `${unitText(language, units, "weight", set.weightKg)} × `
-                  : ""}
-                {set.durationSec !== undefined
-                  ? set.durationSecR !== undefined
-                    ? `${String(set.durationSec)}s / ${String(set.durationSecR)}s`
-                    : `${String(set.durationSec)}s`
-                  : set.repsR !== undefined
-                    ? `${String(set.reps ?? 0)} / ${String(set.repsR)}`
-                    : `${String(set.reps ?? 0)} ${t("workout.reps")}`}
-                {set.rpe !== undefined ? ` · RPE ${String(set.rpe)}` : ""}
-              </Text>
+              <Text style={[font("body"), { color: c.dim }]}>›</Text>
+            </Tap>
+            {entryPrs.length > 0 && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {entryPrs.map((pr) => (
+                  <View
+                    key={pr.kind}
+                    style={{
+                      backgroundColor: `${c.accent}1f`,
+                      borderRadius: 10,
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <Text style={[font("caption"), { color: c.accent, fontWeight: "700" }]}>
+                      {t("workout.prBadge")} · {t(`workout.pr.${pr.kind}`)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {!!entry.note && <Text style={[font("caption"), { color: c.dim }]}>{entry.note}</Text>}
+            {entry.sets.map((set, sIdx) => (
+              <View
+                key={`${entry.exerciseId}:${String(idx + 1)}:${String(sIdx + 1)}`}
+                style={{ flexDirection: "row", justifyContent: "space-between" }}
+              >
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {set.warmup ? t("workout.warmup") : `${t("workout.set")} ${String(sIdx + 1)}`}
+                </Text>
+                <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                  {set.weightKg !== undefined && set.weightKg > 0
+                    ? `${unitText(language, units, "weight", set.weightKg)} × `
+                    : ""}
+                  {set.durationSec !== undefined
+                    ? set.durationSecR !== undefined
+                      ? `${String(set.durationSec)}s / ${String(set.durationSecR)}s`
+                      : `${String(set.durationSec)}s`
+                    : set.repsR !== undefined
+                      ? `${String(set.reps ?? 0)} / ${String(set.repsR)}`
+                      : `${String(set.reps ?? 0)} ${t("workout.reps")}`}
+                  {set.rpe !== undefined ? ` · RPE ${String(set.rpe)}` : ""}
+                </Text>
+              </View>
+            ))}
+          </View>
+        );
+      })}
+
+      <View style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Button
+            label={t("workout.repeat")}
+            kind="primary"
+            c={c}
+            onPress={() => {
+              launchRepeat(doc, docs, language);
+              onClose();
+            }}
+          />
+          <Button
+            label={t("workout.edit")}
+            kind="secondary"
+            c={c}
+            onPress={() => {
+              workoutDraft.set(draftFromWorkout(doc));
+              onClose();
+            }}
+          />
+        </View>
+        <Button
+          label={t("workout.delete")}
+          kind="danger"
+          c={c}
+          onPress={() => {
+            undo.change(doc);
+            onClose();
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+export function MobileWorkoutProgress({
+  docs,
+  today,
+  units,
+  language,
+  t,
+  c,
+  ui,
+  onOpenExercise,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  units: Units;
+  language: Language;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  onOpenExercise: (exerciseId: string) => void;
+}) {
+  const { Tap, font } = ui;
+  const weeks = weeklyVolumeSeries(docs, today, 8);
+  const maxVolume = Math.max(1, ...weeks.map((w) => w.volumeKg));
+  const muscles = weeklyMuscleSets(docs, today, language, 7);
+  const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
+  const trained = trainedExercises(docs, language);
+  const shortDay = dayFormat(language, { day: "numeric", month: "short" });
+
+  if (trained.length === 0 && weeks.every((w) => w.sessions === 0)) {
+    return <Text style={[font("body"), { color: c.dim }]}>{t("workout.progressEmpty")}</Text>;
+  }
+
+  return (
+    <View style={{ gap: 20 }}>
+      <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 12 }}>
+        <View
+          style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}
+        >
+          <Text
+            style={[
+              font("caption"),
+              { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+            ]}
+          >
+            {t("workout.weeklyVolume")}
+          </Text>
+          {weeks.at(-1) && (
+            <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+              {unitText(language, units, "weight", weeks.at(-1)!.volumeKg)}
+            </Text>
+          )}
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", height: 128, gap: 6 }}>
+          {weeks.map((w) => {
+            const pct =
+              w.volumeKg > 0 ? Math.max(10, Math.round((w.volumeKg / maxVolume) * 100)) : 4;
+            return (
+              <View
+                key={w.weekStart}
+                style={{ flex: 1, height: "100%", alignItems: "center", gap: 4 }}
+              >
+                <View style={{ flex: 1, width: "100%", justifyContent: "flex-end" }}>
+                  <View
+                    style={{
+                      width: "100%",
+                      height: `${pct}%`,
+                      borderTopLeftRadius: 6,
+                      borderTopRightRadius: 6,
+                      backgroundColor: w.volumeKg > 0 ? c.accent : c.line,
+                    }}
+                  />
+                </View>
+                <Text numberOfLines={1} style={{ fontSize: 10, color: c.dim }}>
+                  {shortDay(w.weekStart)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+
+      {muscles.length > 0 && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 10 }}>
+          <Text
+            style={[
+              font("caption"),
+              { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+            ]}
+          >
+            {t("workout.muscleSets")}
+          </Text>
+          {muscles.map((m) => (
+            <View key={m.muscle} style={{ gap: 4 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                  {t(`exercise.muscle.${m.muscle}`)}
+                </Text>
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {t("workout.setsCount", { count: m.sets })}
+                </Text>
+              </View>
+              <View
+                style={{
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: c.bg,
+                  overflow: "hidden",
+                }}
+              >
+                <View
+                  style={{
+                    height: "100%",
+                    borderRadius: 4,
+                    backgroundColor: c.accent,
+                    width: `${Math.round((m.sets / maxMuscle) * 100)}%`,
+                  }}
+                />
+              </View>
             </View>
           ))}
         </View>
-      ))}
+      )}
 
-      <Button
-        label={t("workout.delete")}
-        kind="danger"
-        c={c}
-        onPress={() => {
-          undo.change(doc);
-          onClose();
-        }}
-      />
+      {trained.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <Text
+            style={[
+              font("caption"),
+              { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+            ]}
+          >
+            {t("workout.exerciseProgress")}
+          </Text>
+          {trained.map((item) => (
+            <Tap
+              key={item.exerciseId}
+              onPress={() => onOpenExercise(item.exerciseId)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderColor: c.line,
+                gap: 12,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={[font("body"), { fontWeight: "600", color: c.ink }]}>
+                  {item.name}
+                </Text>
+                <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                  {t("workout.sessions", { count: item.sessions })} · {shortDay(item.lastDay)}
+                </Text>
+              </View>
+              {item.bestE1rmKg > 0 ? (
+                <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                  {t("workout.metric.e1rm")} {unitText(language, units, "weight", item.bestE1rmKg)}
+                </Text>
+              ) : item.bestReps > 0 ? (
+                <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                  {item.bestReps} {t("workout.reps")}
+                </Text>
+              ) : null}
+            </Tap>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function MobileExerciseProgress({
+  docs,
+  exerciseId,
+  units,
+  language,
+  t,
+  c,
+  ui,
+  onOpenWorkout,
+}: {
+  docs: Doc<Data>[];
+  exerciseId: string;
+  units: Units;
+  language: Language;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  onOpenWorkout: (workoutId: string) => void;
+}) {
+  const { Tap, Chip, Line, font } = ui;
+  const sessions = exerciseHistory(docs, exerciseId);
+  const prs = exercisePRs(docs, exerciseId);
+  const hasWeight = sessions.some((s) => s.bestWeightKg > 0);
+  const [metric, setMetric] = useState<ProgressMetric>(hasWeight ? "e1rm" : "reps");
+  const activeMetric = !hasWeight && metric !== "reps" ? "reps" : metric;
+  const chartData = exerciseChart(sessions, activeMetric, units);
+  const formatDay = dayFormat(language, { day: "numeric", month: "short", year: "numeric" });
+  const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+
+  return (
+    <View style={{ gap: 20 }}>
+      <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 10 }}>
+        <Text
+          style={[
+            font("caption"),
+            { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+          ]}
+        >
+          {t("workout.bestRecords")}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+          {prs.bestE1rmKg && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.pr.e1rm")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {unitText(language, units, "weight", prs.bestE1rmKg.value)}
+              </Text>
+            </View>
+          )}
+          {prs.bestWeightKg && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.pr.weight")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {unitText(language, units, "weight", prs.bestWeightKg.value)} ×{" "}
+                {prs.bestWeightKg.reps}
+              </Text>
+            </View>
+          )}
+          {prs.bestReps && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.pr.reps")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {prs.bestReps.value} {t("workout.reps")}
+              </Text>
+            </View>
+          )}
+          {prs.bestVolumeKg && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.pr.volume")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {unitText(language, units, "weight", prs.bestVolumeKg.value)}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      <View style={{ gap: 12 }}>
+        {hasWeight && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {progressMetrics.map((m) => (
+              <Chip
+                key={m}
+                label={t(`workout.metric.${m}`)}
+                pressed={activeMetric === m}
+                c={c}
+                onPress={() => setMetric(m)}
+              />
+            ))}
+          </View>
+        )}
+
+        {chartData ? (
+          <View style={{ flexDirection: "row", gap: 8, height: 160 }}>
+            <View style={{ flex: 1, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.line }}>
+              {chartData.points.length > 1 && <Line points={chartData.points} color={c.accent} />}
+              {chartData.points.map((p) => (
+                <View
+                  key={p.workoutId}
+                  style={{
+                    position: "absolute",
+                    left: `${p.x * 100}%`,
+                    top: `${(1 - p.y) * 100}%`,
+                    width: p.isPr ? 10 : 8,
+                    height: p.isPr ? 10 : 8,
+                    margin: p.isPr ? -5 : -4,
+                    borderRadius: 5,
+                    backgroundColor: c.accent,
+                  }}
+                />
+              ))}
+            </View>
+            <View style={{ justifyContent: "space-between", marginVertical: -8 }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{fmt.format(chartData.hi)}</Text>
+              <Text style={[font("caption"), { color: c.dim }]}>{fmt.format(chartData.lo)}</Text>
+            </View>
+          </View>
+        ) : (
+          <Text style={[font("body"), { color: c.dim }]}>{t("workout.noChartData")}</Text>
+        )}
+      </View>
+
+      <View style={{ gap: 6 }}>
+        <Text
+          style={[
+            font("caption"),
+            { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+          ]}
+        >
+          {t("workout.history")}
+        </Text>
+        {[...sessions].reverse().map((s) => (
+          <Tap
+            key={s.workoutId}
+            onPress={() => onOpenWorkout(s.workoutId)}
+            style={{
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+              gap: 4,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <Text style={[font("body"), { fontWeight: "600", color: c.ink }]}>
+                {formatDay(s.day)}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                {s.prs.length > 0 && (
+                  <View
+                    style={{
+                      backgroundColor: `${c.accent}1f`,
+                      borderRadius: 10,
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <Text style={[font("caption"), { color: c.accent, fontWeight: "700" }]}>
+                      {t("workout.prBadge")}
+                    </Text>
+                  </View>
+                )}
+                {s.bestE1rmKg > 0 && (
+                  <Text style={[font("caption"), { color: c.dim }]}>
+                    {unitText(language, units, "weight", s.bestE1rmKg)}
+                  </Text>
+                )}
+              </View>
+            </View>
+            <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+              {s.sets
+                .filter((set) => set.done && !set.warmup)
+                .map((set) =>
+                  set.weightKg
+                    ? `${unitText(language, units, "weight", set.weightKg)} × ${set.reps ?? 0}`
+                    : `${set.reps ?? 0} ${t("workout.reps")}`,
+                )
+                .join(" · ")}
+            </Text>
+          </Tap>
+        ))}
+      </View>
     </View>
   );
 }
