@@ -169,6 +169,7 @@ import {
   flagOf,
   history,
   markerName,
+  recommendedPanel,
   unitsOf,
   type BloodTest,
   type MarkerId,
@@ -2819,6 +2820,40 @@ function BloodTests({
       ) : (
         <Text style={[font("body"), { color: c.dim }]}>{t("blood.empty")}</Text>
       )}
+      <View style={{ gap: 12, marginTop: 8 }}>
+        <Text style={[font("heading"), { color: c.ink, fontWeight: "600" }]}>
+          {t("blood.panelTitle")}
+        </Text>
+        <BloodPanel c={c} />
+      </View>
+    </View>
+  );
+}
+
+function BloodPanel({ c }: { c: Palette }) {
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("blood.panelIntro")}</Text>
+      <View>
+        {recommendedPanel.map(({ group, markers }, index) => (
+          <View
+            key={group}
+            style={{
+              paddingVertical: 10,
+              gap: 2,
+              borderBottomWidth: index < recommendedPanel.length - 1 ? 1 : 0,
+              borderBottomColor: c.line,
+            }}
+          >
+            <Text style={[font("body"), { color: c.ink, fontWeight: "500" }]}>
+              {t(`blood.group.${group}`)}
+            </Text>
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {markers.map((id) => markerName(language, id)).join(", ")}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -3621,7 +3656,7 @@ function About({
   );
 }
 
-const steps = ["body", "aim", "diet", "eating", "health"] as const;
+const steps = ["body", "aim", "diet", "eating", "health", "blood"] as const;
 
 function Onboarding({
   open,
@@ -3794,6 +3829,7 @@ function Onboarding({
           {(name === "diet" || name === "eating" || name === "health") && (
             <About profile={profile} part={name} c={c} />
           )}
+          {name === "blood" && <BloodPanel c={c} />}
         </ScrollView>
         <EdgeFade top={insets.top} c={c} />
         <View

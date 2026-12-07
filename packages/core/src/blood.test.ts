@@ -1,5 +1,14 @@
 import { expect, test } from "vite-plus/test";
-import { findMarkers, flagOf, history, markerIds, markers, toBase, unitsOf } from "./blood.ts";
+import {
+  findMarkers,
+  flagOf,
+  history,
+  markerIds,
+  markers,
+  recommendedPanel,
+  toBase,
+  unitsOf,
+} from "./blood.ts";
 import type { Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 
@@ -17,6 +26,32 @@ test("every marker has a name in both languages and distinct units", () => {
     const names = unitsOf(id).map(([name]) => name);
     expect(new Set(names).size).toBe(names.length);
   }
+});
+
+test("recommendedPanel lists catalog markers once each and covers the core panel", () => {
+  const ids = recommendedPanel.flatMap((entry) => entry.markers);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const id of ids) expect(id in markers).toBe(true);
+  expect(ids).toEqual(
+    expect.arrayContaining([
+      "hemoglobin",
+      "ferritin",
+      "vitaminD",
+      "vitaminB12",
+      "folate",
+      "tsh",
+      "hba1c",
+      "glucose",
+      "ldl",
+      "alt",
+      "creatinine",
+      "sodium",
+      "zinc",
+      "crp",
+      "uricAcid",
+      "ck",
+    ]),
+  );
 });
 
 test("flagOf compares a result with the lab's range, open ends allowed", () => {

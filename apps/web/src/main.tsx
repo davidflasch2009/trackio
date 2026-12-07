@@ -89,6 +89,7 @@ import {
   flagOf,
   history,
   markerName,
+  recommendedPanel,
   unitsOf,
   type BloodTest,
   type MarkerId,
@@ -1886,7 +1887,29 @@ function BloodTests({
       ) : (
         <p className="mt-6 text-dim">{t("blood.empty")}</p>
       )}
+      <section className="mt-8 flex flex-col gap-3">
+        <h3 className="text-heading font-semibold">{t("blood.panelTitle")}</h3>
+        <BloodPanel />
+      </section>
     </>
+  );
+}
+
+function BloodPanel() {
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-dim">{t("blood.panelIntro")}</p>
+      <ul>
+        {recommendedPanel.map(({ group, markers }) => (
+          <li key={group} className="border-b border-line py-2.5 last:border-b-0">
+            <p className="font-medium">{t(`blood.group.${group}`)}</p>
+            <p className="mt-0.5 text-caption text-dim">
+              {markers.map((id) => markerName(language, id)).join(", ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -2583,7 +2606,7 @@ function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | 
   );
 }
 
-const steps = ["body", "aim", "diet", "eating", "health"] as const;
+const steps = ["body", "aim", "diet", "eating", "health", "blood"] as const;
 
 function Onboarding({
   docs,
@@ -2714,6 +2737,7 @@ function Onboarding({
         {(name === "diet" || name === "eating" || name === "health") && (
           <About profile={profile} part={name} />
         )}
+        {name === "blood" && <BloodPanel />}
         <div className="mt-auto flex gap-3 pt-10">
           {step > 0 && (
             <button className={secondary} onClick={() => setStep(step - 1)}>

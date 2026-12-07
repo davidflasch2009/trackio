@@ -200,6 +200,21 @@ export type BloodTest = { kind: "blood"; day: string; lab?: string | undefined; 
 
 export const markerIds = Object.keys(markers).filter((id): id is MarkerId => id in markers);
 
+export const recommendedPanel = [
+  {
+    group: "bloodCount",
+    markers: ["hemoglobin", "hematocrit", "erythrocytes", "leukocytes", "platelets", "mcv"],
+  },
+  { group: "vitamins", markers: ["ferritin", "vitaminD", "vitaminB12", "folate", "zinc"] },
+  { group: "metabolism", markers: ["tsh", "hba1c", "glucose"] },
+  { group: "lipids", markers: ["cholesterol", "ldl", "hdl", "triglycerides"] },
+  { group: "liver", markers: ["alt", "ast", "ggt"] },
+  { group: "kidney", markers: ["creatinine", "egfr", "urea"] },
+  { group: "electrolytes", markers: ["sodium", "potassium", "calcium", "magnesium"] },
+  { group: "other", markers: ["crp", "uricAcid"] },
+  { group: "athletes", markers: ["ck"] },
+] as const satisfies readonly { group: string; markers: readonly MarkerId[] }[];
+
 export const markerName = (language: Language, id: MarkerId) => markers[id][language];
 
 export const unitsOf = (id: MarkerId): readonly Unit[] => markers[id].units;
