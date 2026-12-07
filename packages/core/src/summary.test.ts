@@ -114,6 +114,21 @@ const extras = [
     scales: {},
     plan: {},
   }),
+  doc("wo1", {
+    kind: "workout",
+    day: "2026-12-03",
+    sport: "strength",
+    name: "Push",
+    startedAt: 1000,
+    durationSec: 2700,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [{ weightKg: 80, reps: 8, done: true }],
+      },
+    ],
+  }),
 ];
 
 const sectionOf: Record<Data["kind"], string | undefined> = {
@@ -128,6 +143,8 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   intake: "active_supplements",
   blood: "latest_blood_test",
   checkin: "latest_checkin",
+  workout: "workouts_last_7d",
+  exercise: undefined,
   settings: undefined,
   product: undefined,
   recipe: undefined,
@@ -246,6 +263,23 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     date: "2026-11-29",
     scales_1_to_10: { energy: 2, stress: 4 },
     plans: { travel: "Vienna on Friday" },
+  });
+  expect(s.workouts_last_7d).toEqual({
+    sessions: 1,
+    working_sets: 1,
+    volume_kg: 640,
+    duration_min: 45,
+    recent: [
+      {
+        date: "2026-12-03",
+        sport: "strength",
+        name: "Push",
+        duration_min: 45,
+        working_sets: 1,
+        volume_kg: 640,
+        exercises: "Bench Press",
+      },
+    ],
   });
   expect(summaryMarkdown(s)).toContain("## Latest blood test\n\n- Date: 2026-11-20\n");
   expect(summaryMarkdown(s)).not.toContain("undefined");

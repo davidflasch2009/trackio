@@ -2,6 +2,39 @@ import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
 import { createUndo } from "@trackio/core/undo";
+import { isWorkoutDraft, type WorkoutDraft } from "@trackio/core/workouts";
+
+const draftKey = "workoutDraft";
+const loadDraft = (): WorkoutDraft | null => {
+  try {
+    const raw = localStorage.getItem(draftKey);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return isWorkoutDraft(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+let activeDraft: WorkoutDraft | null = loadDraft();
+const draftListeners = new Set<() => void>();
+
+export const workoutDraft = {
+  get: () => activeDraft,
+  subscribe: (listener: () => void) => {
+    draftListeners.add(listener);
+    return () => void draftListeners.delete(listener);
+  },
+  set: (next: WorkoutDraft | null) => {
+    activeDraft = next;
+    try {
+      if (next) localStorage.setItem(draftKey, JSON.stringify(next));
+      else localStorage.removeItem(draftKey);
+    } catch {}
+    for (const listener of draftListeners) listener();
+  },
+  update: (fn: (current: WorkoutDraft) => WorkoutDraft) => {
+    if (activeDraft) workoutDraft.set(fn(activeDraft));
+  },
+};
 
 const db = new Promise<IDBDatabase>((resolve, reject) => {
   const open = indexedDB.open("trackio", 1);

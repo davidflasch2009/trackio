@@ -2,14 +2,61 @@ import { createAccount, type Session } from "@trackio/core/account";
 import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
 import { createUndo } from "@trackio/core/undo";
+import { isWorkoutDraft, type WorkoutDraft } from "@trackio/core/workouts";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
 import { AppState } from "react-native";
 
 const db = openDatabaseAsync("trackio.db").then(async (conn) => {
-  await conn.execAsync("CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, json TEXT NOT NULL)");
+  await conn.execAsync(
+    "CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, json TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, json TEXT NOT NULL)",
+  );
   return conn;
 });
+
+let activeDraft: WorkoutDraft | null = null;
+const draftListeners = new Set<() => void>();
+const notifyDraft = () => {
+  for (const listener of draftListeners) listener();
+};
+
+void db.then(async (conn) => {
+  try {
+    const row = await conn.getFirstAsync<{ json: string }>(
+      "SELECT json FROM meta WHERE key = ?",
+      "workoutDraft",
+    );
+    const parsed: unknown = row ? JSON.parse(row.json) : null;
+    if (isWorkoutDraft(parsed)) {
+      activeDraft = parsed;
+      notifyDraft();
+    }
+  } catch {}
+});
+
+export const workoutDraft = {
+  get: () => activeDraft,
+  subscribe: (listener: () => void) => {
+    draftListeners.add(listener);
+    return () => void draftListeners.delete(listener);
+  },
+  set: (next: WorkoutDraft | null) => {
+    activeDraft = next;
+    notifyDraft();
+    void db.then((conn) =>
+      next
+        ? conn.runAsync(
+            "INSERT OR REPLACE INTO meta (key, json) VALUES (?, ?)",
+            "workoutDraft",
+            JSON.stringify(next),
+          )
+        : conn.runAsync("DELETE FROM meta WHERE key = ?", "workoutDraft"),
+    );
+  },
+  update: (fn: (current: WorkoutDraft) => WorkoutDraft) => {
+    if (activeDraft) workoutDraft.set(fn(activeDraft));
+  },
+};
 
 export const store = createStore<Data>({
   load: async () => {

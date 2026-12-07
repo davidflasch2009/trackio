@@ -229,7 +229,9 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
-import { account as configured, server, store, undo } from "./store.ts";
+import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
+import { account as configured, server, store, undo, workoutDraft } from "./store.ts";
+import { ExerciseForm, ExerciseLibrary, WorkoutDetail, WorkoutView } from "./workout.tsx";
 import "./index.css";
 
 const chosen: Language | "auto" =
@@ -329,6 +331,10 @@ type Panel =
   | { supplement: string; draft?: Supplement }
   | "checkin"
   | "checkinHistory"
+  | "exerciseLibrary"
+  | "exercisePicker"
+  | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
+  | { workout: string }
   | null
   | MealPanel;
 
@@ -344,6 +350,7 @@ const noSubscribe = () => () => {};
 
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
+  const activeWorkout = useSyncExternalStore(workoutDraft.subscribe, workoutDraft.get);
   const systemDark = useSyncExternalStore(subscribeDark, () => dark.matches);
   const isNarrow = useSyncExternalStore(subscribeNarrow, () => narrow.matches);
   const signedIn = useSyncExternalStore(
@@ -808,9 +815,20 @@ function App() {
           </div>
         )}
         {tab === "workout" && (
-          <div className={`px-4 pt-4 wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}>
-            <h1 className="mb-2 text-day font-bold tracking-[-0.03em]">{t("tab.workout")}</h1>
-            <p className="text-dim">{t("workout.soon")}</p>
+          <div
+            className={`px-4 pt-4 wide:overflow-y-auto wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}
+          >
+            <WorkoutView
+              docs={docs}
+              today={today}
+              draft={activeWorkout}
+              units={units}
+              language={language}
+              t={t}
+              onOpenLibrary={() => setPanel("exerciseLibrary")}
+              onPickExercise={() => setPanel("exercisePicker")}
+              onOpenWorkout={(id) => setPanel({ workout: id })}
+            />
           </div>
         )}
 
@@ -1293,6 +1311,66 @@ function App() {
             )}
           </Sheet>
         )}
+        {(panel === "exerciseLibrary" || panel === "exercisePicker") && (
+          <Sheet
+            title={panel === "exercisePicker" ? t("workout.addExercise") : t("workout.library")}
+            onClose={close}
+          >
+            <ExerciseLibrary
+              docs={docs}
+              language={language}
+              t={t}
+              mode={panel === "exercisePicker" ? "pick" : "browse"}
+              onPick={(ex) => {
+                workoutDraft.update((d) => addDraftExercise(d, ex, docs));
+                close();
+              }}
+              onNew={() => setPanel({ exercise: undefined, back: panel })}
+              onEdit={(id) => setPanel({ exercise: id, back: panel })}
+            />
+          </Sheet>
+        )}
+        {panel && typeof panel === "object" && "exercise" in panel && (
+          <Sheet
+            title={panel.exercise ? t("exercise.edit") : t("exercise.new")}
+            back={panel.back === "exercisePicker" ? t("workout.addExercise") : t("workout.library")}
+            onBack={() => setPanel(panel.back)}
+            onClose={close}
+          >
+            <ExerciseForm
+              docs={docs}
+              {...(panel.exercise ? { id: panel.exercise } : {})}
+              language={language}
+              t={t}
+              onDone={(created) => {
+                if (panel.back === "exercisePicker" && created) {
+                  workoutDraft.update((d) => addDraftExercise(d, created, docs));
+                  close();
+                } else {
+                  setPanel(panel.back);
+                }
+              }}
+            />
+          </Sheet>
+        )}
+        {panel &&
+          typeof panel === "object" &&
+          "workout" in panel &&
+          (() => {
+            const found = workoutsOf(docs).find((w) => w.id === panel.workout);
+            return found ? (
+              <Sheet title={found.data.name} onClose={close}>
+                <WorkoutDetail
+                  doc={found}
+                  docs={docs}
+                  units={units}
+                  language={language}
+                  t={t}
+                  onClose={close}
+                />
+              </Sheet>
+            ) : null;
+          })()}
         <UndoBar />
       </main>
     </div>

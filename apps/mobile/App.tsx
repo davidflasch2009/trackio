@@ -284,7 +284,14 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
-import { account as configured, server, store, undo } from "./store";
+import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
+import { account as configured, server, store, undo, workoutDraft } from "./store";
+import {
+  MobileExerciseForm,
+  MobileExerciseLibrary,
+  MobileWorkoutDetail,
+  WorkoutScreen,
+} from "./workout";
 
 const chosen: Language | "auto" =
   languages.find((l) => l === SecureStore.getItem("language")) ?? "auto";
@@ -350,6 +357,10 @@ type Panel =
   | { supplement: string; draft?: Supplement }
   | "checkin"
   | "checkinHistory"
+  | "exerciseLibrary"
+  | "exercisePicker"
+  | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
+  | { workout: string }
   | null
   | MealPanel;
 
@@ -434,6 +445,7 @@ export default function App() {
 
 function Day() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
+  const activeWorkout = useSyncExternalStore(workoutDraft.subscribe, workoutDraft.get);
   const signedIn = useSyncExternalStore(
     configured?.subscribe ?? noSubscribe,
     () => !!configured?.state().session,
@@ -1093,10 +1105,21 @@ function Day() {
           </ScrollView>
         )}
         {shown === "workout" && (
-          <View style={[page, { flex: 1 }]}>
-            <Text style={title}>{t("tab.workout")}</Text>
-            <Text style={[font("body"), dim]}>{t("workout.soon")}</Text>
-          </View>
+          <WorkoutScreen
+            docs={docs}
+            today={today}
+            draft={activeWorkout}
+            units={units}
+            language={language}
+            t={t}
+            c={c}
+            topInset={inset.top}
+            bottomInset={inset.bottom}
+            ui={{ Tap, Button, Chip, Prominent, font }}
+            onOpenLibrary={() => setPanel("exerciseLibrary")}
+            onPickExercise={() => setPanel("exercisePicker")}
+            onOpenWorkout={(id) => setPanel({ workout: id })}
+          />
         )}
         <UndoBar c={c} bottom={typing ? undefined : inset.bottom + 8} />
       </>
@@ -1545,6 +1568,91 @@ function Day() {
           />
         )}
       </Sheet>
+      <Sheet
+        open={panel === "exerciseLibrary" || panel === "exercisePicker"}
+        title={panel === "exercisePicker" ? t("workout.addExercise") : t("workout.library")}
+        full
+        c={c}
+        onClose={close}
+      >
+        {(panel === "exerciseLibrary" || panel === "exercisePicker") && (
+          <MobileExerciseLibrary
+            docs={docs}
+            language={language}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, font }}
+            mode={panel === "exercisePicker" ? "pick" : "browse"}
+            onPick={(ex) => {
+              workoutDraft.update((d) => addDraftExercise(d, ex, docs));
+              close();
+            }}
+            onNew={() => setPanel({ exercise: undefined, back: panel })}
+            onEdit={(id) => setPanel({ exercise: id, back: panel })}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!(panel && typeof panel === "object" && "exercise" in panel)}
+        title={
+          panel && typeof panel === "object" && "exercise" in panel && panel.exercise
+            ? t("exercise.edit")
+            : t("exercise.new")
+        }
+        full
+        back={
+          panel && typeof panel === "object" && "exercise" in panel
+            ? panel.back === "exercisePicker"
+              ? t("workout.addExercise")
+              : t("workout.library")
+            : undefined
+        }
+        c={c}
+        onClose={() =>
+          panel && typeof panel === "object" && "exercise" in panel ? setPanel(panel.back) : close()
+        }
+      >
+        {panel && typeof panel === "object" && "exercise" in panel && (
+          <MobileExerciseForm
+            docs={docs}
+            {...(panel.exercise ? { id: panel.exercise } : {})}
+            language={language}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, font }}
+            onDone={(created) => {
+              if (panel.back === "exercisePicker" && created) {
+                workoutDraft.update((d) => addDraftExercise(d, created, docs));
+                close();
+              } else {
+                setPanel(panel.back);
+              }
+            }}
+          />
+        )}
+      </Sheet>
+      {(() => {
+        const found =
+          panel && typeof panel === "object" && "workout" in panel
+            ? workoutsOf(docs).find((w) => w.id === panel.workout)
+            : undefined;
+        return (
+          <Sheet open={!!found} title={found?.data.name ?? ""} full c={c} onClose={close}>
+            {found && (
+              <MobileWorkoutDetail
+                doc={found}
+                docs={docs}
+                units={units}
+                language={language}
+                t={t}
+                c={c}
+                ui={{ Tap, Button, Chip, Prominent, font }}
+                onClose={close}
+              />
+            )}
+          </Sheet>
+        );
+      })()}
       <Onboarding
         open={onboarding}
         docs={docs}
@@ -6389,20 +6497,17 @@ const Glass = ({
   );
 
 const EdgeFade = ({ top, c }: { top: number; c: Palette }) => (
-  <Svg
-    pointerEvents="none"
-    width="100%"
-    height={top + 32}
-    style={{ position: "absolute", top: 0, left: 0 }}
-  >
-    <Defs>
-      <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
-        <Stop offset={top / (top + 32)} stopColor={c.bg} stopOpacity={0.9} />
-        <Stop offset="1" stopColor={c.bg} stopOpacity={0} />
-      </LinearGradient>
-    </Defs>
-    <Rect width="100%" height="100%" fill="url(#edge)" />
-  </Svg>
+  <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+    <Svg pointerEvents="none" width="100%" height={top + 32}>
+      <Defs>
+        <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset={top / (top + 32)} stopColor={c.bg} stopOpacity={0.9} />
+          <Stop offset="1" stopColor={c.bg} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#edge)" />
+    </Svg>
+  </View>
 );
 
 const WeightValue = ({

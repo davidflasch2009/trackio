@@ -1,6 +1,7 @@
 import type { BloodTest } from "./blood.ts";
 import type { CheckIn } from "./checkin.ts";
 import type { Message, Session } from "./coach.ts";
+import type { Exercise } from "./exercises.ts";
 import { foodKey, uniqueFoods } from "./food.ts";
 import type { Override, Profile } from "./goals.ts";
 import type { Health } from "./health.ts";
@@ -12,6 +13,7 @@ import type { Intake, Supplement } from "./supplements.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
 import { fromUnit, unitInput, type Units } from "./units.ts";
+import type { Workout } from "./workouts.ts";
 
 export type Food = {
   name: string;
@@ -68,7 +70,9 @@ export type Data =
   | Message
   | Session
   | Override
-  | Note;
+  | Note
+  | Exercise
+  | Workout;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");

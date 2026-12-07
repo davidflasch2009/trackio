@@ -9,6 +9,7 @@ import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
 import { intakesOf, periodOn, supplementsOf } from "./supplements.ts";
 import { latestWeight, weekTrend } from "./weight.ts";
+import { weeklyWorkoutSummary, workoutStats } from "./workouts.ts";
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
@@ -48,6 +49,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const checkin = checkinsOf(docs)
     .reverse()
     .find((c) => c.status === "done" && c.day <= day);
+  const training = weeklyWorkoutSummary(docs, day);
   return {
     export_meta: { app: "Trackio", schema_version: "1.0.0", generated_at: now.toISOString() },
     user_baseline_profile: {
@@ -162,6 +164,28 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         date: checkin.day,
         [`scales_1_to_${ratings.length}`]: checkin.scales,
         plans: checkin.plan,
+      },
+    }),
+    ...(training.sessions > 0 && {
+      workouts_last_7d: {
+        sessions: training.sessions,
+        working_sets: training.workingSets,
+        volume_kg: training.volumeKg,
+        duration_min: training.durationMin,
+        recent: training.recent.slice(0, 7).map(({ data }) => {
+          const stats = workoutStats(data);
+          return {
+            date: data.day,
+            sport: data.sport,
+            name: data.name,
+            duration_min: Math.round(stats.durationSec / 60),
+            working_sets: stats.workingSets,
+            volume_kg: stats.volumeKg,
+            exercises: data.entries?.length
+              ? data.entries.map((e) => e.exerciseName).join(", ")
+              : undefined,
+          };
+        }),
       },
     }),
   };
