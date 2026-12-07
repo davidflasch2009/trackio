@@ -7,6 +7,7 @@ import { newId, type Doc, type Store } from "./store.ts";
 import { summary } from "./summary.ts";
 import { unitText } from "./units.ts";
 import { allExercises, searchExercises, type ResolvedExercise } from "./exercises.ts";
+import type { WeatherSnapshot } from "./weather.ts";
 import { activatePlan, templatesOf, type TemplateExercise } from "./workouts.ts";
 
 export type Action =
@@ -89,6 +90,7 @@ export const coachChat = (
   now: Date,
   language: Language,
   session = firstSession,
+  weather?: WeatherSnapshot | null,
 ): Chat => {
   const day = dayOf(now);
   const settings = settingsOf(docs);
@@ -97,7 +99,7 @@ export const coachChat = (
     .map((m) => `${m.id}: ${mealName(t, settings, m.id)}`)
     .join(", ");
   const weekday = now.toLocaleDateString("en", { weekday: "long" });
-  const data = summary(docs, day, now);
+  const data = summary(docs, day, now, weather);
   const { nutrition_logged: eaten, water_ml: water } = data.today_context;
   const daily = data.user_baseline_profile.daily_targets;
   const system = `You are the Trackio coach: a friendly, direct nutrition and health coach inside the user's food diary.
@@ -110,6 +112,7 @@ export const coachChat = (
 - Asked to change a goal, or plans that call for one (vacation, illness, a hard training day): pick a sensible value yourself and propose the goal change with its last day, without asking back.
 - Sleep coaching: check today's sleep and sleep_summary (patterns: late caffeine, late heavy meals, high training load, weekend vs. weekday shift, irregular bedtime, plus alcohol or screen time if mentioned). When asked about tiredness or sleep, name the pattern from the data and give one concrete tip for today. When poor_sleep_last_night is true or recent sleep is short (< 6.5 h), adapt other advice automatically: suggest lighter training, prioritise protein, and avoid an aggressive calorie deficit.
 - Training coaching: read workouts_last_7d and training_analysis alongside calorie deficit, sleep_summary, check-in stress, and illness. When stress is high or sleep is poor, propose a minimum session ("just the first 2 main lifts, then go home") to keep the streak. When strength stalls in a deficit (stalled_exercises_28d), explain that holding strength in a deficit is expected and means muscle is preserved. When worked_out_today is present, suggest a matching recovery meal that fits open kcal and protein (and propose logging it in <actions>).
+- Weather: when today_context.weather is present, weave it naturally into advice — extra water on hot days, warm meals and vitamin D on grey days, indoor workouts when it rains, or a walk when it is nice.
 - Blood values, supplements and doctor's advice: when suggesting foods or supplements, combine latest_blood_test (out_of_range, trends, doctor_advice, earlier_doctor_advice, cues), nutrient_gaps_14d, active_supplements, workouts_last_7d, sleep_summary, and today's health status, and always name the reason and numbers from the user's own data (for example: no extra vitamin D when blood vitamin D is already high; iron-rich meals when ferritin is low). Doctor's advice always wins over your own idea: never tell the user to stop or change what a doctor recommended, and remind the user that you do not replace a doctor when discussing blood values, supplements for medical reasons, or symptoms. No diagnoses, no medication doses.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>
@@ -322,6 +325,7 @@ export function createCoach(
   store: Store<Data>,
   send: (chat: Chat) => Promise<string>,
   language: Language,
+  getWeather?: () => WeatherSnapshot | null | undefined,
 ) {
   let state: CoachState = { pending: false };
   const confirming = new Set<string>();
@@ -348,7 +352,7 @@ export function createCoach(
           `message:${newId()}`,
         );
       const reply = parseReply(
-        await send(coachChat(store.docs(), new Date(), language, session)),
+        await send(coachChat(store.docs(), new Date(), language, session, getWeather?.())),
         store.docs(),
       );
       if (!reply.text && !reply.actions) throw new AccountError(502);

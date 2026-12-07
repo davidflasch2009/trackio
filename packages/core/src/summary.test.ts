@@ -415,3 +415,36 @@ test("nutrientGaps flags 14-day gaps from tracked foods and skips nutrients alre
     ],
   });
 });
+
+test("summary includes today's weather only when it matches the requested day", () => {
+  const weather = {
+    day: "2026-12-04",
+    fetchedAt: 1000,
+    location: "Vienna, Austria",
+    lat: 48.21,
+    lon: 16.37,
+    tempC: 9,
+    highC: 11,
+    lowC: 4,
+    precipitationMm: 5.2,
+    precipitationProb: 75,
+    code: 61,
+    condition: "rain" as const,
+    tomorrow: { highC: 14, lowC: 6, precipitationProb: 15, condition: "clear" as const },
+  };
+  expect(summary([], "2026-12-04", now, weather).today_context.weather).toEqual({
+    location: "Vienna, Austria",
+    condition: "rain",
+    temp_c: 9,
+    high_c: 11,
+    low_c: 4,
+    precipitation_mm: 5.2,
+    precipitation_prob_pct: 75,
+    tomorrow_condition: "clear",
+    tomorrow_high_c: 14,
+    tomorrow_low_c: 6,
+    tomorrow_precipitation_prob_pct: 15,
+    cue: "rainIndoor",
+  });
+  expect(summary([], "2026-12-05", now, weather).today_context).not.toHaveProperty("weather");
+});

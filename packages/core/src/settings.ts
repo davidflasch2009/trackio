@@ -4,6 +4,7 @@ import type { Doc } from "./store.ts";
 import { extras, type Extra } from "./nutrients.ts";
 import { accents } from "./theme.ts";
 import { metric, type Units } from "./units.ts";
+import type { WeatherLocation } from "./weather.ts";
 
 export type Theme = "auto" | "light" | "dark";
 export type Settings = {
@@ -15,6 +16,7 @@ export type Settings = {
   meals: Meal[];
   urineCheck: boolean;
   checkinDay: number;
+  weatherLocation?: WeatherLocation | undefined;
 };
 export type Meal = { id: string; name?: string; removed?: boolean };
 
