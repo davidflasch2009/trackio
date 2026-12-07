@@ -62,6 +62,13 @@ import {
   type Leftover,
   type PortionShareId,
 } from "@trackio/core/leftovers";
+import {
+  bloodReportChat,
+  extractPdfText,
+  parseBloodReportReply,
+  parseLabTextOffline,
+  type BloodReportDraft,
+} from "@trackio/core/bloodReport";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
   fetchWeather,
@@ -441,6 +448,7 @@ type Panel =
   | "health"
   | "alcohol"
   | "blood"
+  | "bloodImport"
   | { blood: string; draft?: BloodTest }
   | { marker: MarkerId; test: string }
   | "supplements"
@@ -1851,7 +1859,25 @@ function Day() {
           day={day}
           c={c}
           onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
+          onImport={() => setPanel("bloodImport")}
         />
+      </Sheet>
+      <Sheet
+        open={panel === "bloodImport"}
+        title={t("blood.importTitle")}
+        full
+        c={c}
+        onClose={() => setPanel("blood")}
+      >
+        {panel === "bloodImport" && (
+          <BloodImport
+            day={day}
+            canUseAi={currentAi.ready && (currentAi.kind === "custom" || signedIn)}
+            c={c}
+            onCancel={() => setPanel("blood")}
+            onSaved={(blood) => setPanel({ blood })}
+          />
+        )}
       </Sheet>
       <Sheet
         open={!!bloodDoc}
@@ -3681,24 +3707,29 @@ function BloodTests({
   day,
   c,
   onOpen,
+  onImport,
 }: {
   docs: Doc<Data>[];
   day: string;
   c: Palette;
   onOpen: (id: string, draft?: BloodTest) => void;
+  onImport: () => void;
 }) {
   const tests = bloodTests(docs);
   const info = bloodSummary(docs, day);
   const latestAdvice = info.doctorAdvice[0];
   return (
     <View style={{ gap: 16 }}>
-      <Button
-        label={`+ ${t("blood.new")}`}
-        c={c}
-        onPress={() => {
-          onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
-        }}
-      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        <Button
+          label={`+ ${t("blood.new")}`}
+          c={c}
+          onPress={() => {
+            onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
+          }}
+        />
+        <Button label={t("blood.import")} kind="secondary" c={c} onPress={onImport} />
+      </View>
       {latestAdvice ? (
         <View
           style={{
@@ -3784,6 +3815,294 @@ function BloodTests({
         </Text>
         <BloodPanel c={c} />
       </View>
+    </View>
+  );
+}
+
+function BloodImport({
+  day,
+  canUseAi,
+  c,
+  onCancel,
+  onSaved,
+}: {
+  day: string;
+  canUseAi: boolean;
+  c: Palette;
+  onCancel: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const [pasted, setPasted] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [draft, setDraft] = useState<BloodReportDraft>();
+
+  const extractFromInput = async (input: {
+    text?: string;
+    imageDataUrl?: string;
+    filename?: string;
+  }) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      let next: BloodReportDraft = { day, results: [] };
+      if (input.imageDataUrl) {
+        if (!canUseAi) {
+          setError(t("blood.importNeedsAiPhoto"));
+          return;
+        }
+        const reply = await askAi(bloodReportChat(input, language));
+        next = parseBloodReportReply(reply, day);
+      } else {
+        const text = (input.text ?? "").trim();
+        if (canUseAi && text) {
+          try {
+            const reply = await askAi(
+              bloodReportChat({ text, filename: input.filename }, language),
+            );
+            next = parseBloodReportReply(reply, day);
+          } catch {
+            next = parseLabTextOffline(text, day);
+          }
+        }
+        if (next.results.length === 0 && text) {
+          next = parseLabTextOffline(text, day);
+        }
+      }
+      if (next.results.length === 0) {
+        setError(t("blood.importNoValues"));
+        return;
+      }
+      setDraft(next);
+    } catch {
+      setError(t("blood.importNoValues"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickFile = async () => {
+    const picked = await getDocumentAsync({
+      type: ["application/pdf", "image/*", "text/plain"],
+      copyToCacheDirectory: true,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    const mime = asset.mimeType ?? "";
+    const isImage = mime.startsWith("image/") || /\.(png|jpe?g|webp|heic|gif)$/i.test(asset.name);
+    const file = new File(asset.uri);
+    if (isImage) {
+      const b64 = await file.base64().catch(() => "");
+      if (!b64) {
+        setError(t("blood.importNoValues"));
+        return;
+      }
+      const imageMime = mime.startsWith("image/") ? mime : "image/jpeg";
+      await extractFromInput({
+        imageDataUrl: `data:${imageMime};base64,${b64}`,
+        filename: asset.name,
+      });
+      return;
+    }
+    const bytes = await file.bytes().catch(() => new Uint8Array());
+    const text = await extractPdfText(bytes);
+    await extractFromInput({ text, filename: asset.name });
+  };
+
+  const updateResult = (idx: number, change: Partial<Result>) =>
+    setDraft((cur) =>
+      cur
+        ? { ...cur, results: cur.results.map((r, i) => (i === idx ? { ...r, ...change } : r)) }
+        : cur,
+    );
+
+  const removeResult = (idx: number) =>
+    setDraft((cur) => (cur ? { ...cur, results: cur.results.filter((_, i) => i !== idx) } : cur));
+
+  const confirm = () => {
+    if (!draft || draft.results.length === 0) return;
+    const id = `blood:${newId()}`;
+    void store.put(
+      {
+        kind: "blood",
+        day: draft.day,
+        ...(draft.lab?.trim() ? { lab: draft.lab.trim() } : {}),
+        results: draft.results,
+      },
+      id,
+    );
+    onSaved(id);
+  };
+
+  if (draft) {
+    return (
+      <View style={{ gap: 16 }}>
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+            {t("blood.importCount", { count: draft.results.length })}
+          </Text>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("blood.importReviewHint")}</Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("blood.day")}</Text>
+            <TextInput
+              accessibilityLabel={t("blood.day")}
+              value={draft.day}
+              onChangeText={(dayText) => setDraft({ ...draft, day: dayText })}
+              style={fieldStyle(c)}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("blood.lab")}</Text>
+            <TextInput
+              accessibilityLabel={t("blood.lab")}
+              value={draft.lab ?? ""}
+              onChangeText={(labText) => setDraft({ ...draft, lab: labText || undefined })}
+              style={fieldStyle(c)}
+            />
+          </View>
+        </View>
+        {draft.results.map((r, idx) => {
+          const flag = flagOf(r);
+          const allowed = unitsOf(r.marker);
+          return (
+            <View
+              key={r.marker}
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: c.line,
+                padding: 14,
+                gap: 10,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1 }]}>
+                  {markerName(language, r.marker)}
+                </Text>
+                {flag ? (
+                  <Text style={[font("caption"), { color: colors.danger, fontWeight: "600" }]}>
+                    {t(`blood.${flag}`)}
+                  </Text>
+                ) : null}
+                <Tap
+                  accessibilityLabel={t("blood.remove", { name: markerName(language, r.marker) })}
+                  onPress={() => removeResult(idx)}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={[font("title"), { color: c.dim }]}>×</Text>
+                </Tap>
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[font("caption"), { color: c.dim }]}>{t("blood.value")}</Text>
+                  <TextInput
+                    accessibilityLabel={t("blood.value")}
+                    keyboardType="decimal-pad"
+                    value={r.value === undefined ? "" : String(r.value)}
+                    onChangeText={(txt) => updateResult(idx, { value: parseAmount(txt) })}
+                    style={fieldStyle(c)}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[font("caption"), { color: c.dim }]}>{t("blood.unit")}</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    {allowed.map(([name]) => (
+                      <Chip
+                        key={name}
+                        label={name}
+                        pressed={r.unit === name}
+                        c={c}
+                        onPress={() => updateResult(idx, { unit: name })}
+                      />
+                    ))}
+                  </View>
+                </View>
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[font("caption"), { color: c.dim }]}>{t("blood.low")}</Text>
+                  <TextInput
+                    accessibilityLabel={t("blood.low")}
+                    keyboardType="decimal-pad"
+                    value={r.low === undefined ? "" : String(r.low)}
+                    onChangeText={(txt) => updateResult(idx, { low: parseAmount(txt) })}
+                    style={fieldStyle(c)}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[font("caption"), { color: c.dim }]}>{t("blood.high")}</Text>
+                  <TextInput
+                    accessibilityLabel={t("blood.high")}
+                    keyboardType="decimal-pad"
+                    value={r.high === undefined ? "" : String(r.high)}
+                    onChangeText={(txt) => updateResult(idx, { high: parseAmount(txt) })}
+                    style={fieldStyle(c)}
+                  />
+                </View>
+              </View>
+            </View>
+          );
+        })}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          <Button label={t("blood.importConfirm")} c={c} onPress={confirm} />
+          <Button label={t("blood.importDiscard")} kind="secondary" c={c} onPress={onCancel} />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 16 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("blood.importHint")}</Text>
+      <View style={{ flexDirection: "row" }}>
+        <Button
+          label={busy ? t("blood.importReading") : t("blood.importPickFile")}
+          c={c}
+          onPress={() => {
+            if (!busy) void pickFile();
+          }}
+        />
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("blood.importPaste")}</Text>
+        <TextInput
+          accessibilityLabel={t("blood.importPaste")}
+          multiline
+          numberOfLines={6}
+          placeholder={t("blood.importPastePlaceholder")}
+          placeholderTextColor={c.dim}
+          value={pasted}
+          onChangeText={setPasted}
+          style={[fieldStyle(c), { minHeight: 120, textAlignVertical: "top" }]}
+        />
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        <Button
+          label={busy ? t("blood.importReading") : t("blood.importRead")}
+          kind="secondary"
+          c={c}
+          onPress={() => {
+            if (!busy && pasted.trim()) void extractFromInput({ text: pasted });
+          }}
+        />
+      </View>
+      {error ? <Text style={[font("body"), { color: colors.danger }]}>{error}</Text> : null}
     </View>
   );
 }

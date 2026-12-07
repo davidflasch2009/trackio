@@ -386,6 +386,25 @@ const en = {
     "Recovery phase ({left} of {total} days left) — ease back in gradually without high heart rates to protect your heart after an infection; prioritise sleep and fluids.",
   "blood.trend.up": "up from {value}",
   "blood.trend.down": "down from {value}",
+  "blood.import": "Import report",
+  "blood.unit": "Unit",
+  "blood.importTitle": "Import lab report",
+  "blood.importHint":
+    "Upload a PDF or photo, or paste lab text. Check every value before saving — the file itself is not stored.",
+  "blood.importPickFile": "Choose PDF or photo",
+  "blood.importPaste": "Or paste lab report text",
+  "blood.importPastePlaceholder":
+    "e.g. Ferritin 24 ng/mL (30 - 400)\nVitamin D 18.5 ng/mL (30 - 100)",
+  "blood.importRead": "Read values",
+  "blood.importReading": "Reading report…",
+  "blood.importNoValues":
+    "No lab values could be read. Try pasting the text or using an AI model with vision for scans.",
+  "blood.importNeedsAiPhoto": "Reading photos requires a configured AI model with vision.",
+  "blood.importReviewHint":
+    "Check every value before saving. Only the values are kept — the file is discarded.",
+  "blood.importConfirm": "Confirm & save",
+  "blood.importDiscard": "Cancel",
+  "blood.importCount": "{count} values found",
   "blood.trend.steady": "steady vs. {value}",
   "blood.cue.highVitaminD":
     "{marker} is high ({value}) — avoid extra vitamin D unless advised by your doctor.",
@@ -1467,6 +1486,26 @@ const de: Record<Key, Message> = {
     "Erholungsphase (noch {left} von {total} Tagen) — langsam wieder einsteigen ohne hohen Puls zum Schutz des Herzens nach Infekten; Fokus auf Schlaf und Flüssigkeit.",
   "blood.trend.up": "gestiegen von {value}",
   "blood.trend.down": "gesunken von {value}",
+  "blood.import": "Befund importieren",
+  "blood.unit": "Einheit",
+  "blood.importTitle": "Laborbefund importieren",
+  "blood.importHint":
+    "PDF oder Foto hochladen oder Befundtext einfügen. Jeden Wert vor dem Speichern prüfen — die Datei selbst wird nicht gespeichert.",
+  "blood.importPickFile": "PDF oder Foto wählen",
+  "blood.importPaste": "Oder Befundtext einfügen",
+  "blood.importPastePlaceholder":
+    "z. B. Ferritin 24 ng/mL (30 - 400)\nVitamin D 18,5 ng/mL (30 - 100)",
+  "blood.importRead": "Werte auslesen",
+  "blood.importReading": "Befund wird gelesen…",
+  "blood.importNoValues":
+    "Keine Laborwerte erkannt. Text einfügen oder für Scans ein KI-Modell mit Bilderkennung nutzen.",
+  "blood.importNeedsAiPhoto":
+    "Für Fotos wird ein konfiguriertes KI-Modell mit Bilderkennung benötigt.",
+  "blood.importReviewHint":
+    "Jeden Wert vor dem Speichern prüfen. Es werden nur die Werte gespeichert — nicht die Datei.",
+  "blood.importConfirm": "Bestätigen & speichern",
+  "blood.importDiscard": "Abbrechen",
+  "blood.importCount": "{count} Werte erkannt",
   "blood.trend.steady": "stabil ggü. {value}",
   "blood.cue.highVitaminD":
     "{marker} ist hoch ({value}) — kein zusätzliches Vitamin D ohne ärztliche Rücksprache.",

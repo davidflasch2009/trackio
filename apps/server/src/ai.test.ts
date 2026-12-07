@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { aiConfigFromEnv, openAi } from "./ai.ts";
+import { aiConfigFromEnv, isChat, openAi } from "./ai.ts";
 
 test("openAi posts the chat with optional key and model and returns the first answer", async () => {
   const sent: unknown[] = [];
@@ -51,4 +51,27 @@ test("aiConfigFromEnv reads AI_URL, optional AI_MODEL, and key from env, file, o
     key: "from-cred",
     host: "ki.anien.me:8443",
   });
+});
+
+test("isChat accepts text and multimodal data-image parts, rejecting remote image URLs", () => {
+  expect(isChat([{ role: "user", content: "hi" }])).toBe(true);
+  expect(
+    isChat([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "read report" },
+          { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAA=" } },
+        ],
+      },
+    ]),
+  ).toBe(true);
+  expect(
+    isChat([
+      {
+        role: "user",
+        content: [{ type: "image_url", image_url: { url: "https://example.com/a.jpg" } }],
+      },
+    ]),
+  ).toBe(false);
 });

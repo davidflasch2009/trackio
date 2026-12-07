@@ -9,7 +9,14 @@ export type Keep = {
   load: () => Promise<Session | null>;
   save: (session: Session | null) => Promise<void>;
 };
-export type Chat = { role: "system" | "user" | "assistant"; content: string }[];
+export type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+export type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string | ContentPart[];
+};
+export type Chat = ChatMessage[];
 export type AccountState = { session: Session | null; syncedAt?: number; error?: Key };
 
 const keys: Record<number, Key> = {

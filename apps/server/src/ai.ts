@@ -12,20 +12,62 @@ type Post = (url: string, key: string, body: object) => Promise<{ status: number
 
 const timeoutMs = 15 * 60_000;
 
-export const isChat = (body: unknown): body is Chat =>
-  Array.isArray(body) &&
-  body.length > 0 &&
-  body.length <= 100 &&
-  body.every(
-    (m: unknown) =>
-      typeof m === "object" &&
-      m !== null &&
-      "role" in m &&
-      (m.role === "system" || m.role === "user" || m.role === "assistant") &&
-      "content" in m &&
-      typeof m.content === "string",
-  ) &&
-  body.reduce((sum: number, m: { content: string }) => sum + m.content.length, 0) <= 100_000;
+const isPart = (
+  part: unknown,
+): part is { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } =>
+  typeof part === "object" &&
+  part !== null &&
+  "type" in part &&
+  ((part.type === "text" && "text" in part && typeof part.text === "string") ||
+    (part.type === "image_url" &&
+      "image_url" in part &&
+      typeof part.image_url === "object" &&
+      part.image_url !== null &&
+      "url" in part.image_url &&
+      typeof part.image_url.url === "string" &&
+      part.image_url.url.startsWith("data:image/")));
+
+const contentSize = (
+  content:
+    | string
+    | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[],
+) =>
+  typeof content === "string"
+    ? { text: content.length, total: content.length }
+    : content.reduce(
+        (acc, part) =>
+          part.type === "text"
+            ? { text: acc.text + part.text.length, total: acc.total + part.text.length }
+            : { text: acc.text, total: acc.total + part.image_url.url.length },
+        { text: 0, total: 0 },
+      );
+
+export const isChat = (body: unknown): body is Chat => {
+  if (!Array.isArray(body) || body.length === 0 || body.length > 100) return false;
+  let textLen = 0;
+  let totalLen = 0;
+  for (const m of body) {
+    if (typeof m !== "object" || m === null || !("role" in m) || !("content" in m)) return false;
+    if (m.role !== "system" && m.role !== "user" && m.role !== "assistant") return false;
+    if (typeof m.content === "string") {
+      const size = contentSize(m.content);
+      textLen += size.text;
+      totalLen += size.total;
+    } else if (
+      Array.isArray(m.content) &&
+      m.content.length > 0 &&
+      m.content.length <= 10 &&
+      m.content.every(isPart)
+    ) {
+      const size = contentSize(m.content);
+      textLen += size.text;
+      totalLen += size.total;
+    } else {
+      return false;
+    }
+  }
+  return textLen <= 100_000 && totalLen <= 6_000_000;
+};
 
 const post: Post = (url, key, body) =>
   new Promise((resolve, reject) => {
