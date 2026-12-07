@@ -207,6 +207,7 @@ import {
   type Result,
 } from "@trackio/core/blood";
 import {
+  defaultReminderAt,
   dueSupplements,
   forms,
   fromSupplements,
@@ -219,6 +220,7 @@ import {
   periodOn,
   resume,
   stockLeft,
+  supplementReminders,
   supplementsOf,
   timings,
   withSupplements,
@@ -331,6 +333,7 @@ import {
   weatherCache,
   workoutDraft,
 } from "./store";
+import { syncSupplementNotifications } from "./notifications";
 import {
   MobileActivityForm,
   MobileExerciseForm,
@@ -605,6 +608,28 @@ function Day() {
   const illnessAdvice = illnessAdviceText(t, illness);
   const dailySleepTip = sleepTip(docs, day);
   const supplements = dueSupplements(docs, day);
+  const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
+  const suppReminders =
+    day === today ? supplementReminders(docs, day, clockOf(now), reminderAt) : undefined;
+  const todayReminders = supplementReminders(docs, today, clockOf(now), reminderAt);
+  const mealDueKey = todayReminders.due
+    .filter((r) => r.reason === "meal")
+    .map((r) => r.data.name)
+    .join("\n");
+  const openSuppKey = dueSupplements(docs, today)
+    .filter((s) => !s.taken)
+    .map((s) => s.data.name)
+    .join("\n");
+  useEffect(() => {
+    void syncSupplementNotifications({
+      day: today,
+      mealDueNames: mealDueKey ? mealDueKey.split("\n") : [],
+      openNames: openSuppKey ? openSuppKey.split("\n") : [],
+      reminderAt,
+      mealTitle: t("supp.notifMealTitle"),
+      eveningTitle: t("supp.notifEveningTitle"),
+    });
+  }, [today, mealDueKey, openSuppKey, reminderAt]);
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
@@ -819,6 +844,74 @@ function Day() {
                 </Text>
                 <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
               </Tap>
+            )}
+            {suppReminders && suppReminders.due.length > 0 && (
+              <View
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  gap: 12,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    gap: 12,
+                  }}
+                >
+                  <Text style={[font("caption"), dim, { flex: 1 }]}>
+                    {t("supp.dueTitle")}
+                    {suppReminders.due.some((r) => r.reason === "meal")
+                      ? ` · ${t("supp.dueMeal")}`
+                      : suppReminders.due.some((r) => r.reason === "evening")
+                        ? ` · ${t("supp.dueEvening")}`
+                        : ""}
+                  </Text>
+                  <Tap onPress={() => setPanel("supplements")}>
+                    <Text style={[font("caption"), { color: c.accent }]}>
+                      {t("supp.dueManage")}
+                    </Text>
+                  </Tap>
+                </View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {suppReminders.due.map(({ id, data }) => (
+                    <Tap
+                      key={id}
+                      accessibilityLabel={t("supp.take", { name: data.name })}
+                      onPress={() =>
+                        void store.put(
+                          { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
+                          intakeId(id, day),
+                        )
+                      }
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        borderRadius: 999,
+                        backgroundColor: c.surface,
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 8,
+                          borderWidth: 1.5,
+                          borderColor: c.line,
+                        }}
+                      />
+                      <Text style={[font("caption"), ink, { fontWeight: "500" }]}>{data.name}</Text>
+                    </Tap>
+                  ))}
+                </View>
+              </View>
             )}
             {pending && (
               <View
@@ -1641,7 +1734,9 @@ function Day() {
           docs={docs}
           day={day}
           today={today}
+          reminderAt={reminderAt}
           c={c}
+          onReminderAt={(next) => save({ supplementReminderAt: next ?? "" })}
           onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
         />
       </Sheet>
@@ -3578,13 +3673,17 @@ function Supplements({
   docs,
   day,
   today,
+  reminderAt,
   c,
+  onReminderAt,
   onOpen,
 }: {
   docs: Doc<Data>[];
   day: string;
   today: string;
+  reminderAt: string;
   c: Palette;
+  onReminderAt: (value: string | undefined) => void;
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
   const due = dueSupplements(docs, day);
@@ -3684,6 +3783,17 @@ function Supplements({
           </View>
         </>
       )}
+      <View style={{ gap: 8, marginTop: 12 }}>
+        <TextField
+          label={t("supp.reminderAt")}
+          time
+          value={reminderAt || undefined}
+          parse={parseClock}
+          c={c}
+          onChange={onReminderAt}
+        />
+        <Text style={[font("caption"), { color: c.dim }]}>{t("supp.reminderHint")}</Text>
+      </View>
       <Button
         label={`+ ${t("supp.add")}`}
         c={c}

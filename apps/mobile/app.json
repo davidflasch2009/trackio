@@ -25,6 +25,7 @@
       "expo-localization",
       "expo-secure-store",
       "expo-sharing",
+      "expo-notifications",
       [
         "expo-camera",
         {

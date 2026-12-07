@@ -108,6 +108,7 @@ import {
   type Result,
 } from "@trackio/core/blood";
 import {
+  defaultReminderAt,
   dueSupplements,
   forms,
   fromSupplements,
@@ -120,6 +121,7 @@ import {
   periodOn,
   resume,
   stockLeft,
+  supplementReminders,
   supplementsOf,
   timings,
   withSupplements,
@@ -499,6 +501,9 @@ function App() {
   const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
   const supplements = dueSupplements(docs, day);
+  const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
+  const suppReminders =
+    day === today ? supplementReminders(docs, day, clockOf(now), reminderAt) : undefined;
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
@@ -772,6 +777,46 @@ function App() {
                   </p>
                   <p className="mt-1">{illnessAdvice}</p>
                 </button>
+              )}
+              {suppReminders && suppReminders.due.length > 0 && (
+                <div className="mx-4 mt-6 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-8">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-caption text-dim">
+                      {t("supp.dueTitle")}
+                      {suppReminders.due.some((r) => r.reason === "meal")
+                        ? ` · ${t("supp.dueMeal")}`
+                        : suppReminders.due.some((r) => r.reason === "evening")
+                          ? ` · ${t("supp.dueEvening")}`
+                          : ""}
+                    </p>
+                    <button
+                      type="button"
+                      className="text-caption text-accent"
+                      onClick={() => setPanel("supplements")}
+                    >
+                      {t("supp.dueManage")}
+                    </button>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {suppReminders.due.map(({ id, data }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-label={t("supp.take", { name: data.name })}
+                        className="inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-2 text-caption font-medium"
+                        onClick={() =>
+                          void store.put(
+                            { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
+                            intakeId(id, day),
+                          )
+                        }
+                      >
+                        <span className="size-4 rounded-full border-[1.5px] border-line" />
+                        <span>{data.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
               {pending && (
                 <div className="mx-4 mt-8 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-16">
@@ -1324,6 +1369,8 @@ function App() {
               docs={docs}
               day={day}
               today={today}
+              reminderAt={reminderAt}
+              onReminderAt={(next) => save({ supplementReminderAt: next ?? "" })}
               onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
             />
           </Sheet>
@@ -2478,11 +2525,15 @@ function Supplements({
   docs,
   day,
   today,
+  reminderAt,
+  onReminderAt,
   onOpen,
 }: {
   docs: Doc<Data>[];
   day: string;
   today: string;
+  reminderAt: string;
+  onReminderAt: (value: string | undefined) => void;
   onOpen: (id: string, draft?: Supplement) => void;
 }) {
   const due = dueSupplements(docs, day);
@@ -2564,6 +2615,16 @@ function Supplements({
           </ul>
         </>
       )}
+      <div className="mt-8 flex flex-col gap-2">
+        <TextField
+          label={t("supp.reminderAt")}
+          time
+          value={reminderAt || undefined}
+          parse={parseClock}
+          onChange={onReminderAt}
+        />
+        <p className="text-caption text-dim">{t("supp.reminderHint")}</p>
+      </div>
       <button
         className={`mt-6 ${primary}`}
         onClick={() => {
