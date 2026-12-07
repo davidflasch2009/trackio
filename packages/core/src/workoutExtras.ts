@@ -9,6 +9,7 @@ import {
   workoutPRs,
   workoutsOf,
   workoutStats,
+  isActivityWorkout,
   type WorkoutDraft,
   type WorkoutSet,
 } from "./workouts.ts";
@@ -235,6 +236,7 @@ export const workoutScore = (docs: Doc<Data>[], workoutId: string): SessionScore
   if (!doc) return undefined;
 
   const stats = workoutStats(doc.data);
+  if (stats.workingSets === 0 && !isActivityWorkout(doc.data)) return undefined;
   const prs = workoutPRs(docs, doc.id);
 
   // Volume / work score (0..40)
