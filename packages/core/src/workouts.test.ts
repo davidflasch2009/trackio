@@ -453,6 +453,31 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
   // Live detectWorkoutPRs before saving matches stored workoutPRs
   const live = detectWorkoutPRs(docs.slice(0, 2), workoutsOf(docs)[0]!.data);
   expect(live.map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
+  for (const w of workoutsOf(docs)) {
+    expect(workoutPRs(docs, w.id)).toEqual(detectWorkoutPRs(docs, w.data, w.id));
+  }
+  // Same-timestamp workouts do not count against each other
+  const sameTimeDocs = [
+    ...docs,
+    doc("w3_tie", {
+      kind: "workout",
+      day: "2026-12-07",
+      sport: "strength",
+      name: "Push 3b",
+      startedAt: t3,
+      durationSec: 1800,
+      entries: [
+        {
+          exerciseId: "ex_bankdruecken",
+          exerciseName: "Bench Press",
+          sets: [{ weightKg: 85, reps: 9, done: true }],
+        },
+      ],
+    }),
+  ];
+  for (const w of workoutsOf(sameTimeDocs)) {
+    expect(workoutPRs(sameTimeDocs, w.id)).toEqual(detectWorkoutPRs(sameTimeDocs, w.data, w.id));
+  }
 
   const hist = exerciseHistory(docs, "ex_bankdruecken");
   expect(hist.map((s) => s.workoutId)).toEqual(["w1", "w2", "w3"]);

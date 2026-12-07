@@ -17,6 +17,7 @@ import {
   equipmentTypes,
   exerciseById,
   exerciseCategories,
+  exerciseCount,
   exerciseName,
   exerciseUnits,
   isSeedExercise,
@@ -166,6 +167,9 @@ export type WorkoutPrimitives = {
 };
 
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
+const oneDecimalFmt: Partial<Record<Language, Intl.NumberFormat>> = {};
+const oneDecimalOf = (language: Language) =>
+  (oneDecimalFmt[language] ??= new Intl.NumberFormat(language, { maximumFractionDigits: 1 }));
 
 const weekdayKeys = [
   "weekday.0",
@@ -259,8 +263,6 @@ export function WorkoutScreen({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [hasLiveDraft]);
-
-  const exercisesCount = allExercises(docs, language).length;
 
   if (!draft && (!profile.training || editingTraining)) {
     return (
@@ -479,6 +481,7 @@ export function WorkoutScreen({
   }
 
   const history = workoutsOf(docs);
+  const exercisesCount = exerciseCount(docs);
   const week = weeklyWorkoutSummary(docs, today);
   const templates = templatesOf(docs);
   const templateMap = new Map(templates.map((tpl) => [tpl.id, tpl]));
@@ -1430,7 +1433,10 @@ export function MobileExerciseLibrary({
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const [limit, setLimit] = useState(40);
   const all = allExercises(docs, language);
-  const trainedIds = new Set(trainedExercises(docs, language).map((item) => item.exerciseId));
+  const trainedIds =
+    mode === "browse" && onProgress
+      ? new Set(trainedExercises(docs, language).map((item) => item.exerciseId))
+      : undefined;
   const items = searchExercises(
     all,
     query,
@@ -1523,7 +1529,7 @@ export function MobileExerciseLibrary({
                   </Text>
                 )}
               </Tap>
-              {mode === "browse" && onProgress && trainedIds.has(ex.id) && (
+              {mode === "browse" && onProgress && trainedIds?.has(ex.id) && (
                 <Tap
                   onPress={() => onProgress(ex.id)}
                   style={{
@@ -2610,7 +2616,7 @@ export function MobileExerciseProgress({
   const activeMetric = !hasWeight && metric !== "reps" ? "reps" : metric;
   const chartData = exerciseChart(sessions, activeMetric, units);
   const formatDay = dayFormat(language, { day: "numeric", month: "short", year: "numeric" });
-  const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  const fmt = oneDecimalOf(language);
 
   return (
     <View style={{ gap: 20 }}>

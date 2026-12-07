@@ -1695,9 +1695,16 @@ export function translator(language: Language) {
   };
 }
 
+const dayFormats = new Map<string, (day: string) => string>();
+
 export const dayFormat = (language: Language, options: Intl.DateTimeFormatOptions) => {
+  const key = `${language}:${JSON.stringify(options)}`;
+  const cached = dayFormats.get(key);
+  if (cached) return cached;
   const format = new Intl.DateTimeFormat(language, options);
-  return (day: string) => format.format(new Date(`${day}T00:00`));
+  const fn = (day: string) => format.format(new Date(`${day}T00:00`));
+  dayFormats.set(key, fn);
+  return fn;
 };
 
 export const clockFormat = (language: Language) => {
