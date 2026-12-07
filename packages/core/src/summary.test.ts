@@ -134,6 +134,14 @@ const extras = [
     ],
     check: { effort: 8, focus: 6, joints: "knee" },
   }),
+  doc("drink1", {
+    kind: "drink",
+    day: "2026-12-03",
+    drinkType: "beer",
+    name: "Beer",
+    volumeMl: 500,
+    abv: 5,
+  }),
 ];
 
 const sectionOf: Record<Data["kind"], string | undefined> = {
@@ -149,6 +157,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   blood: "latest_blood_test",
   checkin: "latest_checkin",
   workout: "workouts_last_7d",
+  drink: "alcohol_last_7d",
   exercise: undefined,
   workoutTemplate: undefined,
   workoutPlan: undefined,
@@ -325,6 +334,13 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     sick_days_last_14d: 1,
     had_fever: false,
     last_sick_day: "2026-12-04",
+  });
+  expect(s.alcohol_last_7d).toMatchObject({
+    drinks: 1,
+    grams: 19.7,
+    standard_drinks: 1.6,
+    alcohol_free_days: 6,
+    trend: "up",
   });
   expect(s.workouts_last_7d).toEqual({
     sessions: 1,

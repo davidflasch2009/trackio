@@ -1,3 +1,4 @@
+import { alcoholSummary, drinksOn, withDrinks } from "./alcohol.ts";
 import {
   bloodCueText,
   bloodSummary,
@@ -121,7 +122,9 @@ export const summary = (
   const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
   const foods = onDay(docs, day, "food");
-  const eaten = total(foods);
+  const todayDrinks = drinksOn(docs, day);
+  const eaten = withDrinks(total(foods), todayDrinks);
+  const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
   const latest = latestWeight(docs, day);
   const trend = weekTrend(docs, day);
   const before =
@@ -273,6 +276,14 @@ export const summary = (
           ...(todayWeatherCue && { cue: todayWeatherCue }),
         },
       }),
+      ...(alcohol.today.drinks > 0 && {
+        alcohol: {
+          drinks: alcohol.today.drinks,
+          grams: alcohol.today.grams,
+          standard_drinks: alcohol.today.standardDrinks,
+          calories_kcal: alcohol.today.kcal,
+        },
+      }),
     },
     ...(active.length > 0 && {
       active_supplements: {
@@ -408,6 +419,23 @@ export const summary = (
         ...(illness.lastSickDay && { last_sick_day: illness.lastSickDay }),
         recovery_days_total: illness.recoveryDaysTotal,
         recovery_days_left: illness.recoveryDaysLeft,
+      },
+    }),
+    ...((alcohol.week.drinks > 0 ||
+      alcohol.prevWeek.drinks > 0 ||
+      alcohol.weeklyLimit !== undefined) && {
+      alcohol_last_7d: {
+        drinks: alcohol.week.drinks,
+        grams: alcohol.week.grams,
+        standard_drinks: alcohol.week.standardDrinks,
+        calories_kcal: alcohol.week.kcal,
+        alcohol_free_days: alcohol.week.alcoholFreeDays,
+        previous_7d_standard_drinks: alcohol.prevWeek.standardDrinks,
+        ...(alcohol.trend && { trend: alcohol.trend }),
+        ...(alcohol.weeklyLimit !== undefined && {
+          weekly_limit_drinks: alcohol.weeklyLimit,
+          limit_reached: alcohol.limitReached,
+        }),
       },
     }),
     ...(training.sessions > 0 && {

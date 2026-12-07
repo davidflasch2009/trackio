@@ -18,6 +18,7 @@ export type Settings = {
   checkinDay: number;
   weatherLocation?: WeatherLocation | undefined;
   supplementReminderAt?: string | undefined;
+  weeklyDrinkLimit?: number | undefined;
 };
 export type Meal = { id: string; name?: string; removed?: boolean };
 
