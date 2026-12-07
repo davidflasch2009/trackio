@@ -83,6 +83,13 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import {
+  bloodReportChat,
+  extractPdfText,
+  parseBloodReportReply,
+  parseLabTextOffline,
+  type BloodReportDraft,
+} from "@trackio/core/bloodReport";
+import {
   chart,
   latestWeight,
   ranges,
@@ -419,6 +426,7 @@ type Panel =
   | "health"
   | "alcohol"
   | "blood"
+  | "bloodImport"
   | { blood: string; draft?: BloodTest }
   | { marker: MarkerId; test: string }
   | "supplements"
@@ -1465,6 +1473,21 @@ function App() {
               docs={docs}
               day={day}
               onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
+              onImport={() => setPanel("bloodImport")}
+            />
+          </Sheet>
+        )}
+        {panel === "bloodImport" && (
+          <Sheet
+            title={t("blood.importTitle")}
+            back={t("blood.title")}
+            onClose={() => setPanel("blood")}
+          >
+            <BloodImport
+              day={day}
+              canUseAi={currentAi.ready && (currentAi.kind === "custom" || signedIn)}
+              onCancel={() => setPanel("blood")}
+              onSaved={(blood) => setPanel({ blood })}
             />
           </Sheet>
         )}
@@ -2542,24 +2565,31 @@ function BloodTests({
   docs,
   day,
   onOpen,
+  onImport,
 }: {
   docs: Doc<Data>[];
   day: string;
   onOpen: (id: string, draft?: BloodTest) => void;
+  onImport: () => void;
 }) {
   const tests = bloodTests(docs);
   const info = bloodSummary(docs, day);
   const latestAdvice = info.doctorAdvice[0];
   return (
     <>
-      <button
-        className={primary}
-        onClick={() => {
-          onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
-        }}
-      >
-        + {t("blood.new")}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button
+          className={primary}
+          onClick={() => {
+            onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
+          }}
+        >
+          + {t("blood.new")}
+        </button>
+        <button type="button" className={secondary} onClick={onImport}>
+          {t("blood.import")}
+        </button>
+      </div>
       {(latestAdvice || info.cues.length > 0) && (
         <div className="mt-6 flex flex-col gap-3">
           {latestAdvice && (
@@ -2629,6 +2659,282 @@ function BloodTests({
         <BloodPanel />
       </section>
     </>
+  );
+}
+
+function BloodImport({
+  day,
+  canUseAi,
+  onCancel,
+  onSaved,
+}: {
+  day: string;
+  canUseAi: boolean;
+  onCancel: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pasted, setPasted] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [draft, setDraft] = useState<BloodReportDraft>();
+
+  const extractFromInput = async (input: {
+    text?: string;
+    imageDataUrl?: string;
+    filename?: string;
+  }) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      let next: BloodReportDraft = { day, results: [] };
+      if (input.imageDataUrl) {
+        if (!canUseAi) {
+          setError(t("blood.importNeedsAiPhoto"));
+          return;
+        }
+        const reply = await askAi(bloodReportChat(input, language));
+        next = parseBloodReportReply(reply, day);
+      } else {
+        const text = (input.text ?? "").trim();
+        if (canUseAi && text) {
+          try {
+            const reply = await askAi(
+              bloodReportChat({ text, filename: input.filename }, language),
+            );
+            next = parseBloodReportReply(reply, day);
+          } catch {
+            next = parseLabTextOffline(text, day);
+          }
+        }
+        if (next.results.length === 0 && text) {
+          next = parseLabTextOffline(text, day);
+        }
+      }
+      if (next.results.length === 0) {
+        setError(t("blood.importNoValues"));
+        return;
+      }
+      setDraft(next);
+    } catch {
+      setError(t("blood.importNoValues"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onFile = async (file: globalThis.File | undefined) => {
+    if (!file) return;
+    const isImage =
+      file.type.startsWith("image/") || /\.(png|jpe?g|webp|heic|gif)$/i.test(file.name);
+    if (isImage) {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener("load", () =>
+          resolve(typeof reader.result === "string" ? reader.result : ""),
+        );
+        reader.addEventListener("error", () => reject(reader.error));
+        reader.readAsDataURL(file);
+      }).catch(() => "");
+      if (dataUrl.startsWith("data:image/")) {
+        await extractFromInput({ imageDataUrl: dataUrl, filename: file.name });
+      } else {
+        setError(t("blood.importNoValues"));
+      }
+      return;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = await extractPdfText(bytes);
+    await extractFromInput({ text, filename: file.name });
+  };
+
+  const updateResult = (idx: number, change: Partial<Result>) =>
+    setDraft((cur) =>
+      cur
+        ? { ...cur, results: cur.results.map((r, i) => (i === idx ? { ...r, ...change } : r)) }
+        : cur,
+    );
+
+  const removeResult = (idx: number) =>
+    setDraft((cur) => (cur ? { ...cur, results: cur.results.filter((_, i) => i !== idx) } : cur));
+
+  const confirm = () => {
+    if (!draft || draft.results.length === 0) return;
+    const id = `blood:${newId()}`;
+    void store.put(
+      {
+        kind: "blood",
+        day: draft.day,
+        ...(draft.lab?.trim() ? { lab: draft.lab.trim() } : {}),
+        results: draft.results,
+      },
+      id,
+    );
+    onSaved(id);
+  };
+
+  if (draft) {
+    return (
+      <div className="flex flex-col gap-5">
+        <div className="rounded-2xl border border-line px-4 py-3">
+          <p className="font-semibold">{t("blood.importCount", { count: draft.results.length })}</p>
+          <p className="mt-1 text-caption text-dim">{t("blood.importReviewHint")}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1 text-caption text-dim">
+            {t("blood.day")}
+            <input
+              className={field}
+              value={draft.day}
+              onChange={(e) => setDraft({ ...draft, day: e.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-caption text-dim">
+            {t("blood.lab")}
+            <input
+              className={field}
+              value={draft.lab ?? ""}
+              onChange={(e) => setDraft({ ...draft, lab: e.target.value || undefined })}
+            />
+          </label>
+        </div>
+        <ul className="flex flex-col gap-4">
+          {draft.results.map((r, idx) => {
+            const flag = flagOf(r);
+            const allowed = unitsOf(r.marker);
+            return (
+              <li key={r.marker} className="rounded-2xl border border-line p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{markerName(language, r.marker)}</span>
+                    {flag && (
+                      <span className="text-caption font-medium text-danger">
+                        {t(`blood.${flag}`)}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t("blood.remove", { name: markerName(language, r.marker) })}
+                    className="grid size-8 place-items-center rounded-full text-dim"
+                    onClick={() => removeResult(idx)}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1 text-caption text-dim">
+                    {t("blood.value")}
+                    <input
+                      inputMode="decimal"
+                      className={field}
+                      value={r.value ?? ""}
+                      onChange={(e) => {
+                        const n = parseAmount(e.target.value);
+                        updateResult(idx, { value: n });
+                      }}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption text-dim">
+                    {t("blood.unit")}
+                    <select
+                      className={field}
+                      value={r.unit}
+                      onChange={(e) => updateResult(idx, { unit: e.target.value })}
+                    >
+                      {allowed.map(([name]) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption text-dim">
+                    {t("blood.low")}
+                    <input
+                      inputMode="decimal"
+                      className={field}
+                      value={r.low ?? ""}
+                      onChange={(e) => updateResult(idx, { low: parseAmount(e.target.value) })}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption text-dim">
+                    {t("blood.high")}
+                    <input
+                      inputMode="decimal"
+                      className={field}
+                      value={r.high ?? ""}
+                      onChange={(e) => updateResult(idx, { high: parseAmount(e.target.value) })}
+                    />
+                  </label>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className={primary}
+            disabled={draft.results.length === 0}
+            onClick={confirm}
+          >
+            {t("blood.importConfirm")}
+          </button>
+          <button type="button" className={secondary} onClick={onCancel}>
+            {t("blood.importDiscard")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-dim">{t("blood.importHint")}</p>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".pdf,.txt,.csv,image/*"
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = "";
+          void onFile(picked);
+        }}
+      />
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          className={primary}
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+        >
+          {busy ? t("blood.importReading") : t("blood.importPickFile")}
+        </button>
+      </div>
+      <label className="flex flex-col gap-1 text-caption text-dim">
+        {t("blood.importPaste")}
+        <textarea
+          rows={6}
+          className={field}
+          placeholder={t("blood.importPastePlaceholder")}
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+        />
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          className={secondary}
+          disabled={busy || !pasted.trim()}
+          onClick={() => void extractFromInput({ text: pasted })}
+        >
+          {busy ? t("blood.importReading") : t("blood.importRead")}
+        </button>
+      </div>
+      {error && <p className="text-danger">{error}</p>}
+    </div>
   );
 }
 
