@@ -8,9 +8,11 @@ import {
   intakesOf,
   intakeId,
   lowOn,
+  nextEveningReminderDate,
   pause,
   resume,
   stockLeft,
+  supplementReminders,
   withSupplements,
   type Supplement,
 } from "./supplements.ts";
@@ -103,4 +105,64 @@ test("checked-off ingredients add to the day's nutrients", () => {
     vitaminD: 102,
     vitaminK: 200,
   });
+});
+
+test("supplementReminders holds fat-soluble supplements until first meal and catches open ones in the evening", () => {
+  const omega: Supplement = { ...d3, name: "Omega-3", timing: "fatty" };
+  const mag: Supplement = { ...d3, name: "Magnesium", timing: "sleep" };
+  const creatine: Supplement = { ...d3, name: "Creatine", timing: "any" };
+  const base: Doc<Data>[] = [
+    { id: "d3", updatedAt: 1, data: d3 },
+    { id: "omega", updatedAt: 1, data: omega },
+    { id: "mag", updatedAt: 1, data: mag },
+    { id: "creatine", updatedAt: 1, data: creatine },
+  ];
+
+  // Fasting at 11:00: only "any" is due; fatty supplements wait for first meal; sleep waits for evening
+  const fasting = supplementReminders(base, "2026-12-03", "11:00", "20:00");
+  expect(fasting.due.map((r) => [r.id, r.reason])).toEqual([["creatine", "any"]]);
+  expect(fasting.waitingForMeal.map((s) => s.id)).toEqual(["d3", "omega"]);
+
+  // After first meal at 13:00: fat-soluble supplements remind now
+  const withMeal: Doc<Data>[] = [
+    ...base,
+    {
+      id: "food:1",
+      updatedAt: 2,
+      data: {
+        kind: "food",
+        day: "2026-12-03",
+        meal: "lunch",
+        grams: 200,
+        food: { name: "Eggs", per100g: { kcal: 155, protein: 13, carbs: 1, fat: 11 } },
+      },
+    },
+  ];
+  const afterMeal = supplementReminders(withMeal, "2026-12-03", "13:00", "20:00");
+  expect(afterMeal.due.map((r) => [r.id, r.reason])).toEqual([
+    ["creatine", "any"],
+    ["d3", "meal"],
+    ["omega", "meal"],
+  ]);
+  expect(afterMeal.waitingForMeal).toEqual([]);
+
+  // At 20:30 with D3 taken, remaining open ones (including sleep) remind in evening catch-up
+  const evening = supplementReminders(
+    [...withMeal, intake("2026-12-03", 3)],
+    "2026-12-03",
+    "20:30",
+    "20:00",
+  );
+  expect(evening.due.map((r) => [r.id, r.reason])).toEqual([
+    ["creatine", "evening"],
+    ["omega", "meal"],
+    ["mag", "evening"],
+  ]);
+
+  expect(
+    nextEveningReminderDate("2026-12-03", "20:00", new Date(2026, 11, 3, 14, 0))?.getHours(),
+  ).toBe(20);
+  expect(
+    nextEveningReminderDate("2026-12-03", "20:00", new Date(2026, 11, 3, 20, 5)),
+  ).toBeUndefined();
 });

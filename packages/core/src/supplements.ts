@@ -1,6 +1,8 @@
-import type { Data } from "./diary.ts";
+import { onDay, type Data } from "./diary.ts";
 import { extras, type Extra, type Nutrients } from "./nutrients.ts";
 import type { Doc } from "./store.ts";
+
+export const defaultReminderAt = "20:00";
 
 export const timings = ["any", "fatty", "sleep"] as const;
 export const intervals = [1, 2, 7] as const;
@@ -96,4 +98,50 @@ export const withSupplements = (eaten: Nutrients, extra: { [N in Extra]?: number
     if (value !== undefined) out[n] = (out[n] ?? 0) + value;
   }
   return out;
+};
+
+export type ReminderReason = "meal" | "any" | "evening";
+export type DueReminder = Doc<Supplement> & { reason: ReminderReason };
+
+export const supplementReminders = (
+  docs: Doc<Data>[],
+  day: string,
+  nowClock: string,
+  reminderAt = defaultReminderAt,
+): {
+  due: DueReminder[];
+  waitingForMeal: Doc<Supplement>[];
+  openCount: number;
+  eveningAt: string;
+} => {
+  const hasMeal = onDay(docs, day, "food").length > 0;
+  const isEvening = !!reminderAt && nowClock >= reminderAt;
+  const open = dueSupplements(docs, day).filter((item) => !item.taken);
+  const due: DueReminder[] = [];
+  const waitingForMeal: Doc<Supplement>[] = [];
+  for (const item of open) {
+    if (item.data.timing === "fatty") {
+      if (hasMeal) due.push({ ...item, reason: "meal" });
+      else if (isEvening) due.push({ ...item, reason: "evening" });
+      else waitingForMeal.push(item);
+    } else if (item.data.timing === "sleep") {
+      if (isEvening) due.push({ ...item, reason: "evening" });
+    } else {
+      due.push({ ...item, reason: isEvening ? "evening" : "any" });
+    }
+  }
+  return { due, waitingForMeal, openCount: open.length, eveningAt: reminderAt };
+};
+
+export const nextEveningReminderDate = (
+  day: string,
+  reminderAt: string,
+  now: Date,
+): Date | undefined => {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(reminderAt);
+  if (!match) return undefined;
+  const [y, m, d] = day.split("-").map(Number);
+  if (!y || !m || !d) return undefined;
+  const target = new Date(y, m - 1, d, Number(match[1]), Number(match[2]), 0, 0);
+  return target.getTime() > now.getTime() ? target : undefined;
 };

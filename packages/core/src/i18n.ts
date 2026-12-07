@@ -308,6 +308,16 @@ const en = {
   "sick.bannerSick": "Sick day · goals relaxed",
   "sick.bannerRecovery": "Recovery phase",
   "sick.ringLabel": "{unit} · sick day",
+  "supp.dueTitle": "Supplements due",
+  "supp.dueMeal": "With your first meal",
+  "supp.dueEvening": "Still open today",
+  "supp.dueManage": "All supplements",
+  "supp.waitingMeal": "Fat-soluble supplements remind once you log your first meal.",
+  "supp.reminderAt": "Evening reminder",
+  "supp.reminderHint":
+    "Fat-soluble supplements remind after your first meal. Anything still open reminds again at this time.",
+  "supp.notifMealTitle": "Time for your meal supplements",
+  "supp.notifEveningTitle": "Supplements still open",
   "sick.advice.sick":
     "Sick day — calorie deficit is paused. Focus on rest, sleep and extra fluids today.",
   "sick.advice.fluidLoss":
@@ -1320,6 +1330,17 @@ const de: Record<Key, Message> = {
   "sick.bannerSick": "Kranktag · Ziele gelockert",
   "sick.bannerRecovery": "Erholungsphase",
   "sick.ringLabel": "{unit} · Kranktag",
+  "supp.dueTitle": "Fällige Supplemente",
+  "supp.dueMeal": "Zur ersten Mahlzeit",
+  "supp.dueEvening": "Heute noch offen",
+  "supp.dueManage": "Alle Supplemente",
+  "supp.waitingMeal":
+    "Fettlösliche Supplemente erinnern, sobald die erste Mahlzeit eingetragen ist.",
+  "supp.reminderAt": "Abend-Erinnerung",
+  "supp.reminderHint":
+    "Fettlösliche Supplemente erinnern nach der ersten Mahlzeit. Was noch offen ist, erinnert um diese Uhrzeit erneut.",
+  "supp.notifMealTitle": "Zeit für deine Mahlzeit-Supplemente",
+  "supp.notifEveningTitle": "Noch offene Supplemente",
   "sick.advice.sick":
     "Kranktag — das Defizit pausiert heute. Fokus auf Ruhe, Schlaf und extra Flüssigkeit.",
   "sick.advice.fluidLoss":
