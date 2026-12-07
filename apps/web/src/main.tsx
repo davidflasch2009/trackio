@@ -152,6 +152,7 @@ import {
 } from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson } from "@trackio/core/backup";
+import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
   exportJson,
@@ -4583,8 +4584,23 @@ function Backup({ onExport }: { onExport: () => void }) {
   const [note, setNote] = useState<{ text: string; failed?: true }>();
   const upload = async (file: File) => {
     try {
-      const count = await importJson(store, await file.text());
-      setNote({ text: t("data.imported", { count }) });
+      const text = await file.text();
+      if (isTrainioBackupText(text)) {
+        const res = await importTrainioBackup(store, text);
+        setNote({
+          text:
+            res.total > 0
+              ? t("data.trainioImported", {
+                  workouts: res.workouts,
+                  templates: res.templates,
+                  plans: res.plans,
+                })
+              : t("data.trainioNone"),
+        });
+      } else {
+        const count = await importJson(store, text);
+        setNote({ text: t("data.imported", { count }) });
+      }
     } catch {
       setNote({ text: t("data.invalid"), failed: true });
     }
