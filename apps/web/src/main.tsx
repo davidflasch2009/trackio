@@ -151,7 +151,7 @@ import {
   type Attachment,
 } from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
-import { importJson, toJson } from "@trackio/core/backup";
+import { importJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
   exportJson,
@@ -857,26 +857,16 @@ function App() {
           >
             <h1 className="text-day font-bold tracking-[-0.03em]">{t("settings.title")}</h1>
             <p className="mt-1 mb-8 text-caption text-dim">{t("autosave")}</p>
-            <div className="mb-8 max-w-2xl border-t border-line">
-              {(
-                [
-                  ["profile", "profile.title"],
-                  ["export", "export.title"],
-                ] as const
-              ).map(([p, key]) => (
-                <button
-                  key={p}
-                  className="flex w-full items-center justify-between border-b border-line py-4 text-left aria-[current]:text-accent"
-                  aria-current={panel === p ? "true" : undefined}
-                  onClick={() => setPanel(p)}
-                >
-                  {t(key)}
-                  <span className="text-dim">
-                    <Icon d="M9 6l6 6-6 6" size={16} />
-                  </span>
-                </button>
-              ))}
-            </div>
+            <button
+              className="mb-8 flex w-full max-w-2xl items-center justify-between border-y border-line py-4 text-left aria-[current]:text-accent"
+              aria-current={panel === "profile" ? "true" : undefined}
+              onClick={() => setPanel("profile")}
+            >
+              {t("profile.title")}
+              <span className="text-dim">
+                <Icon d="M9 6l6 6-6 6" size={16} />
+              </span>
+            </button>
             <div className="max-w-2xl">
               <h3 className="mb-3 text-dim">{t("language.title")}</h3>
               <Segmented
@@ -1007,7 +997,7 @@ function App() {
                 ))}
               </div>
               <Summary today={today} />
-              <Backup today={today} />
+              <Backup onExport={() => setPanel("export")} />
             </div>
           </div>
         )}
@@ -4427,15 +4417,8 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
   );
 }
 
-function Backup({ today }: { today: string }) {
+function Backup({ onExport }: { onExport: () => void }) {
   const [note, setNote] = useState<{ text: string; failed?: true }>();
-  const download = () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([toJson(store.all())], { type: "application/json" }));
-    link.download = `trackio-${today}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
   const upload = async (file: File) => {
     try {
       const count = await importJson(store, await file.text());
@@ -4450,7 +4433,7 @@ function Backup({ today }: { today: string }) {
       <h3 className="mt-8 mb-1 text-dim">{t("data.title")}</h3>
       <p className="mb-3 text-caption text-dim">{t("data.hint")}</p>
       <div className="flex flex-wrap gap-3">
-        <button className={secondary} onClick={download}>
+        <button className={secondary} onClick={onExport}>
           {t("data.export")}
         </button>
         <label className={`${secondary} relative cursor-pointer has-focus-visible:outline-2`}>
