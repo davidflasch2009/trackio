@@ -746,6 +746,25 @@ const en = {
   "workout.prBadge": "PR",
   "workout.prBanner": { one: "{count} new PR in {name}", other: "{count} new PRs in {name}" },
   "workout.check": "How was it?",
+  "training.nudgeTitle.recoveryMeal": "Recovery meal",
+  "training.nudgeTitle.illnessRest": "Recovery first",
+  "training.nudgeTitle.minimumSession": "Minimum session",
+  "training.nudgeTitle.deficitStall": "Strength in a deficit",
+  "training.reason.stress": "High stress in your check-in",
+  "training.reason.sleep": "Short sleep",
+  "training.reason.both": "High stress and short sleep",
+  "training.nudge.minimumLifts":
+    "{reason} — keep your streak with a minimum session: just {lifts}, then go home.",
+  "training.nudge.minimumGeneric":
+    "{reason} — keep your streak with a minimum session: just the first 2 main lifts, then go home.",
+  "training.nudge.deficitStall":
+    "{exercise} has held steady recently — maintaining strength in a calorie deficit is normal and means you are keeping muscle.",
+  "training.nudge.recoveryStrength":
+    "Post-workout for {name}: aim for ~{protein} g protein plus carbs to recover ({kcal} kcal open today).",
+  "training.nudge.recoveryEndurance":
+    "Post-workout for {name}: refuel with carbs, fluids, and ~{protein} g protein ({kcal} kcal open today).",
+  "training.nudge.illnessRest":
+    "You logged {status} — rest today or keep it to a gentle walk so you recover properly.",
   "workout.check.effort": "Effort and fatigue",
   "workout.check.pump": "Pump",
   "workout.check.joints": "Joints and tendons",
@@ -1702,6 +1721,25 @@ const de: Record<Key, Message> = {
     other: "{count} neue PRs in {name}",
   },
   "workout.check": "Wie war’s?",
+  "training.nudgeTitle.recoveryMeal": "Regenerationsmahlzeit",
+  "training.nudgeTitle.illnessRest": "Erst erholen",
+  "training.nudgeTitle.minimumSession": "Minimal-Einheit",
+  "training.nudgeTitle.deficitStall": "Kraft im Defizit",
+  "training.reason.stress": "Hoher Stress im Check-in",
+  "training.reason.sleep": "Wenig Schlaf",
+  "training.reason.both": "Hoher Stress und wenig Schlaf",
+  "training.nudge.minimumLifts":
+    "{reason} — halte deine Serie mit einer Minimal-Einheit: nur {lifts}, danach heimgehen.",
+  "training.nudge.minimumGeneric":
+    "{reason} — halte deine Serie mit einer Minimal-Einheit: nur die ersten 2 Hauptübungen, danach heimgehen.",
+  "training.nudge.deficitStall":
+    "{exercise} stagniert zuletzt — Kraft im Kaloriendefizit zu halten ist normal und zeigt, dass du Muskelmasse schützt.",
+  "training.nudge.recoveryStrength":
+    "Nach {name}: peile ca. {protein} g Eiweiß plus Kohlenhydrate zur Regeneration an ({kcal} kcal heute noch offen).",
+  "training.nudge.recoveryEndurance":
+    "Nach {name}: fülle Speicher mit Kohlenhydraten, Flüssigkeit und ca. {protein} g Eiweiß auf ({kcal} kcal heute noch offen).",
+  "training.nudge.illnessRest":
+    "Du hast {status} eingetragen — ruh dich heute aus oder bleib bei einem lockeren Spaziergang.",
   "workout.check.effort": "Anstrengung und Ermüdung",
   "workout.check.pump": "Pump",
   "workout.check.joints": "Gelenke und Sehnen",

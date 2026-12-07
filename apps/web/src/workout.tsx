@@ -81,6 +81,7 @@ import {
   type WorkoutCheck,
 } from "@trackio/core/workouts";
 import { ratings } from "@trackio/core/health";
+import { trainingNudges, trainingNudgeText } from "@trackio/core/trainingCoach";
 import {
   experiences,
   profileId,
@@ -381,6 +382,7 @@ export function WorkoutView({
   const activePlan = activePlanOf(docs);
   const otherPlans = plans.filter((p) => p.id !== activePlan?.id);
   const nextUp = nextScheduledWorkout(docs, today);
+  const nudges = trainingNudges(docs, today, language);
   const todayDow = weekdayMon(today);
 
   const whenLabel = (inDays: number, dow: number) =>
@@ -443,6 +445,17 @@ export function WorkoutView({
             {t(checkDoc.data.check ? "checkin.done" : "checkin.skip")}
           </button>
         </section>
+      )}
+
+      {nudges.length > 0 && (
+        <div className="space-y-3">
+          {nudges.map((nudge) => (
+            <section key={nudge.kind} className="rounded-2xl border border-line p-4">
+              <p className="text-caption text-dim">{t(`training.nudgeTitle.${nudge.kind}`)}</p>
+              <p className="mt-1">{trainingNudgeText(t, nudge)}</p>
+            </section>
+          ))}
+        </div>
       )}
 
       {nextUp ? (

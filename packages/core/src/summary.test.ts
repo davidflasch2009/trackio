@@ -314,6 +314,12 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     poor_sleep_last_night: true,
     suggested_tip_today: "caffeineCutoff",
   });
+  expect(s.training_analysis).toMatchObject({
+    in_calorie_deficit: false,
+    high_stress_or_poor_sleep: true,
+    illness: "cold",
+    suggested_nudges: ["illnessRest"],
+  });
   expect(s.workouts_last_7d).toEqual({
     sessions: 1,
     working_sets: 1,
