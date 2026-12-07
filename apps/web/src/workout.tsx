@@ -596,7 +596,7 @@ export function WorkoutView({
             </div>
             <div className="min-w-0">
               <p className="truncate text-title font-bold">
-                {week.workingSets > 0 ? week.workingSets : formatDuration(week.durationMin * 60)}
+                {week.workingSets > 0 ? week.workingSets : `${week.durationMin} min`}
               </p>
               <p className="text-caption text-dim">
                 {week.workingSets > 0
@@ -1385,7 +1385,7 @@ export function WorkoutDetail({
                   ? t("workout.speed")
                   : t("workout.pace")}
               </p>
-              <p className="text-heading font-bold text-accent">{pace.label}</p>
+              <p className="text-heading font-bold whitespace-nowrap text-accent">{pace.label}</p>
             </div>
           )}
           {workout.metrics.elevationGainM !== undefined && workout.metrics.elevationGainM > 0 && (
@@ -2453,7 +2453,7 @@ export function ActivityForm({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-3">
         <div>
           <label className="mb-1.5 block text-caption text-dim">{t("workout.name")}</label>
           <input

@@ -760,7 +760,7 @@ export function WorkoutScreen({
                   numberOfLines={1}
                   style={[font("title"), { fontWeight: "700", color: c.ink }]}
                 >
-                  {week.workingSets > 0 ? week.workingSets : formatDuration(week.durationMin * 60)}
+                  {week.workingSets > 0 ? week.workingSets : `${String(week.durationMin)} min`}
                 </Text>
                 <Text style={[font("caption"), { color: c.dim }]}>
                   {week.workingSets > 0
