@@ -118,6 +118,8 @@ test("the chat sends the day's data, the meals and the last messages with their 
   const chat = coachChat(docs, new Date(2026, 11, 5, 17, 15), "de");
   expect(chat[0]?.content).toContain("Answer in German");
   expect(chat[0]?.content).toContain("Saturday, 2026-12-05, 17:15");
+  expect(chat[0]?.content).toContain("Doctor's advice always wins");
+  expect(chat[0]?.content).toContain("do not replace a doctor");
   expect(chat[0]?.content).toContain("dinner: Dinner");
   expect(chat[0]?.content).toContain('"today_context"');
   expect(chat.slice(-2)).toEqual([

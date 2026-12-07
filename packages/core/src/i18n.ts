@@ -270,6 +270,29 @@ const en = {
   "blood.dueTitle": "Blood test due",
   "blood.dueOn": "Planned for {date}",
   "blood.openTest": "View last test",
+  "blood.coachTitle": "From your blood values",
+  "blood.notADoctor": "Follow your doctor's advice — Trackio does not replace a doctor.",
+  "blood.trend.up": "up from {value}",
+  "blood.trend.down": "down from {value}",
+  "blood.trend.steady": "steady vs. {value}",
+  "blood.cue.highVitaminD":
+    "{marker} is high ({value}) — avoid extra vitamin D unless advised by your doctor.",
+  "blood.cue.lowVitaminD":
+    "{marker} is low ({value}) — take vitamin D with a meal containing fat and confirm dose with your doctor.",
+  "blood.cue.lowFerritin":
+    "{marker} is low ({value}) — focus on iron-rich meals with vitamin C and discuss supplementation with your doctor.",
+  "blood.cue.lowB12":
+    "{marker} is low ({value}) — include B12-rich foods or discuss a B12 supplement with your doctor.",
+  "blood.cue.lowFolate":
+    "{marker} is low ({value}) — add leafy greens and legumes and check with your doctor.",
+  "blood.cue.lowZinc":
+    "{marker} is low ({value}) — include zinc-rich foods like meat, seeds or legumes and check with your doctor.",
+  "blood.cue.lowMagnesium":
+    "{marker} is low ({value}) — include nuts, seeds and whole grains or discuss magnesium with your doctor.",
+  "blood.cue.highLipids":
+    "{marker} is high ({value}) — prioritise soluble fiber and unsaturated fats over saturated fat.",
+  "blood.cue.highGlucose":
+    "{marker} is high ({value}) — pair carbs with fiber and protein, and add short walks after meals.",
   "blood.add": "Add marker",
   "blood.noMarker": "No marker found.",
   "blood.value": "Value",
@@ -1196,6 +1219,29 @@ const de: Record<Key, Message> = {
   "blood.dueTitle": "Blutbild fällig",
   "blood.dueOn": "Geplant für {date}",
   "blood.openTest": "Letztes Blutbild",
+  "blood.coachTitle": "Aus deinen Blutwerten",
+  "blood.notADoctor": "Ärztliche Empfehlungen haben Vorrang — Trackio ersetzt keinen Arztbesuch.",
+  "blood.trend.up": "gestiegen von {value}",
+  "blood.trend.down": "gesunken von {value}",
+  "blood.trend.steady": "stabil ggü. {value}",
+  "blood.cue.highVitaminD":
+    "{marker} ist hoch ({value}) — kein zusätzliches Vitamin D ohne ärztliche Rücksprache.",
+  "blood.cue.lowVitaminD":
+    "{marker} ist niedrig ({value}) — Vitamin D zu einer fetthaltigen Mahlzeit nehmen und Dosis ärztlich abstimmen.",
+  "blood.cue.lowFerritin":
+    "{marker} ist niedrig ({value}) — eisenreiche Mahlzeiten mit Vitamin C bevorzugen und Ergänzung ärztlich klären.",
+  "blood.cue.lowB12":
+    "{marker} ist niedrig ({value}) — B12-reiche Lebensmittel einplanen oder B12 ärztlich abklären.",
+  "blood.cue.lowFolate":
+    "{marker} ist niedrig ({value}) — mehr grünes Blattgemüse und Hülsenfrüchte einplanen und ärztlich prüfen.",
+  "blood.cue.lowZinc":
+    "{marker} ist niedrig ({value}) — zinkreiche Lebensmittel wie Kerne, Hülsenfrüchte oder Fleisch einplanen und ärztlich prüfen.",
+  "blood.cue.lowMagnesium":
+    "{marker} ist niedrig ({value}) — Nüsse, Kerne und Vollkorn einplanen oder Magnesium ärztlich abstimmen.",
+  "blood.cue.highLipids":
+    "{marker} ist hoch ({value}) — lösliche Ballaststoffe und ungesättigte Fette statt gesättigter Fette bevorzugen.",
+  "blood.cue.highGlucose":
+    "{marker} ist hoch ({value}) — Kohlenhydrate mit Ballaststoffen und Eiweiß kombinieren und nach Mahlzeiten bewegen.",
   "blood.add": "Wert hinzufügen",
   "blood.noMarker": "Kein Wert gefunden.",
   "blood.value": "Wert",
