@@ -107,6 +107,7 @@ const extras = [
     status: "done",
     scales: { energy: 2, stress: 4 },
     plan: { travel: "Vienna on Friday" },
+    followUps: { illness: "Fully recovered since Thursday" },
   }),
   doc("checkin:2026-11-22", {
     kind: "checkin",
@@ -272,6 +273,10 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     date: "2026-11-29",
     scales_1_to_10: { energy: 2, stress: 4 },
     plans: { travel: "Vienna on Friday" },
+    follow_ups: {
+      "You were unwell this week — are you fully recovered before going back to full training?":
+        "Fully recovered since Thursday",
+    },
   });
   expect(s.workouts_last_7d).toEqual({
     sessions: 1,
