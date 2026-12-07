@@ -376,6 +376,23 @@ const en = {
   "leftover.askCoach": "Ask coach about note",
   "leftover.coachPrompt":
     "I'm logging {amount} of {food}. Note: {note}. Check whether the grams are dry or cooked, ask what went into the pot (oil, sauce, cheese), and help split today's share.",
+  "mealLog.button": "Describe or photo",
+  "mealLog.hint":
+    "Say what you ate, add a photo if you like. You check every entry before it is logged.",
+  "mealLog.sentence": "What did you eat?",
+  "mealLog.placeholder": "200 g chicken with rice and broccoli",
+  "mealLog.photo": "Add photo",
+  "mealLog.removePhoto": "Remove photo",
+  "mealLog.needsAi": "This needs the AI model: sign in or set up your own model in the profile.",
+  "mealLog.estimate": "Estimate",
+  "mealLog.estimating": "Estimating…",
+  "mealLog.questions": "What hides calories?",
+  "mealLog.ownAnswer": "Other answer",
+  "mealLog.refine": "Update estimate",
+  "mealLog.items": "Entries",
+  "mealLog.log": "Log {count}",
+  "mealLog.remove": "Remove {name}",
+  "mealLog.failed": "No foods recognised. Describe the meal in a few words.",
   "sick.advice.sick":
     "Sick day — calorie deficit is paused. Focus on rest, sleep and extra fluids today.",
   "sick.advice.fluidLoss":
@@ -1476,6 +1493,24 @@ const de: Record<Key, Message> = {
   "leftover.askCoach": "Coach zur Notiz fragen",
   "leftover.coachPrompt":
     "Ich trage {amount} {food} ein. Notiz: {note}. Prüfe ob trocken oder gekocht gewogen wurde, frag was noch im Topf war (Öl, Soße, Käse) und hilf beim Aufteilen für heute.",
+  "mealLog.button": "Beschreiben oder Foto",
+  "mealLog.hint":
+    "Sag, was du gegessen hast, gern mit Foto. Du prüfst jeden Eintrag, bevor er gespeichert wird.",
+  "mealLog.sentence": "Was hast du gegessen?",
+  "mealLog.placeholder": "200 g Hähnchen mit Reis und Brokkoli",
+  "mealLog.photo": "Foto hinzufügen",
+  "mealLog.removePhoto": "Foto entfernen",
+  "mealLog.needsAi":
+    "Dafür braucht es das KI-Modell: melde dich an oder richte im Profil ein eigenes Modell ein.",
+  "mealLog.estimate": "Schätzen",
+  "mealLog.estimating": "Schätze…",
+  "mealLog.questions": "Wo stecken versteckte Kalorien?",
+  "mealLog.ownAnswer": "Andere Antwort",
+  "mealLog.refine": "Schätzung aktualisieren",
+  "mealLog.items": "Einträge",
+  "mealLog.log": "{count} eintragen",
+  "mealLog.remove": "{name} entfernen",
+  "mealLog.failed": "Keine Lebensmittel erkannt. Beschreib das Essen in ein paar Worten.",
   "sick.advice.sick":
     "Kranktag — das Defizit pausiert heute. Fokus auf Ruhe, Schlaf und extra Flüssigkeit.",
   "sick.advice.fluidLoss":

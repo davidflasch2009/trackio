@@ -326,7 +326,7 @@ ${catalog}
   ];
 };
 
-const extractJsonBlock = (reply: string): unknown => {
+export const extractJsonBlock = (reply: string): unknown => {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(reply);
   const candidate = fenced?.[1]?.trim() ?? reply.trim();
   const firstBrace = candidate.indexOf("{");
