@@ -30,6 +30,7 @@ import {
   weeklyWorkoutSummary,
   workoutStats,
 } from "./workouts.ts";
+import { trainingAnalysis, trainingNudges } from "./trainingCoach.ts";
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
@@ -156,6 +157,8 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   );
   const training = weeklyWorkoutSummary(docs, day);
   const bySport = weeklySportBreakdown(docs, day, 7);
+  const trainInfo = trainingAnalysis(docs, day);
+  const trainNudges = trainingNudges(docs, day, "en");
   const sleep7 = sleepSummary(docs, day, 7);
   const sleep14 = sleepSummary(docs, day, 14);
   const dailySleepTip = sleepTip(docs, day);
@@ -343,6 +346,25 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         ...(sleep14.patterns.length > 0 && { patterns: sleep14.patterns }),
         ...(sleep14.poorLastNight && { poor_sleep_last_night: true }),
         ...(dailySleepTip && { suggested_tip_today: dailySleepTip.kind }),
+      },
+    }),
+    ...((training.sessions > 0 || trainNudges.length > 0) && {
+      training_analysis: {
+        in_calorie_deficit: trainInfo.inDeficit,
+        high_stress_or_poor_sleep: trainInfo.highStress || trainInfo.poorSleep,
+        ...(trainInfo.illness && { illness: trainInfo.illness }),
+        ...(trainInfo.stalledExercises.length > 0 && {
+          stalled_exercises_28d: trainInfo.stalledExercises,
+        }),
+        ...(trainInfo.todayWorkout && {
+          worked_out_today: {
+            name: trainInfo.todayWorkout.name,
+            sport: trainInfo.todayWorkout.sport,
+            duration_min: trainInfo.todayWorkout.durationMin,
+            working_sets: trainInfo.todayWorkout.workingSets,
+          },
+        }),
+        ...(trainNudges.length > 0 && { suggested_nudges: trainNudges.map((n) => n.kind) }),
       },
     }),
     ...(training.sessions > 0 && {
