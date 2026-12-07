@@ -6331,7 +6331,8 @@ function Sheet({
       {t("autosave")}
     </Text>
   );
-  if (full)
+  // The native form sheet opens empty on Android (#327), so Android shows every sheet as a page.
+  if (full || Platform.OS === "android")
     return (
       <Modal
         visible={shown}
@@ -6391,7 +6392,7 @@ function Sheet({
             style={{
               paddingHorizontal: 24,
               paddingTop: 24,
-              paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 16,
+              paddingBottom: 24,
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
