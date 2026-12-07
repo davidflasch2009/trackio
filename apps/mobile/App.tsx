@@ -23,6 +23,7 @@ import {
 } from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
+import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import {
   exportJson,
   exportMarkdown,
@@ -1134,6 +1135,34 @@ function Day() {
             onOpenWorkout={(id) => setPanel({ workout: id })}
             onEditTemplate={(id) => setPanel({ template: id })}
             onEditPlan={(id) => setPanel({ plan: id })}
+            onImportTrainio={async () => {
+              const chosenDoc = await getDocumentAsync({
+                type: "application/json",
+                copyToCacheDirectory: false,
+              });
+              if (chosenDoc.canceled) return undefined;
+              let text: string;
+              try {
+                text = await new File(chosenDoc.assets[0].uri).text();
+              } catch {
+                return { text: t("data.failed"), failed: true as const };
+              }
+              try {
+                const res = await importTrainioBackup(store, text);
+                return {
+                  text:
+                    res.total > 0
+                      ? t("data.trainioImported", {
+                          workouts: res.workouts,
+                          templates: res.templates,
+                          plans: res.plans,
+                        })
+                      : t("data.trainioNone"),
+                };
+              } catch {
+                return { text: t("data.invalid"), failed: true as const };
+              }
+            }}
           />
         )}
         <UndoBar c={c} bottom={typing ? undefined : inset.bottom + 8} />
@@ -5900,8 +5929,22 @@ function Backup({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
       return setNote({ text: t("data.failed"), failed: true });
     }
     try {
-      const count = await importJson(store, text);
-      setNote({ text: t("data.imported", { count }) });
+      if (isTrainioBackupText(text)) {
+        const res = await importTrainioBackup(store, text);
+        setNote({
+          text:
+            res.total > 0
+              ? t("data.trainioImported", {
+                  workouts: res.workouts,
+                  templates: res.templates,
+                  plans: res.plans,
+                })
+              : t("data.trainioNone"),
+        });
+      } else {
+        const count = await importJson(store, text);
+        setNote({ text: t("data.imported", { count }) });
+      }
     } catch {
       setNote({ text: t("data.invalid"), failed: true });
     }

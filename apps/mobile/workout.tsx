@@ -153,6 +153,7 @@ export function WorkoutScreen({
   onOpenWorkout,
   onEditTemplate,
   onEditPlan,
+  onImportTrainio,
 }: {
   docs: Doc<Data>[];
   today: string;
@@ -170,10 +171,12 @@ export function WorkoutScreen({
   onOpenWorkout: (id: string) => void;
   onEditTemplate: (id?: string) => void;
   onEditPlan: (id?: string) => void;
+  onImportTrainio: () => Promise<{ text: string; failed?: true } | undefined>;
 }) {
   const { Tap, Button, Prominent, font } = ui;
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
+  const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
   const [prBanner, setPrBanner] = useState<{
     workoutId: string;
     name: string;
@@ -824,6 +827,24 @@ export function WorkoutScreen({
                 );
               })}
             </View>
+          )}
+        </View>
+
+        <View style={{ gap: 8, paddingTop: 4, alignItems: "flex-start" }}>
+          <Button
+            label={t("workout.importTrainio")}
+            kind="secondary"
+            c={c}
+            onPress={() => {
+              void onImportTrainio().then((res) => {
+                if (res) setImportNote(res);
+              });
+            }}
+          />
+          {importNote && (
+            <Text style={[font("caption"), { color: importNote.failed ? colors.danger : c.dim }]}>
+              {importNote.text}
+            </Text>
           )}
         </View>
       </ScrollView>
