@@ -795,19 +795,24 @@ export function MobileExerciseLibrary({
   const { Tap, Button, Chip, font } = ui;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
+  const [limit, setLimit] = useState(40);
   const all = allExercises(docs, language);
   const items = searchExercises(
     all,
     query,
     category === "all" ? undefined : category === "custom" ? { customOnly: true } : { category },
   );
+  const visible = items.slice(0, limit);
 
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <TextInput
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(next) => {
+            setQuery(next);
+            setLimit(40);
+          }}
           placeholder={t("exercise.search")}
           placeholderTextColor={c.dim}
           style={[
@@ -842,7 +847,10 @@ export function MobileExerciseLibrary({
             }
             pressed={category === cat}
             c={c}
-            onPress={() => setCategory(cat)}
+            onPress={() => {
+              setCategory(cat);
+              setLimit(40);
+            }}
           />
         ))}
       </ScrollView>
@@ -853,7 +861,7 @@ export function MobileExerciseLibrary({
         </Text>
       ) : (
         <View>
-          {items.map((ex) => (
+          {visible.map((ex) => (
             <Tap
               key={ex.id}
               onPress={() => (mode === "pick" ? onPick(ex) : onEdit(ex.id))}
@@ -878,6 +886,16 @@ export function MobileExerciseLibrary({
               )}
             </Tap>
           ))}
+          {items.length > visible.length && (
+            <View style={{ paddingTop: 16, alignItems: "center" }}>
+              <Button
+                label={t("exercise.showMore", { count: items.length - visible.length })}
+                kind="secondary"
+                c={c}
+                onPress={() => setLimit((n) => n + 60)}
+              />
+            </View>
+          )}
         </View>
       )}
     </View>
