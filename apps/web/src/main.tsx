@@ -76,6 +76,7 @@ import {
   healthId,
   healthOn,
   ratings,
+  burnedKcal,
   sleptHours,
   statuses,
   type Health,
@@ -152,7 +153,7 @@ import {
   type Language,
 } from "@trackio/core/i18n";
 import {
-  all,
+  nutrientGroups,
   extras,
   limits,
   macroSplit,
@@ -237,6 +238,10 @@ const subscribeDark = (onChange: () => void) => {
   dark.addEventListener("change", onChange);
   return () => dark.removeEventListener("change", onChange);
 };
+const subscribeNarrow = (onChange: () => void) => {
+  narrow.addEventListener("change", onChange);
+  return () => narrow.removeEventListener("change", onChange);
+};
 const minuteOf = () => Math.floor(Date.now() / 60_000);
 const subscribeClock = (onTick: () => void) => {
   const timer = setInterval(onTick, 15_000);
@@ -291,7 +296,7 @@ type Panel =
   | "water"
   | "digestion"
   | "nutrients"
-  | "nutrientInfo"
+  | { details: string }
   | "health"
   | "blood"
   | { blood: string; draft?: BloodTest }
@@ -316,6 +321,7 @@ const noSubscribe = () => () => {};
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
   const systemDark = useSyncExternalStore(subscribeDark, () => dark.matches);
+  const isNarrow = useSyncExternalStore(subscribeNarrow, () => narrow.matches);
   const signedIn = useSyncExternalStore(
     configured?.subscribe ?? noSubscribe,
     () => !!configured?.state().session,
@@ -373,7 +379,10 @@ function App() {
   const trend = chart(weighIns(docs), day, 7, units);
   const { goals, profile } = goalsOf(docs, day);
   const { days, average } = week(docs, day);
-  const left = unitNumber(language, units, "energy", Math.abs(goals.kcal - eaten.kcal));
+  const burned = burnedKcal(docs, day);
+  const budget = goals.kcal + burned;
+  const ringSize = isNarrow ? 156 : 240;
+  const left = unitNumber(language, units, "energy", Math.abs(budget - eaten.kcal));
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -420,7 +429,9 @@ function App() {
 
   const dayHeader = (
     <header className="px-4 pt-4 wide:px-16 wide:pt-16">
-      <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
+      <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">
+        {day === today ? t("day.today") : weekday(day)}
+      </h1>
       <div className="mt-1 flex items-center gap-2">
         <button
           className="mr-auto flex min-h-11 min-w-0 items-center gap-2 text-title text-dim"
@@ -544,53 +555,56 @@ function App() {
             <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr] wide:overflow-y-auto">
               {dayHeader}
 
-              <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-12 wide:flex-row wide:gap-12 wide:self-start wide:px-16 wide:pb-12">
-                <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
-                  <span
-                    className="text-hero font-bold tracking-[-0.035em] select-text"
-                    style={{ fontSize: `calc(var(--fs-hero) * ${fit(left, 6)})` }}
-                  >
-                    {left}
-                  </span>
-                  <span className="text-dim">
-                    {t(
-                      eaten.kcal > goals.kcal
-                        ? "kcal.over"
-                        : eaten.kcal
-                          ? "kcal.left"
-                          : "kcal.goal",
-                      {
-                        unit: units.energy,
-                        goal: unitNumber(language, units, "energy", goals.kcal),
-                      },
-                    )}
-                  </span>
-                </Ring>
-                <div className="w-full flex-1">
-                  <div className="grid grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
-                    {macros.map((m) => (
-                      <div key={m} className="min-w-0">
-                        <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between wide:gap-3">
-                          <span className="narrow:text-caption narrow:text-dim">
-                            {t(`macro.${m}`)}
-                          </span>
-                          <span className="truncate select-text">
-                            <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
-                            <small className="text-caption text-dim">/ {goals[m]} g</small>
-                          </span>
-                        </div>
-                        <Bar value={eaten[m] / goals[m]} color={`var(--${m})`} />
-                      </div>
-                    ))}
-                  </div>
-                  <Picked
-                    values={eaten}
-                    goals={goals}
-                    settings={settings}
-                    onPick={() => setPanel("nutrients")}
-                    onInfo={() => setPanel("nutrientInfo")}
-                  />
+              <section className="mt-8 flex flex-col gap-8 px-4 wide:mt-12 wide:self-start wide:px-16 wide:pb-12">
+                <div className="flex items-center justify-between gap-2 wide:justify-center wide:gap-12">
+                  {(
+                    [
+                      ["home.eaten", eaten.kcal],
+                      ["home.burned", burned],
+                    ] as const
+                  ).map(([key, kcal], i) => (
+                    <p
+                      key={key}
+                      className={`flex w-22 flex-col items-center wide:w-28 ${i ? "order-3" : ""}`}
+                    >
+                      <b className="text-title font-bold select-text wide:text-number">
+                        {unitNumber(language, units, "energy", kcal)}
+                      </b>
+                      <span className="text-caption text-dim wide:text-body">{t(key)}</span>
+                    </p>
+                  ))}
+                  <Ring size={ringSize} stroke={ringSize / 13} value={eaten.kcal / budget}>
+                    <span
+                      className="text-number font-bold tracking-[-0.03em] select-text wide:text-hero"
+                      style={{ scale: fit(left, 6) }}
+                    >
+                      {left}
+                    </span>
+                    <span className="text-caption text-dim wide:text-body">
+                      {t(eaten.kcal > budget ? "home.over" : "home.left", { unit: units.energy })}
+                    </span>
+                  </Ring>
                 </div>
+                <div className="grid grid-cols-3 gap-4 wide:gap-8">
+                  {macros.map((m) => (
+                    <div key={m} className="min-w-0">
+                      <span className="text-caption text-dim wide:text-body">
+                        {t(`macro.${m}`)}
+                      </span>
+                      <p className="mb-2 truncate select-text">
+                        <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
+                        <small className="text-caption text-dim">/ {goals[m]} g</small>
+                      </p>
+                      <Bar value={eaten[m] / goals[m]} color={`var(--${m})`} />
+                    </div>
+                  ))}
+                </div>
+                <Picked
+                  values={eaten}
+                  goals={goals}
+                  settings={settings}
+                  onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
+                />
               </section>
             </div>
 
@@ -978,14 +992,16 @@ function App() {
             </ul>
           </Sheet>
         )}
-        {panel === "nutrientInfo" && (
-          <Sheet title={t("nutrients.title")} onClose={close}>
-            <div className="flex flex-col gap-4">
-              {all.map((n) => (
-                <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} />
-              ))}
-            </div>
-            <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
+        {panel && typeof panel === "object" && "details" in panel && (
+          <Sheet title={t("details.title")} onClose={close}>
+            <DayDetails
+              foods={foods}
+              eaten={eaten}
+              goals={goals}
+              settings={settings}
+              meal={panel.details}
+              onMeal={(details) => setPanel({ details })}
+            />
           </Sheet>
         )}
         {panel === "weight" && (
@@ -3101,34 +3117,22 @@ function Picked({
   values,
   goals,
   settings,
-  onPick,
-  onInfo,
+  onDetails,
 }: {
   values: Nutrients;
   goals: Record<Main, number>;
   settings: Settings;
-  onPick: () => void;
-  onInfo: () => void;
+  onDetails: () => void;
 }) {
   return (
-    <div className="mt-6">
-      <div className="flex items-center gap-1">
+    <div>
+      <button className="flex min-h-11 w-full items-center gap-1 text-left" onClick={onDetails}>
         <h2 className="flex-1 text-dim">{t("nutrients.title")}</h2>
-        <button
-          className="grid size-10 place-items-center rounded-full text-dim"
-          aria-label={t("nutrients.info")}
-          onClick={onInfo}
-        >
-          <Icon d="M6 20V10M12 20V4M18 20v-6" />
-        </button>
-        <button
-          className="grid min-w-10 h-10 place-items-center rounded-full px-2 text-dim"
-          aria-label={t("nutrients.pick")}
-          onClick={onPick}
-        >
-          {settings.nutrients.length ? <Icon d="M4 7h16M4 12h16M4 17h10" /> : t("nutrients.pick")}
-        </button>
-      </div>
+        <span className="font-semibold">{t("details.title")}</span>
+        <span className="text-dim">
+          <Icon d="M9 6l6 6-6 6" size={16} />
+        </span>
+      </button>
       {settings.nutrients.length > 0 && (
         <div className="mt-2 grid gap-x-6 gap-y-4 wide:grid-cols-2">
           {shownExtras(settings).map((n) => (
@@ -3136,6 +3140,126 @@ function Picked({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function DayDetails({
+  foods,
+  eaten,
+  goals,
+  settings,
+  meal,
+  onMeal,
+}: {
+  foods: EntryDoc<"food">[];
+  eaten: Nutrients;
+  goals: Record<Main, number>;
+  settings: Settings;
+  meal: string;
+  onMeal: (meal: string) => void;
+}) {
+  const { units } = settings;
+  const split = macroSplit(eaten);
+  const target = macroSplit(goals);
+  const heading = (key: Key) => <h3 className="mt-10 mb-4 text-title font-semibold">{t(key)}</h3>;
+  const bars = (values: Nutrients) => (
+    <div className="flex flex-col gap-4">
+      {main.map((n) => (
+        <NutrientBar key={n} n={n} value={values[n]} goals={goals} units={units} />
+      ))}
+    </div>
+  );
+  return (
+    <div className="-mt-8">
+      {heading("details.day")}
+      {bars(eaten)}
+      {heading("details.meals")}
+      <Segmented
+        options={settings.meals.filter((m) => !m.removed).map(({ id }) => id)}
+        cols={2}
+        value={meal}
+        label={(id) => mealName(t, settings, id)}
+        onPick={onMeal}
+      />
+      <div className="mt-4">{bars(total(foods.filter((doc) => doc.data.meal === meal)))}</div>
+      {heading("details.split")}
+      {(
+        [
+          ["details.eaten", eaten],
+          ["details.goal", goals],
+        ] as const
+      ).map(([key, values]) => (
+        <div key={key} className="mb-3 flex items-center gap-3">
+          <span className="w-20 text-caption text-dim">{t(key)}</span>
+          <span className="flex-1 -mt-1.5">
+            {macroSplit(values) ? (
+              <MacroSplit values={values} wide />
+            ) : (
+              <span className="text-caption text-dim">–</span>
+            )}
+          </span>
+        </div>
+      ))}
+      <div className="mt-1 grid grid-cols-3 gap-4">
+        {macros.map((m) => (
+          <p key={m} className="flex gap-1.5">
+            <i
+              className="mt-1.5 size-2 shrink-0 rounded-full"
+              style={{ background: `var(--${m})` }}
+            />
+            <span>
+              <span className="block text-caption text-dim">{t(`macro.${m}`)}</span>
+              {split ? `${Math.round(split[m] * 100)} %` : "–"}
+              <small className="text-caption text-dim">
+                {" "}
+                / {target ? Math.round(target[m] * 100) : 0} %
+              </small>
+            </span>
+          </p>
+        ))}
+      </div>
+      {heading("details.facts")}
+      <dl>
+        {(
+          [
+            ["kcal", [], unitText(language, units, "energy", eaten.kcal)],
+            ["protein", [], nutrientText(language, "protein", eaten.protein)],
+            ...nutrientGroups.map(
+              ([group, items]) =>
+                [
+                  group,
+                  items,
+                  group === "carbs" || group === "fat"
+                    ? nutrientText(language, group, eaten[group])
+                    : "",
+                ] as const,
+            ),
+          ] as const
+        ).map(([group, items, value]) => (
+          <div key={group}>
+            <div className="flex justify-between gap-3 border-t border-line py-2 font-semibold">
+              <dt>
+                {t(
+                  group === "kcal"
+                    ? "nutrient.kcal"
+                    : group === "protein" || group === "carbs" || group === "fat"
+                      ? `macro.${group}`
+                      : `details.${group}`,
+                )}
+              </dt>
+              <dd>{value}</dd>
+            </div>
+            {items.map((n) => (
+              <div key={n} className="flex justify-between gap-3 py-2 pl-4">
+                <dt className="text-dim">{t(`nutrient.${n}`)}</dt>
+                <dd>{nutrientText(language, n, eaten[n])}</dd>
+              </div>
+            ))}
+          </div>
+        ))}
+      </dl>
+      <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
     </div>
   );
 }
