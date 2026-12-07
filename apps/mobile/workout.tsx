@@ -439,13 +439,13 @@ export function WorkoutScreen({
             </Text>
             <View style={{ flexDirection: "row", gap: 12 }}>
               {activePlan && (
-                <Tap onPress={() => onEditPlan(activePlan.id)}>
+                <Tap hitSlop={10} onPress={() => onEditPlan(activePlan.id)}>
                   <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
                     {t("workout.editPlan")}
                   </Text>
                 </Tap>
               )}
-              <Tap onPress={() => onEditPlan(undefined)}>
+              <Tap hitSlop={10} onPress={() => onEditPlan(undefined)}>
                 <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
                   + {t("workout.newPlan")}
                 </Text>
@@ -556,7 +556,7 @@ export function WorkoutScreen({
             >
               {t("workout.templates")}
             </Text>
-            <Tap onPress={() => onEditTemplate(undefined)}>
+            <Tap hitSlop={10} onPress={() => onEditTemplate(undefined)}>
               <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
                 + {t("workout.newTemplate")}
               </Text>
