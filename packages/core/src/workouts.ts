@@ -705,7 +705,11 @@ export const workoutStats = (
   let volumeKg = 0;
   for (const entry of entries) {
     for (const set of entry.sets) {
-      if (!set.done) continue;
+      if (
+        !set.done ||
+        !(set.reps || set.repsR || set.durationSec || set.durationSecR || set.distKm)
+      )
+        continue;
       sets++;
       if (!set.warmup) {
         workingSets++;

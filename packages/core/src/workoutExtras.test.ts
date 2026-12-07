@@ -13,7 +13,7 @@ import {
   warmupSets,
   workoutScore,
 } from "./workoutExtras.ts";
-import { addDraftExercise, startDraft } from "./workouts.ts";
+import { addDraftExercise, startDraft, workoutStats } from "./workouts.ts";
 import { exerciseById } from "./exercises.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
@@ -114,6 +114,24 @@ test("workoutScore and trainingScore derive meaningful 0-100 scores", () => {
   expect(s2.score).toBeGreaterThan(s1.score);
   expect(s2.score).toBeGreaterThanOrEqual(80);
   expect(["S", "A"]).toContain(s2.grade);
+
+  const emptyEntries = [
+    {
+      exerciseId: "ex_bankdruecken",
+      exerciseName: "Bench Press",
+      sets: Array.from({ length: 3 }, () => ({ weightKg: 80, reps: 0, done: true })),
+    },
+  ];
+  const empty = doc("w3", {
+    kind: "workout",
+    day: "2026-12-07",
+    sport: "strength",
+    name: "Empty",
+    startedAt: t2 + 1,
+    entries: emptyEntries,
+  });
+  expect(workoutScore([...docs, empty], "w3")).toBeUndefined();
+  expect(workoutStats({ entries: emptyEntries, startedAt: 0 }).sets).toBe(0);
 
   const ts = trainingScore(docs, "2026-12-07", "en")!;
   expect(ts.score).toBeGreaterThan(0);
