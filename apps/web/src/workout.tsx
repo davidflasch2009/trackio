@@ -1652,9 +1652,11 @@ export function WorkoutProgress({
             <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
               {t("workout.trainingScore")}
             </h3>
-            <span className="text-title font-bold text-accent">{score.score} / 100</span>
+            <span className="shrink-0 text-title font-bold whitespace-nowrap text-accent">
+              {score.score} / 100
+            </span>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-2">
             {(
               [
                 ["workout.scoreConsistency", score.consistency, 40],
@@ -1663,9 +1665,11 @@ export function WorkoutProgress({
               ] as const
             ).map(([labelKey, val, max]) => (
               <div key={labelKey} className="space-y-1">
-                <div className="flex items-baseline justify-between gap-1 text-caption">
+                <div className="flex items-baseline justify-between gap-2 text-caption">
                   <span className="truncate text-dim">{t(labelKey)}</span>
-                  <span className="font-semibold text-ink">{val}</span>
+                  <span className="shrink-0 font-semibold text-ink">
+                    {val} / {max}
+                  </span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-bg">
                   <div
@@ -3041,14 +3045,14 @@ export function WorkoutTools({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-4 gap-1 rounded-full bg-surface p-1">
+      <div className="flex flex-wrap gap-1.5">
         {(["hiit", "plates", "warmup", "hr"] as const).map((tabId) => (
           <button
             key={tabId}
             type="button"
             aria-pressed={tool === tabId}
             onClick={() => setTool(tabId)}
-            className={`min-h-9 rounded-full px-2 text-caption font-medium ${tool === tabId ? "bg-accent text-white" : "text-dim"}`}
+            className={`min-h-9 rounded-full px-3.5 text-caption font-medium whitespace-nowrap ${tool === tabId ? "bg-accent text-white" : "bg-surface text-dim"}`}
           >
             {t(`workout.tool.${tabId}`)}
           </button>

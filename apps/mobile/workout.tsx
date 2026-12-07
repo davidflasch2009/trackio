@@ -2015,7 +2015,7 @@ export function MobileWorkoutProgress({
               {String(score.score)} / 100
             </Text>
           </View>
-          <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ gap: 8 }}>
             {(
               [
                 ["workout.scoreConsistency", score.consistency, 40],
@@ -2023,13 +2023,13 @@ export function MobileWorkoutProgress({
                 ["workout.scoreBalance", score.balance, 25],
               ] as const
             ).map(([labelKey, val, max]) => (
-              <View key={labelKey} style={{ flex: 1, gap: 4 }}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4 }}>
+              <View key={labelKey} style={{ gap: 4 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
                   <Text numberOfLines={1} style={[font("caption"), { color: c.dim, flex: 1 }]}>
                     {t(labelKey)}
                   </Text>
                   <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
-                    {String(val)}
+                    {String(val)} / {String(max)}
                   </Text>
                 </View>
                 <View
@@ -3561,7 +3561,7 @@ export function MobileWorkoutTools({
   ui: WorkoutPrimitives;
   onDone: () => void;
 }) {
-  const { Tap, Button, Chip, font } = ui;
+  const { Button, Chip, font } = ui;
   const [tool, setTool] = useState<ToolTab>("hiit");
 
   const [workSec, setWorkSec] = useState("20");
@@ -3643,39 +3643,15 @@ export function MobileWorkoutTools({
 
   return (
     <View style={{ gap: 16 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          backgroundColor: c.surface,
-          borderRadius: 22,
-          padding: 4,
-          gap: 4,
-        }}
-      >
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {(["hiit", "plates", "warmup", "hr"] as const).map((tabId) => (
-          <Tap
+          <Chip
             key={tabId}
+            label={t(`workout.tool.${tabId}`)}
+            pressed={tool === tabId}
+            c={c}
             onPress={() => setTool(tabId)}
-            style={{
-              flex: 1,
-              minHeight: 36,
-              borderRadius: 18,
-              backgroundColor: tool === tabId ? c.accent : "transparent",
-              alignItems: "center",
-              justifyContent: "center",
-              paddingHorizontal: 6,
-            }}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                font("caption"),
-                { color: tool === tabId ? "#ffffff" : c.dim, fontWeight: "600" },
-              ]}
-            >
-              {t(`workout.tool.${tabId}`)}
-            </Text>
-          </Tap>
+          />
         ))}
       </View>
 
