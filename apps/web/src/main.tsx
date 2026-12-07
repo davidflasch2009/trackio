@@ -231,9 +231,10 @@ import {
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
-import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
+import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
 import { account as configured, server, store, undo, workoutDraft } from "./store.ts";
 import {
+  ActivityForm,
   ExerciseForm,
   ExerciseLibrary,
   ExerciseProgress,
@@ -351,6 +352,7 @@ type Panel =
       back: "workoutProgress" | "exerciseLibrary" | { workout: string };
     }
   | { workout: string }
+  | { activity?: string | undefined; sport?: Sport | undefined; name?: string | undefined }
   | { template?: string | undefined }
   | { plan?: string | undefined }
   | null
@@ -847,6 +849,7 @@ function App() {
               onOpenProgress={() => setPanel("workoutProgress")}
               onPickExercise={() => setPanel("exercisePicker")}
               onOpenWorkout={(id) => setPanel({ workout: id })}
+              onLogActivity={() => setPanel({ activity: undefined })}
               onEditTemplate={(id) => setPanel({ template: id })}
               onEditPlan={(id) => setPanel({ plan: id })}
             />
@@ -1428,10 +1431,30 @@ function App() {
                   onOpenExercise={(id) =>
                     setPanel({ exerciseProgress: id, back: { workout: found.id } })
                   }
+                  onEditActivity={(id) => setPanel({ activity: id })}
+                  onRepeatActivity={(sport, name) => setPanel({ activity: undefined, sport, name })}
                 />
               </Sheet>
             ) : null;
           })()}
+        {panel && typeof panel === "object" && "activity" in panel && (
+          <Sheet
+            title={panel.activity ? t("workout.editActivity") : t("workout.logActivity")}
+            onClose={close}
+          >
+            <ActivityForm
+              key={panel.activity ?? `${panel.sport ?? "running"}:${panel.name ?? ""}`}
+              docs={docs}
+              today={today}
+              {...(panel.activity ? { id: panel.activity } : {})}
+              {...(panel.sport ? { initialSport: panel.sport } : {})}
+              {...(panel.name ? { initialName: panel.name } : {})}
+              units={units}
+              t={t}
+              onDone={close}
+            />
+          </Sheet>
+        )}
         {panel && typeof panel === "object" && "template" in panel && (
           <Sheet
             title={panel.template ? t("workout.editTemplate") : t("workout.newTemplate")}
