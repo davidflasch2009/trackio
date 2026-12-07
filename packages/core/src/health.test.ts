@@ -1,6 +1,16 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { burnedKcal, healthId, healthOn, sleptHours } from "./health.ts";
+import {
+  burnedKcal,
+  formatSleepHours,
+  healthId,
+  healthOn,
+  sleepSummary,
+  sleepTip,
+  sleepTipText,
+  sleptHours,
+} from "./health.ts";
+import { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 
 test("healthOn finds the day's entry or an empty one", () => {
@@ -28,6 +38,12 @@ const steps = (day: string, count: number): Doc<Data> => ({
   data: { kind: "health", day, steps: count },
 });
 
+const healthDoc = (day: string, patch: Partial<Extract<Data, { kind: "health" }>>): Doc<Data> => ({
+  id: healthId(day),
+  updatedAt: 1,
+  data: { kind: "health", day, ...patch },
+});
+
 test("burnedKcal estimates the day's steps from the latest weight, 70 kg without one", () => {
   const docs: Doc<Data>[] = [
     steps("2026-12-01", 8000),
@@ -37,4 +53,79 @@ test("burnedKcal estimates the day's steps from the latest weight, 70 kg without
   expect(burnedKcal(docs, "2026-12-01")).toBe(280);
   expect(burnedKcal(docs, "2026-12-03")).toBe(450);
   expect(burnedKcal(docs, "2026-12-04")).toBe(0);
+});
+
+test("formatSleepHours formats durations cleanly as hours and minutes", () => {
+  expect(formatSleepHours(5 + 40 / 60)).toBe("5 h 40");
+  expect(formatSleepHours(7)).toBe("7 h");
+  expect(formatSleepHours(7.08)).toBe("7 h 05");
+});
+
+test("sleepSummary and sleepTip spot late caffeine, heavy dinner, hard training and weekend shifts", () => {
+  expect(sleepTip([], "2026-12-07")).toBeUndefined();
+
+  // Late caffeine yesterday + short 5h40 night -> concrete caffeine cutoff tip
+  const caffeineDocs: Doc<Data>[] = [
+    healthDoc("2026-12-06", { caffeine: ["08:30", "16:15"] }),
+    healthDoc("2026-12-07", { sleepHours: 5 + 40 / 60, rested: 4 }),
+  ];
+  const s1 = sleepSummary(caffeineDocs, "2026-12-07", 7);
+  expect(s1.poorLastNight).toBe(true);
+  expect(s1.patterns).toContain("lateCaffeine");
+  const tip1 = sleepTip(caffeineDocs, "2026-12-07");
+  expect(tip1).toMatchObject({ kind: "caffeineCutoff", cutoff: "14:00" });
+  expect(tip1 && sleepTipText(translator("en"), tip1)).toBe(
+    "Last coffee before 14:00 today, you slept 5 h 40 last night.",
+  );
+
+  // Heavy workout yesterday + short night (no caffeine logged) -> lighter training tip
+  const trainingDocs: Doc<Data>[] = [
+    {
+      id: "wo:1",
+      updatedAt: 1,
+      data: {
+        kind: "workout",
+        day: "2026-12-06",
+        sport: "strength",
+        name: "Legs",
+        startedAt: 1000,
+        durationSec: 5400,
+        check: { effort: 9 },
+      },
+    },
+    healthDoc("2026-12-07", { sleepHours: 5.5 }),
+  ];
+  expect(sleepSummary(trainingDocs, "2026-12-07", 7).patterns).toContain("highTrainingLoad");
+  expect(sleepTip(trainingDocs, "2026-12-07")).toEqual({ kind: "lighterTraining", slept: 5.5 });
+
+  // Heavy dinner yesterday + short night -> lighter dinner tip
+  const dinnerDocs: Doc<Data>[] = [
+    {
+      id: "food:1",
+      updatedAt: 1,
+      data: {
+        kind: "food",
+        day: "2026-12-06",
+        meal: "dinner",
+        grams: 500,
+        food: { name: "Pizza", per100g: { kcal: 240, protein: 10, carbs: 30, fat: 9 } },
+      },
+    },
+    healthDoc("2026-12-07", { sleepHours: 5.8 }),
+  ];
+  expect(sleepSummary(dinnerDocs, "2026-12-07", 7).patterns).toContain("lateHeavyMeal");
+  expect(sleepTip(dinnerDocs, "2026-12-07")).toEqual({ kind: "lighterDinner", slept: 5.8 });
+
+  // Weekday vs weekend sleep shift with decent last night -> weekendShift tip
+  const shiftDocs: Doc<Data>[] = [
+    healthDoc("2026-12-03", { sleepHours: 6.5, bed: "23:30", wake: "06:00" }),
+    healthDoc("2026-12-04", { sleepHours: 6.5, bed: "23:30", wake: "06:00" }),
+    healthDoc("2026-12-05", { sleepHours: 9.0, bed: "00:30", wake: "09:30" }),
+    healthDoc("2026-12-06", { sleepHours: 8.5, bed: "00:30", wake: "09:00" }),
+    healthDoc("2026-12-07", { sleepHours: 7.5, bed: "23:00", wake: "06:30" }),
+  ];
+  const sShift = sleepSummary(shiftDocs, "2026-12-07", 7);
+  expect(sShift.nights).toBe(5);
+  expect(sShift.patterns).toContain("weekendShift");
+  expect(sleepTip(shiftDocs, "2026-12-07")).toEqual({ kind: "weekendShift", diffHours: 2 });
 });

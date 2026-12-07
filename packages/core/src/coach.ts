@@ -108,7 +108,7 @@ export const coachChat = (
 - Ask at most one question back, and only when the answer changes your advice.
 - Asked what to eat: suggest 1 or 2 concrete dishes with portion sizes that fit the open kcal and protein.
 - Asked to change a goal, or plans that call for one (vacation, illness, a hard training day): pick a sensible value yourself and propose the goal change with its last day, without asking back.
-- Asked about tiredness or sleep: name the cause from the data and give one concrete tip for today.
+- Sleep coaching: check today's sleep and sleep_summary (patterns: late caffeine, late heavy meals, high training load, weekend vs. weekday shift, irregular bedtime, plus alcohol or screen time if mentioned). When asked about tiredness or sleep, name the pattern from the data and give one concrete tip for today. When poor_sleep_last_night is true or recent sleep is short (< 6.5 h), adapt other advice automatically: suggest lighter training, prioritise protein, and avoid an aggressive calorie deficit.
 - Doctor's advice and blood values in the data win over your own ideas: never tell the user to stop or change what a doctor recommended. You do not replace a doctor; for symptoms that need one, say so. No diagnoses, no medication doses.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>

@@ -2,7 +2,7 @@ import { bloodTests, flagOf, markerName } from "./blood.ts";
 import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
-import { healthOn, ratings, sleptHours } from "./health.ts";
+import { healthOn, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
 import { notesOn } from "./notes.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
@@ -63,6 +63,9 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   );
   const training = weeklyWorkoutSummary(docs, day);
   const bySport = weeklySportBreakdown(docs, day, 7);
+  const sleep7 = sleepSummary(docs, day, 7);
+  const sleep14 = sleepSummary(docs, day, 14);
+  const dailySleepTip = sleepTip(docs, day);
   return {
     export_meta: { app: "Trackio", schema_version: "1.0.0", generated_at: now.toISOString() },
     user_baseline_profile: {
@@ -186,6 +189,24 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         ...(Object.keys(checkinFollowUps).length > 0 && { follow_ups: checkinFollowUps }),
       },
     }),
+    ...(sleep7.nights > 0 && {
+      sleep_summary: {
+        nights_logged_7d: sleep7.nights,
+        avg_hours_7d: sleep7.avgHours,
+        min_hours_7d: sleep7.minHours,
+        short_nights_under_6_5h_7d: sleep7.shortNights,
+        ...(sleep7.avgRested !== undefined && { avg_rested_7d: sleep7.avgRested }),
+        ...(sleep14.weekdayAvgHours !== undefined && {
+          weekday_avg_hours_14d: sleep14.weekdayAvgHours,
+        }),
+        ...(sleep14.weekendAvgHours !== undefined && {
+          weekend_avg_hours_14d: sleep14.weekendAvgHours,
+        }),
+        ...(sleep14.patterns.length > 0 && { patterns: sleep14.patterns }),
+        ...(sleep14.poorLastNight && { poor_sleep_last_night: true }),
+        ...(dailySleepTip && { suggested_tip_today: dailySleepTip.kind }),
+      },
+    }),
     ...(training.sessions > 0 && {
       workouts_last_7d: {
         sessions: training.sessions,
@@ -255,7 +276,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   };
 };
 
-type Value = string | number | undefined | Value[] | { [key: string]: Value };
+type Value = string | number | boolean | undefined | Value[] | { [key: string]: Value };
 
 const entries = (value: { [key: string]: Value }) =>
   Object.entries(value).filter(([, item]) => item !== undefined && item !== "");
