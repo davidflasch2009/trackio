@@ -4131,7 +4131,7 @@ function Coach({
           />
           <div className="mt-1 flex items-center gap-2">
             <label
-              className="grid size-9 cursor-pointer place-items-center rounded-full bg-bg has-focus-visible:outline-2"
+              className="relative grid size-9 cursor-pointer place-items-center rounded-full bg-bg has-focus-visible:outline-2"
               title={t("coach.files")}
             >
               <Icon d="M12 5v14M5 12h14" size={18} />
@@ -4453,7 +4453,7 @@ function Backup({ today }: { today: string }) {
         <button className={secondary} onClick={download}>
           {t("data.export")}
         </button>
-        <label className={`${secondary} cursor-pointer has-focus-visible:outline-2`}>
+        <label className={`${secondary} relative cursor-pointer has-focus-visible:outline-2`}>
           {t("data.import")}
           <input
             type="file"
