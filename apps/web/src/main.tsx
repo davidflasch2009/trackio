@@ -27,7 +27,9 @@ import {
   parseClock,
   parseFood,
   shareFood,
+  frequentFoods,
   recentFoods,
+  usualGrams,
   shiftDay,
   shiftMonth,
   timeline,
@@ -131,6 +133,7 @@ import {
   searchBls,
   amountDimension,
   quickAmounts,
+  foodKey,
   offFood,
   searchOnline,
   per100,
@@ -257,6 +260,8 @@ const themes: Theme[] = ["auto", "light", "dark"];
 
 const calendarIcon =
   "M6.5 5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4";
+
+const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 
 const tabs = [
   ["diet", "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5"],
@@ -1148,6 +1153,9 @@ function App() {
                 docs={docs}
                 units={units}
                 query={open.query ?? ""}
+                day={day}
+                meal={open.meal}
+                onDone={close}
                 onPick={(food, query) =>
                   setPanel({ meal: open.meal, step: "amount", food, back: { ...open, query } })
                 }
@@ -2609,21 +2617,29 @@ function AddFood({
   docs,
   units,
   query: initial,
+  day,
+  meal,
   onPick,
   onNew,
   onRecipe,
+  onDone,
 }: {
   docs: Doc<Data>[];
   units: Units;
   query: string;
+  day: string;
+  meal: string;
   onPick: (food: Food, query: string) => void;
   onNew: (name: string) => void;
   onRecipe: (name: string) => void;
+  onDone: () => void;
 }) {
   const [query, setQuery] = useState(initial);
   const [rows, setRows] = useState(blsRows);
   const [off, setOff] = useState<{ query: string; hits?: (Food | OffHit)[] }>();
   const [picked, setPicked] = useState<{ source: string; failed?: true }>();
+  const [list, setList] = useState<(typeof lists)[number]>("food.frequent");
+  const [added, setAdded] = useState<string[]>([]);
   const q = query.trim();
   useEffect(() => {
     if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
@@ -2651,16 +2667,32 @@ function AddFood({
     ...(offHits ?? []),
   ]);
   const rest = found.slice(recent.length);
-  const groups = [
-    ["food.recentTitle", found.slice(0, recent.length)],
-    ["food.recipesTitle", rest.filter((item) => item.source?.startsWith("recipe:"))],
-    ["food.resultsTitle", rest.filter((item) => !item.source?.startsWith("recipe:"))],
-  ] as const;
+  const groups: [Key | undefined, (Food | OffHit)[]][] = q
+    ? [
+        ["food.recentTitle", found.slice(0, recent.length)],
+        ["food.recipesTitle", rest.filter((item) => item.source?.startsWith("recipe:"))],
+        ["food.resultsTitle", rest.filter((item) => !item.source?.startsWith("recipe:"))],
+      ]
+    : [
+        [
+          undefined,
+          list === "food.frequent"
+            ? frequentFoods(docs)
+            : list === "food.recentTitle"
+              ? recentFoods(docs)
+              : recipeFoods(docs, ""),
+        ],
+      ];
   const pick = (item: Food | OffHit) => {
     if ("per100g" in item) return onPick(item, query);
     const failed = () => setPicked({ source: item.source, failed: true });
     setPicked({ source: item.source });
     offFood(item).then((food) => (food ? onPick(food, query) : failed()), failed);
+  };
+  const usual = (food: Food) => usualGrams(docs, food) ?? food.serving ?? 100;
+  const quick = (food: Food) => {
+    void store.put({ kind: "food", day, meal, food, grams: usual(food) });
+    setAdded((keys) => [...keys, foodKey(food)]);
   };
   const detail = (item: OffHit) =>
     picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
@@ -2689,44 +2721,74 @@ function AddFood({
           </button>
         )}
       </div>
+      {!q && (
+        <div className="mt-4">
+          <Segmented
+            options={lists}
+            value={list}
+            name={t("food.search")}
+            label={(key) => t(key)}
+            onPick={setList}
+          />
+        </div>
+      )}
       {groups.map(
         ([title, items]) =>
           items.length > 0 && (
-            <section key={title} className="mt-6">
-              <h3 className="mb-1 text-caption text-dim">{t(title)}</h3>
+            <section key={title ?? list} className="mt-6">
+              {title && <h3 className="mb-1 text-caption text-dim">{t(title)}</h3>}
               <ul>
-                {items.map((item) => (
-                  <li key={item.source ?? item.name}>
-                    <button
-                      className="flex w-full items-center gap-4 border-b border-line py-3 text-left"
-                      onClick={() => pick(item)}
+                {items.map((item) => {
+                  const food = "per100g" in item ? item : undefined;
+                  const done = food && added.includes(foodKey(food));
+                  const amount =
+                    food && unitText(language, units, amountDimension(food), usual(food));
+                  return (
+                    <li
+                      key={item.source ?? item.name}
+                      className="flex items-center gap-3 border-b border-line"
                     >
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2 break-words">{item.name}</span>
-                        {"per100g" in item ? (
-                          <MacroSplit values={item.per100g} />
-                        ) : (
-                          <small className="text-caption text-dim">{detail(item)}</small>
-                        )}
-                      </span>
-                      {"per100g" in item && (
-                        <span className="shrink-0 text-right">
-                          <span className="font-semibold">
-                            {unitNumber(language, units, "energy", item.per100g.kcal)}
-                          </span>
-                          <small className="block text-caption text-dim">
-                            {units.energy} / {per100(item)}
+                      <button
+                        className="flex min-w-0 flex-1 items-center gap-4 py-3 text-left"
+                        onClick={() => pick(item)}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 break-words">{item.name}</span>
+                          <small className="text-caption text-dim">
+                            {amount ?? ("per100g" in item ? "" : detail(item))}
                           </small>
                         </span>
+                        {food && (
+                          <span className="shrink-0">
+                            {unitText(
+                              language,
+                              units,
+                              "energy",
+                              nutrientsOf(food, usual(food)).kcal,
+                            )}
+                          </span>
+                        )}
+                      </button>
+                      {food && (
+                        <button
+                          className={`grid size-10 shrink-0 place-items-center rounded-full ${done ? "bg-accent text-white" : "bg-surface"}`}
+                          aria-label={t(done ? "food.added" : "food.quickAdd", {
+                            food: food.name,
+                            amount: amount ?? "",
+                          })}
+                          onClick={() => quick(food)}
+                        >
+                          <Icon d={done ? "M5 12l5 5L20 7" : "M12 5v14M5 12h14"} />
+                        </button>
                       )}
-                    </button>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ),
       )}
-      {!found.length && !searching && (
+      {groups.every(([, items]) => !items.length) && !searching && (
         <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
       )}
       {(searching || !offHits) && (
@@ -2743,6 +2805,11 @@ function AddFood({
         </button>
       </div>
       <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
+      <div className="sticky bottom-4 mt-6 flex justify-center">
+        <button className={`${primary} shadow-lg`} onClick={onDone}>
+          {added.length ? `${t("food.done")} (${added.length})` : t("food.done")}
+        </button>
+      </div>
     </>
   );
 }
@@ -3084,7 +3151,8 @@ function Amount({
           </span>
         ))}
       </p>
-      <Details values={n} />
+      <h3 className="mt-6 text-title font-semibold">{t("details.facts")}</h3>
+      <NutritionFacts values={n} units={units} />
       <div className="mt-3 flex flex-wrap gap-3">
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
@@ -3220,47 +3288,53 @@ function DayDetails({
         ))}
       </div>
       {heading("details.facts")}
-      <dl>
-        {(
-          [
-            ["kcal", [], unitText(language, units, "energy", eaten.kcal)],
-            ["protein", [], nutrientText(language, "protein", eaten.protein)],
-            ...nutrientGroups.map(
-              ([group, items]) =>
-                [
-                  group,
-                  items,
-                  group === "carbs" || group === "fat"
-                    ? nutrientText(language, group, eaten[group])
-                    : "",
-                ] as const,
-            ),
-          ] as const
-        ).map(([group, items, value]) => (
-          <div key={group}>
-            <div className="flex justify-between gap-3 border-t border-line py-2 font-semibold">
-              <dt>
-                {t(
-                  group === "kcal"
-                    ? "nutrient.kcal"
-                    : group === "protein" || group === "carbs" || group === "fat"
-                      ? `macro.${group}`
-                      : `details.${group}`,
-                )}
-              </dt>
-              <dd>{value}</dd>
-            </div>
-            {items.map((n) => (
-              <div key={n} className="flex justify-between gap-3 py-2 pl-4">
-                <dt className="text-dim">{t(`nutrient.${n}`)}</dt>
-                <dd>{nutrientText(language, n, eaten[n])}</dd>
-              </div>
-            ))}
-          </div>
-        ))}
-      </dl>
+      <NutritionFacts values={eaten} units={units} />
       <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
     </div>
+  );
+}
+
+function NutritionFacts({ values, units }: { values: Nutrients; units: Units }) {
+  return (
+    <dl>
+      {(
+        [
+          ["kcal", [], unitText(language, units, "energy", values.kcal)],
+          ["protein", [], nutrientText(language, "protein", values.protein)],
+          ...nutrientGroups.map(
+            ([group, items]) =>
+              [
+                group,
+                items,
+                group === "carbs" || group === "fat"
+                  ? nutrientText(language, group, values[group])
+                  : "",
+              ] as const,
+          ),
+        ] as const
+      ).map(([group, items, value]) => (
+        <div key={group}>
+          <div className="flex justify-between gap-3 border-t border-line py-2 font-semibold">
+            <dt>
+              {t(
+                group === "kcal"
+                  ? "nutrient.kcal"
+                  : group === "protein" || group === "carbs" || group === "fat"
+                    ? `macro.${group}`
+                    : `details.${group}`,
+              )}
+            </dt>
+            <dd>{value}</dd>
+          </div>
+          {items.map((n) => (
+            <div key={n} className="flex justify-between gap-3 py-2 pl-4">
+              <dt className="text-dim">{t(`nutrient.${n}`)}</dt>
+              <dd>{nutrientText(language, n, values[n])}</dd>
+            </div>
+          ))}
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -3336,28 +3410,6 @@ const MacroSplit = ({ values, wide }: { values: Nutrients; wide?: boolean }) => 
     )
   );
 };
-
-function Details({ values }: { values: Nutrients }) {
-  const known = extras.filter((n) => values[n] !== undefined);
-  return (
-    known.length > 0 && (
-      <details className="mt-4 [&[open]>summary>svg]:rotate-90">
-        <summary className="flex cursor-pointer list-none items-center gap-1 text-dim [&::-webkit-details-marker]:hidden">
-          {t("nutrients.all")}
-          <Icon d="M9 6l6 6-6 6" size={16} />
-        </summary>
-        <dl className="mt-2">
-          {known.map((n) => (
-            <div key={n} className="flex justify-between gap-4 border-b border-line py-2">
-              <dt className="text-dim">{t(`nutrient.${n}`)}</dt>
-              <dd className="text-right">{nutrientText(language, n, values[n])}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    )
-  );
-}
 
 function Weight({ docs, start, units }: { docs: Doc<Data>[]; start: string; units: Units }) {
   const [day, setDay] = useState(start);
