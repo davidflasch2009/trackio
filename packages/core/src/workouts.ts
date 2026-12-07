@@ -390,7 +390,7 @@ export const finishDraft = (draft: WorkoutDraft, now: number): Workout | undefin
   const entries: WorkoutEntry[] = draft.entries
     .map((entry) => {
       const sets = entry.sets.filter(hasSetData).map((set) => {
-        const cleaned = cleanSet(set);
+        const cleaned = cleanSet({ ...set, done: true });
         if (entry.uni && cleaned.reps !== undefined && cleaned.repsR === undefined) {
           cleaned.repsR = cleaned.reps;
         }

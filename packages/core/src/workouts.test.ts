@@ -76,6 +76,12 @@ test("live draft tracks exercises, sets, unilateral values, rest timer and finis
   expect(saved.entries?.[1]?.sets[0]?.repsR).toBe(10);
   expect(saved.entries?.[1]?.note).toBe("Slow eccentric");
 
+  // Unchecked sets with entered values are also marked done on finish
+  let quick = addDraftExercise(startDraft("Quick", t0), bench, [], "q1");
+  quick = updateDraftSet(quick, "q1", 0, { weightKg: 60, reps: 10 });
+  const quickSaved = finishDraft(quick, t0 + 600_000)!;
+  expect(workoutStats(quickSaved)).toMatchObject({ sets: 1, workingSets: 1, volumeKg: 600 });
+
   const stats = workoutStats(saved);
   expect(stats.sets).toBe(3);
   expect(stats.workingSets).toBe(2);

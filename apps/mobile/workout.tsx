@@ -158,7 +158,7 @@ export function WorkoutScreen({
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
-            paddingTop: topInset + 16,
+            paddingTop: topInset + 24,
             paddingBottom: bottomInset + 96,
             paddingHorizontal: 16,
             gap: 16,
@@ -327,7 +327,7 @@ export function WorkoutScreen({
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
-          paddingTop: topInset + 16,
+          paddingTop: topInset + 24,
           paddingBottom: bottomInset + 96,
           paddingHorizontal: 16,
           gap: 20,

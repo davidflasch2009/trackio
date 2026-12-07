@@ -6497,20 +6497,17 @@ const Glass = ({
   );
 
 const EdgeFade = ({ top, c }: { top: number; c: Palette }) => (
-  <Svg
-    pointerEvents="none"
-    width="100%"
-    height={top + 32}
-    style={{ position: "absolute", top: 0, left: 0 }}
-  >
-    <Defs>
-      <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
-        <Stop offset={top / (top + 32)} stopColor={c.bg} stopOpacity={0.9} />
-        <Stop offset="1" stopColor={c.bg} stopOpacity={0} />
-      </LinearGradient>
-    </Defs>
-    <Rect width="100%" height="100%" fill="url(#edge)" />
-  </Svg>
+  <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+    <Svg pointerEvents="none" width="100%" height={top + 32}>
+      <Defs>
+        <LinearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset={top / (top + 32)} stopColor={c.bg} stopOpacity={0.9} />
+          <Stop offset="1" stopColor={c.bg} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#edge)" />
+    </Svg>
+  </View>
 );
 
 const WeightValue = ({
