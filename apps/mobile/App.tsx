@@ -1132,7 +1132,7 @@ function Day() {
             c={c}
             topInset={inset.top}
             bottomInset={inset.bottom}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onOpenLibrary={() => setPanel("exerciseLibrary")}
             onOpenProgress={() => setPanel("workoutProgress")}
             onOpenTools={() => setPanel("workoutTools")}
@@ -1631,7 +1631,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             mode={panel === "exercisePicker" ? "pick" : "browse"}
             onPick={(ex) => {
               workoutDraft.update((d) => addDraftExercise(d, ex, docs));
@@ -1658,7 +1658,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onOpenExercise={(id) => setPanel({ exerciseProgress: id, back: "workoutProgress" })}
           />
         )}
@@ -1672,7 +1672,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onDone={close}
           />
         )}
@@ -1710,7 +1710,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onOpenWorkout={(workoutId) => setPanel({ workout: workoutId })}
           />
         )}
@@ -1742,7 +1742,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onDone={(created) => {
               if (panel.back === "exercisePicker" && created) {
                 workoutDraft.update((d) => addDraftExercise(d, created, docs));
@@ -1769,7 +1769,7 @@ function Day() {
                 language={language}
                 t={t}
                 c={c}
-                ui={{ Tap, Button, Chip, Prominent, Line, font }}
+                ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
                 onClose={close}
                 onOpenExercise={(id) =>
                   setPanel({ exerciseProgress: id, back: { workout: found.id } })
@@ -1803,7 +1803,7 @@ function Day() {
             units={units}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onDone={close}
           />
         )}
@@ -1826,7 +1826,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onDone={close}
           />
         )}
@@ -1848,7 +1848,7 @@ function Day() {
             {...(panel.plan ? { id: panel.plan } : {})}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, font }}
             onDone={close}
           />
         )}
