@@ -1,6 +1,9 @@
-import type { Data } from "./diary.ts";
+import { onDay, shiftDay, total, type Data } from "./diary.ts";
+import type { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { latestWeight } from "./weight.ts";
+
+type Translate = ReturnType<typeof translator>;
 
 export const ratings = Array.from({ length: 10 }, (_, i) => i + 1);
 
@@ -36,7 +39,264 @@ const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock
 export const sleptHours = ({ bed, wake }: Health) =>
   bed && wake ? ((minutes(wake) - minutes(bed) + 1440) % 1440) / 60 : undefined;
 
+export const sleepDuration = (health: Health) => health.sleepHours ?? sleptHours(health);
+
+export const formatSleepHours = (hours: number) => {
+  const totalMin = Math.round(hours * 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
+};
+
 export const burnedKcal = (docs: Doc<Data>[], day: string) => {
   const { steps } = healthOn(docs, day);
   return steps ? Math.round(steps * (latestWeight(docs, day)?.kg ?? 70) * 0.0005) : 0;
+};
+
+export type SleepPattern =
+  | "lateCaffeine"
+  | "lateHeavyMeal"
+  | "highTrainingLoad"
+  | "weekendShift"
+  | "shortSleep"
+  | "irregularBedtime";
+
+export type SleepSummary = {
+  nights: number;
+  avgHours?: number | undefined;
+  minHours?: number | undefined;
+  maxHours?: number | undefined;
+  shortNights: number;
+  avgRested?: number | undefined;
+  lastNightHours?: number | undefined;
+  lastNightRested?: number | undefined;
+  poorLastNight: boolean;
+  weekdayAvgHours?: number | undefined;
+  weekendAvgHours?: number | undefined;
+  bedtimeSpreadMin?: number | undefined;
+  patterns: SleepPattern[];
+};
+
+export type SleepTip =
+  | { kind: "caffeineCutoff"; cutoff: string; slept?: number | undefined }
+  | { kind: "lighterTraining"; slept?: number | undefined }
+  | { kind: "lighterDinner"; slept?: number | undefined }
+  | { kind: "shortNightRecovery"; slept?: number | undefined }
+  | { kind: "lateCaffeinePattern"; cutoff: string }
+  | { kind: "weekendShift"; diffHours: number }
+  | { kind: "regularBedtime"; spreadMin: number }
+  | { kind: "shortWeek"; avgHours: number }
+  | { kind: "steadySleep"; avgHours: number };
+
+const shortHours = 6.5;
+const lateCaffeineMin = 14 * 60;
+const heavyDinnerKcal = 900;
+const heavyWorkoutSec = 75 * 60;
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+const avg = (values: number[]) =>
+  values.length ? round1(values.reduce((sum, v) => sum + v, 0) / values.length) : undefined;
+
+const isWeekend = (day: string) => {
+  const wd = new Date(`${day}T12:00Z`).getUTCDay();
+  return wd === 0 || wd === 6;
+};
+
+const eveningKcalOn = (docs: Doc<Data>[], day: string) => {
+  const foods = onDay(docs, day, "food").filter(
+    ({ data }) => data.meal === "dinner" || data.meal === "snacks",
+  );
+  return total(foods).kcal;
+};
+
+const hardWorkoutOn = (docs: Doc<Data>[], day: string) =>
+  docs.some(
+    ({ data }) =>
+      data.kind === "workout" &&
+      data.day === day &&
+      ((data.durationSec ?? 0) >= heavyWorkoutSec || (data.check?.effort ?? 0) >= 8),
+  );
+
+const hadLateCaffeineOn = (docs: Doc<Data>[], day: string, afterMin = lateCaffeineMin) =>
+  (healthOn(docs, day).caffeine ?? []).some((clock) => minutes(clock) >= afterMin);
+
+const bedOffsetMin = (clock: string) => {
+  const m = minutes(clock);
+  return m < 12 * 60 ? m + 1440 : m;
+};
+
+const isPoorNight = (hours: number | undefined, rested: number | undefined) =>
+  (hours !== undefined && hours < shortHours) || (rested !== undefined && rested <= 4);
+
+export const sleepSummary = (docs: Doc<Data>[], day: string, windowDays = 14): SleepSummary => {
+  const days = Array.from({ length: windowDays }, (_, i) => shiftDay(day, -(windowDays - 1 - i)));
+  const entries = days.map((d) => {
+    const h = healthOn(docs, d);
+    return { day: d, health: h, hours: sleepDuration(h) };
+  });
+
+  const withHours = entries.filter(
+    (entry): entry is typeof entry & { hours: number } => entry.hours !== undefined,
+  );
+  const hoursList = withHours.map((e) => e.hours);
+  const restedList = entries.flatMap((e) =>
+    e.health.rested !== undefined ? [e.health.rested] : [],
+  );
+  const weekdayHours = withHours.filter((e) => !isWeekend(e.day)).map((e) => e.hours);
+  const weekendHours = withHours.filter((e) => isWeekend(e.day)).map((e) => e.hours);
+
+  const avgHours = avg(hoursList);
+  const weekdayAvgHours = weekdayHours.length >= 2 ? avg(weekdayHours) : undefined;
+  const weekendAvgHours = weekendHours.length >= 1 ? avg(weekendHours) : undefined;
+
+  const bedMins = entries.flatMap((e) => (e.health.bed ? [bedOffsetMin(e.health.bed)] : []));
+  const bedtimeSpreadMin =
+    bedMins.length >= 3 ? Math.max(...bedMins) - Math.min(...bedMins) : undefined;
+
+  const today = healthOn(docs, day);
+  const lastNightHours = sleepDuration(today);
+  const lastNightRested = today.rested;
+  const poorLastNight = isPoorNight(lastNightHours, lastNightRested);
+
+  const patterns: SleepPattern[] = [];
+
+  let lateCaffeineHits = 0;
+  let lateMealHits = 0;
+  let hardTrainingHits = 0;
+  for (const e of entries) {
+    const poorOrShort =
+      (e.hours !== undefined && e.hours < 7) ||
+      (e.health.rested !== undefined && e.health.rested <= 5);
+    if (!poorOrShort) continue;
+    const prev = shiftDay(e.day, -1);
+    if (hadLateCaffeineOn(docs, prev)) lateCaffeineHits++;
+    if (eveningKcalOn(docs, prev) >= heavyDinnerKcal) lateMealHits++;
+    if (hardWorkoutOn(docs, prev)) hardTrainingHits++;
+  }
+
+  const prevDay = shiftDay(day, -1);
+  if (lateCaffeineHits >= 2 || (poorLastNight && hadLateCaffeineOn(docs, prevDay))) {
+    patterns.push("lateCaffeine");
+  }
+  if (lateMealHits >= 2 || (poorLastNight && eveningKcalOn(docs, prevDay) >= heavyDinnerKcal)) {
+    patterns.push("lateHeavyMeal");
+  }
+  if (hardTrainingHits >= 2 || (poorLastNight && hardWorkoutOn(docs, prevDay))) {
+    patterns.push("highTrainingLoad");
+  }
+  if (
+    weekdayAvgHours !== undefined &&
+    weekendAvgHours !== undefined &&
+    Math.abs(weekendAvgHours - weekdayAvgHours) >= 1
+  ) {
+    patterns.push("weekendShift");
+  }
+  const shortNights = hoursList.filter((h) => h < shortHours).length;
+  if ((hoursList.length >= 3 && (avgHours ?? 8) < 7) || shortNights >= 3) {
+    patterns.push("shortSleep");
+  }
+  if (bedtimeSpreadMin !== undefined && bedtimeSpreadMin >= 90) {
+    patterns.push("irregularBedtime");
+  }
+
+  return {
+    nights: withHours.length,
+    ...(avgHours !== undefined && { avgHours }),
+    ...(hoursList.length > 0 && {
+      minHours: round1(Math.min(...hoursList)),
+      maxHours: round1(Math.max(...hoursList)),
+    }),
+    shortNights,
+    ...(restedList.length > 0 && { avgRested: avg(restedList) }),
+    ...(lastNightHours !== undefined && { lastNightHours }),
+    ...(lastNightRested !== undefined && { lastNightRested }),
+    poorLastNight,
+    ...(weekdayAvgHours !== undefined && { weekdayAvgHours }),
+    ...(weekendAvgHours !== undefined && { weekendAvgHours }),
+    ...(bedtimeSpreadMin !== undefined && { bedtimeSpreadMin }),
+    patterns,
+  };
+};
+
+export const sleepTip = (docs: Doc<Data>[], day: string): SleepTip | undefined => {
+  const s14 = sleepSummary(docs, day, 14);
+  const s7 = sleepSummary(docs, day, 7);
+  if (s14.nights === 0 && s14.lastNightRested === undefined) return undefined;
+
+  const prev = shiftDay(day, -1);
+  const weekHasCaffeine = Array.from(
+    { length: 7 },
+    (_, i) => healthOn(docs, shiftDay(day, -i)).caffeine?.length ?? 0,
+  ).some((n) => n > 0);
+
+  if (s14.poorLastNight) {
+    if (hadLateCaffeineOn(docs, prev) || weekHasCaffeine) {
+      return { kind: "caffeineCutoff", cutoff: "14:00", slept: s14.lastNightHours };
+    }
+    if (hardWorkoutOn(docs, prev)) {
+      return { kind: "lighterTraining", slept: s14.lastNightHours };
+    }
+    if (eveningKcalOn(docs, prev) >= heavyDinnerKcal) {
+      return { kind: "lighterDinner", slept: s14.lastNightHours };
+    }
+    return { kind: "shortNightRecovery", slept: s14.lastNightHours };
+  }
+
+  if (s14.patterns.includes("lateCaffeine")) {
+    return { kind: "lateCaffeinePattern", cutoff: "14:00" };
+  }
+  if (
+    s14.patterns.includes("weekendShift") &&
+    s14.weekdayAvgHours !== undefined &&
+    s14.weekendAvgHours !== undefined
+  ) {
+    return {
+      kind: "weekendShift",
+      diffHours: round1(Math.abs(s14.weekendAvgHours - s14.weekdayAvgHours)),
+    };
+  }
+  if (s14.patterns.includes("irregularBedtime") && s14.bedtimeSpreadMin !== undefined) {
+    return { kind: "regularBedtime", spreadMin: s14.bedtimeSpreadMin };
+  }
+  if (s7.nights >= 3 && s7.avgHours !== undefined && s7.avgHours < 7) {
+    return { kind: "shortWeek", avgHours: s7.avgHours };
+  }
+  if (s7.nights >= 3 && s7.avgHours !== undefined) {
+    return { kind: "steadySleep", avgHours: s7.avgHours };
+  }
+  return undefined;
+};
+
+export const sleepTipText = (t: Translate, tip: SleepTip): string => {
+  switch (tip.kind) {
+    case "caffeineCutoff":
+      return tip.slept !== undefined
+        ? t("sleep.tip.caffeineCutoff", {
+            cutoff: tip.cutoff,
+            slept: formatSleepHours(tip.slept),
+          })
+        : t("sleep.tip.caffeineCutoffNoHours", { cutoff: tip.cutoff });
+    case "lighterTraining":
+      return tip.slept !== undefined
+        ? t("sleep.tip.lighterTraining", { slept: formatSleepHours(tip.slept) })
+        : t("sleep.tip.lighterTrainingNoHours");
+    case "lighterDinner":
+      return tip.slept !== undefined
+        ? t("sleep.tip.lighterDinner", { slept: formatSleepHours(tip.slept) })
+        : t("sleep.tip.lighterDinnerNoHours");
+    case "shortNightRecovery":
+      return tip.slept !== undefined
+        ? t("sleep.tip.shortNightRecovery", { slept: formatSleepHours(tip.slept) })
+        : t("sleep.tip.shortNightRecoveryNoHours");
+    case "lateCaffeinePattern":
+      return t("sleep.tip.lateCaffeinePattern", { cutoff: tip.cutoff });
+    case "weekendShift":
+      return t("sleep.tip.weekendShift", { diff: formatSleepHours(tip.diffHours) });
+    case "regularBedtime":
+      return t("sleep.tip.regularBedtime", { diff: formatSleepHours(tip.spreadMin / 60) });
+    case "shortWeek":
+      return t("sleep.tip.shortWeek", { avg: formatSleepHours(tip.avgHours) });
+    default:
+      return t("sleep.tip.steadySleep", { avg: formatSleepHours(tip.avgHours) });
+  }
 };

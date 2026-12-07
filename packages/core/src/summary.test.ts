@@ -282,6 +282,12 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
         "Fully recovered since Thursday",
     },
   });
+  expect(s.sleep_summary).toMatchObject({
+    nights_logged_7d: 1,
+    avg_hours_7d: 7.5,
+    poor_sleep_last_night: true,
+    suggested_tip_today: "caffeineCutoff",
+  });
   expect(s.workouts_last_7d).toEqual({
     sessions: 1,
     working_sets: 1,

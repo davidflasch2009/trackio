@@ -220,6 +220,41 @@ const en = {
   "health.caffeineAt": "Time",
   "health.caffeineLog": "Log caffeine",
   "health.caffeineRemove": "Remove caffeine at {time}",
+  "sleep.tipTitle": "Sleep tip",
+  "sleep.weekTitle": "Sleep this week",
+  "sleep.weekAvg": "{avg} avg across {nights}",
+  "sleep.nights": { one: "{count} night", other: "{count} nights" },
+  "sleep.weekShort": { one: "{count} night under 6.5 h", other: "{count} nights under 6.5 h" },
+  "sleep.pattern.lateCaffeine": "Late caffeine",
+  "sleep.pattern.lateHeavyMeal": "Late heavy meals",
+  "sleep.pattern.highTrainingLoad": "Heavy training load",
+  "sleep.pattern.weekendShift": "Weekend vs. weekday shift",
+  "sleep.pattern.shortSleep": "Short sleep",
+  "sleep.pattern.irregularBedtime": "Irregular bedtime",
+  "sleep.tip.caffeineCutoff": "Last coffee before {cutoff} today, you slept {slept} last night.",
+  "sleep.tip.caffeineCutoffNoHours":
+    "Keep your last caffeine before {cutoff} today so tonight's sleep recovers.",
+  "sleep.tip.lighterTraining":
+    "You slept {slept} last night after a hard session — keep training lighter today, prioritise protein, and skip an aggressive deficit.",
+  "sleep.tip.lighterTrainingNoHours":
+    "Poor sleep after a hard session — keep training lighter today, prioritise protein, and skip an aggressive deficit.",
+  "sleep.tip.lighterDinner":
+    "You slept {slept} last night after a heavy evening meal — aim for a lighter, earlier dinner tonight.",
+  "sleep.tip.lighterDinnerNoHours":
+    "Poor sleep after a heavy evening meal — aim for a lighter, earlier dinner tonight.",
+  "sleep.tip.shortNightRecovery":
+    "You slept {slept} last night — go easier on training, keep protein high, and avoid an aggressive deficit today.",
+  "sleep.tip.shortNightRecoveryNoHours":
+    "Poor sleep last night — go easier on training, keep protein high, and avoid an aggressive deficit today.",
+  "sleep.tip.lateCaffeinePattern":
+    "Late caffeine showed up before shorter nights — keep your last cup before {cutoff}.",
+  "sleep.tip.weekendShift":
+    "Your weekend and weekday sleep differ by {diff} — keeping wake times closer helps recovery.",
+  "sleep.tip.regularBedtime":
+    "Your bedtimes varied by {diff} recently — a steadier bedtime tonight makes falling asleep easier.",
+  "sleep.tip.shortWeek":
+    "You averaged {avg} over the last 7 days — wind down 30 min earlier tonight.",
+  "sleep.tip.steadySleep": "Solid week at {avg} average — keep your usual bedtime tonight.",
   "blood.title": "Blood tests",
   "blood.test": "Blood test",
   "blood.new": "New blood test",
@@ -1109,6 +1144,43 @@ const de: Record<Key, Message> = {
   "health.caffeineAt": "Uhrzeit",
   "health.caffeineLog": "Koffein eintragen",
   "health.caffeineRemove": "Koffein um {time} entfernen",
+  "sleep.tipTitle": "Schlaftipp",
+  "sleep.weekTitle": "Schlaf diese Woche",
+  "sleep.weekAvg": "Ø {avg} in {nights}",
+  "sleep.nights": { one: "{count} Nacht", other: "{count} Nächten" },
+  "sleep.weekShort": { one: "{count} Nacht unter 6,5 h", other: "{count} Nächte unter 6,5 h" },
+  "sleep.pattern.lateCaffeine": "Spätes Koffein",
+  "sleep.pattern.lateHeavyMeal": "Späte schwere Mahlzeiten",
+  "sleep.pattern.highTrainingLoad": "Hohe Trainingslast",
+  "sleep.pattern.weekendShift": "Wochenend-Verschiebung",
+  "sleep.pattern.shortSleep": "Wenig Schlaf",
+  "sleep.pattern.irregularBedtime": "Unregelmäßige Schlafenszeit",
+  "sleep.tip.caffeineCutoff":
+    "Letzter Kaffee heute vor {cutoff} Uhr, du hast letzte Nacht {slept} geschlafen.",
+  "sleep.tip.caffeineCutoffNoHours":
+    "Letztes Koffein heute vor {cutoff} Uhr, damit du heute Nacht besser schläfst.",
+  "sleep.tip.lighterTraining":
+    "Du hast nach einem harten Training nur {slept} geschlafen — trainiere heute lockerer, achte auf Eiweiß und kein starkes Defizit.",
+  "sleep.tip.lighterTrainingNoHours":
+    "Schlechter Schlaf nach einem harten Training — trainiere heute lockerer, achte auf Eiweiß und kein starkes Defizit.",
+  "sleep.tip.lighterDinner":
+    "Du hast nach einem späten schweren Essen {slept} geschlafen — iss heute Abend leichter und früher.",
+  "sleep.tip.lighterDinnerNoHours":
+    "Schlechter Schlaf nach einem späten schweren Essen — iss heute Abend leichter und früher.",
+  "sleep.tip.shortNightRecovery":
+    "Du hast letzte Nacht {slept} geschlafen — geh das Training lockerer an, halte Eiweiß hoch und verzichte auf ein starkes Defizit.",
+  "sleep.tip.shortNightRecoveryNoHours":
+    "Schlechter Schlaf letzte Nacht — geh das Training lockerer an, halte Eiweiß hoch und verzichte auf ein starkes Defizit.",
+  "sleep.tip.lateCaffeinePattern":
+    "Spätes Koffein fiel mehrfach vor kürzeren Nächten auf — bleib heute vor {cutoff} Uhr.",
+  "sleep.tip.weekendShift":
+    "Dein Schlaf am Wochenende und unter der Woche weicht um {diff} ab — ähnlichere Aufstehzeiten verbessern die Erholung.",
+  "sleep.tip.regularBedtime":
+    "Deine Schlafenszeiten schwankten zuletzt um {diff} — eine feste Zeit heute Abend hilft beim Einschlafen.",
+  "sleep.tip.shortWeek":
+    "Du lagst in den letzten 7 Tagen im Schnitt bei {avg} — geh heute Abend 30 Minuten früher schlafen.",
+  "sleep.tip.steadySleep":
+    "Starke Woche mit Ø {avg} — behalt deine gewohnte Schlafenszeit heute bei.",
   "blood.title": "Blutwerte",
   "blood.test": "Blutbild",
   "blood.new": "Neues Blutbild",
