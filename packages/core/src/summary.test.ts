@@ -21,6 +21,7 @@ const basics = [
     diet: "vegetarian",
     pattern: "fasting",
     about: { allergies: "peanuts", dislikes: "" },
+    training: { experience: "returning", days: 3, injuries: "left knee" },
   }),
   doc("w1", { day: "2026-11-26", kind: "weight", kg: 82 }),
   doc("w2", { day: "2026-12-01", kind: "weight", kg: 81.5 }),
@@ -205,6 +206,11 @@ test("summary carries profile, goals, the weight trend and the day's food and wa
     daily_targets: { protein_g: 170 },
   });
   expect(s.user_baseline_profile.about).toEqual({ allergies: "peanuts" });
+  expect(s.user_baseline_profile.training).toEqual({
+    experience: "returning",
+    days: 3,
+    injuries: "left knee",
+  });
   expect(s.weight_and_digestion_summary).toEqual({
     latest_weight_kg: 81.2,
     latest_weight_date: "2026-12-03",

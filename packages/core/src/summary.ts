@@ -90,6 +90,9 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         fat_g: round(goals.fat),
         water_ml: round(goals.waterMl),
       },
+      ...(profile.training && Object.keys(profile.training).length > 0 && {
+        training: profile.training,
+      }),
     },
     ...((latest || bowelsWeek.length > 0) && {
       weight_and_digestion_summary: {
