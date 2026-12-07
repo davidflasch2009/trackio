@@ -11,6 +11,7 @@ import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import { healthOn, illnessState, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
+import { leftoverKcal, openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
@@ -125,6 +126,7 @@ export const summary = (
   const todayDrinks = drinksOn(docs, day);
   const eaten = withDrinks(total(foods), todayDrinks);
   const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
+  const leftovers = openLeftovers(docs, day);
   const latest = latestWeight(docs, day);
   const trend = weekTrend(docs, day);
   const before =
@@ -235,12 +237,22 @@ export const summary = (
         fat_g: round(eaten.fat),
         open_calories_kcal: round(goals.kcal - eaten.kcal),
         open_protein_g: round(goals.protein - eaten.protein),
-        foods: foods.map(({ data }) => ({
-          meal: mealName(t, settings, data.meal),
-          name: data.food.name,
-          grams: round(data.grams),
-          calories_kcal: round((data.food.per100g.kcal * data.grams) / 100),
-        })),
+        foods: foods.map(({ data }) => {
+          const item: {
+            meal: string;
+            name: string;
+            grams: number;
+            calories_kcal: number;
+            note?: string;
+          } = {
+            meal: mealName(t, settings, data.meal),
+            name: data.food.name,
+            grams: round(data.grams),
+            calories_kcal: round((data.food.per100g.kcal * data.grams) / 100),
+          };
+          if (data.note) item.note = data.note;
+          return item;
+        }),
       },
       water_ml: round(waterMl(onDay(docs, day, "water"))),
       ...(bowelsOn(docs, day).length > 0 && {
@@ -283,6 +295,24 @@ export const summary = (
           standard_drinks: alcohol.today.standardDrinks,
           calories_kcal: alcohol.today.kcal,
         },
+      }),
+      ...(leftovers.length > 0 && {
+        open_leftovers: leftovers.map(({ data }) => {
+          const item: {
+            name: string;
+            remaining_grams: number;
+            calories_remaining_kcal: number;
+            created_day: string;
+            note?: string;
+          } = {
+            name: data.food.name,
+            remaining_grams: round(data.remainingGrams),
+            calories_remaining_kcal: leftoverKcal(data),
+            created_day: data.createdDay,
+          };
+          if (data.note) item.note = data.note;
+          return item;
+        }),
       }),
     },
     ...(active.length > 0 && {

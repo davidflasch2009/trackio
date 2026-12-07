@@ -142,6 +142,16 @@ const extras = [
     volumeMl: 500,
     abv: 5,
   }),
+  doc("leftover1", {
+    kind: "leftover",
+    food: { name: "Pasta", per100g: { kcal: 360, protein: 12, carbs: 72, fat: 2 } },
+    totalGrams: 150,
+    remainingGrams: 100,
+    cookedFactor: 2.4,
+    createdDay: "2026-12-03",
+    note: "cooked pasta, rest tomorrow",
+    status: "open",
+  }),
 ];
 
 const sectionOf: Record<Data["kind"], string | undefined> = {
@@ -158,6 +168,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   checkin: "latest_checkin",
   workout: "workouts_last_7d",
   drink: "alcohol_last_7d",
+  leftover: "today_context",
   exercise: undefined,
   workoutTemplate: undefined,
   workoutPlan: undefined,
@@ -261,6 +272,15 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
       symptoms: "sore throat",
       caffeine_at: ["08:00"],
     },
+    open_leftovers: [
+      {
+        name: "Pasta",
+        remaining_grams: 100,
+        calories_remaining_kcal: 360,
+        created_day: "2026-12-03",
+        note: "cooked pasta, rest tomorrow",
+      },
+    ],
   });
   expect(s.weight_and_digestion_summary).toEqual({ bowel_movements_last_7d: 2 });
   expect(s.active_supplements?.list).toEqual([
