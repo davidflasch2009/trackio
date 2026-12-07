@@ -70,6 +70,7 @@ import {
   type EdgeInsets,
 } from "react-native-safe-area-context";
 import { Tabs } from "react-native-screens";
+import { FormSheet } from "react-native-screens/experimental";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
   clockOn,
@@ -1167,7 +1168,14 @@ function Day() {
           }}
         />
       </Sheet>
-      <Sheet open={panel === "profile"} title={t("profile.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "profile"}
+        title={t("profile.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <Goals
           key={Object.values(units).join()}
           docs={docs}
@@ -1184,7 +1192,7 @@ function Day() {
         </View>
         <Notes docs={docs} day={today} c={c} />
       </Sheet>
-      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
+      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} full c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
         {extras.map((n) => (
           <Tap
@@ -1234,7 +1242,14 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "weight"} title={t("weight.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "weight"}
+        title={t("weight.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
@@ -1261,6 +1276,7 @@ function Day() {
         open={!!bloodDoc}
         title={t("blood.test")}
         autosave
+        full
         c={c}
         onClose={() => setPanel("blood")}
       >
@@ -1298,6 +1314,7 @@ function Day() {
         open={!!supplement}
         title={supplement?.data.name ?? ""}
         autosave
+        full
         c={c}
         onClose={() => setPanel("supplements")}
       >
@@ -1312,10 +1329,23 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "checkin"} title={t("checkin.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkin"}
+        title={t("checkin.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
-      <Sheet open={panel === "checkinHistory"} title={t("checkin.history")} c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkinHistory"}
+        title={t("checkin.history")}
+        full
+        c={c}
+        onClose={close}
+      >
         <View style={{ flexDirection: "row", marginBottom: 24 }}>
           <Button
             label={t("checkin.now")}
@@ -5265,6 +5295,7 @@ function Coach({
       <Sheet
         open={sheet === "sessions"}
         title={t("coach.sessions")}
+        full
         c={c}
         onClose={() => setSheet(undefined)}
       >
@@ -5493,7 +5524,7 @@ function Export({
   };
   return (
     <>
-      <Sheet open={open} title={t("export.title")} c={c} onClose={onClose}>
+      <Sheet open={open} title={t("export.title")} full c={c} onClose={onClose}>
         <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
         <Check
           label={t("export.allGroups")}
@@ -5868,6 +5899,21 @@ function Page({
   );
 }
 
+let presentations = 0;
+const presentationWatchers = new Set<() => void>();
+const watchPresentations = (onChange: () => void) => {
+  presentationWatchers.add(onChange);
+  return () => void presentationWatchers.delete(onChange);
+};
+const changePresentations = (by: number) => {
+  presentations += by;
+  for (const onChange of presentationWatchers) onChange();
+};
+const holdPresentation = () => {
+  changePresentations(1);
+  return () => changePresentations(-1);
+};
+
 function Sheet({
   open,
   title,
@@ -5895,36 +5941,24 @@ function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [drag] = useState(() => new Animated.Value(0));
-  const [enter] = useState(() => new Animated.Value(0));
-  const [shown, setShown] = useState(open);
-  if (open && !shown) setShown(true);
-  useEffect(() => {
-    if (open) {
-      drag.setValue(0);
-      Animated.spring(enter, {
-        toValue: 1,
-        stiffness: 320,
-        damping: 36,
-        overshootClamping: true,
-        useNativeDriver: true,
-      }).start();
-    } else
-      Animated.timing(enter, {
-        toValue: 0,
-        duration: 220,
-        easing: Easing.in((x) => Easing.quad(x)),
-        useNativeDriver: true,
-      }).start(({ finished }) => finished && setShown(false));
-  }, [open, drag, enter]);
-  const grab = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 96 || g.vy > 1) onClose();
-      else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
-    },
-  });
+  const free = useSyncExternalStore(watchPresentations, () => presentations === 0);
+  const [presented, setPresented] = useState(false);
+  const shown = open && (presented || free);
+  const [kept, setKept] = useState(children);
+  if (open && kept !== children) setKept(children);
+  const content = open ? children : kept;
+  const [measured, setMeasured] = useState(false);
+  const [filled, setFilled] = useState(false);
+  if (!open && !presented && (measured || filled)) {
+    setMeasured(false);
+    setFilled(false);
+  }
+  useEffect(
+    () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
+    [presented],
+  );
+  const appeared = () => setPresented(true);
+  const gone = () => setPresented(false);
   const note = autosave && (
     <Text
       style={[
@@ -5939,7 +5973,9 @@ function Sheet({
   if (full)
     return (
       <Modal
-        visible={open}
+        visible={shown}
+        onShow={appeared}
+        onDismiss={gone}
         animationType="slide"
         onRequestClose={onBack ?? onClose}
         {...edgeToEdge}
@@ -5949,11 +5985,11 @@ function Sheet({
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           {fill ? (
-            children
+            content
           ) : (
             <Page title={title} c={c}>
               {note}
-              {children}
+              {content}
             </Page>
           )}
           <EdgeFade top={insets.top} c={c} />
@@ -5979,95 +6015,62 @@ function Sheet({
         <UndoBar c={c} />
       </Modal>
     );
+  if (!open && !presented) return null;
+  const stepBack = back && onBack;
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType="none"
-      onRequestClose={onBack ?? onClose}
-      {...edgeToEdge}
+    <FormSheet
+      isOpen={shown && measured}
+      onWillAppear={appeared}
+      onDidDisappear={gone}
+      detents="fitToContents"
+      prefersGrabberVisible
+      onNativeDismiss={onClose}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          inset: 0,
-          opacity: enter,
-          backgroundColor: c.scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.2)",
-        }}
-      />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable accessibilityLabel={t("close")} style={{ flex: 1 }} onPress={onClose} />
-        <Animated.View
-          style={{
-            maxHeight: "85%",
-            transform: [
-              {
-                translateY: Animated.add(
-                  enter.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }),
-                  drag,
-                ),
-              },
-            ],
-          }}
-        >
-          <Glass
-            c={c}
-            solid={c.bg}
+      {filled ? (
+        <>
+          <View
+            onLayout={() => setMeasured(true)}
             style={{
-              margin: 8,
-              marginTop: 0,
-              borderRadius: 40,
-              overflow: "hidden",
               paddingHorizontal: 24,
-              paddingBottom: Math.max(insets.bottom - 8, 0) + 24,
+              paddingTop: 24,
+              paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 16,
             }}
           >
-            <View {...grab.panHandlers} style={{ paddingTop: 8, marginBottom: 24 }}>
-              <View
-                style={{
-                  alignSelf: "center",
-                  width: 36,
-                  height: 5,
-                  borderRadius: 3,
-                  marginBottom: 12,
-                  backgroundColor: c.dim,
-                  opacity: 0.4,
-                }}
-              />
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <Round
-                  label={back && onBack ? back : t("close")}
-                  c={c}
-                  onPress={back && onBack ? onBack : onClose}
-                >
-                  <Icon c={c.ink} d={back && onBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
-                </Round>
-                <Text
-                  accessibilityRole="header"
-                  numberOfLines={2}
-                  style={[
-                    font("title"),
-                    { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-                  ]}
-                >
-                  {title}
-                </Text>
-                <View style={{ width: 44 }} />
-              </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
+              <Round
+                label={stepBack ? back : t("close")}
+                c={c}
+                onPress={stepBack ? onBack : onClose}
+              >
+                <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
+              </Round>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={2}
+                style={[
+                  font("title"),
+                  { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+                ]}
+              >
+                {title}
+              </Text>
+              <View style={{ width: 44 }} />
             </View>
             {note}
-            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-              {children}
+            <ScrollView
+              style={{ maxHeight: height - insets.top - insets.bottom - 160 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              {content}
             </ScrollView>
-          </Glass>
-        </Animated.View>
-      </KeyboardAvoidingView>
-      <UndoBar c={c} />
-    </Modal>
+          </View>
+          <UndoBar c={c} />
+        </>
+      ) : (
+        <View onLayout={() => setFilled(true)} />
+      )}
+    </FormSheet>
   );
 }
 
