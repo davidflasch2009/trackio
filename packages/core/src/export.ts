@@ -10,7 +10,7 @@ export const exportGroups = {
   health: ["health"],
   digestion: ["bowel", "urine"],
   supplements: ["supplement", "intake"],
-  workouts: ["workout", "exercise"],
+  workouts: ["workout", "exercise", "workoutTemplate", "workoutPlan"],
   blood: ["blood"],
   checkins: ["checkin"],
   notes: ["note"],

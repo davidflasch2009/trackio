@@ -1,21 +1,29 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import { exerciseById } from "./exercises.ts";
-import type { Doc } from "./store.ts";
+import { createStore, type Doc } from "./store.ts";
 import {
+  activatePlan,
+  activePlanOf,
   addDraftExercise,
   addDraftSet,
   adjustRestTimer,
   clearRestTimer,
+  estimateTemplateMinutes,
   finishDraft,
   formatDuration,
   formatTimerClock,
   isWorkoutDraft,
   lastExerciseSets,
+  nextScheduledWorkout,
+  parseRepRange,
   removeDraftExercise,
   removeDraftSet,
   restRemainingSec,
   startDraft,
+  startDraftFromTemplate,
+  suggestProgression,
+  templatesOf,
   toggleDraftSetDone,
   updateDraftEntry,
   updateDraftSet,
@@ -194,4 +202,152 @@ test("history queries, weekly summary and multi-sport docs work together", () =>
   expect(formatTimerClock(3665)).toBe("1:01:05");
   expect(formatDuration(2700)).toBe("45 min");
   expect(formatDuration(4500)).toBe("1 h 15 min");
+});
+
+test("templates, double progression suggestions and per-exercise rest timer work together", () => {
+  expect(parseRepRange("8-12")).toEqual([8, 12]);
+  expect(parseRepRange("5")).toEqual([5, 5]);
+  expect(parseRepRange("")).toBeUndefined();
+
+  const bench = exerciseById([], "ex_bankdruecken", "en")!;
+  const tpl = doc("tpl1", {
+    kind: "workoutTemplate",
+    name: "Push A",
+    exercises: [{ exerciseId: "ex_bankdruecken", sets: 3, reps: "8-10", restSec: 120 }],
+  });
+
+  // Below top of range -> suggest adding 1 rep
+  const belowDocs = [
+    tpl,
+    doc("w1", {
+      kind: "workout",
+      day: "2026-12-05",
+      sport: "strength",
+      name: "Push A",
+      startedAt: 1000,
+      entries: [
+        {
+          exerciseId: "ex_bankdruecken",
+          exerciseName: "Bench Press",
+          sets: [
+            { weightKg: 80, reps: 9, done: true },
+            { weightKg: 80, reps: 8, done: true },
+            { weightKg: 80, reps: 8, done: true },
+          ],
+        },
+      ],
+    }),
+  ];
+  expect(suggestProgression(belowDocs, bench, "8-10", 3)).toEqual({
+    type: "reps",
+    weightKg: 80,
+    reps: 9,
+  });
+
+  // All 3 working sets hit top of range (10) -> suggest +2.5 kg at bottom of range (8)
+  const hitTopDocs = [
+    tpl,
+    doc("w2", {
+      kind: "workout",
+      day: "2026-12-06",
+      sport: "strength",
+      name: "Push A",
+      startedAt: 2000,
+      entries: [
+        {
+          exerciseId: "ex_bankdruecken",
+          exerciseName: "Bench Press",
+          sets: [
+            { weightKg: 80, reps: 10, done: true },
+            { weightKg: 80, reps: 10, done: true },
+            { weightKg: 80, reps: 10, done: true },
+          ],
+        },
+      ],
+    }),
+  ];
+  expect(suggestProgression(hitTopDocs, bench, "8-10", 3)).toEqual({
+    type: "up",
+    weightKg: 82.5,
+    reps: 8,
+  });
+
+  const draft = startDraftFromTemplate(
+    templatesOf(hitTopDocs)[0]!,
+    hitTopDocs,
+    "en",
+    5000,
+    "plan1",
+  );
+  expect(draft.templateId).toBe("tpl1");
+  expect(draft.planId).toBe("plan1");
+  expect(draft.entries[0]?.sets[0]).toMatchObject({ weightKg: 82.5, reps: 8, done: false });
+  expect(draft.entries[0]?.targetRestSec).toBe(120);
+
+  const afterCheck = toggleDraftSetDone(draft, draft.entries[0]!.uid, 0, 6000);
+  expect(afterCheck.rest).toEqual({ startedAt: 6000, durationSec: 120 });
+  expect(estimateTemplateMinutes(templatesOf(hitTopDocs)[0]!.data)).toBe(13);
+});
+
+test("weekly plans activate cleanly and compute next scheduled workout across days", async () => {
+  const store = createStore<Data>({
+    load: async () => [],
+    save: async () => {},
+    clear: async () => {},
+  });
+  await store.ready;
+  await store.put(
+    {
+      kind: "workoutTemplate",
+      name: "Push",
+      exercises: [{ exerciseId: "ex_bankdruecken", sets: 3 }],
+    },
+    "tpl_push",
+  );
+  await store.put(
+    { kind: "workoutTemplate", name: "Pull", exercises: [{ exerciseId: "ex_klimmzug", sets: 3 }] },
+    "tpl_pull",
+  );
+  // Mon=Push, Wed=Pull (2026-12-07 is Monday)
+  await store.put(
+    {
+      kind: "workoutPlan",
+      name: "PPL",
+      schedule: ["tpl_push", null, "tpl_pull", null, null, null, null],
+      active: true,
+    },
+    "plan_1",
+  );
+  await store.put(
+    {
+      kind: "workoutPlan",
+      name: "Upper/Lower",
+      schedule: [null, "tpl_pull", null, null, null, null, null],
+    },
+    "plan_2",
+  );
+
+  expect(activePlanOf(store.docs())?.id).toBe("plan_1");
+  const nextMon = nextScheduledWorkout(store.docs(), "2026-12-07");
+  expect(nextMon?.template.id).toBe("tpl_push");
+  expect(nextMon?.inDays).toBe(0);
+
+  // Once Push is logged today (Monday), next up skips to Wednesday's Pull
+  await store.put({
+    kind: "workout",
+    day: "2026-12-07",
+    sport: "strength",
+    name: "Push",
+    templateId: "tpl_push",
+    startedAt: 1000,
+    durationSec: 2400,
+  });
+  const afterDone = nextScheduledWorkout(store.docs(), "2026-12-07");
+  expect(afterDone?.template.id).toBe("tpl_pull");
+  expect(afterDone?.inDays).toBe(2);
+
+  // Activating plan_2 clears active on plan_1
+  await activatePlan(store, store.docs(), "plan_2");
+  expect(activePlanOf(store.docs())?.id).toBe("plan_2");
+  expect(nextScheduledWorkout(store.docs(), "2026-12-07")?.inDays).toBe(1);
 });

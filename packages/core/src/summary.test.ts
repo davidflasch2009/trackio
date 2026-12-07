@@ -145,6 +145,8 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   checkin: "latest_checkin",
   workout: "workouts_last_7d",
   exercise: undefined,
+  workoutTemplate: undefined,
+  workoutPlan: undefined,
   settings: undefined,
   product: undefined,
   recipe: undefined,

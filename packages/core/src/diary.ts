@@ -13,7 +13,7 @@ import type { Intake, Supplement } from "./supplements.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { addUp, all, main, type Nutrient, type Nutrients } from "./nutrients.ts";
 import { fromUnit, unitInput, type Units } from "./units.ts";
-import type { Workout } from "./workouts.ts";
+import type { Workout, WorkoutPlan, WorkoutTemplate } from "./workouts.ts";
 
 export type Food = {
   name: string;
@@ -72,7 +72,9 @@ export type Data =
   | Override
   | Note
   | Exercise
-  | Workout;
+  | Workout
+  | WorkoutTemplate
+  | WorkoutPlan;
 export type EntryDoc<K extends Entry["kind"]> = Doc<Extract<Entry, { kind: K }>>;
 
 const pad = (n: number) => String(n).padStart(2, "0");

@@ -1,6 +1,7 @@
 import { dayOf, shiftDay, type Data } from "./diary.ts";
-import type { ResolvedExercise } from "./exercises.ts";
-import { newId, type Doc } from "./store.ts";
+import { exerciseById, type ResolvedExercise } from "./exercises.ts";
+import type { Language } from "./i18n.ts";
+import { newId, type Doc, type Store } from "./store.ts";
 
 export const sports = [
   "strength",
@@ -98,7 +99,38 @@ export type Workout = {
   source?: WorkoutSource;
 };
 
-export type DraftEntry = WorkoutEntry & { uid: string };
+export type TemplateExercise = {
+  exerciseId: string;
+  sets: number;
+  reps?: string;
+  restSec?: number;
+  uni?: true;
+  note?: string;
+};
+
+export type WorkoutTemplate = {
+  kind: "workoutTemplate";
+  name: string;
+  exercises: TemplateExercise[];
+};
+
+export type WorkoutPlan = {
+  kind: "workoutPlan";
+  name: string;
+  schedule: (string | null)[];
+  active?: true;
+};
+
+export type ProgressionSuggestion =
+  | { type: "up"; weightKg: number; reps: number }
+  | { type: "reps"; weightKg: number; reps: number };
+
+export type DraftEntry = WorkoutEntry & {
+  uid: string;
+  targetReps?: string;
+  targetRestSec?: number;
+  suggestion?: ProgressionSuggestion;
+};
 export type RestTimer = { startedAt: number; durationSec: number };
 
 export type WorkoutDraft = {
@@ -341,7 +373,7 @@ export const toggleDraftSetDone = (
   setIndex: number,
   now: number,
 ): WorkoutDraft => {
-  let startRest = false;
+  let restSec = 0;
   const entries = draft.entries.map((entry) => {
     if (entry.uid !== uid) return entry;
     return {
@@ -349,7 +381,8 @@ export const toggleDraftSetDone = (
       sets: entry.sets.map((set, i) => {
         if (i !== setIndex) return set;
         const nextDone = !set.done;
-        if (nextDone && !set.warmup && draft.defaultRestSec > 0) startRest = true;
+        const duration = entry.targetRestSec ?? draft.defaultRestSec;
+        if (nextDone && !set.warmup && duration > 0) restSec = duration;
         const next: WorkoutSet = { ...set, done: nextDone };
         if (nextDone) next.doneAt = now;
         else delete next.doneAt;
@@ -357,8 +390,8 @@ export const toggleDraftSetDone = (
       }),
     };
   });
-  return startRest
-    ? { ...draft, entries, rest: { startedAt: now, durationSec: draft.defaultRestSec } }
+  return restSec > 0
+    ? { ...draft, entries, rest: { startedAt: now, durationSec: restSec } }
     : { ...draft, entries };
 };
 
@@ -513,4 +546,181 @@ export const weeklyWorkoutSummary = (docs: Doc<Data>[], day: string) => {
     durationMin: Math.round(durationSec / 60),
     recent,
   };
+};
+
+export const templatesOf = (docs: Doc<Data>[]) =>
+  docs
+    .filter((doc): doc is Doc<WorkoutTemplate> => doc.data.kind === "workoutTemplate")
+    .sort((a, b) => a.data.name.localeCompare(b.data.name));
+
+export const templateById = (docs: Doc<Data>[], id: string | null | undefined) =>
+  id ? templatesOf(docs).find((doc) => doc.id === id) : undefined;
+
+export const plansOf = (docs: Doc<Data>[]) =>
+  docs
+    .filter((doc): doc is Doc<WorkoutPlan> => doc.data.kind === "workoutPlan")
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+export const activePlanOf = (docs: Doc<Data>[]) =>
+  plansOf(docs).find(({ data }) => data.active) ?? plansOf(docs)[0];
+
+export const activatePlan = async (store: Store<Data>, docs: Doc<Data>[], planId: string) => {
+  const plans = plansOf(docs);
+  await Promise.all(
+    plans.flatMap((doc) => {
+      if (doc.id === planId && !doc.data.active) {
+        return [store.put({ ...doc.data, active: true }, doc.id)];
+      }
+      if (doc.id !== planId && doc.data.active) {
+        const next: WorkoutPlan = {
+          kind: "workoutPlan",
+          name: doc.data.name,
+          schedule: doc.data.schedule,
+        };
+        return [store.put(next, doc.id)];
+      }
+      return [];
+    }),
+  );
+};
+
+export const parseRepRange = (reps?: string): [number, number] | undefined => {
+  if (!reps) return undefined;
+  const nums = reps
+    .match(/\d+/g)
+    ?.map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (!nums || nums.length === 0) return undefined;
+  const first = nums[0]!;
+  const second = nums[1] ?? first;
+  return [Math.min(first, second), Math.max(first, second)];
+};
+
+const effectiveReps = (set: WorkoutSet) =>
+  set.repsR !== undefined ? Math.min(set.reps ?? 0, set.repsR) : (set.reps ?? 0);
+
+export const suggestProgression = (
+  docs: Doc<Data>[],
+  exercise: ResolvedExercise,
+  targetReps?: string,
+  targetSets = 1,
+): ProgressionSuggestion | undefined => {
+  if (exercise.unit !== "kg") return undefined;
+  const range = parseRepRange(targetReps);
+  if (!range) return undefined;
+  const [lo, hi] = range;
+  const working = lastExerciseSets(docs, exercise.id).filter(
+    (s) => s.done && !s.warmup && (s.weightKg ?? 0) > 0 && effectiveReps(s) > 0,
+  );
+  if (working.length === 0) return undefined;
+
+  const topWeight = Math.max(...working.map((s) => s.weightKg ?? 0));
+  const atTop = working.filter((s) => (s.weightKg ?? 0) === topWeight);
+  const minReps = Math.min(...atTop.map(effectiveReps));
+  const enoughSets = atTop.length >= Math.min(Math.max(1, targetSets), working.length);
+
+  if (enoughSets && minReps >= hi) {
+    const step = topWeight >= 20 ? 2.5 : 1.25;
+    return {
+      type: "up",
+      weightKg: Math.round((topWeight + step) * 100) / 100,
+      reps: lo,
+    };
+  }
+  if (minReps < hi) {
+    return { type: "reps", weightKg: topWeight, reps: minReps + 1 };
+  }
+  return undefined;
+};
+
+export const startDraftFromTemplate = (
+  templateDoc: Doc<WorkoutTemplate>,
+  docs: Doc<Data>[],
+  language: Language,
+  now: number,
+  planId?: string,
+  restSec = defaultRestSec,
+): WorkoutDraft => {
+  const entries: DraftEntry[] = templateDoc.data.exercises.map((item) => {
+    const exercise = exerciseById(docs, item.exerciseId, language);
+    const nSets = Math.max(1, Math.round(item.sets || 3));
+    const previous = lastExerciseSets(docs, item.exerciseId);
+    const suggestion = exercise ? suggestProgression(docs, exercise, item.reps, nSets) : undefined;
+    const range = parseRepRange(item.reps);
+    const uni = item.uni ?? (exercise?.unilateral ? true : undefined);
+
+    const sets: WorkoutSet[] = Array.from({ length: nSets }, (_, i) => {
+      const prev = previous[i] ?? previous.at(-1);
+      if (suggestion?.type === "up") {
+        return cleanSet({
+          weightKg: suggestion.weightKg,
+          reps: suggestion.reps,
+          ...(uni ? { repsR: suggestion.reps } : {}),
+          done: false,
+        });
+      }
+      if (prev) return clonePrefill(prev, false);
+      return cleanSet({
+        ...(range ? { reps: range[0] } : {}),
+        ...(uni && range ? { repsR: range[0] } : {}),
+        done: false,
+      });
+    });
+
+    return {
+      uid: newId(),
+      exerciseId: item.exerciseId,
+      exerciseName: exercise?.name ?? item.exerciseId,
+      ...(uni ? { uni: true as const } : {}),
+      ...(item.note?.trim() ? { note: item.note.trim() } : {}),
+      ...(item.reps?.trim() ? { targetReps: item.reps.trim() } : {}),
+      ...(item.restSec !== undefined && item.restSec >= 0 ? { targetRestSec: item.restSec } : {}),
+      ...(suggestion ? { suggestion } : {}),
+      sets,
+    };
+  });
+
+  return {
+    sport: "strength",
+    name: templateDoc.data.name,
+    startedAt: now,
+    templateId: templateDoc.id,
+    ...(planId ? { planId } : {}),
+    entries,
+    defaultRestSec: restSec,
+  };
+};
+
+export const estimateTemplateMinutes = (template: WorkoutTemplate, restSec = defaultRestSec) => {
+  if (template.exercises.length === 0) return 0;
+  const totalSec = template.exercises.reduce(
+    (acc, ex) => acc + Math.max(1, ex.sets) * (45 + (ex.restSec ?? restSec)),
+    0,
+  );
+  return Math.round(totalSec / 60) + 5;
+};
+
+export const weekdayMon = (day: string) => {
+  const d = new Date(`${day}T12:00`);
+  return (d.getDay() + 6) % 7;
+};
+
+export const nextScheduledWorkout = (docs: Doc<Data>[], today: string) => {
+  const plan = activePlanOf(docs);
+  if (!plan) return undefined;
+  const todayDow = weekdayMon(today);
+  const doneToday = new Set(
+    workoutsOn(docs, today)
+      .map(({ data }) => data.templateId)
+      .filter((id): id is string => Boolean(id)),
+  );
+  for (let offset = 0; offset < 7; offset++) {
+    const dow = (todayDow + offset) % 7;
+    const tplId = plan.data.schedule[dow];
+    if (!tplId) continue;
+    if (offset === 0 && doneToday.has(tplId)) continue;
+    const template = templateById(docs, tplId);
+    if (template) return { plan, template, dow, inDays: offset };
+  }
+  return undefined;
 };
