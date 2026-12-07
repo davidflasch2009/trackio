@@ -28,7 +28,7 @@ Add mobile dependencies with `pnpm exec expo install <pkg>` in `apps/mobile`, so
 Vite+ (`vp`) runs everything: `vp check` formats, lints and type-checks, `vp test run` runs the tests, `vp run -r build` builds.
 CI runs these 3 on every PR. The pre-commit hook runs `vp staged`.
 Start with `pnpm dev` (web), `pnpm dev:mobile` (Expo Go) and `pnpm dev:server` (port 3000).
-`nix develop .#android` adds the Android SDK and creates the emulator `trackio`: run `emulator -avd trackio`, then `pnpm dev:mobile` and press `a`. `CI=1` turns off Metro's file watching, so edits stop reaching the app.
+`nix develop .#android` adds the Android SDK and creates the emulator `trackio`: run `emulator -avd trackio`, then `pnpm dev:mobile` and press `a`. `CI=1` turns off Metro's file watching, so edits stop reaching the app. Expo Go lacks the native modules since #272, so a phone needs a debug build from the same shell: `expo prebuild -p android`, then in `apps/mobile/android` `./gradlew assembleDebug -Pandroid.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/37.0.0/aapt2` and `adb install`; on a machine with little free memory add `--max-workers=2` and run it under `taskset -c 0-2`.
 
 ## Taste
 
