@@ -165,6 +165,7 @@ import {
 } from "@trackio/core/health";
 import {
   bloodTests,
+  dueBloodCheck,
   findMarkers,
   flagOf,
   history,
@@ -530,6 +531,7 @@ function Day() {
   const lastBowel = bowels.at(-1)?.data;
   const lastUrine = byTime(onDay(docs, day, "urine")).at(-1)?.data;
   const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
+  const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
   const health = healthOn(docs, day);
   const supplements = dueSupplements(docs, day);
@@ -747,6 +749,52 @@ function Day() {
                     )}
                     c={c}
                     onPress={() => setPanel("checkin")}
+                  />
+                </View>
+              </View>
+            )}
+            {dueBlood && dueBlood.data.nextCheck && (
+              <View
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                }}
+              >
+                <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
+                  {t("blood.dueTitle")}
+                </Text>
+                <Text style={[font("caption"), dim]}>
+                  {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
+                </Text>
+                {dueBlood.data.advice && (
+                  <Text style={[font("body"), ink, { marginTop: 8 }]}>{dueBlood.data.advice}</Text>
+                )}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    justifyContent: "flex-end",
+                    gap: 12,
+                    marginTop: 16,
+                  }}
+                >
+                  <Button
+                    label={t("blood.openTest")}
+                    kind="secondary"
+                    c={c}
+                    onPress={() => setPanel({ blood: dueBlood.id })}
+                  />
+                  <Button
+                    label={`+ ${t("blood.new")}`}
+                    c={c}
+                    onPress={() =>
+                      setPanel({
+                        blood: `blood:${newId()}`,
+                        draft: { kind: "blood", day, results: [] },
+                      })
+                    }
                   />
                 </View>
               </View>
@@ -2802,17 +2850,32 @@ function BloodTests({
         <View>
           {tests.map(({ id, data }) => {
             const flagged = data.results.filter((r) => flagOf(r)).length;
+            const note = [
+              data.nextCheck && t("blood.nextOn", { date: date(data.nextCheck) }),
+              data.advice,
+            ]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <Row key={id} c={c} onPress={() => onOpen(id)}>
-                <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
-                  {longDate(data.day)}
-                  {data.lab && <Text style={{ color: c.dim }}> · {data.lab}</Text>}
-                </Text>
-                <Text style={[font("body"), { color: flagged ? colors.danger : c.dim }]}>
-                  {flagged
-                    ? t("blood.flagged", { count: flagged })
-                    : t("blood.count", { count: data.results.length })}
-                </Text>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
+                    <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                      {longDate(data.day)}
+                      {data.lab && <Text style={{ color: c.dim }}> · {data.lab}</Text>}
+                    </Text>
+                    <Text style={[font("body"), { color: flagged ? colors.danger : c.dim }]}>
+                      {flagged
+                        ? t("blood.flagged", { count: flagged })
+                        : t("blood.count", { count: data.results.length })}
+                    </Text>
+                  </View>
+                  {note ? (
+                    <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                      {note}
+                    </Text>
+                  ) : null}
+                </View>
               </Row>
             );
           })}
@@ -2876,7 +2939,7 @@ function BloodForm({
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<"day" | "nextCheck" | null>(null);
   const test = doc.data;
   const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
   const patch = (i: number, change: Partial<Result>) =>
@@ -2893,8 +2956,8 @@ function BloodForm({
           <Tap
             accessibilityRole="button"
             accessibilityLabel={t("blood.day")}
-            accessibilityState={{ expanded: picking }}
-            onPress={() => setPicking(!picking)}
+            accessibilityState={{ expanded: picking === "day" }}
+            onPress={() => setPicking(picking === "day" ? null : "day")}
           >
             <Text style={fieldStyle(c)}>{longDate(test.day)}</Text>
           </Tap>
@@ -2907,15 +2970,52 @@ function BloodForm({
           onChange={(lab) => put({ lab })}
         />
       </View>
+      <TextField
+        label={t("blood.advice")}
+        placeholder={t("blood.adviceHint")}
+        value={test.advice}
+        parse={(text) => text.trim()}
+        c={c}
+        onChange={(advice) => put({ advice })}
+      />
+      <View style={{ gap: 4 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("blood.nextCheck")}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Tap
+            style={{ flex: 1 }}
+            accessibilityRole="button"
+            accessibilityLabel={t("blood.nextCheck")}
+            accessibilityState={{ expanded: picking === "nextCheck" }}
+            onPress={() => setPicking(picking === "nextCheck" ? null : "nextCheck")}
+          >
+            <Text style={[fieldStyle(c), !test.nextCheck && { color: c.dim }]}>
+              {test.nextCheck ? longDate(test.nextCheck) : t("blood.nextNone")}
+            </Text>
+          </Tap>
+          {test.nextCheck && (
+            <Tap
+              accessibilityLabel={t("blood.clearNext")}
+              onPress={() => {
+                put({ nextCheck: undefined });
+                if (picking === "nextCheck") setPicking(null);
+              }}
+              style={{ padding: 10 }}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+            </Tap>
+          )}
+        </View>
+      </View>
       {picking && (
         <Calendar
+          key={picking}
           docs={docs}
-          day={test.day}
+          day={picking === "day" ? test.day : (test.nextCheck ?? test.day)}
           today={today}
           c={c}
-          onPick={(day) => {
-            put({ day });
-            setPicking(false);
+          onPick={(picked) => {
+            put(picking === "day" ? { day: picked } : { nextCheck: picked });
+            setPicking(null);
           }}
         />
       )}
@@ -3862,6 +3962,7 @@ function Onboarding({
 
 function TextField({
   label,
+  placeholder,
   time,
   value,
   parse,
@@ -3869,6 +3970,7 @@ function TextField({
   onChange,
 }: {
   label: string;
+  placeholder?: string;
   time?: boolean;
   value: string | undefined;
   parse: (text: string) => string | undefined;
@@ -3882,6 +3984,8 @@ function TextField({
       <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        placeholder={placeholder}
+        placeholderTextColor={c.dim}
         keyboardType={time ? "numbers-and-punctuation" : undefined}
         value={text}
         onChangeText={(next) => {

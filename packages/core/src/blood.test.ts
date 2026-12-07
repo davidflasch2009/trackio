@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import {
+  dueBloodCheck,
   findMarkers,
   flagOf,
   history,
@@ -91,4 +92,31 @@ test("history lists a marker over time in its base unit, placed by date", () => 
   expect(h.points.map((p) => p.x)).toEqual([0, 181 / 364, 1]);
   expect(h.points[1]!.y).toBeCloseTo(1);
   expect(history(docs, "ferritin").points).toEqual([]);
+});
+
+test("dueBloodCheck flags when the latest test's nextCheck has arrived until a newer test is logged", () => {
+  const first: Doc<Data> = {
+    id: "blood:1",
+    updatedAt: 1,
+    data: {
+      kind: "blood",
+      day: "2026-09-01",
+      advice: "Recheck ferritin in 3 months",
+      nextCheck: "2026-12-01",
+      results: [],
+    },
+  };
+  expect(dueBloodCheck([], "2026-12-07")).toBeUndefined();
+  expect(dueBloodCheck([first], "2026-11-30")).toBeUndefined();
+  expect(dueBloodCheck([first], "2026-12-01")?.id).toBe("blood:1");
+  expect(dueBloodCheck([first], "2026-12-07")?.id).toBe("blood:1");
+
+  const recheck: Doc<Data> = {
+    id: "blood:2",
+    updatedAt: 2,
+    data: { kind: "blood", day: "2026-12-05", nextCheck: "2027-03-05", results: [] },
+  };
+  expect(dueBloodCheck([first, recheck], "2026-12-07")).toBeUndefined();
+  expect(dueBloodCheck([first, recheck], "2027-03-05")?.id).toBe("blood:2");
+  expect(dueBloodCheck([first, recheck], "2026-12-03")?.id).toBe("blood:1");
 });

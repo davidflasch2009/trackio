@@ -196,7 +196,14 @@ export type Result = {
   low?: number | undefined;
   high?: number | undefined;
 };
-export type BloodTest = { kind: "blood"; day: string; lab?: string | undefined; results: Result[] };
+export type BloodTest = {
+  kind: "blood";
+  day: string;
+  lab?: string | undefined;
+  advice?: string | undefined;
+  nextCheck?: string | undefined;
+  results: Result[];
+};
 
 export const markerIds = Object.keys(markers).filter((id): id is MarkerId => id in markers);
 
@@ -245,7 +252,12 @@ export const findMarkers = (query: string, language: Language) => {
 export const bloodTests = (docs: Doc<Data>[]) =>
   docs
     .filter((doc): doc is Doc<BloodTest> => doc.data.kind === "blood")
-    .sort((a, b) => b.data.day.localeCompare(a.data.day));
+    .sort((a, b) => b.data.day.localeCompare(a.data.day) || b.updatedAt - a.updatedAt);
+
+export const dueBloodCheck = (docs: Doc<Data>[], day: string): Doc<BloodTest> | undefined => {
+  const latest = bloodTests(docs).find(({ data }) => data.day <= day);
+  return latest?.data.nextCheck && latest.data.nextCheck <= day ? latest : undefined;
+};
 
 export const history = (docs: Doc<Data>[], id: MarkerId) => {
   const points = bloodTests(docs)

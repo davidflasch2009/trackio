@@ -85,6 +85,7 @@ import {
 } from "@trackio/core/health";
 import {
   bloodTests,
+  dueBloodCheck,
   findMarkers,
   flagOf,
   history,
@@ -425,6 +426,7 @@ function App() {
   const lastBowel = bowels.at(-1)?.data;
   const health = healthOn(docs, day);
   const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
+  const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
   const supplements = dueSupplements(docs, day);
   const slept = health.sleepHours ?? sleptHours(health);
@@ -684,6 +686,31 @@ function App() {
                     </button>
                     <button className={primary} onClick={() => setPanel("checkin")}>
                       {t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {dueBlood && dueBlood.data.nextCheck && (
+                <div className="mx-4 mt-8 rounded-2xl border border-line p-4 wide:mx-16 wide:first:mt-16">
+                  <h2 className="font-semibold">{t("blood.dueTitle")}</h2>
+                  <p className="text-caption text-dim">
+                    {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
+                  </p>
+                  {dueBlood.data.advice && <p className="mt-2">{dueBlood.data.advice}</p>}
+                  <div className="mt-4 flex flex-wrap justify-end gap-3">
+                    <button className={secondary} onClick={() => setPanel({ blood: dueBlood.id })}>
+                      {t("blood.openTest")}
+                    </button>
+                    <button
+                      className={primary}
+                      onClick={() =>
+                        setPanel({
+                          blood: `blood:${newId()}`,
+                          draft: { kind: "blood", day, results: [] },
+                        })
+                      }
+                    >
+                      + {t("blood.new")}
                     </button>
                   </div>
                 </div>
@@ -1864,21 +1891,30 @@ function BloodTests({
         <ul className="mt-6">
           {tests.map(({ id, data }) => {
             const flagged = data.results.filter((r) => flagOf(r)).length;
+            const note = [
+              data.nextCheck && t("blood.nextOn", { date: date(data.nextCheck) }),
+              data.advice,
+            ]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <li key={id}>
                 <button
-                  className="flex w-full items-baseline gap-3 border-b border-line py-3 text-left"
+                  className="flex w-full flex-col gap-1 border-b border-line py-3 text-left"
                   onClick={() => onOpen(id)}
                 >
-                  <span className="min-w-0 flex-1 truncate">
-                    {longDate(data.day)}
-                    {data.lab && <span className="text-dim"> · {data.lab}</span>}
+                  <span className="flex w-full items-baseline gap-3">
+                    <span className="min-w-0 flex-1 truncate">
+                      {longDate(data.day)}
+                      {data.lab && <span className="text-dim"> · {data.lab}</span>}
+                    </span>
+                    <span className={`shrink-0 ${flagged ? "text-danger" : "text-dim"}`}>
+                      {flagged
+                        ? t("blood.flagged", { count: flagged })
+                        : t("blood.count", { count: data.results.length })}
+                    </span>
                   </span>
-                  <span className={`shrink-0 ${flagged ? "text-danger" : "text-dim"}`}>
-                    {flagged
-                      ? t("blood.flagged", { count: flagged })
-                      : t("blood.count", { count: data.results.length })}
-                  </span>
+                  {note && <span className="w-full truncate text-caption text-dim">{note}</span>}
                 </button>
               </li>
             );
@@ -1929,7 +1965,7 @@ function BloodForm({
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<"day" | "nextCheck" | null>(null);
   const test = doc.data;
   const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
   const patch = (i: number, change: Partial<Result>) =>
@@ -1944,8 +1980,8 @@ function BloodForm({
           {t("blood.day")}
           <button
             className={`${field} text-left text-body text-ink`}
-            aria-expanded={picking}
-            onClick={() => setPicking(!picking)}
+            aria-expanded={picking === "day"}
+            onClick={() => setPicking(picking === "day" ? null : "day")}
           >
             {longDate(test.day)}
           </button>
@@ -1957,15 +1993,49 @@ function BloodForm({
           onChange={(lab) => put({ lab })}
         />
       </div>
+      <div className="mt-3 flex flex-col gap-3">
+        <TextField
+          label={t("blood.advice")}
+          placeholder={t("blood.adviceHint")}
+          value={test.advice}
+          parse={(text) => text.trim()}
+          onChange={(advice) => put({ advice })}
+        />
+        <div className="flex flex-col gap-1 text-caption text-dim">
+          {t("blood.nextCheck")}
+          <div className="flex items-center gap-2">
+            <button
+              className={`${field} flex-1 text-left text-body ${test.nextCheck ? "text-ink" : "text-dim"}`}
+              aria-expanded={picking === "nextCheck"}
+              onClick={() => setPicking(picking === "nextCheck" ? null : "nextCheck")}
+            >
+              {test.nextCheck ? longDate(test.nextCheck) : t("blood.nextNone")}
+            </button>
+            {test.nextCheck && (
+              <button
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-surface text-dim"
+                aria-label={t("blood.clearNext")}
+                onClick={() => {
+                  put({ nextCheck: undefined });
+                  if (picking === "nextCheck") setPicking(null);
+                }}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
       {picking && (
         <div className="mt-4">
           <Calendar
+            key={picking}
             docs={docs}
-            day={test.day}
+            day={picking === "day" ? test.day : (test.nextCheck ?? test.day)}
             today={today}
-            onPick={(day) => {
-              put({ day });
-              setPicking(false);
+            onPick={(picked) => {
+              put(picking === "day" ? { day: picked } : { nextCheck: picked });
+              setPicking(null);
             }}
           />
         </div>
@@ -2755,12 +2825,14 @@ function Onboarding({
 
 export function TextField({
   label,
+  placeholder,
   time,
   value,
   parse,
   onChange,
 }: {
   label: string;
+  placeholder?: string;
   time?: boolean;
   value: string | undefined;
   parse: (text: string) => string | undefined;
@@ -2773,6 +2845,7 @@ export function TextField({
       {label}
       <input
         type={time ? "time" : undefined}
+        placeholder={placeholder}
         className={`${field} text-body text-ink aria-invalid:text-danger`}
         aria-invalid={invalid}
         value={text}
