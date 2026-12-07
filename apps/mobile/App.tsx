@@ -289,6 +289,8 @@ import { account as configured, server, store, undo, workoutDraft } from "./stor
 import {
   MobileExerciseForm,
   MobileExerciseLibrary,
+  MobilePlanForm,
+  MobileTemplateForm,
   MobileWorkoutDetail,
   WorkoutScreen,
 } from "./workout";
@@ -361,6 +363,8 @@ type Panel =
   | "exercisePicker"
   | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
   | { workout: string }
+  | { template?: string | undefined }
+  | { plan?: string | undefined }
   | null
   | MealPanel;
 
@@ -1119,6 +1123,8 @@ function Day() {
             onOpenLibrary={() => setPanel("exerciseLibrary")}
             onPickExercise={() => setPanel("exercisePicker")}
             onOpenWorkout={(id) => setPanel({ workout: id })}
+            onEditTemplate={(id) => setPanel({ template: id })}
+            onEditPlan={(id) => setPanel({ plan: id })}
           />
         )}
         <UndoBar c={c} bottom={typing ? undefined : inset.bottom + 8} />
@@ -1653,6 +1659,51 @@ function Day() {
           </Sheet>
         );
       })()}
+      <Sheet
+        open={!!(panel && typeof panel === "object" && "template" in panel)}
+        title={
+          panel && typeof panel === "object" && "template" in panel && panel.template
+            ? t("workout.editTemplate")
+            : t("workout.newTemplate")
+        }
+        full
+        c={c}
+        onClose={close}
+      >
+        {panel && typeof panel === "object" && "template" in panel && (
+          <MobileTemplateForm
+            docs={docs}
+            {...(panel.template ? { id: panel.template } : {})}
+            language={language}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, font }}
+            onDone={close}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!(panel && typeof panel === "object" && "plan" in panel)}
+        title={
+          panel && typeof panel === "object" && "plan" in panel && panel.plan
+            ? t("workout.editPlan")
+            : t("workout.newPlan")
+        }
+        full
+        c={c}
+        onClose={close}
+      >
+        {panel && typeof panel === "object" && "plan" in panel && (
+          <MobilePlanForm
+            docs={docs}
+            {...(panel.plan ? { id: panel.plan } : {})}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, font }}
+            onDone={close}
+          />
+        )}
+      </Sheet>
       <Onboarding
         open={onboarding}
         docs={docs}

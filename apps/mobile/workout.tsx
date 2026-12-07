@@ -31,25 +31,37 @@ import { newId, type Doc } from "@trackio/core/store";
 import { colors, type palettes, type type as typeScale } from "@trackio/core/theme";
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
 import {
+  activatePlan,
+  activePlanOf,
   addDraftSet,
   adjustRestTimer,
   clearRestTimer,
+  defaultRestSec,
+  estimateTemplateMinutes,
   finishDraft,
   formatDuration,
   formatTimerClock,
+  nextScheduledWorkout,
+  plansOf,
   removeDraftExercise,
   removeDraftSet,
   restRemainingSec,
   startDraft,
+  startDraftFromTemplate,
+  templatesOf,
   toggleDraftSetDone,
   updateDraftEntry,
   updateDraftSet,
+  weekdayMon,
   weeklyWorkoutSummary,
   workoutsOf,
   workoutStats,
   type DraftEntry,
+  type TemplateExercise,
   type Workout,
   type WorkoutDraft,
+  type WorkoutPlan,
+  type WorkoutTemplate,
 } from "@trackio/core/workouts";
 import { store, undo, workoutDraft } from "./store";
 
@@ -79,6 +91,23 @@ export type WorkoutPrimitives = {
   font: FontFn;
 };
 
+const weekdayKeys = [
+  "weekday.0",
+  "weekday.1",
+  "weekday.2",
+  "weekday.3",
+  "weekday.4",
+  "weekday.5",
+  "weekday.6",
+] as const;
+
+const launchTemplate = (
+  tpl: Doc<WorkoutTemplate>,
+  docs: Doc<Data>[],
+  language: Language,
+  planId?: string,
+) => workoutDraft.set(startDraftFromTemplate(tpl, docs, language, Date.now(), planId));
+
 const parseOptionalNumber = (raw: string) => {
   const cleaned = raw.replace(",", ".").trim();
   if (!cleaned) return undefined;
@@ -103,6 +132,8 @@ export function WorkoutScreen({
   onOpenLibrary,
   onPickExercise,
   onOpenWorkout,
+  onEditTemplate,
+  onEditPlan,
 }: {
   docs: Doc<Data>[];
   today: string;
@@ -117,6 +148,8 @@ export function WorkoutScreen({
   onOpenLibrary: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
+  onEditTemplate: (id?: string) => void;
+  onEditPlan: (id?: string) => void;
 }) {
   const { Tap, Button, Prominent, font } = ui;
   const [now, setNow] = useState(() => Date.now());
@@ -321,6 +354,20 @@ export function WorkoutScreen({
 
   const history = workoutsOf(docs);
   const week = weeklyWorkoutSummary(docs, today);
+  const templates = templatesOf(docs);
+  const templateMap = new Map(templates.map((tpl) => [tpl.id, tpl]));
+  const plans = plansOf(docs);
+  const activePlan = activePlanOf(docs);
+  const otherPlans = plans.filter((p) => p.id !== activePlan?.id);
+  const nextUp = nextScheduledWorkout(docs, today);
+  const todayDow = weekdayMon(today);
+
+  const whenLabel = (inDays: number, dow: number) =>
+    inDays === 0
+      ? t("day.today")
+      : inDays === 1
+        ? t("day.tomorrow")
+        : t(weekdayKeys[dow] ?? "weekday.0");
 
   return (
     <View style={{ flex: 1 }}>
@@ -345,6 +392,229 @@ export function WorkoutScreen({
             c={c}
             onPress={onOpenLibrary}
           />
+        </View>
+
+        {nextUp && (
+          <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                  {t("workout.nextUp")} · {whenLabel(nextUp.inDays, nextUp.dow)}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[font("heading"), { fontWeight: "700", color: c.ink }]}
+                >
+                  {nextUp.template.data.name}
+                </Text>
+                <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                  {nextUp.plan.data.name} ·{" "}
+                  {t("workout.exercisesCount", { count: nextUp.template.data.exercises.length })}
+                  {estimateTemplateMinutes(nextUp.template.data) > 0
+                    ? ` · ${t("workout.estMin", { min: estimateTemplateMinutes(nextUp.template.data) })}`
+                    : ""}
+                </Text>
+              </View>
+              <Button
+                label={t("workout.startNow")}
+                kind="primary"
+                c={c}
+                onPress={() => launchTemplate(nextUp.template, docs, language, nextUp.plan.id)}
+              />
+            </View>
+          </View>
+        )}
+
+        <View style={{ gap: 10 }}>
+          <View
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+          >
+            <Text
+              style={[
+                font("caption"),
+                { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+              ]}
+            >
+              {t("workout.plan")}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              {activePlan && (
+                <Tap onPress={() => onEditPlan(activePlan.id)}>
+                  <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                    {t("workout.editPlan")}
+                  </Text>
+                </Tap>
+              )}
+              <Tap onPress={() => onEditPlan(undefined)}>
+                <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                  + {t("workout.newPlan")}
+                </Text>
+              </Tap>
+            </View>
+          </View>
+
+          {activePlan ? (
+            <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 12 }}>
+              <Text style={[font("body"), { fontWeight: "600", color: c.ink }]}>
+                {activePlan.data.name}
+              </Text>
+              <View style={{ flexDirection: "row", gap: 4 }}>
+                {([0, 1, 2, 3, 4, 5, 6] as const).map((dow) => {
+                  const tpl = templateMap.get(activePlan.data.schedule[dow] ?? "");
+                  const isToday = dow === todayDow;
+                  return (
+                    <Tap
+                      key={dow}
+                      onPress={() =>
+                        tpl
+                          ? launchTemplate(tpl, docs, language, activePlan.id)
+                          : onEditPlan(activePlan.id)
+                      }
+                      style={{
+                        flex: 1,
+                        minHeight: 54,
+                        borderRadius: 12,
+                        backgroundColor: isToday ? `${c.accent}1f` : c.bg,
+                        borderWidth: isToday ? 1.5 : 0,
+                        borderColor: c.accent,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        paddingHorizontal: 2,
+                        gap: 2,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          font("caption"),
+                          {
+                            color: isToday ? c.accent : c.dim,
+                            fontWeight: isToday ? "700" : "500",
+                          },
+                        ]}
+                      >
+                        {t(weekdayKeys[dow])}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[font("caption"), { color: c.ink, fontWeight: "600" }]}
+                      >
+                        {tpl ? tpl.data.name : "–"}
+                      </Text>
+                    </Tap>
+                  );
+                })}
+              </View>
+
+              {otherPlans.length > 0 && (
+                <View style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 8, gap: 6 }}>
+                  {otherPlans.map((plan) => (
+                    <View
+                      key={plan.id}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                    >
+                      <Tap
+                        onPress={() => onEditPlan(plan.id)}
+                        style={{ flex: 1, paddingVertical: 6 }}
+                      >
+                        <Text numberOfLines={1} style={[font("body"), { color: c.ink }]}>
+                          {plan.data.name}
+                        </Text>
+                      </Tap>
+                      <Tap
+                        onPress={() => void activatePlan(store, docs, plan.id)}
+                        style={{
+                          minHeight: 36,
+                          paddingHorizontal: 12,
+                          borderRadius: 18,
+                          backgroundColor: c.bg,
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                          {t("workout.planActivate")}
+                        </Text>
+                      </Tap>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          ) : (
+            <Text style={[font("body"), { color: c.dim }]}>{t("workout.planEmpty")}</Text>
+          )}
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <View
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+          >
+            <Text
+              style={[
+                font("caption"),
+                { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+              ]}
+            >
+              {t("workout.templates")}
+            </Text>
+            <Tap onPress={() => onEditTemplate(undefined)}>
+              <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                + {t("workout.newTemplate")}
+              </Text>
+            </Tap>
+          </View>
+
+          {templates.length === 0 ? (
+            <Text style={[font("body"), { color: c.dim }]}>{t("workout.templatesEmpty")}</Text>
+          ) : (
+            <View style={{ gap: 8 }}>
+              {templates.map((tpl) => {
+                const sets = tpl.data.exercises.reduce((s, e) => s + Math.max(1, e.sets), 0);
+                const mins = estimateTemplateMinutes(tpl.data);
+                return (
+                  <View
+                    key={tpl.id}
+                    style={{
+                      backgroundColor: c.surface,
+                      borderRadius: 16,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <Tap onPress={() => onEditTemplate(tpl.id)} style={{ flex: 1 }}>
+                      <Text
+                        numberOfLines={1}
+                        style={[font("body"), { fontWeight: "600", color: c.ink }]}
+                      >
+                        {tpl.data.name}
+                      </Text>
+                      <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                        {t("workout.exercisesCount", { count: tpl.data.exercises.length })}
+                        {sets > 0 ? ` · ${t("workout.setsCount", { count: sets })}` : ""}
+                        {mins > 0 ? ` · ${t("workout.estMin", { min: mins })}` : ""}
+                      </Text>
+                    </Tap>
+                    <Tap
+                      onPress={() => launchTemplate(tpl, docs, language, activePlan?.id)}
+                      style={{
+                        minHeight: 40,
+                        paddingHorizontal: 16,
+                        borderRadius: 20,
+                        backgroundColor: c.bg,
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                        {t("workout.startNow")}
+                      </Text>
+                    </Tap>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {week.sessions > 0 && (
@@ -503,6 +773,21 @@ function MobileDraftExerciseCard({
           <Text numberOfLines={1} style={[font("title"), { fontWeight: "600", color: c.ink }]}>
             {exercise?.name ?? entry.exerciseName}
           </Text>
+          {(entry.targetReps || entry.suggestion) && (
+            <Text style={[font("caption"), { color: c.accent, fontWeight: "600", marginTop: 2 }]}>
+              {entry.suggestion?.type === "up"
+                ? t("workout.progUp", {
+                    weight: unitText(language, units, "weight", entry.suggestion.weightKg),
+                    reps: entry.suggestion.reps,
+                  })
+                : entry.suggestion?.type === "reps"
+                  ? t("workout.progReps", {
+                      reps: entry.suggestion.reps,
+                      weight: unitText(language, units, "weight", entry.suggestion.weightKg),
+                    })
+                  : `${t("workout.targetReps")}: ${entry.targetReps}`}
+            </Text>
+          )}
           {!!exercise?.note && (
             <Text style={[font("caption"), { color: c.dim, marginTop: 2 }]}>{exercise.note}</Text>
           )}
@@ -1189,6 +1474,423 @@ export function MobileWorkoutDetail({
           undo.change(doc);
           onClose();
         }}
+      />
+    </View>
+  );
+}
+
+export function MobileTemplateForm({
+  docs,
+  id,
+  language,
+  t,
+  c,
+  ui,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  id?: string;
+  language: Language;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  onDone: () => void;
+}) {
+  const { Tap, Button, font } = ui;
+  const existing = id ? templatesOf(docs).find((doc) => doc.id === id) : undefined;
+  const [name, setName] = useState(existing?.data.name ?? "");
+  const [items, setItems] = useState<(TemplateExercise & { uid: string })[]>(() =>
+    (existing?.data.exercises ?? []).map((ex) => Object.assign({ uid: newId() }, ex)),
+  );
+  const [picking, setPicking] = useState(false);
+
+  const addEx = (ex: ResolvedExercise) => {
+    setItems((cur) => [
+      ...cur,
+      {
+        uid: newId(),
+        exerciseId: ex.id,
+        sets: ex.unit === "cardio" ? 1 : 3,
+        reps: ex.unit === "kg" || ex.unit === "reps" ? "8-12" : "",
+        restSec: defaultRestSec,
+        ...(ex.unilateral ? { uni: true as const } : {}),
+      },
+    ]);
+    setPicking(false);
+  };
+
+  const move = (idx: number, delta: number) =>
+    setItems((cur) => {
+      const target = idx + delta;
+      if (target < 0 || target >= cur.length) return cur;
+      const next = [...cur];
+      const [moved] = next.splice(idx, 1);
+      if (moved) next.splice(target, 0, moved);
+      return next;
+    });
+
+  const patch = (
+    uid: string,
+    fn: (item: TemplateExercise & { uid: string }) => TemplateExercise & { uid: string },
+  ) => setItems((cur) => cur.map((item) => (item.uid === uid ? fn(item) : item)));
+
+  const onSave = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const exercises: TemplateExercise[] = items.map((item) => ({
+      exerciseId: item.exerciseId,
+      sets: Math.max(1, Math.round(item.sets || 3)),
+      ...(item.reps?.trim() ? { reps: item.reps.trim() } : {}),
+      ...(item.restSec !== undefined && item.restSec >= 0
+        ? { restSec: Math.round(item.restSec) }
+        : {}),
+      ...(item.uni ? { uni: true as const } : {}),
+      ...(item.note?.trim() ? { note: item.note.trim() } : {}),
+    }));
+    const data: WorkoutTemplate = { kind: "workoutTemplate", name: trimmed, exercises };
+    await store.put(data, id ?? newId());
+    onDone();
+  };
+
+  if (picking) {
+    return (
+      <View style={{ gap: 12 }}>
+        <Tap onPress={() => setPicking(false)} style={{ paddingVertical: 6 }}>
+          <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>
+            ← {t("cancel")}
+          </Text>
+        </Tap>
+        <MobileExerciseLibrary
+          docs={docs}
+          language={language}
+          t={t}
+          c={c}
+          ui={ui}
+          mode="pick"
+          onPick={addEx}
+          onNew={() => {}}
+          onEdit={() => {}}
+        />
+      </View>
+    );
+  }
+
+  const fieldStyle: TextStyle = {
+    ...font("body"),
+    minHeight: 40,
+    borderRadius: 10,
+    backgroundColor: c.bg,
+    color: c.ink,
+    textAlign: "center",
+    paddingHorizontal: 8,
+  };
+
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 6 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("workout.templateName")}</Text>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="Push A"
+          placeholderTextColor={c.dim}
+          style={[
+            font("body"),
+            {
+              minHeight: 44,
+              borderRadius: 12,
+              backgroundColor: c.surface,
+              paddingHorizontal: 14,
+              color: c.ink,
+            },
+          ]}
+        />
+      </View>
+
+      {items.map((item, idx) => (
+        <View
+          key={item.uid}
+          style={{ backgroundColor: c.surface, borderRadius: 16, padding: 12, gap: 10 }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text
+              numberOfLines={1}
+              style={[font("body"), { flex: 1, fontWeight: "600", color: c.ink }]}
+            >
+              {exerciseName(docs, item.exerciseId, language)}
+            </Text>
+            <Tap
+              disabled={idx === 0}
+              onPress={() => move(idx, -1)}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: c.bg,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: idx === 0 ? 0.35 : 1,
+              }}
+            >
+              <Text style={[font("caption"), { color: c.dim }]}>↑</Text>
+            </Tap>
+            <Tap
+              disabled={idx === items.length - 1}
+              onPress={() => move(idx, 1)}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: c.bg,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: idx === items.length - 1 ? 0.35 : 1,
+              }}
+            >
+              <Text style={[font("caption"), { color: c.dim }]}>↓</Text>
+            </Tap>
+            <Tap
+              accessibilityLabel={t("workout.removeExercise")}
+              onPress={() => setItems((cur) => cur.filter((x) => x.uid !== item.uid))}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: c.bg,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={[font("body"), { color: c.dim }]}>×</Text>
+            </Tap>
+          </View>
+
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.targetSets")}</Text>
+              <TextInput
+                keyboardType="number-pad"
+                value={String(item.sets)}
+                onChangeText={(text) => {
+                  const n = parseOptionalNumber(text);
+                  patch(item.uid, (cur) => ({ ...cur, sets: n ? Math.max(1, Math.round(n)) : 1 }));
+                }}
+                style={fieldStyle}
+              />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.targetReps")}</Text>
+              <TextInput
+                value={item.reps ?? ""}
+                placeholder="8-12"
+                placeholderTextColor={c.dim}
+                onChangeText={(text) => patch(item.uid, (cur) => ({ ...cur, reps: text }))}
+                style={fieldStyle}
+              />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.restSec")}</Text>
+              <TextInput
+                keyboardType="number-pad"
+                value={item.restSec === undefined ? "" : String(item.restSec)}
+                placeholder="90"
+                placeholderTextColor={c.dim}
+                onChangeText={(text) => {
+                  const n = parseOptionalNumber(text);
+                  patch(item.uid, (cur) => {
+                    const next = { ...cur };
+                    if (n === undefined) delete next.restSec;
+                    else next.restSec = Math.round(n);
+                    return next;
+                  });
+                }}
+                style={fieldStyle}
+              />
+            </View>
+          </View>
+        </View>
+      ))}
+
+      <Button
+        label={`+ ${t("workout.addExercise")}`}
+        kind="secondary"
+        c={c}
+        onPress={() => setPicking(true)}
+      />
+
+      {existing && (
+        <Button
+          label={t("workout.deleteTemplate")}
+          kind="danger"
+          c={c}
+          onPress={() => {
+            undo.change(existing);
+            onDone();
+          }}
+        />
+      )}
+
+      <Button
+        label={t("food.save")}
+        kind="primary"
+        disabled={!name.trim()}
+        c={c}
+        onPress={() => void onSave()}
+      />
+    </View>
+  );
+}
+
+export function MobilePlanForm({
+  docs,
+  id,
+  t,
+  c,
+  ui,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  id?: string;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  onDone: () => void;
+}) {
+  const { Tap, Button, Chip, font } = ui;
+  const existing = id ? plansOf(docs).find((doc) => doc.id === id) : undefined;
+  const templates = templatesOf(docs);
+  const templateMap = new Map(templates.map((tpl) => [tpl.id, tpl.data.name]));
+  const [name, setName] = useState(existing?.data.name ?? "");
+  const [schedule, setSchedule] = useState<(string | null)[]>(() =>
+    Array.from({ length: 7 }, (_, i) => existing?.data.schedule[i] ?? null),
+  );
+  const [active, setActive] = useState(existing ? Boolean(existing.data.active) : true);
+  const [editingDow, setEditingDow] = useState<number | null>(null);
+
+  const onSave = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const targetId = id ?? newId();
+    const data: WorkoutPlan = {
+      kind: "workoutPlan",
+      name: trimmed,
+      schedule,
+      ...(active ? { active: true as const } : {}),
+    };
+    await store.put(data, targetId);
+    if (active) await activatePlan(store, store.docs(), targetId);
+    onDone();
+  };
+
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 6 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("workout.planName")}</Text>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="Push / Pull / Legs"
+          placeholderTextColor={c.dim}
+          style={[
+            font("body"),
+            {
+              minHeight: 44,
+              borderRadius: 12,
+              backgroundColor: c.surface,
+              paddingHorizontal: 14,
+              color: c.ink,
+            },
+          ]}
+        />
+      </View>
+
+      <View style={{ gap: 8 }}>
+        {([0, 1, 2, 3, 4, 5, 6] as const).map((dow) => {
+          const pickedId = schedule[dow] ?? null;
+          const expanded = editingDow === dow;
+          return (
+            <View
+              key={dow}
+              style={{ backgroundColor: c.surface, borderRadius: 14, padding: 12, gap: 10 }}
+            >
+              <Tap
+                onPress={() => setEditingDow(expanded ? null : dow)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Text style={[font("body"), { fontWeight: "600", color: c.ink, width: 44 }]}>
+                  {t(weekdayKeys[dow])}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    font("body"),
+                    { flex: 1, textAlign: "right", color: pickedId ? c.accent : c.dim },
+                  ]}
+                >
+                  {pickedId
+                    ? (templateMap.get(pickedId) ?? t("workout.restDay"))
+                    : t("workout.restDay")}
+                </Text>
+              </Tap>
+              {expanded && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  <Chip
+                    label={t("workout.restDay")}
+                    pressed={pickedId === null}
+                    c={c}
+                    onPress={() => {
+                      setSchedule((cur) => cur.map((val, i) => (i === dow ? null : val)));
+                      setEditingDow(null);
+                    }}
+                  />
+                  {templates.map((tpl) => (
+                    <Chip
+                      key={tpl.id}
+                      label={tpl.data.name}
+                      pressed={pickedId === tpl.id}
+                      c={c}
+                      onPress={() => {
+                        setSchedule((cur) => cur.map((val, i) => (i === dow ? tpl.id : val)));
+                        setEditingDow(null);
+                      }}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+
+      <Chip
+        label={t("workout.planActive")}
+        pressed={active}
+        c={c}
+        onPress={() => setActive((v) => !v)}
+      />
+
+      {existing && (
+        <Button
+          label={t("workout.deletePlan")}
+          kind="danger"
+          c={c}
+          onPress={() => {
+            undo.change(existing);
+            onDone();
+          }}
+        />
+      )}
+
+      <Button
+        label={t("food.save")}
+        kind="primary"
+        disabled={!name.trim()}
+        c={c}
+        onPress={() => void onSave()}
       />
     </View>
   );
