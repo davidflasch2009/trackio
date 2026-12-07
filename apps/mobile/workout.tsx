@@ -87,7 +87,10 @@ import {
   type WorkoutPlan,
   type WorkoutPR,
   type WorkoutTemplate,
+  jointSpots,
+  type WorkoutCheck,
 } from "@trackio/core/workouts";
+import { ratings } from "@trackio/core/health";
 import {
   barbellPlates,
   defaultBarKg,
@@ -129,6 +132,15 @@ export type WorkoutPrimitives = {
   }) => ReactNode;
   Prominent: (props: { label: string; c: MobilePalette; onPress: () => void }) => ReactNode;
   Line: (props: { points: { x: number; y: number }[]; color: string }) => ReactNode;
+  Segmented: <T>(props: {
+    options: readonly T[];
+    value: T | undefined;
+    label: (option: T) => string;
+    onPick: (option: T) => void;
+    c: MobilePalette;
+    cols?: number;
+    name?: string;
+  }) => ReactNode;
   font: FontFn;
 };
 
@@ -214,6 +226,8 @@ export function WorkoutScreen({
     name: string;
     prs: WorkoutPR[];
   } | null>(null);
+  const [checkId, setCheckId] = useState<string>();
+  const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
   const hasLiveDraft = Boolean(draft && !draft.editingId);
 
@@ -244,6 +258,7 @@ export function WorkoutScreen({
         const prs = detectWorkoutPRs(docs, saved);
         void store.put(saved, id);
         if (prs.length > 0) setPrBanner({ workoutId: id, name: saved.name, prs });
+        setCheckId(id);
       }
       workoutDraft.set(null);
     };
@@ -517,6 +532,23 @@ export function WorkoutScreen({
             >
               <Text style={[font("body"), { color: c.dim }]}>×</Text>
             </Tap>
+          </View>
+        )}
+
+        {checkDoc && (
+          <View
+            style={{ borderWidth: 1, borderColor: c.line, borderRadius: 16, padding: 16, gap: 16 }}
+          >
+            <Text style={[font("heading"), { color: c.ink, fontWeight: "600" }]}>
+              {t("workout.check")}
+            </Text>
+            <MobileWorkoutCheckForm doc={checkDoc} t={t} c={c} ui={ui} />
+            <Button
+              label={t(checkDoc.data.check ? "checkin.done" : "checkin.skip")}
+              kind="primary"
+              c={c}
+              onPress={() => setCheckId(undefined)}
+            />
           </View>
         )}
 
@@ -1668,6 +1700,60 @@ export function MobileExerciseForm({
   );
 }
 
+function MobileWorkoutCheckForm({
+  doc,
+  t,
+  c,
+  ui,
+}: {
+  doc: Doc<Workout>;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+}) {
+  const { Segmented, font } = ui;
+  const check = doc.data.check ?? {};
+  const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) => {
+    const { [key]: old, ...rest } = check;
+    const next: WorkoutCheck = old === value ? rest : { ...rest, [key]: value };
+    const { check: _, ...data } = doc.data;
+    void store.put(Object.keys(next).length > 0 ? { ...data, check: next } : data, doc.id);
+  };
+  const scale = (key: "effort" | "pump" | "focus") => (
+    <View style={{ gap: 6 }}>
+      <Text style={[font("body"), { color: c.ink }]}>{t(`workout.check.${key}`)}</Text>
+      <Segmented
+        options={ratings}
+        value={check[key]}
+        cols={10}
+        name={t(`workout.check.${key}`)}
+        label={String}
+        onPick={(n) => put(key, n)}
+        c={c}
+      />
+    </View>
+  );
+  return (
+    <View style={{ gap: 16 }}>
+      {scale("effort")}
+      {scale("pump")}
+      <View style={{ gap: 6 }}>
+        <Text style={[font("body"), { color: c.ink }]}>{t("workout.check.joints")}</Text>
+        <Segmented
+          options={jointSpots}
+          value={check.joints}
+          cols={2}
+          name={t("workout.check.joints")}
+          label={(spot) => t(`joint.${spot}`)}
+          onPick={(spot) => put("joints", spot)}
+          c={c}
+        />
+      </View>
+      {scale("focus")}
+    </View>
+  );
+}
+
 export function MobileWorkoutDetail({
   doc,
   docs,
@@ -1904,6 +1990,20 @@ export function MobileWorkoutDetail({
           </View>
         );
       })}
+
+      {!activity && (
+        <View style={{ gap: 16 }}>
+          <Text
+            style={[
+              font("caption"),
+              { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+            ]}
+          >
+            {t("workout.check")}
+          </Text>
+          <MobileWorkoutCheckForm doc={doc} t={t} c={c} ui={ui} />
+        </View>
+      )}
 
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

@@ -213,6 +213,8 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
             avg_hr?: number;
             calories_kcal?: number;
             exercises?: string;
+            check_1_to_10?: { effort?: number; pump?: number; focus?: number };
+            joint_pain?: string;
           } = {
             date: data.day,
             sport: data.sport,
@@ -230,6 +232,9 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
           if (data.metrics?.kcal) row.calories_kcal = Math.round(data.metrics.kcal);
           if (data.entries?.length)
             row.exercises = data.entries.map((e) => e.exerciseName).join(", ");
+          const { joints, ...scales } = data.check ?? {};
+          if (Object.keys(scales).length > 0) row.check_1_to_10 = scales;
+          if (joints) row.joint_pain = joints;
           return row;
         }),
       },

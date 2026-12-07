@@ -128,6 +128,7 @@ const extras = [
         sets: [{ weightKg: 80, reps: 8, done: true }],
       },
     ],
+    check: { effort: 8, focus: 6, joints: "knee" },
   }),
 ];
 
@@ -281,6 +282,8 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
         working_sets: 1,
         volume_kg: 640,
         exercises: "Bench Press",
+        check_1_to_10: { effort: 8, focus: 6 },
+        joint_pain: "knee",
       },
     ],
   });

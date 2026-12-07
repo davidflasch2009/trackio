@@ -238,6 +238,25 @@ export type WorkoutSource = {
   externalId?: string;
 };
 
+export const jointSpots = [
+  "none",
+  "shoulder",
+  "elbow",
+  "wrist",
+  "back",
+  "hip",
+  "knee",
+  "ankle",
+] as const;
+export type JointSpot = (typeof jointSpots)[number];
+
+export type WorkoutCheck = {
+  effort?: number;
+  pump?: number;
+  joints?: JointSpot;
+  focus?: number;
+};
+
 export type Workout = {
   kind: "workout";
   day: string;
@@ -252,6 +271,7 @@ export type Workout = {
   entries?: WorkoutEntry[];
   metrics?: WorkoutMetrics;
   source?: WorkoutSource;
+  check?: WorkoutCheck;
 };
 
 export type TemplateExercise = {
@@ -298,6 +318,7 @@ export type WorkoutDraft = {
   notes?: string;
   templateId?: string;
   planId?: string;
+  check?: WorkoutCheck;
   entries: DraftEntry[];
   rest?: RestTimer;
   defaultRestSec: number;
@@ -619,6 +640,7 @@ export const finishDraft = (draft: WorkoutDraft, now: number): Workout | undefin
     ...(draft.templateId ? { templateId: draft.templateId } : {}),
     ...(draft.planId ? { planId: draft.planId } : {}),
     ...(draft.notes?.trim() ? { notes: draft.notes.trim() } : {}),
+    ...(draft.check ? { check: draft.check } : {}),
     entries,
   };
 };
@@ -633,6 +655,7 @@ export const draftFromWorkout = (doc: Doc<Workout>, restSec = defaultRestSec): W
   ...(doc.data.templateId ? { templateId: doc.data.templateId } : {}),
   ...(doc.data.planId ? { planId: doc.data.planId } : {}),
   ...(doc.data.notes ? { notes: doc.data.notes } : {}),
+  ...(doc.data.check ? { check: doc.data.check } : {}),
   entries: (doc.data.entries ?? []).map((entry): DraftEntry => {
     const out: DraftEntry = {
       uid: newId(),
