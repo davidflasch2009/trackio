@@ -2,12 +2,16 @@ import type { Store } from "./store.ts";
 
 export function createUndo<T>(store: Store<T>, ms = 5000) {
   let restore: (() => void) | undefined;
+  let offers = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const offer = (next: typeof restore) => {
     clearTimeout(timer);
     restore = next;
-    if (next) timer = setTimeout(() => offer(undefined), ms);
+    if (next) {
+      offers++;
+      timer = setTimeout(() => offer(undefined), ms);
+    }
     for (const listener of listeners) listener();
   };
   return {
@@ -19,7 +23,7 @@ export function createUndo<T>(store: Store<T>, ms = 5000) {
       restore?.();
       offer(undefined);
     },
-    pending: () => !!restore,
+    pending: () => (restore ? offers : 0),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
