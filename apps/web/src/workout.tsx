@@ -26,7 +26,12 @@ import {
   adjustRestTimer,
   clearRestTimer,
   defaultRestSec,
+  detectWorkoutPRs,
+  draftFromWorkout,
   estimateTemplateMinutes,
+  exerciseChart,
+  exerciseHistory,
+  exercisePRs,
   finishDraft,
   formatDuration,
   formatTimerClock,
@@ -34,22 +39,29 @@ import {
   plansOf,
   removeDraftExercise,
   removeDraftSet,
+  repeatWorkout,
   restRemainingSec,
   startDraft,
   startDraftFromTemplate,
   templatesOf,
   toggleDraftSetDone,
+  trainedExercises,
   updateDraftEntry,
   updateDraftSet,
   weekdayMon,
+  weeklyMuscleSets,
+  weeklyVolumeSeries,
   weeklyWorkoutSummary,
+  workoutPRs,
   workoutsOf,
   workoutStats,
   type DraftEntry,
+  type ProgressMetric,
   type TemplateExercise,
   type Workout,
   type WorkoutDraft,
   type WorkoutPlan,
+  type WorkoutPR,
   type WorkoutTemplate,
 } from "@trackio/core/workouts";
 import { store, undo, workoutDraft } from "./store.ts";
@@ -66,12 +78,17 @@ const weekdayKeys = [
   "weekday.6",
 ] as const;
 
+const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
+
 const launchTemplate = (
   tpl: Doc<WorkoutTemplate>,
   docs: Doc<Data>[],
   language: Language,
   planId?: string,
 ) => workoutDraft.set(startDraftFromTemplate(tpl, docs, language, Date.now(), planId));
+
+const launchRepeat = (doc: Doc<Workout>, docs: Doc<Data>[], language: Language) =>
+  workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
 
 const parseOptionalNumber = (raw: string) => {
   const cleaned = raw.replace(",", ".").trim();
@@ -91,6 +108,7 @@ export function WorkoutView({
   language,
   t,
   onOpenLibrary,
+  onOpenProgress,
   onPickExercise,
   onOpenWorkout,
   onEditTemplate,
@@ -103,6 +121,7 @@ export function WorkoutView({
   language: Language;
   t: Say;
   onOpenLibrary: () => void;
+  onOpenProgress: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
   onEditTemplate: (id?: string) => void;
@@ -110,20 +129,26 @@ export function WorkoutView({
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
+  const [prBanner, setPrBanner] = useState<{
+    workoutId: string;
+    name: string;
+    prs: WorkoutPR[];
+  } | null>(null);
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
 
-  const hasDraft = Boolean(draft);
+  const hasLiveDraft = Boolean(draft && !draft.editingId);
   useEffect(() => {
-    if (!hasDraft) return undefined;
+    if (!hasLiveDraft) return undefined;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [hasDraft]);
+  }, [hasLiveDraft]);
 
   const exercisesCount = allExercises(docs, language).length;
 
   if (draft) {
+    const editing = Boolean(draft.editingId);
     const elapsedSec = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
-    const restSec = restRemainingSec(draft.rest, now);
+    const restSec = editing ? 0 : restRemainingSec(draft.rest, now);
 
     const onFinish = () => {
       const saved = finishDraft(draft, Date.now());
@@ -132,7 +157,14 @@ export function WorkoutView({
         return;
       }
       setNotice("");
-      void store.put(saved);
+      if (draft.editingId) {
+        void store.put(saved, draft.editingId);
+      } else {
+        const id = newId();
+        const prs = detectWorkoutPRs(docs, saved);
+        void store.put(saved, id);
+        if (prs.length > 0) setPrBanner({ workoutId: id, name: saved.name, prs });
+      }
       workoutDraft.set(null);
     };
 
@@ -145,7 +177,9 @@ export function WorkoutView({
       <div className="space-y-6 pb-24">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-body font-semibold text-dim">{formatTimerClock(elapsedSec)}</p>
+            <p className="text-body font-semibold text-dim">
+              {editing ? t("workout.edit") : formatTimerClock(elapsedSec)}
+            </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -159,7 +193,7 @@ export function WorkoutView({
                 onClick={onFinish}
                 className="min-h-11 rounded-full bg-accent px-5 text-body font-semibold text-white"
               >
-                {t("workout.finish")}
+                {editing ? t("food.save") : t("workout.finish")}
               </button>
             </div>
           </div>
@@ -281,6 +315,34 @@ export function WorkoutView({
           {t("workout.library")} <span className="text-caption text-dim">({exercisesCount})</span>
         </button>
       </div>
+
+      {prBanner && (
+        <section className="flex items-start justify-between gap-3 rounded-2xl bg-accent/15 p-4 ring-1 ring-accent">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenWorkout(prBanner.workoutId);
+              setPrBanner(null);
+            }}
+            className="min-w-0 flex-1 text-left"
+          >
+            <p className="font-semibold text-accent">
+              {t("workout.prBanner", { count: prBanner.prs.length, name: prBanner.name })}
+            </p>
+            <p className="mt-0.5 truncate text-caption text-ink">
+              {[...new Set(prBanner.prs.map((p) => p.exerciseName))].join(" · ")}
+            </p>
+          </button>
+          <button
+            type="button"
+            aria-label={t("close")}
+            onClick={() => setPrBanner(null)}
+            className="min-h-9 min-w-9 shrink-0 rounded-full text-caption text-dim"
+          >
+            ×
+          </button>
+        </section>
+      )}
 
       {nextUp ? (
         <section className="space-y-3 rounded-2xl bg-surface p-4">
@@ -461,9 +523,18 @@ export function WorkoutView({
         )}
       </section>
 
-      {week.sessions > 0 && (
-        <section className="rounded-2xl bg-surface p-4">
-          <p className="mb-2 text-caption font-medium text-dim">{t("workout.last7d")}</p>
+      {history.length > 0 && (
+        <button
+          type="button"
+          onClick={onOpenProgress}
+          className="block w-full rounded-2xl bg-surface p-4 text-left"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-caption font-medium text-dim">{t("workout.last7d")}</span>
+            <span className="text-caption font-semibold text-accent">
+              {t("workout.progress")} ›
+            </span>
+          </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="min-w-0">
               <p className="truncate text-title font-bold">{week.sessions}</p>
@@ -484,7 +555,7 @@ export function WorkoutView({
               <p className="text-caption text-dim">{t("workout.volume")}</p>
             </div>
           </div>
-        </section>
+        </button>
       )}
 
       <section>
@@ -497,6 +568,7 @@ export function WorkoutView({
           <ul className="divide-y divide-line">
             {history.map(({ id, data }) => {
               const stats = workoutStats(data);
+              const prs = workoutPRs(docs, id);
               return (
                 <li key={id}>
                   <button
@@ -505,7 +577,15 @@ export function WorkoutView({
                     className="flex w-full items-center justify-between gap-4 py-3 text-left"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{data.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-semibold">{data.name}</p>
+                        {prs.length > 0 && (
+                          <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-caption font-semibold text-accent">
+                            {t("workout.prBadge")}
+                            {prs.length > 1 ? ` ×${prs.length}` : ""}
+                          </span>
+                        )}
+                      </div>
                       <p className="truncate text-caption text-dim">
                         {formatDay(data.day)}
                         {stats.durationSec > 0 ? ` · ${formatDuration(stats.durationSec)}` : ""}
@@ -829,6 +909,7 @@ export function ExerciseLibrary({
   onPick,
   onNew,
   onEdit,
+  onProgress,
 }: {
   docs: Doc<Data>[];
   language: Language;
@@ -837,10 +918,12 @@ export function ExerciseLibrary({
   onPick: (exercise: ResolvedExercise) => void;
   onNew: () => void;
   onEdit: (id: string) => void;
+  onProgress?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const all = allExercises(docs, language);
+  const trainedIds = new Set(trainedExercises(docs, language).map((item) => item.exerciseId));
   const items = searchExercises(
     all,
     query,
@@ -910,6 +993,15 @@ export function ExerciseLibrary({
                 </p>
                 {ex.note && <p className="truncate text-caption text-accent">{ex.note}</p>}
               </button>
+              {mode === "browse" && onProgress && trainedIds.has(ex.id) && (
+                <button
+                  type="button"
+                  onClick={() => onProgress(ex.id)}
+                  className="min-h-9 shrink-0 rounded-full bg-surface px-3 text-caption font-medium text-accent"
+                >
+                  {t("workout.progress")}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -1108,6 +1200,7 @@ export function WorkoutDetail({
   language,
   t,
   onClose,
+  onOpenExercise,
 }: {
   doc: Doc<Workout>;
   docs: Doc<Data>[];
@@ -1115,9 +1208,17 @@ export function WorkoutDetail({
   language: Language;
   t: Say;
   onClose: () => void;
+  onOpenExercise: (exerciseId: string) => void;
 }) {
   const workout = doc.data;
   const stats = workoutStats(workout);
+  const prs = workoutPRs(docs, doc.id);
+  const prsByExercise = new Map<string, WorkoutPR[]>();
+  for (const pr of prs) {
+    const list = prsByExercise.get(pr.exerciseId) ?? [];
+    list.push(pr);
+    prsByExercise.set(pr.exerciseId, list);
+  }
   const formatDay = dayFormat(language, { weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -1145,54 +1246,397 @@ export function WorkoutDetail({
       </div>
 
       <div className="space-y-3">
-        {(workout.entries ?? []).map((entry, idx) => (
-          <section
-            key={`${entry.exerciseId}:${String(idx + 1)}`}
-            className="rounded-2xl bg-surface p-4"
-          >
-            <h3 className="mb-2 font-semibold">
-              {exerciseName(docs, entry.exerciseId, language, entry.exerciseName)}
-            </h3>
-            {entry.note && <p className="mb-2 text-caption text-dim">{entry.note}</p>}
-            <ul className="space-y-1 text-body">
-              {entry.sets.map((set, sIdx) => (
-                <li
-                  key={`${entry.exerciseId}:${String(idx + 1)}:${String(sIdx + 1)}`}
-                  className="flex items-center justify-between text-caption"
+        {(workout.entries ?? []).map((entry, idx) => {
+          const entryPrs = prsByExercise.get(entry.exerciseId) ?? [];
+          return (
+            <section
+              key={`${entry.exerciseId}:${String(idx + 1)}`}
+              className="rounded-2xl bg-surface p-4"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenExercise(entry.exerciseId)}
+                  className="min-w-0 flex-1 text-left font-semibold text-ink"
                 >
-                  <span className="text-dim">
-                    {set.warmup ? t("workout.warmup") : `${t("workout.set")} ${sIdx + 1}`}
+                  <span className="truncate">
+                    {exerciseName(docs, entry.exerciseId, language, entry.exerciseName)}
                   </span>
-                  <span className="font-medium text-ink">
-                    {set.weightKg !== undefined && set.weightKg > 0
-                      ? `${unitText(language, units, "weight", set.weightKg)} × `
-                      : ""}
-                    {set.durationSec !== undefined
-                      ? set.durationSecR !== undefined
-                        ? `${set.durationSec}s / ${set.durationSecR}s`
-                        : `${set.durationSec}s`
-                      : set.repsR !== undefined
-                        ? `${set.reps ?? 0} / ${set.repsR}`
-                        : `${set.reps ?? 0} ${t("workout.reps")}`}
-                    {set.rpe !== undefined ? ` · RPE ${set.rpe}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+                  <span className="ml-1 text-dim">›</span>
+                </button>
+              </div>
+              {entryPrs.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {entryPrs.map((pr) => (
+                    <span
+                      key={pr.kind}
+                      className="rounded-full bg-accent/15 px-2.5 py-0.5 text-caption font-semibold text-accent"
+                    >
+                      {t("workout.prBadge")} · {t(`workout.pr.${pr.kind}`)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {entry.note && <p className="mb-2 text-caption text-dim">{entry.note}</p>}
+              <ul className="space-y-1 text-body">
+                {entry.sets.map((set, sIdx) => (
+                  <li
+                    key={`${entry.exerciseId}:${String(idx + 1)}:${String(sIdx + 1)}`}
+                    className="flex items-center justify-between text-caption"
+                  >
+                    <span className="text-dim">
+                      {set.warmup ? t("workout.warmup") : `${t("workout.set")} ${sIdx + 1}`}
+                    </span>
+                    <span className="font-medium text-ink">
+                      {set.weightKg !== undefined && set.weightKg > 0
+                        ? `${unitText(language, units, "weight", set.weightKg)} × `
+                        : ""}
+                      {set.durationSec !== undefined
+                        ? set.durationSecR !== undefined
+                          ? `${set.durationSec}s / ${set.durationSecR}s`
+                          : `${set.durationSec}s`
+                        : set.repsR !== undefined
+                          ? `${set.reps ?? 0} / ${set.repsR}`
+                          : `${set.reps ?? 0} ${t("workout.reps")}`}
+                      {set.rpe !== undefined ? ` · RPE ${set.rpe}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          undo.change(doc);
-          onClose();
-        }}
-        className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
-      >
-        {t("workout.delete")}
-      </button>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              launchRepeat(doc, docs, language);
+              onClose();
+            }}
+            className="min-h-11 flex-1 rounded-full bg-accent px-4 text-body font-semibold whitespace-nowrap text-white"
+          >
+            {t("workout.repeat")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              workoutDraft.set(draftFromWorkout(doc));
+              onClose();
+            }}
+            className="min-h-11 flex-1 rounded-full bg-surface px-4 text-body font-semibold whitespace-nowrap text-ink"
+          >
+            {t("workout.edit")}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            undo.change(doc);
+            onClose();
+          }}
+          className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
+        >
+          {t("workout.delete")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function WorkoutProgress({
+  docs,
+  today,
+  units,
+  language,
+  t,
+  onOpenExercise,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  units: Units;
+  language: Language;
+  t: Say;
+  onOpenExercise: (exerciseId: string) => void;
+}) {
+  const weeks = weeklyVolumeSeries(docs, today, 8);
+  const maxVolume = Math.max(1, ...weeks.map((w) => w.volumeKg));
+  const muscles = weeklyMuscleSets(docs, today, language, 7);
+  const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
+  const trained = trainedExercises(docs, language);
+  const shortDay = dayFormat(language, { day: "numeric", month: "short" });
+  const weekLabel = dayFormat(language, { day: "numeric", month: "numeric" });
+
+  if (trained.length === 0 && weeks.every((w) => w.sessions === 0)) {
+    return <p className="text-body text-dim">{t("workout.progressEmpty")}</p>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3 rounded-2xl bg-surface p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.weeklyVolume")}
+          </h3>
+          {weeks.at(-1) && (
+            <span className="text-caption font-semibold text-ink">
+              {unitText(language, units, "weight", weeks.at(-1)!.volumeKg)}
+            </span>
+          )}
+        </div>
+        <div className="grid h-36 grid-cols-8 items-end gap-1.5 pt-2">
+          {weeks.map((w) => {
+            const pct =
+              w.volumeKg > 0 ? Math.max(10, Math.round((w.volumeKg / maxVolume) * 100)) : 4;
+            return (
+              <div key={w.weekStart} className="flex h-full min-w-0 flex-col items-center gap-1">
+                <div className="flex w-full flex-1 items-end">
+                  <div
+                    className={`w-full rounded-t-lg ${w.volumeKg > 0 ? "bg-accent" : "bg-line"}`}
+                    style={{ height: `${pct}%` }}
+                    title={`${shortDay(w.weekStart)}: ${unitText(language, units, "weight", w.volumeKg)}`}
+                  />
+                </div>
+                <span className="w-full truncate text-center text-[10px] text-dim">
+                  {weekLabel(w.weekStart)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {muscles.length > 0 && (
+        <section className="space-y-2.5 rounded-2xl bg-surface p-4">
+          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.muscleSets")}
+          </h3>
+          <div className="space-y-2">
+            {muscles.map((m) => (
+              <div key={m.muscle} className="space-y-1">
+                <div className="flex items-center justify-between text-caption">
+                  <span className="font-medium text-ink">{t(`exercise.muscle.${m.muscle}`)}</span>
+                  <span className="text-dim">{t("workout.setsCount", { count: m.sets })}</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-bg">
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${Math.round((m.sets / maxMuscle) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {trained.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.exerciseProgress")}
+          </h3>
+          <ul className="divide-y divide-line">
+            {trained.map((item) => (
+              <li key={item.exerciseId}>
+                <button
+                  type="button"
+                  onClick={() => onOpenExercise(item.exerciseId)}
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{item.name}</p>
+                    <p className="truncate text-caption text-dim">
+                      {t("workout.sessions", { count: item.sessions })} · {shortDay(item.lastDay)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {item.bestE1rmKg > 0 ? (
+                      <p className="text-caption font-semibold text-accent">
+                        {t("workout.metric.e1rm")}{" "}
+                        {unitText(language, units, "weight", item.bestE1rmKg)}
+                      </p>
+                    ) : item.bestReps > 0 ? (
+                      <p className="text-caption font-semibold text-accent">
+                        {item.bestReps} {t("workout.reps")}
+                      </p>
+                    ) : null}
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function ExerciseProgress({
+  docs,
+  exerciseId,
+  units,
+  language,
+  t,
+  onOpenWorkout,
+}: {
+  docs: Doc<Data>[];
+  exerciseId: string;
+  units: Units;
+  language: Language;
+  t: Say;
+  onOpenWorkout: (workoutId: string) => void;
+}) {
+  const sessions = exerciseHistory(docs, exerciseId);
+  const prs = exercisePRs(docs, exerciseId);
+  const hasWeight = sessions.some((s) => s.bestWeightKg > 0);
+  const [metric, setMetric] = useState<ProgressMetric>(hasWeight ? "e1rm" : "reps");
+  const activeMetric = !hasWeight && metric !== "reps" ? "reps" : metric;
+  const chartData = exerciseChart(sessions, activeMetric, units);
+  const formatDay = dayFormat(language, { day: "numeric", month: "short", year: "numeric" });
+  const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3 rounded-2xl bg-surface p-4">
+        <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+          {t("workout.bestRecords")}
+        </h3>
+        <div className="grid grid-cols-2 gap-3">
+          {prs.bestE1rmKg && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.pr.e1rm")}</p>
+              <p className="text-heading font-bold">
+                {unitText(language, units, "weight", prs.bestE1rmKg.value)}
+              </p>
+            </div>
+          )}
+          {prs.bestWeightKg && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.pr.weight")}</p>
+              <p className="text-heading font-bold whitespace-nowrap">
+                {unitText(language, units, "weight", prs.bestWeightKg.value)} ×{" "}
+                {prs.bestWeightKg.reps}
+              </p>
+            </div>
+          )}
+          {prs.bestReps && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.pr.reps")}</p>
+              <p className="text-heading font-bold">
+                {prs.bestReps.value} {t("workout.reps")}
+              </p>
+            </div>
+          )}
+          {prs.bestVolumeKg && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.pr.volume")}</p>
+              <p className="text-heading font-bold">
+                {unitText(language, units, "weight", prs.bestVolumeKg.value)}
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        {hasWeight && (
+          <div className="grid grid-cols-4 gap-1 rounded-full bg-surface p-1">
+            {progressMetrics.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={activeMetric === m}
+                onClick={() => setMetric(m)}
+                className={`min-h-9 rounded-full px-2 text-caption font-medium ${activeMetric === m ? "bg-accent text-white" : "text-dim"}`}
+              >
+                {t(`workout.metric.${m}`)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {chartData ? (
+          <div className="relative mt-2 mr-14 h-40 border-y border-line">
+            <span className="absolute -top-2.5 -right-14 text-caption text-dim">
+              {fmt.format(chartData.hi)}
+            </span>
+            <span className="absolute -right-14 -bottom-2.5 text-caption text-dim">
+              {fmt.format(chartData.lo)}
+            </span>
+            {chartData.points.length > 1 && (
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className="h-full w-full overflow-visible"
+              >
+                <polyline
+                  fill="none"
+                  className="stroke-accent"
+                  strokeWidth={2}
+                  vectorEffect="non-scaling-stroke"
+                  points={chartData.points.map((p) => `${p.x * 100},${(1 - p.y) * 100}`).join(" ")}
+                />
+              </svg>
+            )}
+            {chartData.points.map((p) => (
+              <i
+                key={p.workoutId}
+                className={`absolute size-2.5 -translate-1/2 rounded-full ${p.isPr ? "bg-accent ring-2 ring-accent/30" : "bg-accent"}`}
+                style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }}
+                title={`${formatDay(p.day)}: ${fmt.format(p.value)}`}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="text-body text-dim">{t("workout.noChartData")}</p>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+          {t("workout.history")}
+        </h3>
+        <ul className="divide-y divide-line">
+          {sessions.toReversed().map((s) => (
+            <li key={s.workoutId}>
+              <button
+                type="button"
+                onClick={() => onOpenWorkout(s.workoutId)}
+                className="w-full py-3 text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate font-semibold">{formatDay(s.day)}</p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {s.prs.length > 0 && (
+                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-caption font-semibold text-accent">
+                        {t("workout.prBadge")}
+                      </span>
+                    )}
+                    {s.bestE1rmKg > 0 && (
+                      <span className="text-caption text-dim">
+                        {unitText(language, units, "weight", s.bestE1rmKg)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="mt-0.5 truncate text-caption text-dim">
+                  {s.sets
+                    .filter((set) => set.done && !set.warmup)
+                    .map((set) =>
+                      set.weightKg
+                        ? `${unitText(language, units, "weight", set.weightKg)} × ${set.reps ?? 0}`
+                        : `${set.reps ?? 0} ${t("workout.reps")}`,
+                    )
+                    .join(" · ")}
+                </p>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

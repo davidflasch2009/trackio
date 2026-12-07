@@ -284,14 +284,17 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
+import { exerciseName } from "@trackio/core/exercises";
 import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
 import { account as configured, server, store, undo, workoutDraft } from "./store";
 import {
   MobileExerciseForm,
   MobileExerciseLibrary,
+  MobileExerciseProgress,
   MobilePlanForm,
   MobileTemplateForm,
   MobileWorkoutDetail,
+  MobileWorkoutProgress,
   WorkoutScreen,
 } from "./workout";
 
@@ -361,7 +364,12 @@ type Panel =
   | "checkinHistory"
   | "exerciseLibrary"
   | "exercisePicker"
+  | "workoutProgress"
   | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
+  | {
+      exerciseProgress: string;
+      back: "workoutProgress" | "exerciseLibrary" | { workout: string };
+    }
   | { workout: string }
   | { template?: string | undefined }
   | { plan?: string | undefined }
@@ -1119,8 +1127,9 @@ function Day() {
             c={c}
             topInset={inset.top}
             bottomInset={inset.bottom}
-            ui={{ Tap, Button, Chip, Prominent, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
             onOpenLibrary={() => setPanel("exerciseLibrary")}
+            onOpenProgress={() => setPanel("workoutProgress")}
             onPickExercise={() => setPanel("exercisePicker")}
             onOpenWorkout={(id) => setPanel({ workout: id })}
             onEditTemplate={(id) => setPanel({ template: id })}
@@ -1587,7 +1596,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
             mode={panel === "exercisePicker" ? "pick" : "browse"}
             onPick={(ex) => {
               workoutDraft.update((d) => addDraftExercise(d, ex, docs));
@@ -1595,6 +1604,65 @@ function Day() {
             }}
             onNew={() => setPanel({ exercise: undefined, back: panel })}
             onEdit={(id) => setPanel({ exercise: id, back: panel })}
+            onProgress={(id) => setPanel({ exerciseProgress: id, back: "exerciseLibrary" })}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={panel === "workoutProgress"}
+        title={t("workout.progress")}
+        full
+        c={c}
+        onClose={close}
+      >
+        {panel === "workoutProgress" && (
+          <MobileWorkoutProgress
+            docs={docs}
+            today={today}
+            units={units}
+            language={language}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            onOpenExercise={(id) => setPanel({ exerciseProgress: id, back: "workoutProgress" })}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={!!(panel && typeof panel === "object" && "exerciseProgress" in panel)}
+        title={
+          panel && typeof panel === "object" && "exerciseProgress" in panel
+            ? exerciseName(docs, panel.exerciseProgress, language)
+            : ""
+        }
+        full
+        back={
+          panel && typeof panel === "object" && "exerciseProgress" in panel
+            ? panel.back === "workoutProgress"
+              ? t("workout.progress")
+              : panel.back === "exerciseLibrary"
+                ? t("workout.library")
+                : t("workout.detail")
+            : undefined
+        }
+        c={c}
+        onClose={() =>
+          panel && typeof panel === "object" && "exerciseProgress" in panel
+            ? setPanel(panel.back)
+            : close()
+        }
+      >
+        {panel && typeof panel === "object" && "exerciseProgress" in panel && (
+          <MobileExerciseProgress
+            key={panel.exerciseProgress}
+            docs={docs}
+            exerciseId={panel.exerciseProgress}
+            units={units}
+            language={language}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            onOpenWorkout={(workoutId) => setPanel({ workout: workoutId })}
           />
         )}
       </Sheet>
@@ -1625,7 +1693,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
             onDone={(created) => {
               if (panel.back === "exercisePicker" && created) {
                 workoutDraft.update((d) => addDraftExercise(d, created, docs));
@@ -1652,8 +1720,11 @@ function Day() {
                 language={language}
                 t={t}
                 c={c}
-                ui={{ Tap, Button, Chip, Prominent, font }}
+                ui={{ Tap, Button, Chip, Prominent, Line, font }}
                 onClose={close}
+                onOpenExercise={(id) =>
+                  setPanel({ exerciseProgress: id, back: { workout: found.id } })
+                }
               />
             )}
           </Sheet>
@@ -1677,7 +1748,7 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
             onDone={close}
           />
         )}
@@ -1699,7 +1770,7 @@ function Day() {
             {...(panel.plan ? { id: panel.plan } : {})}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, font }}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
             onDone={close}
           />
         )}

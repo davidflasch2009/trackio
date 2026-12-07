@@ -229,14 +229,17 @@ import {
   type Units,
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
+import { exerciseName } from "@trackio/core/exercises";
 import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
 import { account as configured, server, store, undo, workoutDraft } from "./store.ts";
 import {
   ExerciseForm,
   ExerciseLibrary,
+  ExerciseProgress,
   PlanForm,
   TemplateForm,
   WorkoutDetail,
+  WorkoutProgress,
   WorkoutView,
 } from "./workout.tsx";
 import "./index.css";
@@ -340,7 +343,12 @@ type Panel =
   | "checkinHistory"
   | "exerciseLibrary"
   | "exercisePicker"
+  | "workoutProgress"
   | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
+  | {
+      exerciseProgress: string;
+      back: "workoutProgress" | "exerciseLibrary" | { workout: string };
+    }
   | { workout: string }
   | { template?: string | undefined }
   | { plan?: string | undefined }
@@ -835,6 +843,7 @@ function App() {
               language={language}
               t={t}
               onOpenLibrary={() => setPanel("exerciseLibrary")}
+              onOpenProgress={() => setPanel("workoutProgress")}
               onPickExercise={() => setPanel("exercisePicker")}
               onOpenWorkout={(id) => setPanel({ workout: id })}
               onEditTemplate={(id) => setPanel({ template: id })}
@@ -1338,6 +1347,43 @@ function App() {
               }}
               onNew={() => setPanel({ exercise: undefined, back: panel })}
               onEdit={(id) => setPanel({ exercise: id, back: panel })}
+              onProgress={(id) => setPanel({ exerciseProgress: id, back: "exerciseLibrary" })}
+            />
+          </Sheet>
+        )}
+        {panel === "workoutProgress" && (
+          <Sheet title={t("workout.progress")} onClose={close}>
+            <WorkoutProgress
+              docs={docs}
+              today={today}
+              units={units}
+              language={language}
+              t={t}
+              onOpenExercise={(id) => setPanel({ exerciseProgress: id, back: "workoutProgress" })}
+            />
+          </Sheet>
+        )}
+        {panel && typeof panel === "object" && "exerciseProgress" in panel && (
+          <Sheet
+            title={exerciseName(docs, panel.exerciseProgress, language)}
+            back={
+              panel.back === "workoutProgress"
+                ? t("workout.progress")
+                : panel.back === "exerciseLibrary"
+                  ? t("workout.library")
+                  : t("workout.detail")
+            }
+            onBack={() => setPanel(panel.back)}
+            onClose={close}
+          >
+            <ExerciseProgress
+              key={panel.exerciseProgress}
+              docs={docs}
+              exerciseId={panel.exerciseProgress}
+              units={units}
+              language={language}
+              t={t}
+              onOpenWorkout={(workoutId) => setPanel({ workout: workoutId })}
             />
           </Sheet>
         )}
@@ -1378,6 +1424,9 @@ function App() {
                   language={language}
                   t={t}
                   onClose={close}
+                  onOpenExercise={(id) =>
+                    setPanel({ exerciseProgress: id, back: { workout: found.id } })
+                  }
                 />
               </Sheet>
             ) : null;
