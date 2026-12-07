@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  KeyboardAvoidingView,
   ScrollView,
   Text,
   TextInput,
@@ -1792,50 +1793,52 @@ function MobileTrainingForm({
     </View>
   );
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{
-        paddingTop: topInset + 24,
-        paddingBottom: bottomInset + 96,
-        paddingHorizontal: 16,
-        gap: 16,
-      }}
-    >
-      <View style={{ gap: 8 }}>
-        <Text style={[font("day"), { fontWeight: "700", letterSpacing: -0.6, color: c.ink }]}>
-          {t("training.title")}
-        </Text>
-        <Text style={[font("body"), { color: c.dim }]}>{t("training.intro")}</Text>
-      </View>
-      {row("experience", experiences, (x) => t(`experience.${x}`), 3)}
-      {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
-      {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
-      {row("days", trainingDays, String, 7)}
-      {row("minutes", sessionMinutes, (x) => `${String(x)} min`)}
-      {row("split", splits, (x) => t(`split.${x}`), 2)}
-      {trainingNotes.map((key) => (
-        <TextField
-          key={key}
-          label={t(`training.${key}`)}
-          value={training[key]}
-          parse={(text) => text.trim()}
-          c={c}
-          onChange={(text) => put(key, text)}
-        />
-      ))}
-      <View style={{ alignItems: "flex-start", paddingTop: 8 }}>
-        <Button
-          label={t(Object.keys(training).length > 0 ? "checkin.done" : "checkin.skip")}
-          kind="primary"
-          c={c}
-          onPress={() => {
-            if (!profile.training) save({});
-            onDone();
-          }}
-        />
-      </View>
-    </ScrollView>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <ScrollView
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingTop: topInset + 24,
+          paddingBottom: bottomInset + 96,
+          paddingHorizontal: 16,
+          gap: 16,
+        }}
+      >
+        <View style={{ gap: 8 }}>
+          <Text style={[font("day"), { fontWeight: "700", letterSpacing: -0.6, color: c.ink }]}>
+            {t("training.title")}
+          </Text>
+          <Text style={[font("body"), { color: c.dim }]}>{t("training.intro")}</Text>
+        </View>
+        {row("experience", experiences, (x) => t(`experience.${x}`), 3)}
+        {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
+        {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
+        {row("days", trainingDays, String, 7)}
+        {row("minutes", sessionMinutes, (x) => `${String(x)} min`)}
+        {row("split", splits, (x) => t(`split.${x}`), 2)}
+        {trainingNotes.map((key) => (
+          <TextField
+            key={key}
+            label={t(`training.${key}`)}
+            value={training[key]}
+            parse={(text) => text.trim()}
+            c={c}
+            onChange={(text) => put(key, text)}
+          />
+        ))}
+        <View style={{ alignItems: "flex-start", paddingTop: 8 }}>
+          <Button
+            label={t(Object.keys(training).length > 0 ? "checkin.done" : "checkin.skip")}
+            kind="primary"
+            c={c}
+            onPress={() => {
+              if (!profile.training) save({});
+              onDone();
+            }}
+          />
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
