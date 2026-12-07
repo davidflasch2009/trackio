@@ -27,6 +27,7 @@ import {
   adjustRestTimer,
   clearRestTimer,
   defaultRestSec,
+  derivedPace,
   detectWorkoutPRs,
   draftFromWorkout,
   estimateTemplateMinutes,
@@ -34,14 +35,22 @@ import {
   exerciseHistory,
   exercisePRs,
   finishDraft,
+  formatDistance,
   formatDuration,
   formatTimerClock,
+  isActivityWorkout,
+  loggedActivitySports,
   nextScheduledWorkout,
   plansOf,
+  popularSports,
   removeDraftExercise,
   removeDraftSet,
   repeatWorkout,
   restRemainingSec,
+  sportGroups,
+  sportMeta,
+  sports,
+  sportWeeklySeries,
   startDraft,
   startDraftFromTemplate,
   templatesOf,
@@ -51,6 +60,7 @@ import {
   updateDraftSet,
   weekdayMon,
   weeklyMuscleSets,
+  weeklySportBreakdown,
   weeklyVolumeSeries,
   weeklyWorkoutSummary,
   workoutPRs,
@@ -58,9 +68,11 @@ import {
   workoutStats,
   type DraftEntry,
   type ProgressMetric,
+  type Sport,
   type TemplateExercise,
   type Workout,
   type WorkoutDraft,
+  type WorkoutMetrics,
   type WorkoutPlan,
   type WorkoutPR,
   type WorkoutTemplate,
@@ -112,6 +124,7 @@ export function WorkoutView({
   onOpenProgress,
   onPickExercise,
   onOpenWorkout,
+  onLogActivity,
   onEditTemplate,
   onEditPlan,
 }: {
@@ -125,6 +138,7 @@ export function WorkoutView({
   onOpenProgress: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
+  onLogActivity: () => void;
   onEditTemplate: (id?: string) => void;
   onEditPlan: (id?: string) => void;
 }) {
@@ -390,22 +404,40 @@ export function WorkoutView({
               {t("workout.startNow")}
             </button>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => workoutDraft.set(startDraft(t("workout.free"), Date.now()))}
+              className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-ink"
+            >
+              + {t("workout.free")}
+            </button>
+            <button
+              type="button"
+              onClick={onLogActivity}
+              className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-accent"
+            >
+              + {t("workout.logActivity")}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => workoutDraft.set(startDraft(t("workout.free"), Date.now()))}
-            className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-ink"
+            className="flex min-h-12 flex-1 items-center justify-center rounded-full bg-accent px-6 text-body font-semibold text-white wide:flex-none"
           >
-            + {t("workout.free")}
+            {t("workout.start")}
           </button>
-        </section>
-      ) : (
-        <button
-          type="button"
-          onClick={() => workoutDraft.set(startDraft(t("workout.free"), Date.now()))}
-          className="flex min-h-12 w-full items-center justify-center rounded-full bg-accent px-6 text-body font-semibold text-white wide:w-auto"
-        >
-          {t("workout.start")}
-        </button>
+          <button
+            type="button"
+            onClick={onLogActivity}
+            className="flex min-h-12 items-center justify-center rounded-full bg-surface px-5 text-body font-semibold text-ink"
+          >
+            + {t("workout.logActivity")}
+          </button>
+        </div>
       )}
 
       <section className="space-y-3">
@@ -563,16 +595,28 @@ export function WorkoutView({
               </p>
             </div>
             <div className="min-w-0">
-              <p className="truncate text-title font-bold">{week.workingSets}</p>
+              <p className="truncate text-title font-bold">
+                {week.workingSets > 0 ? week.workingSets : `${week.durationMin} min`}
+              </p>
               <p className="text-caption text-dim">
-                {t("workout.setsCount", { count: week.workingSets })}
+                {week.workingSets > 0
+                  ? t("workout.setsCount", { count: week.workingSets })
+                  : t("workout.duration")}
               </p>
             </div>
             <div className="min-w-0">
               <p className="truncate text-title font-bold">
-                {unitText(language, units, "weight", week.volumeKg)}
+                {week.volumeKg > 0
+                  ? unitText(language, units, "weight", week.volumeKg)
+                  : week.distanceM > 0
+                    ? formatDistance(week.distanceM, units, language)
+                    : unitText(language, units, "weight", 0)}
               </p>
-              <p className="text-caption text-dim">{t("workout.volume")}</p>
+              <p className="text-caption text-dim">
+                {week.volumeKg > 0 || week.distanceM === 0
+                  ? t("workout.volume")
+                  : t("workout.distance")}
+              </p>
             </div>
           </div>
         </button>
@@ -589,6 +633,15 @@ export function WorkoutView({
             {history.map(({ id, data }) => {
               const stats = workoutStats(data);
               const prs = workoutPRs(docs, id);
+              const pace = derivedPace(
+                data.sport,
+                stats.durationSec,
+                data.metrics?.distanceM,
+                units,
+              );
+              const distLabel = data.metrics?.distanceM
+                ? formatDistance(data.metrics.distanceM, units, language, data.sport)
+                : "";
               return (
                 <li key={id}>
                   <button
@@ -599,6 +652,11 @@ export function WorkoutView({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <p className="truncate font-semibold">{data.name}</p>
+                        {data.sport !== "strength" && (
+                          <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption text-dim">
+                            {t(`sport.${data.sport}`)}
+                          </span>
+                        )}
                         {prs.length > 0 && (
                           <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-caption font-semibold text-accent">
                             {t("workout.prBadge")}
@@ -612,13 +670,19 @@ export function WorkoutView({
                         {stats.workingSets > 0
                           ? ` · ${t("workout.setsCount", { count: stats.workingSets })}`
                           : ""}
+                        {data.metrics?.avgHr ? ` · ${Math.round(data.metrics.avgHr)} bpm` : ""}
                       </p>
                     </div>
-                    {stats.volumeKg > 0 && (
+                    {distLabel ? (
+                      <div className="shrink-0 text-right">
+                        <p className="text-caption font-medium text-ink">{distLabel}</p>
+                        {pace && <p className="text-caption text-dim">{pace.label}</p>}
+                      </div>
+                    ) : stats.volumeKg > 0 ? (
                       <span className="shrink-0 text-caption font-medium text-dim">
                         {unitText(language, units, "weight", stats.volumeKg)}
                       </span>
-                    )}
+                    ) : null}
                   </button>
                 </li>
               );
@@ -1245,6 +1309,8 @@ export function WorkoutDetail({
   t,
   onClose,
   onOpenExercise,
+  onEditActivity,
+  onRepeatActivity,
 }: {
   doc: Doc<Workout>;
   docs: Doc<Data>[];
@@ -1253,9 +1319,13 @@ export function WorkoutDetail({
   t: Say;
   onClose: () => void;
   onOpenExercise: (exerciseId: string) => void;
+  onEditActivity: (id: string) => void;
+  onRepeatActivity: (sport: Sport, name: string) => void;
 }) {
   const workout = doc.data;
   const stats = workoutStats(workout);
+  const activity = isActivityWorkout(workout);
+  const pace = derivedPace(workout.sport, stats.durationSec, workout.metrics?.distanceM, units);
   const prs = workoutPRs(docs, doc.id);
   const prsByExercise = new Map<string, WorkoutPR[]>();
   for (const pr of prs) {
@@ -1268,7 +1338,14 @@ export function WorkoutDetail({
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-caption text-dim">{formatDay(workout.day)}</p>
+        <div className="flex items-center gap-2">
+          <p className="text-caption text-dim">{formatDay(workout.day)}</p>
+          {workout.sport !== "strength" && (
+            <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption text-ink">
+              {t(`sport.${workout.sport}`)}
+            </span>
+          )}
+        </div>
         <div className="mt-2 flex flex-wrap gap-4 text-caption text-dim">
           {stats.durationSec > 0 && (
             <span>
@@ -1276,7 +1353,9 @@ export function WorkoutDetail({
               <strong className="text-ink">{formatDuration(stats.durationSec)}</strong>
             </span>
           )}
-          <span>{t("workout.setsCount", { count: stats.workingSets })}</span>
+          {stats.workingSets > 0 && (
+            <span>{t("workout.setsCount", { count: stats.workingSets })}</span>
+          )}
           {stats.volumeKg > 0 && (
             <span>
               {t("workout.volume")}:{" "}
@@ -1288,6 +1367,76 @@ export function WorkoutDetail({
         </div>
         {workout.notes && <p className="mt-3 text-body text-dim">{workout.notes}</p>}
       </div>
+
+      {workout.metrics && (
+        <section className="grid grid-cols-2 gap-3 rounded-2xl bg-surface p-4">
+          {workout.metrics.distanceM !== undefined && workout.metrics.distanceM > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.distance")}</p>
+              <p className="text-heading font-bold">
+                {formatDistance(workout.metrics.distanceM, units, language, workout.sport)}
+              </p>
+            </div>
+          )}
+          {pace && (
+            <div>
+              <p className="text-caption text-dim">
+                {sportMeta(workout.sport).paceMode === "speed"
+                  ? t("workout.speed")
+                  : t("workout.pace")}
+              </p>
+              <p className="text-heading font-bold whitespace-nowrap text-accent">{pace.label}</p>
+            </div>
+          )}
+          {workout.metrics.elevationGainM !== undefined && workout.metrics.elevationGainM > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.elevation")}</p>
+              <p className="text-heading font-bold">
+                {Math.round(workout.metrics.elevationGainM)} m
+              </p>
+            </div>
+          )}
+          {workout.metrics.avgHr !== undefined && workout.metrics.avgHr > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.avgHr")}</p>
+              <p className="text-heading font-bold">{Math.round(workout.metrics.avgHr)} bpm</p>
+            </div>
+          )}
+          {workout.metrics.maxHr !== undefined && workout.metrics.maxHr > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.maxHr")}</p>
+              <p className="text-heading font-bold">{Math.round(workout.metrics.maxHr)} bpm</p>
+            </div>
+          )}
+          {workout.metrics.kcal !== undefined && workout.metrics.kcal > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.kcal")}</p>
+              <p className="text-heading font-bold">{Math.round(workout.metrics.kcal)} kcal</p>
+            </div>
+          )}
+          {workout.metrics.avgPowerW !== undefined && workout.metrics.avgPowerW > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.powerW")}</p>
+              <p className="text-heading font-bold">{Math.round(workout.metrics.avgPowerW)} W</p>
+            </div>
+          )}
+          {workout.metrics.avgCadence !== undefined && workout.metrics.avgCadence > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.cadence")}</p>
+              <p className="text-heading font-bold">{Math.round(workout.metrics.avgCadence)}</p>
+            </div>
+          )}
+          {workout.metrics.laps !== undefined && workout.metrics.laps > 0 && (
+            <div>
+              <p className="text-caption text-dim">{t("workout.laps")}</p>
+              <p className="text-heading font-bold">
+                {workout.metrics.laps}
+                {workout.metrics.poolLengthM ? ` × ${workout.metrics.poolLengthM} m` : ""}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="space-y-3">
         {(workout.entries ?? []).map((entry, idx) => {
@@ -1357,8 +1506,11 @@ export function WorkoutDetail({
           <button
             type="button"
             onClick={() => {
-              launchRepeat(doc, docs, language);
-              onClose();
+              if (activity) onRepeatActivity(workout.sport, workout.name);
+              else {
+                launchRepeat(doc, docs, language);
+                onClose();
+              }
             }}
             className="min-h-11 flex-1 rounded-full bg-accent px-4 text-body font-semibold whitespace-nowrap text-white"
           >
@@ -1367,8 +1519,11 @@ export function WorkoutDetail({
           <button
             type="button"
             onClick={() => {
-              workoutDraft.set(draftFromWorkout(doc));
-              onClose();
+              if (activity) onEditActivity(doc.id);
+              else {
+                workoutDraft.set(draftFromWorkout(doc));
+                onClose();
+              }
             }}
             className="min-h-11 flex-1 rounded-full bg-surface px-4 text-body font-semibold whitespace-nowrap text-ink"
           >
@@ -1408,50 +1563,142 @@ export function WorkoutProgress({
 }) {
   const weeks = weeklyVolumeSeries(docs, today, 8);
   const maxVolume = Math.max(1, ...weeks.map((w) => w.volumeKg));
+  const hasVolume = weeks.some((w) => w.volumeKg > 0);
   const muscles = weeklyMuscleSets(docs, today, language, 7);
   const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
   const trained = trainedExercises(docs, language);
+  const bySport = weeklySportBreakdown(docs, today, 7);
+  const activitySports = loggedActivitySports(docs);
+  const [pickedSport, setPickedSport] = useState<Sport | undefined>(() => activitySports[0]);
+  const activeSport =
+    pickedSport && activitySports.includes(pickedSport) ? pickedSport : activitySports[0];
+  const sportWeeks = activeSport ? sportWeeklySeries(docs, activeSport, today, 8) : [];
+  const sportUsesDist = activeSport ? Boolean(sportMeta(activeSport).distance) : false;
+  const maxSportVal = Math.max(
+    1,
+    ...sportWeeks.map((w) => (sportUsesDist ? w.distanceM : w.durationMin)),
+  );
   const shortDay = dayFormat(language, { day: "numeric", month: "short" });
   const weekLabel = dayFormat(language, { day: "numeric", month: "numeric" });
 
-  if (trained.length === 0 && weeks.every((w) => w.sessions === 0)) {
+  if (trained.length === 0 && weeks.every((w) => w.sessions === 0) && activitySports.length === 0) {
     return <p className="text-body text-dim">{t("workout.progressEmpty")}</p>;
   }
 
   return (
     <div className="space-y-6">
-      <section className="space-y-3 rounded-2xl bg-surface p-4">
-        <div className="flex items-baseline justify-between gap-2">
+      {bySport.length > 0 && (
+        <section className="space-y-2.5 rounded-2xl bg-surface p-4">
           <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
-            {t("workout.weeklyVolume")}
+            {t("workout.bySport")}
           </h3>
-          {weeks.at(-1) && (
-            <span className="text-caption font-semibold text-ink">
-              {unitText(language, units, "weight", weeks.at(-1)!.volumeKg)}
-            </span>
-          )}
-        </div>
-        <div className="grid h-36 grid-cols-8 items-end gap-1.5 pt-2">
-          {weeks.map((w) => {
-            const pct =
-              w.volumeKg > 0 ? Math.max(10, Math.round((w.volumeKg / maxVolume) * 100)) : 4;
-            return (
-              <div key={w.weekStart} className="flex h-full min-w-0 flex-col items-center gap-1">
-                <div className="flex w-full flex-1 items-end">
-                  <div
-                    className={`w-full rounded-t-lg ${w.volumeKg > 0 ? "bg-accent" : "bg-line"}`}
-                    style={{ height: `${pct}%` }}
-                    title={`${shortDay(w.weekStart)}: ${unitText(language, units, "weight", w.volumeKg)}`}
-                  />
+          <div className="divide-y divide-line">
+            {bySport.map((row) => (
+              <div key={row.sport} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{t(`sport.${row.sport}`)}</p>
+                  <p className="text-caption text-dim">
+                    {t("workout.sessions", { count: row.sessions })}
+                    {row.durationMin > 0 ? ` · ${formatDuration(row.durationMin * 60)}` : ""}
+                  </p>
                 </div>
-                <span className="w-full truncate text-center text-[10px] text-dim">
-                  {weekLabel(w.weekStart)}
-                </span>
+                {row.distanceM > 0 && (
+                  <span className="shrink-0 text-caption font-semibold text-accent">
+                    {formatDistance(row.distanceM, units, language, row.sport)}
+                  </span>
+                )}
               </div>
-            );
-          })}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {activeSport && sportWeeks.length > 0 && (
+        <section className="space-y-3 rounded-2xl bg-surface p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+              {t("workout.sportWeekly")}
+            </h3>
+            {sportWeeks.at(-1) && (
+              <span className="text-caption font-semibold text-ink">
+                {sportUsesDist
+                  ? formatDistance(sportWeeks.at(-1)!.distanceM, units, language, activeSport) ||
+                    "0"
+                  : formatDuration(sportWeeks.at(-1)!.durationMin * 60)}
+              </span>
+            )}
+          </div>
+          {activitySports.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              {activitySports.map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  aria-pressed={activeSport === sp}
+                  onClick={() => setPickedSport(sp)}
+                  className={`min-h-8 rounded-full px-3 text-caption font-medium ${activeSport === sp ? "bg-accent text-white" : "bg-bg text-dim"}`}
+                >
+                  {t(`sport.${sp}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="grid h-36 grid-cols-8 items-end gap-1.5 pt-2">
+            {sportWeeks.map((w) => {
+              const v = sportUsesDist ? w.distanceM : w.durationMin;
+              const pct = v > 0 ? Math.max(10, Math.round((v / maxSportVal) * 100)) : 4;
+              return (
+                <div key={w.weekStart} className="flex h-full min-w-0 flex-col items-center gap-1">
+                  <div className="flex w-full flex-1 items-end">
+                    <div
+                      className={`w-full rounded-t-lg ${v > 0 ? "bg-accent" : "bg-line"}`}
+                      style={{ height: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="w-full truncate text-center text-[10px] text-dim">
+                    {weekLabel(w.weekStart)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {hasVolume && (
+        <section className="space-y-3 rounded-2xl bg-surface p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+              {t("workout.weeklyVolume")}
+            </h3>
+            {weeks.at(-1) && (
+              <span className="text-caption font-semibold text-ink">
+                {unitText(language, units, "weight", weeks.at(-1)!.volumeKg)}
+              </span>
+            )}
+          </div>
+          <div className="grid h-36 grid-cols-8 items-end gap-1.5 pt-2">
+            {weeks.map((w) => {
+              const pct =
+                w.volumeKg > 0 ? Math.max(10, Math.round((w.volumeKg / maxVolume) * 100)) : 4;
+              return (
+                <div key={w.weekStart} className="flex h-full min-w-0 flex-col items-center gap-1">
+                  <div className="flex w-full flex-1 items-end">
+                    <div
+                      className={`w-full rounded-t-lg ${w.volumeKg > 0 ? "bg-accent" : "bg-line"}`}
+                      style={{ height: `${pct}%` }}
+                      title={`${shortDay(w.weekStart)}: ${unitText(language, units, "weight", w.volumeKg)}`}
+                    />
+                  </div>
+                  <span className="w-full truncate text-center text-[10px] text-dim">
+                    {weekLabel(w.weekStart)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {muscles.length > 0 && (
         <section className="space-y-2.5 rounded-2xl bg-surface p-4">
@@ -2015,6 +2262,397 @@ export function PlanForm({
       <button
         type="button"
         disabled={!name.trim()}
+        onClick={() => void onSave()}
+        className="min-h-12 w-full rounded-full bg-accent text-body font-semibold text-white disabled:opacity-40"
+      >
+        {t("food.save")}
+      </button>
+    </div>
+  );
+}
+
+export function ActivityForm({
+  docs,
+  today,
+  id,
+  initialSport,
+  initialName,
+  units,
+  t,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  id?: string;
+  initialSport?: Sport;
+  initialName?: string;
+  units: Units;
+  t: Say;
+  onDone: () => void;
+}) {
+  const existing = id ? workoutsOf(docs).find((w) => w.id === id) : undefined;
+  const imperialDist = units.height === "in";
+  const [sport, setSport] = useState<Sport>(existing?.data.sport ?? initialSport ?? "running");
+  const [showAllSports, setShowAllSports] = useState(
+    () => !popularSports.includes(existing?.data.sport ?? initialSport ?? "running"),
+  );
+  const [name, setName] = useState(existing?.data.name ?? initialName ?? "");
+  const [day, setDay] = useState(existing?.data.day ?? today);
+  const [durationMin, setDurationMin] = useState(() => {
+    const sec = existing ? workoutStats(existing.data).durationSec : 0;
+    return sec > 0 ? String(Math.round(sec / 60)) : "";
+  });
+  const [distance, setDistance] = useState(() => {
+    const m = existing?.data.metrics?.distanceM;
+    if (!m) return "";
+    if ((existing?.data.sport ?? initialSport) === "swimming") return String(Math.round(m));
+    return String(Number((imperialDist ? m / 1609.344 : m / 1000).toFixed(2)));
+  });
+  const [elevation, setElevation] = useState(() =>
+    existing?.data.metrics?.elevationGainM
+      ? String(Math.round(existing.data.metrics.elevationGainM))
+      : "",
+  );
+  const [avgHr, setAvgHr] = useState(() =>
+    existing?.data.metrics?.avgHr ? String(Math.round(existing.data.metrics.avgHr)) : "",
+  );
+  const [maxHr, setMaxHr] = useState(() =>
+    existing?.data.metrics?.maxHr ? String(Math.round(existing.data.metrics.maxHr)) : "",
+  );
+  const [kcal, setKcal] = useState(() =>
+    existing?.data.metrics?.kcal ? String(Math.round(existing.data.metrics.kcal)) : "",
+  );
+  const [cadence, setCadence] = useState(() =>
+    existing?.data.metrics?.avgCadence ? String(Math.round(existing.data.metrics.avgCadence)) : "",
+  );
+  const [powerW, setPowerW] = useState(() =>
+    existing?.data.metrics?.avgPowerW ? String(Math.round(existing.data.metrics.avgPowerW)) : "",
+  );
+  const [laps, setLaps] = useState(() =>
+    existing?.data.metrics?.laps ? String(existing.data.metrics.laps) : "",
+  );
+  const [poolLengthM, setPoolLengthM] = useState(() =>
+    existing?.data.metrics?.poolLengthM ? String(existing.data.metrics.poolLengthM) : "25",
+  );
+  const [notes, setNotes] = useState(existing?.data.notes ?? "");
+
+  const meta = sportMeta(sport);
+  const durMinNum = parseOptionalNumber(durationMin) ?? 0;
+  const durSec = Math.round(durMinNum * 60);
+  const distNum = parseOptionalNumber(distance);
+  const lapsNum = parseOptionalNumber(laps);
+  const poolNum = parseOptionalNumber(poolLengthM);
+  const distanceM =
+    distNum !== undefined && distNum > 0
+      ? Math.round(meta.swimming ? distNum : imperialDist ? distNum * 1609.344 : distNum * 1000)
+      : meta.swimming && lapsNum && poolNum
+        ? Math.round(lapsNum * poolNum)
+        : undefined;
+  const pace = derivedPace(sport, durSec, distanceM, units);
+  const canSave = durSec > 0 || (distanceM !== undefined && distanceM > 0);
+
+  const onSave = async () => {
+    if (!canSave) return;
+    const metrics: WorkoutMetrics = {};
+    if (distanceM !== undefined && distanceM > 0) metrics.distanceM = distanceM;
+    const elevNum = parseOptionalNumber(elevation);
+    if (meta.elevation && elevNum && elevNum > 0) metrics.elevationGainM = Math.round(elevNum);
+    const avgHrNum = parseOptionalNumber(avgHr);
+    if (avgHrNum && avgHrNum > 0) metrics.avgHr = Math.round(avgHrNum);
+    const maxHrNum = parseOptionalNumber(maxHr);
+    if (maxHrNum && maxHrNum > 0) metrics.maxHr = Math.round(maxHrNum);
+    const kcalNum = parseOptionalNumber(kcal);
+    if (kcalNum && kcalNum > 0) metrics.kcal = Math.round(kcalNum);
+    const cadNum = parseOptionalNumber(cadence);
+    if (meta.cadence && cadNum && cadNum > 0) metrics.avgCadence = Math.round(cadNum);
+    const powNum = parseOptionalNumber(powerW);
+    if (meta.power && powNum && powNum > 0) metrics.avgPowerW = Math.round(powNum);
+    if (meta.swimming && lapsNum && lapsNum > 0) {
+      metrics.laps = Math.round(lapsNum);
+      if (poolNum && poolNum > 0) metrics.poolLengthM = Math.round(poolNum);
+    }
+
+    const startedAt =
+      existing && existing.data.day === day
+        ? existing.data.startedAt
+        : day === today
+          ? Date.now()
+          : new Date(`${day}T12:00:00`).getTime();
+    const endedAt = startedAt + durSec * 1000;
+    const data: Workout = {
+      kind: "workout",
+      day,
+      sport,
+      name: name.trim() || t(`sport.${sport}`),
+      startedAt,
+      endedAt,
+      ...(durSec > 0 ? { durationSec: durSec } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
+      ...(existing?.data.source ? { source: existing.data.source } : {}),
+    };
+    await store.put(data, existing?.id);
+    onDone();
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-caption text-dim">{t("workout.sport")}</p>
+          <button
+            type="button"
+            onClick={() => setShowAllSports((v) => !v)}
+            className="text-caption font-medium text-accent"
+          >
+            {t("workout.allSports")} ({sports.length})
+          </button>
+        </div>
+
+        {showAllSports ? (
+          <div className="space-y-3">
+            {sportGroups.map((group) => {
+              const items = sports.filter(
+                (sp) => sportMeta(sp).group === group && !sportMeta(sp).strength,
+              );
+              if (items.length === 0) return null;
+              return (
+                <div key={group} className="space-y-1.5">
+                  <p className="text-caption text-dim">{t(`sportGroup.${group}`)}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((sp) => (
+                      <button
+                        key={sp}
+                        type="button"
+                        aria-pressed={sport === sp}
+                        onClick={() => setSport(sp)}
+                        className={`min-h-9 rounded-full px-3.5 text-caption font-medium ${sport === sp ? "bg-accent text-white" : "bg-surface text-dim"}`}
+                      >
+                        {t(`sport.${sp}`)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {popularSports.map((sp) => (
+              <button
+                key={sp}
+                type="button"
+                aria-pressed={sport === sp}
+                onClick={() => setSport(sp)}
+                className={`min-h-9 rounded-full px-3.5 text-caption font-medium ${sport === sp ? "bg-accent text-white" : "bg-surface text-dim"}`}
+              >
+                {t(`sport.${sp}`)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <div>
+          <label className="mb-1.5 block text-caption text-dim">{t("workout.name")}</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t(`sport.${sport}`)}
+            aria-label={t("workout.name")}
+            className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-caption text-dim">{t("workout.date")}</label>
+          <input
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+            aria-label={t("workout.date")}
+            className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="mb-1.5 block text-caption text-dim">{t("workout.durationMin")}</label>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={durationMin}
+            onChange={(e) => setDurationMin(e.target.value)}
+            placeholder="30"
+            aria-label={t("workout.durationMin")}
+            className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+          />
+        </div>
+        {meta.distance && (
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">
+              {meta.swimming
+                ? t("workout.distanceM")
+                : imperialDist
+                  ? t("workout.distanceMi")
+                  : t("workout.distanceKm")}
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={distance}
+              onChange={(e) => setDistance(e.target.value)}
+              placeholder={meta.swimming ? "1000" : "5"}
+              aria-label={t("workout.distance")}
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+            />
+          </div>
+        )}
+      </div>
+
+      {pace && (
+        <div className="flex items-center justify-between rounded-2xl bg-accent/15 px-4 py-2.5">
+          <span className="text-caption font-medium text-accent">
+            {meta.paceMode === "speed" ? t("workout.speed") : t("workout.pace")}
+          </span>
+          <span className="text-body font-bold text-accent">{pace.label}</span>
+        </div>
+      )}
+
+      {meta.swimming && (
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">{t("workout.laps")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={laps}
+              onChange={(e) => setLaps(e.target.value)}
+              placeholder="40"
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">{t("workout.poolLengthM")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={poolLengthM}
+              onChange={(e) => setPoolLengthM(e.target.value)}
+              placeholder="25"
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="mb-1.5 block text-caption text-dim">{t("workout.avgHr")}</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={avgHr}
+            onChange={(e) => setAvgHr(e.target.value)}
+            placeholder="148"
+            aria-label={t("workout.avgHr")}
+            className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-caption text-dim">{t("workout.maxHr")}</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={maxHr}
+            onChange={(e) => setMaxHr(e.target.value)}
+            placeholder="172"
+            aria-label={t("workout.maxHr")}
+            className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-caption text-dim">{t("workout.kcal")}</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={kcal}
+            onChange={(e) => setKcal(e.target.value)}
+            placeholder="350"
+            aria-label={t("workout.kcal")}
+            className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+          />
+        </div>
+        {meta.elevation && (
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">{t("workout.elevationM")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={elevation}
+              onChange={(e) => setElevation(e.target.value)}
+              placeholder="120"
+              aria-label={t("workout.elevationM")}
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+            />
+          </div>
+        )}
+        {meta.cadence && (
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">{t("workout.cadence")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={cadence}
+              onChange={(e) => setCadence(e.target.value)}
+              placeholder="170"
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+            />
+          </div>
+        )}
+        {meta.power && (
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">{t("workout.powerW")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={powerW}
+              onChange={(e) => setPowerW(e.target.value)}
+              placeholder="190"
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
+            />
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label className="mb-1.5 block text-caption text-dim">{t("workout.notes")}</label>
+        <textarea
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full rounded-xl bg-surface px-3.5 py-2.5 text-body outline-none"
+        />
+      </div>
+
+      {existing && (
+        <button
+          type="button"
+          onClick={() => {
+            undo.change(existing);
+            onDone();
+          }}
+          className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
+        >
+          {t("workout.delete")}
+        </button>
+      )}
+
+      <button
+        type="button"
+        disabled={!canSave}
         onClick={() => void onSave()}
         className="min-h-12 w-full rounded-full bg-accent text-body font-semibold text-white disabled:opacity-40"
       >

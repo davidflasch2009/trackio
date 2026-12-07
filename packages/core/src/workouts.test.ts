@@ -10,6 +10,7 @@ import {
   addDraftSet,
   adjustRestTimer,
   clearRestTimer,
+  derivedPace,
   detectWorkoutPRs,
   draftFromWorkout,
   e1rm,
@@ -18,16 +19,21 @@ import {
   exerciseHistory,
   exercisePRs,
   finishDraft,
+  formatDistance,
   formatDuration,
   formatTimerClock,
+  isActivityWorkout,
   isWorkoutDraft,
   lastExerciseSets,
+  loggedActivitySports,
   nextScheduledWorkout,
   parseRepRange,
   removeDraftExercise,
   removeDraftSet,
   repeatWorkout,
   restRemainingSec,
+  sportMeta,
+  sportWeeklySeries,
   startDraft,
   startDraftFromTemplate,
   suggestProgression,
@@ -37,6 +43,7 @@ import {
   updateDraftEntry,
   updateDraftSet,
   weeklyMuscleSets,
+  weeklySportBreakdown,
   weeklyVolumeSeries,
   weeklyWorkoutSummary,
   workoutPRs,
@@ -538,4 +545,73 @@ test("editing preserves original workout timing and repeating prefills a fresh l
   expect(repeated.name).toBe("Upper A");
   expect(repeated.entries[0]?.sets).toHaveLength(2);
   expect(repeated.entries[0]?.sets[0]).toMatchObject({ weightKg: 80, reps: 8, done: false });
+});
+
+test("multi-sport pace/speed derivation, distance formatting and weekly sport analytics", () => {
+  expect(sportMeta("running")).toMatchObject({ group: "endurance", paceMode: "pace_km" });
+  expect(sportMeta("cycling")).toMatchObject({ paceMode: "speed", power: true });
+  expect(sportMeta("swimming")).toMatchObject({ swimming: true, paceMode: "pace_100m" });
+  expect(sportMeta("yoga").paceMode).toBe("none");
+
+  expect(formatDistance(5250, metric, "en", "running")).toBe("5.25 km");
+  expect(formatDistance(1500, metric, "en", "swimming")).toBe("1,500 m");
+  expect(formatDistance(5000, imperial, "en", "running")).toBe("3.11 mi");
+
+  expect(derivedPace("running", 1500, 5000, metric)).toEqual({
+    label: "05:00 /km",
+    paceSecPerKm: 300,
+  });
+  expect(derivedPace("cycling", 3600, 28500, metric)).toEqual({
+    label: "28.5 km/h",
+    speedKmh: 28.5,
+  });
+  expect(derivedPace("swimming", 1800, 1500, metric)).toEqual({ label: "02:00 /100m" });
+  expect(derivedPace("rowing", 1200, 5000, metric)).toEqual({ label: "02:00 /500m" });
+  expect(derivedPace("yoga", 3600, 0, metric)).toBeUndefined();
+
+  const docs: Doc<Data>[] = [
+    doc("run1", {
+      kind: "workout",
+      day: "2026-12-02",
+      sport: "running",
+      name: "Morning 5k",
+      startedAt: new Date("2026-12-02T07:00:00").getTime(),
+      durationSec: 1500,
+      metrics: { distanceM: 5000, elevationGainM: 45, avgHr: 152, kcal: 360 },
+    }),
+    doc("run2", {
+      kind: "workout",
+      day: "2026-12-07",
+      sport: "running",
+      name: "Tempo 10k",
+      startedAt: new Date("2026-12-07T07:00:00").getTime(),
+      durationSec: 2700,
+      metrics: { distanceM: 10000, avgHr: 165, kcal: 700 },
+    }),
+    doc("bike1", {
+      kind: "workout",
+      day: "2026-12-06",
+      sport: "cycling",
+      name: "Sunday Ride",
+      startedAt: new Date("2026-12-06T09:00:00").getTime(),
+      durationSec: 3600,
+      metrics: { distanceM: 28000, elevationGainM: 320, avgPowerW: 195, kcal: 680 },
+    }),
+  ];
+
+  expect(isActivityWorkout(workoutsOf(docs)[0]!.data)).toBe(true);
+  expect(loggedActivitySports(docs)).toEqual(["running", "cycling"]);
+
+  const sum = weeklyWorkoutSummary(docs, "2026-12-07");
+  expect(sum.sessions).toBe(3);
+  expect(sum.distanceM).toBe(43000);
+  expect(sum.kcal).toBe(1740);
+
+  const bySport = weeklySportBreakdown(docs, "2026-12-07", 7);
+  expect(bySport[0]).toMatchObject({ sport: "running", sessions: 2, distanceM: 15000 });
+  expect(bySport[1]).toMatchObject({ sport: "cycling", sessions: 1, distanceM: 28000 });
+
+  const runWeeks = sportWeeklySeries(docs, "running", "2026-12-07", 4);
+  expect(runWeeks[2]).toMatchObject({ weekStart: "2026-11-30", sessions: 1, distanceM: 5000 });
+  expect(runWeeks[3]).toMatchObject({ weekStart: "2026-12-07", sessions: 1, distanceM: 10000 });
 });

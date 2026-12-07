@@ -286,9 +286,10 @@ import {
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
-import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
+import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
 import { account as configured, server, store, undo, workoutDraft } from "./store";
 import {
+  MobileActivityForm,
   MobileExerciseForm,
   MobileExerciseLibrary,
   MobileExerciseProgress,
@@ -372,6 +373,7 @@ type Panel =
       back: "workoutProgress" | "exerciseLibrary" | { workout: string };
     }
   | { workout: string }
+  | { activity?: string | undefined; sport?: Sport | undefined; name?: string | undefined }
   | { template?: string | undefined }
   | { plan?: string | undefined }
   | null
@@ -1133,6 +1135,7 @@ function Day() {
             onOpenProgress={() => setPanel("workoutProgress")}
             onPickExercise={() => setPanel("exercisePicker")}
             onOpenWorkout={(id) => setPanel({ workout: id })}
+            onLogActivity={() => setPanel({ activity: undefined })}
             onEditTemplate={(id) => setPanel({ template: id })}
             onEditPlan={(id) => setPanel({ plan: id })}
             onImportTrainio={async () => {
@@ -1754,11 +1757,40 @@ function Day() {
                 onOpenExercise={(id) =>
                   setPanel({ exerciseProgress: id, back: { workout: found.id } })
                 }
+                onEditActivity={(id) => setPanel({ activity: id })}
+                onRepeatActivity={(sport, name) => setPanel({ activity: undefined, sport, name })}
               />
             )}
           </Sheet>
         );
       })()}
+      <Sheet
+        open={!!(panel && typeof panel === "object" && "activity" in panel)}
+        title={
+          panel && typeof panel === "object" && "activity" in panel && panel.activity
+            ? t("workout.editActivity")
+            : t("workout.logActivity")
+        }
+        full
+        c={c}
+        onClose={close}
+      >
+        {panel && typeof panel === "object" && "activity" in panel && (
+          <MobileActivityForm
+            key={panel.activity ?? `${panel.sport ?? "running"}:${panel.name ?? ""}`}
+            docs={docs}
+            today={today}
+            {...(panel.activity ? { id: panel.activity } : {})}
+            {...(panel.sport ? { initialSport: panel.sport } : {})}
+            {...(panel.name ? { initialName: panel.name } : {})}
+            units={units}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            onDone={close}
+          />
+        )}
+      </Sheet>
       <Sheet
         open={!!(panel && typeof panel === "object" && "template" in panel)}
         title={
