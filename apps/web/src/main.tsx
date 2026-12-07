@@ -147,6 +147,17 @@ import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
+  exportJson,
+  exportMarkdown,
+  exportOf,
+  formats,
+  groups as exportable,
+  periods,
+  phaseStart,
+  since,
+  type ExportGroup,
+} from "@trackio/core/export";
+import {
   clockFormat,
   dayFormat,
   languages,
@@ -297,6 +308,7 @@ const railStartsMini = () => {
 type Panel =
   | "calendar"
   | "profile"
+  | "export"
   | "weight"
   | "water"
   | "digestion"
@@ -808,6 +820,11 @@ function App() {
             />
           </Sheet>
         )}
+        {panel === "export" && (
+          <Sheet title={t("export.title")} onClose={close}>
+            <Export docs={docs} today={today} />
+          </Sheet>
+        )}
         {panel === "profile" && (
           <Sheet title={t("profile.title")} autosave onClose={close}>
             {configured && <Account account={configured} today={today} />}
@@ -833,15 +850,26 @@ function App() {
           >
             <h1 className="text-day font-bold tracking-[-0.03em]">{t("settings.title")}</h1>
             <p className="mt-1 mb-8 text-caption text-dim">{t("autosave")}</p>
-            <button
-              className="mb-8 flex w-full max-w-2xl items-center justify-between border-y border-line py-4 text-left"
-              onClick={() => setPanel("profile")}
-            >
-              {t("profile.title")}
-              <span className="text-dim">
-                <Icon d="M9 6l6 6-6 6" size={16} />
-              </span>
-            </button>
+            <div className="mb-8 max-w-2xl border-t border-line">
+              {(
+                [
+                  ["profile", "profile.title"],
+                  ["export", "export.title"],
+                ] as const
+              ).map(([p, key]) => (
+                <button
+                  key={p}
+                  className="flex w-full items-center justify-between border-b border-line py-4 text-left aria-[current]:text-accent"
+                  aria-current={panel === p ? "true" : undefined}
+                  onClick={() => setPanel(p)}
+                >
+                  {t(key)}
+                  <span className="text-dim">
+                    <Icon d="M9 6l6 6-6 6" size={16} />
+                  </span>
+                </button>
+              ))}
+            </div>
             <div className="max-w-2xl">
               <h3 className="mb-3 text-dim">{t("language.title")}</h3>
               <Segmented
@@ -4027,6 +4055,115 @@ function Summary({ today }: { today: string }) {
           {note.text}
         </p>
       )}
+    </>
+  );
+}
+
+const toggled = <T,>(list: readonly T[], item: T) =>
+  list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+
+const check = (label: string, checked: boolean, onPress: () => void) => (
+  <button
+    key={label}
+    className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+    aria-pressed={checked}
+    onClick={onPress}
+  >
+    <span className="min-w-0 flex-1 truncate">{label}</span>
+    <span className="text-accent">{checked && <Icon d="M5 12l5 5L20 7" />}</span>
+  </button>
+);
+
+function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
+  const [picked, setPicked] = useState<readonly ExportGroup[]>(exportable);
+  const [kinds, setKinds] = useState<readonly (typeof formats)[number][]>(formats);
+  const [range, setRange] = useState<"all" | "last" | "since">("all");
+  const [count, setCount] = useState("30");
+  const [period, setPeriod] = useState<(typeof periods)[number]>("days");
+  const [phase, setPhase] = useState(profileOf(docs).aim);
+  const from =
+    range === "all"
+      ? undefined
+      : range === "last"
+        ? since(today, Math.max(1, Math.round(Number(count)) || 1), period)
+        : phaseStart(docs, phase);
+  const ready = picked.length > 0 && kinds.length > 0 && (range !== "since" || !!from);
+  const download = () => {
+    const exported = exportOf(store.docs(), [...picked], from, today);
+    for (const format of kinds) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(
+        format === "json"
+          ? new Blob([exportJson(exported)], { type: "application/json" })
+          : new Blob([exportMarkdown(exported, from, today, t)], { type: "text/markdown" }),
+      );
+      link.download = `trackio-export-${today}.${format}`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    }
+  };
+  return (
+    <>
+      <h3 className="mb-2 text-dim">{t("export.what")}</h3>
+      {check(t("export.allGroups"), picked.length === exportable.length, () =>
+        setPicked(picked.length === exportable.length ? [] : exportable),
+      )}
+      {exportable.map((group) =>
+        check(t(`export.group.${group}`), picked.includes(group), () =>
+          setPicked(toggled(picked, group)),
+        ),
+      )}
+      <h3 className="mt-8 mb-2 text-dim">{t("export.format")}</h3>
+      {formats.map((format) =>
+        check(format === "md" ? "Markdown" : "JSON", kinds.includes(format), () =>
+          setKinds(toggled(kinds, format)),
+        ),
+      )}
+      <h3 className="mt-8 mb-3 text-dim">{t("export.range")}</h3>
+      <Segmented
+        options={["all", "last", "since"] as const}
+        value={range}
+        label={(r) => t(`export.${r}`)}
+        onPick={setRange}
+      />
+      {range === "last" && (
+        <div className="mt-3 flex items-center gap-2">
+          <input
+            inputMode="numeric"
+            className={`${field} w-20! shrink-0 text-center`}
+            aria-label={t("export.last")}
+            value={count}
+            onChange={(event) => setCount(event.target.value)}
+          />
+          <div className="min-w-0 flex-1">
+            <Segmented
+              options={periods}
+              value={period}
+              label={(p) => t(`export.${p}`)}
+              onPick={setPeriod}
+            />
+          </div>
+        </div>
+      )}
+      {range === "since" && (
+        <div className="mt-3">
+          <Segmented
+            options={aims}
+            value={phase}
+            cols={1}
+            label={(aim) => {
+              const start = phaseStart(docs, aim);
+              return `${t(`export.phase.${aim}`)} · ${start ? t("export.phaseFrom", { date: longDate(start) }) : t("export.noPhase")}`;
+            }}
+            onPick={setPhase}
+          />
+        </div>
+      )}
+      <div className="sticky bottom-4 mt-8 flex justify-center">
+        <button className={`${primary} shadow-lg`} disabled={!ready} onClick={download}>
+          {t("export.share")}
+        </button>
+      </div>
     </>
   );
 }
