@@ -297,6 +297,7 @@ import {
   MobileTemplateForm,
   MobileWorkoutDetail,
   MobileWorkoutProgress,
+  MobileWorkoutTools,
   WorkoutScreen,
 } from "./workout";
 
@@ -367,6 +368,7 @@ type Panel =
   | "exerciseLibrary"
   | "exercisePicker"
   | "workoutProgress"
+  | "workoutTools"
   | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
   | {
       exerciseProgress: string;
@@ -1133,6 +1135,7 @@ function Day() {
             ui={{ Tap, Button, Chip, Prominent, Line, font }}
             onOpenLibrary={() => setPanel("exerciseLibrary")}
             onOpenProgress={() => setPanel("workoutProgress")}
+            onOpenTools={() => setPanel("workoutTools")}
             onPickExercise={() => setPanel("exercisePicker")}
             onOpenWorkout={(id) => setPanel({ workout: id })}
             onLogActivity={() => setPanel({ activity: undefined })}
@@ -1657,6 +1660,20 @@ function Day() {
             c={c}
             ui={{ Tap, Button, Chip, Prominent, Line, font }}
             onOpenExercise={(id) => setPanel({ exerciseProgress: id, back: "workoutProgress" })}
+          />
+        )}
+      </Sheet>
+      <Sheet open={panel === "workoutTools"} title={t("workout.tools")} full c={c} onClose={close}>
+        {panel === "workoutTools" && (
+          <MobileWorkoutTools
+            docs={docs}
+            today={today}
+            units={units}
+            language={language}
+            t={t}
+            c={c}
+            ui={{ Tap, Button, Chip, Prominent, Line, font }}
+            onDone={close}
           />
         )}
       </Sheet>

@@ -242,6 +242,7 @@ import {
   TemplateForm,
   WorkoutDetail,
   WorkoutProgress,
+  WorkoutTools,
   WorkoutView,
 } from "./workout.tsx";
 import "./index.css";
@@ -346,6 +347,7 @@ type Panel =
   | "exerciseLibrary"
   | "exercisePicker"
   | "workoutProgress"
+  | "workoutTools"
   | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
   | {
       exerciseProgress: string;
@@ -847,6 +849,7 @@ function App() {
               t={t}
               onOpenLibrary={() => setPanel("exerciseLibrary")}
               onOpenProgress={() => setPanel("workoutProgress")}
+              onOpenTools={() => setPanel("workoutTools")}
               onPickExercise={() => setPanel("exercisePicker")}
               onOpenWorkout={(id) => setPanel({ workout: id })}
               onLogActivity={() => setPanel({ activity: undefined })}
@@ -1364,6 +1367,18 @@ function App() {
               language={language}
               t={t}
               onOpenExercise={(id) => setPanel({ exerciseProgress: id, back: "workoutProgress" })}
+            />
+          </Sheet>
+        )}
+        {panel === "workoutTools" && (
+          <Sheet title={t("workout.tools")} onClose={close}>
+            <WorkoutTools
+              docs={docs}
+              today={today}
+              units={units}
+              language={language}
+              t={t}
+              onDone={close}
             />
           </Sheet>
         )}
