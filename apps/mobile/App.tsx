@@ -12,7 +12,16 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { errorKey } from "@trackio/core/account";
+import { AccountError, errorKey, type Chat } from "@trackio/core/account";
+import {
+  activeAi,
+  askOpenAi,
+  hostOf,
+  normalizeCustomAi,
+  type AiConfig,
+  type AiTarget,
+  type ServerAiInfo,
+} from "@trackio/core/ai";
 import {
   actionText,
   actionVerb,
@@ -292,7 +301,7 @@ import {
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
 import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
-import { account as configured, server, store, undo, workoutDraft } from "./store";
+import { account as configured, aiConfig, server, store, undo, workoutDraft } from "./store";
 import {
   MobileActivityForm,
   MobileExerciseForm,
@@ -312,8 +321,15 @@ const language = pickLanguage(
   chosen === "auto" ? getLocales().map((locale) => locale.languageTag) : [chosen],
 );
 const t = translator(language);
-const coaching = configured && createCoach(store, configured.ask, language);
-const aiReady = configured?.aiAvailable() ?? Promise.resolve(false);
+const askAi = (messages: Chat) => {
+  const cfg = aiConfig.get();
+  if (cfg.target === "custom" && cfg.custom) return askOpenAi(cfg.custom, messages);
+  if (configured) return configured.ask(messages);
+  return Promise.reject(new AccountError(404));
+};
+const coaching = createCoach(store, askAi, language);
+const aiReady: Promise<ServerAiInfo> =
+  configured?.aiInfo() ?? Promise.resolve<ServerAiInfo>({ available: false });
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
@@ -488,7 +504,9 @@ function Day() {
   const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
-  const [ai, setAi] = useState(false);
+  const [serverAi, setServerAi] = useState<ServerAiInfo>({ available: false });
+  const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
+  const currentAi = activeAi(aiSettings, serverAi);
   const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
   const view = !panel
     ? nav.tab
@@ -505,7 +523,7 @@ function Day() {
   useEffect(() => {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
-  useEffect(() => void aiReady.then(setAi), []);
+  useEffect(() => void aiReady.then(setServerAi), []);
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
@@ -957,12 +975,16 @@ function Day() {
         )}
         {shown === "coach" && (
           <View style={{ flex: 1 }}>
-            {coaching && ai ? (
+            {currentAi.ready ? (
               <Coach
                 coach={coaching}
                 docs={docs}
                 settings={settings}
                 signedIn={signedIn}
+                active={currentAi}
+                serverInfo={serverAi}
+                config={aiSettings}
+                onConfig={aiConfig.set}
                 top={inset.top + 24}
                 bottom={Platform.OS === "ios" || !typing ? inset.bottom : 0}
                 c={c}
@@ -971,7 +993,14 @@ function Day() {
             ) : (
               <View style={[page, { flex: 1 }]}>
                 <Text style={title}>{t("tab.coach")}</Text>
-                <Text style={[font("body"), dim]}>{t("coach.down")}</Text>
+                <Text style={[font("body"), dim]}>{t("ai.statusNone")}</Text>
+                <View style={{ flexDirection: "row" }}>
+                  <Button
+                    label={t("coach.configureModel")}
+                    c={c}
+                    onPress={() => setNav({ ...nav, tab: "settings" })}
+                  />
+                </View>
               </View>
             )}
           </View>
@@ -993,7 +1022,10 @@ function Day() {
                 <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
               </Row>
             </View>
-            <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
+            <AiSettings config={aiSettings} serverInfo={serverAi} c={c} onChange={aiConfig.set} />
+            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+              {t("language.title")}
+            </Text>
             <Segmented
               options={["auto" as const, ...languages]}
               value={chosen}
@@ -5347,20 +5379,168 @@ const binary = (text: string) => text.includes("\uFFFD") || text.includes("\0");
 const joined = (text: string, heard: string) =>
   [text.trim(), heard.trim()].filter(Boolean).join(" ");
 
+const aiTargets: AiTarget[] = ["server", "custom"];
+
+function AiSettings({
+  config,
+  serverInfo,
+  c,
+  onChange,
+}: {
+  config: AiConfig;
+  serverInfo: ServerAiInfo;
+  c: Palette;
+  onChange: (next: AiConfig) => void;
+}) {
+  const [url, setUrl] = useState(config.custom?.url ?? "");
+  const [model, setModel] = useState(config.custom?.model ?? "");
+  const [key, setKey] = useState(config.custom?.key ?? "");
+  const active = activeAi(config, serverInfo);
+  const candidate = normalizeCustomAi({ url, model, key });
+  const dirty =
+    url.trim() !== (config.custom?.url ?? "") ||
+    model.trim() !== (config.custom?.model ?? "") ||
+    key.trim() !== (config.custom?.key ?? "");
+  const statusLine =
+    active.kind === "custom"
+      ? t("ai.statusCustom", { model: active.model, host: active.host })
+      : active.kind === "server"
+        ? active.model && active.host
+          ? t("ai.statusServer", { model: active.model, host: active.host })
+          : active.host
+            ? t("ai.statusServerSimple", { host: active.host })
+            : t("ai.statusServerUnknown")
+        : t("ai.statusNone");
+  const dataLine =
+    active.kind === "custom"
+      ? t("ai.dataCustom", { host: active.host })
+      : active.kind === "server"
+        ? active.host
+          ? t("ai.dataServer", { host: active.host })
+          : t("ai.dataServerUnknown")
+        : undefined;
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("ai.title")}</Text>
+      <View
+        style={{
+          padding: 16,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: c.line,
+          gap: 4,
+        }}
+      >
+        <Text style={[font("body"), { color: c.ink, fontWeight: "500" }]}>{statusLine}</Text>
+        {dataLine && <Text style={[font("caption"), { color: c.dim }]}>{dataLine}</Text>}
+      </View>
+      <Segmented
+        options={aiTargets}
+        value={config.target}
+        label={(target) => t(`ai.${target}`)}
+        onPick={(target) => onChange({ ...config, target })}
+        c={c}
+      />
+      {config.target === "server" && !serverInfo.available && (
+        <Text style={[font("caption"), { color: c.dim }]}>{t("ai.serverUnavailable")}</Text>
+      )}
+      {config.target === "custom" && (
+        <View style={{ gap: 12 }}>
+          <View style={{ gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("ai.url")}</Text>
+            <TextInput
+              accessibilityLabel={t("ai.url")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              placeholder={t("ai.urlHint")}
+              placeholderTextColor={c.dim}
+              value={url}
+              onChangeText={setUrl}
+              style={fieldStyle(c)}
+            />
+          </View>
+          <View style={{ gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("ai.model")}</Text>
+            <TextInput
+              accessibilityLabel={t("ai.model")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder={t("ai.modelHint")}
+              placeholderTextColor={c.dim}
+              value={model}
+              onChangeText={setModel}
+              style={fieldStyle(c)}
+            />
+          </View>
+          <View style={{ gap: 4 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("ai.key")}</Text>
+            <TextInput
+              accessibilityLabel={t("ai.key")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              placeholder={t("ai.keyHint")}
+              placeholderTextColor={c.dim}
+              value={key}
+              onChangeText={setKey}
+              style={fieldStyle(c)}
+            />
+          </View>
+          {(url.trim() || model.trim()) && !candidate ? (
+            <Text style={[font("caption"), { color: colors.danger }]}>{t("ai.invalid")}</Text>
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            <Button
+              label={t("ai.save")}
+              disabled={!candidate || (!dirty && active.kind === "custom")}
+              c={c}
+              onPress={() => {
+                if (candidate) onChange({ target: "custom", custom: candidate });
+              }}
+            />
+            {config.custom && (
+              <Button
+                label={t("ai.clear")}
+                kind="secondary"
+                c={c}
+                onPress={() => {
+                  setUrl("");
+                  setModel("");
+                  setKey("");
+                  onChange({ target: "server" });
+                }}
+              />
+            )}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Coach({
   coach,
   docs,
   settings,
   signedIn,
+  active,
+  serverInfo,
+  config,
+  onConfig,
   top,
   bottom,
   c,
   onProfile,
 }: {
-  coach: NonNullable<typeof coaching>;
+  coach: typeof coaching;
   docs: Doc<Data>[];
   settings: Settings;
   signedIn: boolean;
+  active: Extract<ReturnType<typeof activeAi>, { ready: true }>;
+  serverInfo: ServerAiInfo;
+  config: AiConfig;
+  onConfig: (next: AiConfig) => void;
   top: number;
   bottom: number;
   c: Palette;
@@ -5434,7 +5614,7 @@ function Coach({
       <Text style={[font("number"), { color: c.ink, fontWeight: "700", letterSpacing: -0.9 }]}>
         {t("tab.coach")}
       </Text>
-      {signedIn && (
+      {(signedIn || active.kind === "custom") && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Tap
             accessibilityLabel={`${t("coach.session")}: ${named}`}
@@ -5464,7 +5644,7 @@ function Coach({
       )}
     </View>
   );
-  if (!signedIn)
+  if (active.kind === "server" && !signedIn)
     return (
       <View style={{ gap: 24, paddingTop: top, paddingHorizontal: 16 }}>
         {heading}
@@ -5686,18 +5866,22 @@ function Coach({
                   <Icon c={c.ink} d={coachIcons.plus} />
                 </Tap>
                 <Tap
-                  accessibilityLabel={`${t("coach.model")}: ${t("coach.modelTrackio")}`}
+                  accessibilityLabel={`${t("coach.model")}: ${active.model ?? t("coach.modelTrackio")}`}
                   onPress={() => setSheet("model")}
                   style={{
                     height: 36,
+                    maxWidth: 180,
                     justifyContent: "center",
                     borderRadius: 18,
                     paddingHorizontal: 12,
                     backgroundColor: c.surface,
                   }}
                 >
-                  <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
-                    {t("coach.modelTrackio")}
+                  <Text
+                    numberOfLines={1}
+                    style={[font("caption"), { color: c.ink, fontWeight: "600" }]}
+                  >
+                    {active.model ?? t("coach.modelTrackio")}
                   </Text>
                 </Tap>
                 <View style={{ flex: 1 }} />
@@ -5811,19 +5995,41 @@ function Coach({
         onClose={() => setSheet(undefined)}
       >
         <Card c={c}>
+          {serverInfo.available && (
+            <Option
+              first
+              label={serverInfo.model ?? t("coach.modelTrackio")}
+              hint={serverInfo.host ?? t("coach.modelTrackioHint")}
+              checked={active.kind === "server"}
+              c={c}
+              onPress={() => {
+                onConfig({ ...config, target: "server" });
+                setSheet(undefined);
+              }}
+            />
+          )}
+          {config.custom && (
+            <Option
+              first={!serverInfo.available}
+              label={config.custom.model}
+              hint={hostOf(config.custom.url) ?? config.custom.url}
+              checked={active.kind === "custom"}
+              c={c}
+              onPress={() => {
+                onConfig({ ...config, target: "custom" });
+                setSheet(undefined);
+              }}
+            />
+          )}
           <Option
-            first
-            label={t("coach.modelTrackio")}
-            hint={t("coach.modelTrackioHint")}
-            checked
-            c={c}
-            onPress={() => setSheet(undefined)}
-          />
-          <Option
-            label={t("coach.modelOwn")}
+            first={!serverInfo.available && !config.custom}
+            label={t("coach.configureModel")}
             hint={t("coach.modelOwnHint")}
-            badge={t("coach.soon")}
             c={c}
+            onPress={() => {
+              setSheet(undefined);
+              onProfile();
+            }}
           />
         </Card>
       </Sheet>

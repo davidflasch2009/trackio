@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
-import { isChat, type Model } from "./ai.ts";
+import { isChat, type AiInfo, type Model } from "./ai.ts";
 
 const isRequest = (body: unknown): body is SyncRequest<unknown> =>
   typeof body === "object" &&
@@ -49,7 +49,7 @@ const aiPerDay = 50;
 const aiAtOnce = 3;
 const quotaBytes = 100_000_000;
 
-export async function createApp(db: Kysely<unknown>, model?: Model) {
+export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiInfo) {
   const options = {
     database: { db, type: "postgres" },
     emailAndPassword: { enabled: true },
@@ -85,7 +85,10 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
   const busy = new Set<string>();
 
   return new Hono()
-    .use("/api/*", cors({ origin: "*", exposeHeaders: ["set-auth-token"] }))
+    .use(
+      "/api/*",
+      cors({ origin: "*", exposeHeaders: ["set-auth-token", "x-ai-model", "x-ai-host"] }),
+    )
     .use("/api/*", bodyLimit({ maxSize: batch * maxDocLength + 100_000 }))
     .on(["GET", "POST"], "/api/auth/*", async (c) => {
       const res = await auth.handler(
@@ -114,7 +117,12 @@ export async function createApp(db: Kysely<unknown>, model?: Model) {
       `.execute(db);
       return c.json(rows.rows.map((row) => row.food));
     })
-    .get("/api/ai", (c) => c.body(null, model ? 204 : 404))
+    .get("/api/ai", (c) => {
+      if (!model) return c.body(null, 404);
+      if (aiInfo?.model) c.header("x-ai-model", aiInfo.model);
+      if (aiInfo?.host) c.header("x-ai-host", aiInfo.host);
+      return c.body(null, 204);
+    })
     .post("/api/ai", async (c) => {
       if (!model) return c.body(null, 404);
       const session = await sessionOf(c.req.raw);

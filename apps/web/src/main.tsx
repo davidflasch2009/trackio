@@ -145,7 +145,16 @@ import {
   type BlsRow,
   type OffHit,
 } from "@trackio/core/food";
-import { errorKey } from "@trackio/core/account";
+import { AccountError, errorKey, type Chat } from "@trackio/core/account";
+import {
+  activeAi,
+  askOpenAi,
+  hostOf,
+  normalizeCustomAi,
+  type AiConfig,
+  type AiTarget,
+  type ServerAiInfo,
+} from "@trackio/core/ai";
 import {
   actionText,
   actionVerb,
@@ -237,7 +246,7 @@ import {
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
 import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
-import { account as configured, server, store, undo, workoutDraft } from "./store.ts";
+import { account as configured, aiConfig, server, store, undo, workoutDraft } from "./store.ts";
 import {
   ActivityForm,
   ExerciseForm,
@@ -256,8 +265,15 @@ const chosen: Language | "auto" =
   languages.find((l) => l === localStorage.getItem("language")) ?? "auto";
 const language = pickLanguage(chosen === "auto" ? navigator.languages : [chosen]);
 const t = translator(language);
-const coaching = configured && createCoach(store, configured.ask, language);
-const aiReady = configured?.aiAvailable() ?? Promise.resolve(false);
+const askAi = (messages: Chat) => {
+  const cfg = aiConfig.get();
+  if (cfg.target === "custom" && cfg.custom) return askOpenAi(cfg.custom, messages);
+  if (configured) return configured.ask(messages);
+  return Promise.reject(new AccountError(404));
+};
+const coaching = createCoach(store, askAi, language);
+const aiReady: Promise<ServerAiInfo> =
+  configured?.aiInfo() ?? Promise.resolve<ServerAiInfo>({ available: false });
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
@@ -401,7 +417,9 @@ function App() {
   const [mini, setMini] = useState(railStartsMini);
   const dated = tab === "diet" || tab === "health";
   const [onboarding, setOnboarding] = useState(false);
-  const [ai, setAi] = useState(false);
+  const [serverAi, setServerAi] = useState<ServerAiInfo>({ available: false });
+  const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
+  const currentAi = activeAi(aiSettings, serverAi);
   const touch = useRef({ x: 0, y: 0 });
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
@@ -459,7 +477,7 @@ function App() {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
 
-  useEffect(() => void aiReady.then(setAi), []);
+  useEffect(() => void aiReady.then(setServerAi), []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -853,16 +871,26 @@ function App() {
           >
             <div className="flex w-full flex-1 flex-col">
               <h1 className="mb-6 text-day font-bold tracking-[-0.03em]">{t("tab.coach")}</h1>
-              {ai && coaching ? (
+              {currentAi.ready ? (
                 <Coach
                   coach={coaching}
                   docs={docs}
                   settings={settings}
                   signedIn={signedIn}
+                  active={currentAi}
+                  serverInfo={serverAi}
+                  config={aiSettings}
+                  onConfig={aiConfig.set}
                   onProfile={() => setPanel("profile")}
+                  onSettings={() => setTab("settings")}
                 />
               ) : (
-                <p className="text-dim">{t("coach.down")}</p>
+                <div>
+                  <p className="text-dim">{t("ai.statusNone")}</p>
+                  <button className={`${primary} mt-6`} onClick={() => setTab("settings")}>
+                    {t("coach.configureModel")}
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -944,7 +972,8 @@ function App() {
               </span>
             </button>
             <div className="max-w-2xl">
-              <h3 className="mb-3 text-dim">{t("language.title")}</h3>
+              <AiSettings config={aiSettings} serverInfo={serverAi} onChange={aiConfig.set} />
+              <h3 className="mt-8 mb-3 text-dim">{t("language.title")}</h3>
               <Segmented
                 options={["auto" as const, ...languages]}
                 value={chosen}
@@ -4203,18 +4232,152 @@ const binary = (text: string) => text.includes("�") || text.includes("\0");
 const joined = (before: string, said: string) =>
   [before.trim(), said.trim()].filter(Boolean).join(" ");
 
+const aiTargets: AiTarget[] = ["server", "custom"];
+
+function AiSettings({
+  config,
+  serverInfo,
+  onChange,
+}: {
+  config: AiConfig;
+  serverInfo: ServerAiInfo;
+  onChange: (next: AiConfig) => void;
+}) {
+  const [url, setUrl] = useState(config.custom?.url ?? "");
+  const [model, setModel] = useState(config.custom?.model ?? "");
+  const [key, setKey] = useState(config.custom?.key ?? "");
+  const active = activeAi(config, serverInfo);
+  const candidate = normalizeCustomAi({ url, model, key });
+  const dirty =
+    url.trim() !== (config.custom?.url ?? "") ||
+    model.trim() !== (config.custom?.model ?? "") ||
+    key.trim() !== (config.custom?.key ?? "");
+  const statusLine =
+    active.kind === "custom"
+      ? t("ai.statusCustom", { model: active.model, host: active.host })
+      : active.kind === "server"
+        ? active.model && active.host
+          ? t("ai.statusServer", { model: active.model, host: active.host })
+          : active.host
+            ? t("ai.statusServerSimple", { host: active.host })
+            : t("ai.statusServerUnknown")
+        : t("ai.statusNone");
+  const dataLine =
+    active.kind === "custom"
+      ? t("ai.dataCustom", { host: active.host })
+      : active.kind === "server"
+        ? active.host
+          ? t("ai.dataServer", { host: active.host })
+          : t("ai.dataServerUnknown")
+        : undefined;
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="text-dim">{t("ai.title")}</h3>
+      <div className="rounded-2xl border border-line p-4">
+        <p className="font-medium">{statusLine}</p>
+        {dataLine && <p className="mt-1 text-caption text-dim">{dataLine}</p>}
+      </div>
+      <Segmented
+        options={aiTargets}
+        value={config.target}
+        label={(target) => t(`ai.${target}`)}
+        onPick={(target) => onChange({ ...config, target })}
+      />
+      {config.target === "server" && !serverInfo.available && (
+        <p className="text-caption text-dim">{t("ai.serverUnavailable")}</p>
+      )}
+      {config.target === "custom" && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (candidate) onChange({ target: "custom", custom: candidate });
+          }}
+        >
+          <label className="flex flex-col gap-1 text-caption text-dim">
+            {t("ai.url")}
+            <input
+              type="url"
+              className={`${field} text-body text-ink`}
+              placeholder={t("ai.urlHint")}
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-caption text-dim">
+            {t("ai.model")}
+            <input
+              className={`${field} text-body text-ink`}
+              placeholder={t("ai.modelHint")}
+              value={model}
+              onChange={(event) => setModel(event.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-caption text-dim">
+            {t("ai.key")}
+            <input
+              type="password"
+              autoComplete="off"
+              className={`${field} text-body text-ink`}
+              placeholder={t("ai.keyHint")}
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+            />
+          </label>
+          {(url.trim() || model.trim()) && !candidate && (
+            <p className="text-caption text-danger">{t("ai.invalid")}</p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              className={primary}
+              disabled={!candidate || (!dirty && active.kind === "custom")}
+            >
+              {t("ai.save")}
+            </button>
+            {config.custom && (
+              <button
+                type="button"
+                className={secondary}
+                onClick={() => {
+                  setUrl("");
+                  setModel("");
+                  setKey("");
+                  onChange({ target: "server" });
+                }}
+              >
+                {t("ai.clear")}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 function Coach({
   coach,
   docs,
   settings,
   signedIn,
+  active,
+  serverInfo,
+  config,
+  onConfig,
   onProfile,
+  onSettings,
 }: {
-  coach: NonNullable<typeof coaching>;
+  coach: typeof coaching;
   docs: Doc<Data>[];
   settings: Settings;
   signedIn: boolean;
+  active: Extract<ReturnType<typeof activeAi>, { ready: true }>;
+  serverInfo: ServerAiInfo;
+  config: AiConfig;
+  onConfig: (next: AiConfig) => void;
   onProfile: () => void;
+  onSettings: () => void;
 }) {
   const state = useSyncExternalStore(coach.subscribe, coach.state);
   const sessions = sessionsOf(docs);
@@ -4271,13 +4434,18 @@ function Coach({
     setListening(recognition);
   };
 
-  if (!signedIn)
+  if (active.kind === "server" && !signedIn)
     return (
       <>
         <p className="text-dim">{t("coach.signIn")}</p>
-        <button className={`${primary} mt-6`} onClick={onProfile}>
-          {t("profile.title")}
-        </button>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button className={primary} onClick={onProfile}>
+            {t("profile.title")}
+          </button>
+          <button className={secondary} onClick={onSettings}>
+            {t("coach.configureModel")}
+          </button>
+        </div>
       </>
     );
   const list = (
@@ -4481,39 +4649,77 @@ function Coach({
             <div className="relative">
               <button
                 type="button"
-                className="flex h-9 items-center gap-1 rounded-full px-2 text-caption font-semibold"
-                aria-label={`${t("coach.model")}: ${t("coach.modelTrackio")}`}
+                className="flex h-9 max-w-44 items-center gap-1 rounded-full px-2 text-caption font-semibold"
+                aria-label={`${t("coach.model")}: ${active.model ?? t("coach.modelTrackio")}`}
                 aria-expanded={open === "model"}
                 onClick={() => setOpen(open === "model" ? undefined : "model")}
               >
-                {t("coach.modelTrackio")}
+                <span className="truncate">{active.model ?? t("coach.modelTrackio")}</span>
                 <Icon d="M6 9l6 6 6-6" size={14} />
               </button>
               {open === "model" && (
                 <div className="absolute bottom-11 left-0 z-10 w-[min(20rem,calc(100vw-7rem))] rounded-2xl border border-line bg-bg p-2 shadow-lg">
                   <p className="px-3 py-2 text-caption text-dim">{t("coach.model")}</p>
+                  {serverInfo.available && (
+                    <button
+                      type="button"
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${active.kind === "server" ? "bg-surface" : ""}`}
+                      onClick={() => {
+                        onConfig({ ...config, target: "server" });
+                        setOpen(undefined);
+                      }}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">
+                          {serverInfo.model ?? t("coach.modelTrackio")}
+                        </span>
+                        <span className="block truncate text-caption text-dim">
+                          {serverInfo.host ?? t("coach.modelTrackioHint")}
+                        </span>
+                      </span>
+                      {active.kind === "server" && (
+                        <span className="text-accent">
+                          <Icon d="M5 12l5 5L20 7" />
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  {config.custom ? (
+                    <button
+                      type="button"
+                      className={`mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${active.kind === "custom" ? "bg-surface" : ""}`}
+                      onClick={() => {
+                        onConfig({ ...config, target: "custom" });
+                        setOpen(undefined);
+                      }}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{config.custom.model}</span>
+                        <span className="block truncate text-caption text-dim">
+                          {hostOf(config.custom.url) ?? config.custom.url}
+                        </span>
+                      </span>
+                      {active.kind === "custom" && (
+                        <span className="text-accent">
+                          <Icon d="M5 12l5 5L20 7" />
+                        </span>
+                      )}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 rounded-xl bg-surface px-3 py-2.5 text-left"
-                    onClick={() => setOpen(undefined)}
+                    className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-dim"
+                    onClick={() => {
+                      setOpen(undefined);
+                      onSettings();
+                    }}
                   >
                     <span className="flex-1">
-                      <span className="block font-semibold">{t("coach.modelTrackio")}</span>
-                      <span className="block text-caption text-dim">
-                        {t("coach.modelTrackioHint")}
-                      </span>
-                    </span>
-                    <span className="text-accent">
-                      <Icon d="M5 12l5 5L20 7" />
-                    </span>
-                  </button>
-                  <p className="flex items-center gap-3 px-3 py-2.5 text-dim">
-                    <span className="flex-1">
-                      <span className="block">{t("coach.modelOwn")}</span>
+                      <span className="block text-ink">{t("coach.configureModel")}</span>
                       <span className="block text-caption">{t("coach.modelOwnHint")}</span>
                     </span>
-                    <span className="text-caption">{t("coach.soon")}</span>
-                  </p>
+                    <Icon d="M9 6l6 6-6 6" size={16} />
+                  </button>
                 </div>
               )}
             </div>
