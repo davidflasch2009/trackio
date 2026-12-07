@@ -406,8 +406,14 @@ const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Preset
 function useTyping() {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
-    const shown = Keyboard.addListener("keyboardWillShow", () => setTyping(true));
-    const hidden = Keyboard.addListener("keyboardWillHide", () => setTyping(false));
+    const shown = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => setTyping(true),
+    );
+    const hidden = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setTyping(false),
+    );
     return () => {
       shown.remove();
       hidden.remove();
@@ -418,7 +424,7 @@ function useTyping() {
 
 export default function App() {
   return (
-    <KeyboardProvider enabled={Platform.OS === "ios"}>
+    <KeyboardProvider>
       <SafeAreaProvider>
         <Day />
       </SafeAreaProvider>
@@ -1785,7 +1791,7 @@ function Segmented<T>({
           accessibilityState={{ selected: value === option }}
           onPress={() => onPick(option)}
           style={{
-            width: `${100 / cols}%`,
+            ...(cols < options.length ? { width: `${100 / cols}%` } : { flex: 1 }),
             minHeight: 44,
             justifyContent: "center",
             alignItems: cols === 1 ? "flex-start" : "center",
@@ -1796,6 +1802,7 @@ function Segmented<T>({
           }}
         >
           <Text
+            key={String(value === option)}
             style={[
               font("body"),
               value === option ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
@@ -3287,170 +3294,172 @@ function Onboarding({
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <Modal visible={open} animationType="fade" onRequestClose={finish} {...edgeToEdge}>
-      <ScrollView
-        style={{ flex: 1, backgroundColor: c.bg }}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          padding: 16,
-          paddingTop: insets.top + 24,
-          paddingBottom: insets.bottom + 96,
-          gap: 12,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            minHeight: font("body").lineHeight,
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView
+          style={{ flex: 1, backgroundColor: c.bg }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            padding: 16,
+            paddingTop: insets.top + 24,
+            paddingBottom: insets.bottom + 96,
+            gap: 12,
           }}
         >
-          <Text style={[font("caption"), { color: c.dim }]}>
-            {t("onboarding.step", { step: step + 1, steps: steps.length })}
-          </Text>
-          {!last && (
-            <Tap onPress={finish}>
-              <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.skip")}</Text>
-            </Tap>
-          )}
-        </View>
-        {step === 0 && (
-          <>
-            <Text style={[font("day"), { color: c.ink, fontWeight: "700", marginTop: 16 }]}>
-              {t("onboarding.welcome")}
-            </Text>
-            <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.intro")}</Text>
-          </>
-        )}
-        <Text style={[font("heading"), { color: c.ink, fontWeight: "600", marginTop: 20 }]}>
-          {t(`onboarding.${name}`)}
-        </Text>
-        {name === "body" && (
-          <View key={units.weight} style={{ gap: 12 }}>
-            <Segmented
-              options={[metric, imperial]}
-              value={systemOf(units)}
-              label={(system) => `${system.weight} · ${system.height}`}
-              onPick={onUnits}
-              c={c}
-            />
-            <View style={grid}>
-              <NumberField
-                label={t("body.height", { unit: units.height })}
-                units={units}
-                dimension="height"
-                value={profile.height}
-                onChange={(height) => put({ height })}
-                c={c}
-              />
-              <NumberField
-                label={t("body.born")}
-                units={units}
-                value={profile.born}
-                onChange={(born) => put({ born })}
-                c={c}
-              />
-            </View>
-            <Segmented
-              options={sexes}
-              value={profile.sex}
-              label={(sex) => t(`sex.${sex}`)}
-              onPick={(sex) => put({ sex })}
-              c={c}
-            />
-            <View style={grid}>
-              <NumberField
-                label={t("onboarding.weight", { unit: units.weight })}
-                units={units}
-                dimension="weight"
-                value={weight?.data.kg}
-                onChange={(kg) =>
-                  kg
-                    ? void store.put({ day, kind: "weight", kg }, weightId(day))
-                    : weight && void store.remove(weight)
-                }
-                c={c}
-              />
-            </View>
-            <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>
-              {t("activity.title")}
-            </Text>
-            <Segmented
-              options={activities}
-              value={profile.activity}
-              label={(activity) => t(`activity.${activity}`)}
-              onPick={(activity) => put({ activity })}
-              c={c}
-            />
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              minHeight: font("body").lineHeight,
+            }}
+          >
             <Text style={[font("caption"), { color: c.dim }]}>
-              {t(`activity.${profile.activity}Hint`)}
+              {t("onboarding.step", { step: step + 1, steps: steps.length })}
             </Text>
+            {!last && (
+              <Tap onPress={finish}>
+                <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.skip")}</Text>
+              </Tap>
+            )}
           </View>
-        )}
-        {name === "aim" && (
-          <>
-            <Segmented
-              options={aims}
-              value={profile.aim}
-              label={(aim) => t(`aim.${aim}`)}
-              onPick={(aim) => put(withAim(profile, aim, dayOf(new Date())))}
-              c={c}
-            />
-            {profile.aim !== "keep" && (
+          {step === 0 && (
+            <>
+              <Text style={[font("day"), { color: c.ink, fontWeight: "700", marginTop: 16 }]}>
+                {t("onboarding.welcome")}
+              </Text>
+              <Text style={[font("body"), { color: c.dim }]}>{t("onboarding.intro")}</Text>
+            </>
+          )}
+          <Text style={[font("heading"), { color: c.ink, fontWeight: "600", marginTop: 20 }]}>
+            {t(`onboarding.${name}`)}
+          </Text>
+          {name === "body" && (
+            <View key={units.weight} style={{ gap: 12 }}>
+              <Segmented
+                options={[metric, imperial]}
+                value={systemOf(units)}
+                label={(system) => `${system.weight} · ${system.height}`}
+                onPick={onUnits}
+                c={c}
+              />
               <View style={grid}>
                 <NumberField
-                  label={t("profile.targetWeight", { unit: units.weight })}
+                  label={t("body.height", { unit: units.height })}
                   units={units}
-                  dimension="weight"
-                  value={profile.targetWeight}
-                  onChange={(targetWeight) => put({ targetWeight })}
+                  dimension="height"
+                  value={profile.height}
+                  onChange={(height) => put({ height })}
+                  c={c}
+                />
+                <NumberField
+                  label={t("body.born")}
+                  units={units}
+                  value={profile.born}
+                  onChange={(born) => put({ born })}
                   c={c}
                 />
               </View>
-            )}
-            <Text style={[font("caption"), { color: c.dim }]}>
-              {profile.aim !== "keep" &&
-                `${t("onboarding.pace", {
-                  weight: `${unitNumber(language, units, "weight", weeklyKg(profile.aim), { signDisplay: "exceptZero" })} ${units.weight}`,
-                })} `}
-              {personal
-                ? t("onboarding.goals", {
-                    energy: unitText(language, units, "energy", goals.kcal),
-                    protein: goals.protein,
-                    carbs: goals.carbs,
-                    fat: goals.fat,
-                  })
-                : t("goals.missing")}
-            </Text>
-          </>
-        )}
-        {(name === "diet" || name === "eating" || name === "health") && (
-          <About profile={profile} part={name} c={c} />
-        )}
-      </ScrollView>
-      <EdgeFade top={insets.top} c={c} />
-      <View
-        style={{
-          position: "absolute",
-          left: 16,
-          right: 16,
-          bottom: insets.bottom + 8,
-          flexDirection: "row",
-          justifyContent: "space-between",
-        }}
-      >
-        {step > 0 ? (
-          <Round label={t("onboarding.back")} c={c} onPress={() => setStep(step - 1)}>
-            <Icon c={c.ink} d="M15 5l-7 7 7 7" />
-          </Round>
-        ) : (
-          <View />
-        )}
-        <Prominent
-          label={t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
-          c={c}
-          onPress={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
-        />
-      </View>
+              <Segmented
+                options={sexes}
+                value={profile.sex}
+                label={(sex) => t(`sex.${sex}`)}
+                onPick={(sex) => put({ sex })}
+                c={c}
+              />
+              <View style={grid}>
+                <NumberField
+                  label={t("onboarding.weight", { unit: units.weight })}
+                  units={units}
+                  dimension="weight"
+                  value={weight?.data.kg}
+                  onChange={(kg) =>
+                    kg
+                      ? void store.put({ day, kind: "weight", kg }, weightId(day))
+                      : weight && void store.remove(weight)
+                  }
+                  c={c}
+                />
+              </View>
+              <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>
+                {t("activity.title")}
+              </Text>
+              <Segmented
+                options={activities}
+                value={profile.activity}
+                label={(activity) => t(`activity.${activity}`)}
+                onPick={(activity) => put({ activity })}
+                c={c}
+              />
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t(`activity.${profile.activity}Hint`)}
+              </Text>
+            </View>
+          )}
+          {name === "aim" && (
+            <>
+              <Segmented
+                options={aims}
+                value={profile.aim}
+                label={(aim) => t(`aim.${aim}`)}
+                onPick={(aim) => put(withAim(profile, aim, dayOf(new Date())))}
+                c={c}
+              />
+              {profile.aim !== "keep" && (
+                <View style={grid}>
+                  <NumberField
+                    label={t("profile.targetWeight", { unit: units.weight })}
+                    units={units}
+                    dimension="weight"
+                    value={profile.targetWeight}
+                    onChange={(targetWeight) => put({ targetWeight })}
+                    c={c}
+                  />
+                </View>
+              )}
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {profile.aim !== "keep" &&
+                  `${t("onboarding.pace", {
+                    weight: `${unitNumber(language, units, "weight", weeklyKg(profile.aim), { signDisplay: "exceptZero" })} ${units.weight}`,
+                  })} `}
+                {personal
+                  ? t("onboarding.goals", {
+                      energy: unitText(language, units, "energy", goals.kcal),
+                      protein: goals.protein,
+                      carbs: goals.carbs,
+                      fat: goals.fat,
+                    })
+                  : t("goals.missing")}
+              </Text>
+            </>
+          )}
+          {(name === "diet" || name === "eating" || name === "health") && (
+            <About profile={profile} part={name} c={c} />
+          )}
+        </ScrollView>
+        <EdgeFade top={insets.top} c={c} />
+        <View
+          style={{
+            position: "absolute",
+            left: 16,
+            right: 16,
+            bottom: insets.bottom + 8,
+            flexDirection: "row",
+            justifyContent: "space-between",
+          }}
+        >
+          {step > 0 ? (
+            <Round label={t("onboarding.back")} c={c} onPress={() => setStep(step - 1)}>
+              <Icon c={c.ink} d="M15 5l-7 7 7 7" />
+            </Round>
+          ) : (
+            <View />
+          )}
+          <Prominent
+            label={t(step === steps.length - 1 ? "onboarding.finish" : "onboarding.next")}
+            c={c}
+            onPress={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
+          />
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -6010,10 +6019,7 @@ function Sheet({
         onRequestClose={onBack ?? onClose}
         {...edgeToEdge}
       >
-        <KeyboardAvoidingView
-          style={{ flex: 1, backgroundColor: c.bg }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
           {fill ? (
             content
           ) : (
