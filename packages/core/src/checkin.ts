@@ -62,8 +62,8 @@ export const followUpsFor = (docs: Doc<Data>[], day: string): FollowUp[] => {
   const from = shiftDay(day, -7);
   const inWeek = (d: string) => d > from && d <= day;
   const prev = doneCheckins(docs)
-    .filter((c) => c.day < day)
-    .at(-1);
+    .reverse()
+    .find((c) => c.day < day);
 
   const picked: FollowUp[] = [];
 
@@ -77,7 +77,7 @@ export const followUpsFor = (docs: Doc<Data>[], day: string): FollowUp[] => {
 
   const ins = weighIns(docs);
   const weekIns = ins.filter((w) => inWeek(w.day));
-  const beforeWeek = ins.filter((w) => w.day <= from && w.day >= shiftDay(from, -2)).at(-1);
+  const beforeWeek = [...ins].reverse().find((w) => w.day <= from && w.day >= shiftDay(from, -2));
   const series = beforeWeek ? [beforeWeek, ...weekIns] : weekIns;
   const weightJump =
     series.some((w, i) => i > 0 && Math.abs(w.kg - series[i - 1]!.kg) >= weightJumpKg) ||

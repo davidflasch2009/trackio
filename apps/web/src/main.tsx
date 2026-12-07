@@ -120,6 +120,8 @@ import {
   checkinOn,
   doneCheckins,
   dueDay,
+  followUpQuestions,
+  followUps,
   pendingCheckin,
   plans,
   scaleHistory,
@@ -1164,7 +1166,7 @@ function App() {
         )}
         {panel === "checkin" && (
           <Sheet title={t("checkin.title")} autosave onClose={close}>
-            <CheckInForm key={due} checkin={checkinOn(docs, due)} onDone={close} />
+            <CheckInForm key={due} docs={docs} checkin={checkinOn(docs, due)} onDone={close} />
           </Sheet>
         )}
         {panel === "checkinHistory" && (
@@ -2385,9 +2387,18 @@ function SupplementForm({
 const weekdays = [1, 2, 3, 4, 5, 6, 0];
 const weekdayOf = (n: number) => short(shiftDay("2026-11-29", n));
 
-function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void }) {
+function CheckInForm({
+  docs,
+  checkin,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  checkin: CheckIn;
+  onDone: () => void;
+}) {
   const put = (patch: Partial<CheckIn>) =>
     void store.put({ ...checkin, ...patch }, checkinId(checkin.day));
+  const extra = followUpQuestions(docs, checkin);
   return (
     <>
       <h3 className="mb-3 text-dim">{t("checkin.week")}</h3>
@@ -2413,6 +2424,22 @@ function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void
           </div>
         ))}
       </div>
+      {extra.length > 0 && (
+        <>
+          <h3 className="mt-8 mb-3 text-dim">{t("checkin.followUp")}</h3>
+          <div className="flex flex-col gap-3">
+            {extra.map((key) => (
+              <TextField
+                key={key}
+                label={t(`followup.${key}`)}
+                value={checkin.followUps?.[key]}
+                parse={(text) => text.trim()}
+                onChange={(text) => put({ followUps: { ...checkin.followUps, [key]: text } })}
+              />
+            ))}
+          </div>
+        </>
+      )}
       <h3 className="mt-8 mb-3 text-dim">{t("checkin.ahead")}</h3>
       <div className="flex flex-col gap-3">
         {plans.map((plan) => (
@@ -2441,6 +2468,7 @@ function CheckInForm({ checkin, onDone }: { checkin: CheckIn; onDone: () => void
 
 function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
   const done = doneCheckins(docs);
+  const followed = done.filter((c) => followUps.some((key) => c.followUps?.[key])).toReversed();
   const planned = done.filter((c) => plans.some((plan) => c.plan[plan])).toReversed();
   return done.length ? (
     <>
@@ -2473,6 +2501,21 @@ function CheckInHistory({ docs }: { docs: Doc<Data>[] }) {
           );
         })}
       </div>
+      {followed.length > 0 && <h3 className="mt-8 mb-2 text-dim">{t("checkin.followUp")}</h3>}
+      {followed.map((c) => (
+        <section key={`f:${c.day}`} className="border-b border-line py-3">
+          <h4 className="mb-1 font-semibold">{longDate(c.day)}</h4>
+          {followUps.map(
+            (key) =>
+              c.followUps?.[key] && (
+                <p key={key} className="select-text">
+                  <span className="text-dim">{t(`followup.${key}`)} </span>
+                  {c.followUps[key]}
+                </p>
+              ),
+          )}
+        </section>
+      ))}
       {planned.length > 0 && <h3 className="mt-8 mb-2 text-dim">{t("checkin.ahead")}</h3>}
       {planned.map((c) => (
         <section key={c.day} className="border-b border-line py-3">

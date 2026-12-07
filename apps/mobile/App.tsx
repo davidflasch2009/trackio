@@ -200,6 +200,8 @@ import {
   checkinOn,
   doneCheckins,
   dueDay,
+  followUpQuestions,
+  followUps,
   pendingCheckin,
   plans,
   scaleHistory,
@@ -1438,7 +1440,7 @@ function Day() {
         c={c}
         onClose={close}
       >
-        <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
+        <CheckInForm key={due} docs={docs} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
       <Sheet
         open={panel === "checkinHistory"}
@@ -3391,9 +3393,20 @@ function SupplementForm({
 const weekdays = [1, 2, 3, 4, 5, 6, 0];
 const weekdayOf = (n: number) => short(shiftDay("2026-11-29", n));
 
-function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onDone: () => void }) {
+function CheckInForm({
+  docs,
+  checkin,
+  c,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  checkin: CheckIn;
+  c: Palette;
+  onDone: () => void;
+}) {
   const put = (patch: Partial<CheckIn>) =>
     void store.put({ ...checkin, ...patch }, checkinId(checkin.day));
+  const extra = followUpQuestions(docs, checkin);
   return (
     <View style={{ gap: 12 }}>
       <Text style={[font("body"), { color: c.dim }]}>{t("checkin.week")}</Text>
@@ -3415,6 +3428,23 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
           />
         </View>
       ))}
+      {extra.length > 0 && (
+        <>
+          <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>
+            {t("checkin.followUp")}
+          </Text>
+          {extra.map((key) => (
+            <TextField
+              key={key}
+              label={t(`followup.${key}`)}
+              value={checkin.followUps?.[key]}
+              parse={(text) => text.trim()}
+              c={c}
+              onChange={(text) => put({ followUps: { ...checkin.followUps, [key]: text } })}
+            />
+          ))}
+        </>
+      )}
       <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("checkin.ahead")}</Text>
       {plans.map((plan) => (
         <TextField
@@ -3443,6 +3473,7 @@ function CheckInForm({ checkin, c, onDone }: { checkin: CheckIn; c: Palette; onD
 
 function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
   const done = doneCheckins(docs);
+  const followed = done.filter((x) => followUps.some((key) => x.followUps?.[key])).reverse();
   const planned = done.filter((x) => plans.some((plan) => x.plan[plan])).reverse();
   const caption = [font("caption"), { color: c.dim }];
   if (!done.length)
@@ -3489,6 +3520,26 @@ function CheckInHistory({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
           </View>
         );
       })}
+      {followed.length > 0 && (
+        <Text style={[font("body"), { color: c.dim }]}>{t("checkin.followUp")}</Text>
+      )}
+      {followed.map((x) => (
+        <View
+          key={`f:${x.day}`}
+          style={{ gap: 4, borderBottomWidth: 1, borderColor: c.line, paddingBottom: 12 }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>{longDate(x.day)}</Text>
+          {followUps.map(
+            (key) =>
+              x.followUps?.[key] && (
+                <Text key={key} selectable style={[font("body"), { color: c.ink }]}>
+                  <Text style={{ color: c.dim }}>{t(`followup.${key}`)} </Text>
+                  {x.followUps[key]}
+                </Text>
+              ),
+          )}
+        </View>
+      ))}
       {planned.length > 0 && (
         <Text style={[font("body"), { color: c.dim }]}>{t("checkin.ahead")}</Text>
       )}
