@@ -1708,6 +1708,7 @@ export function MobileWorkoutProgress({
   const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
   const trained = trainedExercises(docs, language);
   const shortDay = dayFormat(language, { day: "numeric", month: "short" });
+  const weekLabel = dayFormat(language, { day: "numeric", month: "numeric" });
 
   if (trained.length === 0 && weeks.every((w) => w.sessions === 0)) {
     return <Text style={[font("body"), { color: c.dim }]}>{t("workout.progressEmpty")}</Text>;
@@ -1754,7 +1755,7 @@ export function MobileWorkoutProgress({
                   />
                 </View>
                 <Text numberOfLines={1} style={{ fontSize: 10, color: c.dim }}>
-                  {shortDay(w.weekStart)}
+                  {weekLabel(w.weekStart)}
                 </Text>
               </View>
             );

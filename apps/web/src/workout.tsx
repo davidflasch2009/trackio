@@ -1309,14 +1309,14 @@ export function WorkoutDetail({
       </div>
 
       <div className="space-y-2.5">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => {
               launchRepeat(doc, docs, language);
               onClose();
             }}
-            className="min-h-11 rounded-full bg-accent px-4 text-body font-semibold text-white"
+            className="min-h-11 flex-1 rounded-full bg-accent px-4 text-body font-semibold whitespace-nowrap text-white"
           >
             {t("workout.repeat")}
           </button>
@@ -1326,7 +1326,7 @@ export function WorkoutDetail({
               workoutDraft.set(draftFromWorkout(doc));
               onClose();
             }}
-            className="min-h-11 rounded-full bg-surface px-4 text-body font-semibold text-ink"
+            className="min-h-11 flex-1 rounded-full bg-surface px-4 text-body font-semibold whitespace-nowrap text-ink"
           >
             {t("workout.edit")}
           </button>
@@ -1368,6 +1368,7 @@ export function WorkoutProgress({
   const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
   const trained = trainedExercises(docs, language);
   const shortDay = dayFormat(language, { day: "numeric", month: "short" });
+  const weekLabel = dayFormat(language, { day: "numeric", month: "numeric" });
 
   if (trained.length === 0 && weeks.every((w) => w.sessions === 0)) {
     return <p className="text-body text-dim">{t("workout.progressEmpty")}</p>;
@@ -1399,8 +1400,8 @@ export function WorkoutProgress({
                     title={`${shortDay(w.weekStart)}: ${unitText(language, units, "weight", w.volumeKg)}`}
                   />
                 </div>
-                <span className="w-full truncate text-center text-[11px] text-dim">
-                  {shortDay(w.weekStart)}
+                <span className="w-full truncate text-center text-[10px] text-dim">
+                  {weekLabel(w.weekStart)}
                 </span>
               </div>
             );
@@ -1515,7 +1516,7 @@ export function ExerciseProgress({
           {prs.bestWeightKg && (
             <div>
               <p className="text-caption text-dim">{t("workout.pr.weight")}</p>
-              <p className="text-heading font-bold">
+              <p className="text-heading font-bold whitespace-nowrap">
                 {unitText(language, units, "weight", prs.bestWeightKg.value)} ×{" "}
                 {prs.bestWeightKg.reps}
               </p>
