@@ -69,6 +69,12 @@ import {
   parseLabTextOffline,
   type BloodReportDraft,
 } from "@trackio/core/bloodReport";
+import {
+  mealEstimateChat,
+  parseMealEstimate,
+  type MealItem,
+  type MealQuestion,
+} from "@trackio/core/mealEstimate";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
   fetchWeather,
@@ -95,6 +101,7 @@ import {
   AppState,
   Appearance,
   Easing,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -475,6 +482,7 @@ type MealPanel = { meal: string; back?: MealPanel } & (
   | { step: "list" }
   | { step: "add"; query?: string }
   | { step: "new"; name: string }
+  | { step: "describe"; sentence: string }
   | { step: "recipe"; id: string; draft?: Recipe }
   | { step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> }
 );
@@ -709,13 +717,15 @@ function Day() {
       ? nameOf(p.meal)
       : p.step === "add"
         ? nameOf(p.meal)
-        : p.step === "new"
-          ? t("food.new")
-          : p.step === "recipe"
-            ? t("recipe.edit")
-            : p.step === "edit"
-              ? t("food.edit")
-              : p.food.name;
+        : p.step === "describe"
+          ? t("mealLog.button")
+          : p.step === "new"
+            ? t("food.new")
+            : p.step === "recipe"
+              ? t("recipe.edit")
+              : p.step === "edit"
+                ? t("food.edit")
+                : p.food.name;
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
@@ -2024,6 +2034,14 @@ function Day() {
             onNew={(name) =>
               setPanel({ meal: open.meal, step: "new", name, back: { ...open, query: name } })
             }
+            onDescribe={(sentence) =>
+              setPanel({
+                meal: open.meal,
+                step: "describe",
+                sentence,
+                back: { ...open, query: sentence },
+              })
+            }
             onRecipe={(name) =>
               setPanel({
                 meal: open.meal,
@@ -2033,6 +2051,17 @@ function Day() {
                 back: { ...open, query: name },
               })
             }
+          />
+        )}
+        {open?.step === "describe" && (
+          <DescribeMeal
+            sentence={open.sentence}
+            day={day}
+            meal={open.meal}
+            canUseAi={currentAi.ready && (currentAi.kind === "custom" || signedIn)}
+            units={units}
+            c={c}
+            onLogged={() => setPanel({ meal: open.meal, step: "list" })}
           />
         )}
         {open?.step === "new" && (
@@ -5303,6 +5332,218 @@ function Entries({
 
 let blsRows: BlsRow[] | undefined;
 
+function DescribeMeal({
+  sentence: initial,
+  day,
+  meal,
+  canUseAi,
+  units,
+  c,
+  onLogged,
+}: {
+  sentence: string;
+  day: string;
+  meal: string;
+  canUseAi: boolean;
+  units: Units;
+  c: Palette;
+  onLogged: () => void;
+}) {
+  const [sentence, setSentence] = useState(initial);
+  const [photo, setPhoto] = useState<string>();
+  const [shooting, setShooting] = useState(false);
+  const [questions, setQuestions] = useState<MealQuestion[]>([]);
+  const [items, setItems] = useState<(MealItem & { id: string })[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const camera = useRef<CameraView>(null);
+  const run = async (refine: boolean) => {
+    setBusy(true);
+    setFailed(false);
+    const next = await askAi(
+      mealEstimateChat(
+        {
+          sentence,
+          imageDataUrl: photo,
+          ...(refine && {
+            previous: items,
+            answers: questions.map((q) => ({ question: q.question, answer: answers[q.id] ?? "" })),
+          }),
+        },
+        language,
+      ),
+    ).then(parseMealEstimate, () => undefined);
+    setBusy(false);
+    if (!next?.items.length) return setFailed(true);
+    setItems(next.items.map((item) => ({ ...item, id: newId() })));
+    setQuestions(next.questions);
+    setAnswers({});
+  };
+  const editItem = (id: string, patch: Partial<MealItem>) =>
+    setItems((cur) => cur.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  const log = () => {
+    for (const { food, grams, note } of items)
+      void store.put({ kind: "food", day, meal, food, grams, ...(note && { note }) });
+    onLogged();
+  };
+  const shoot = async () => {
+    const picture = await camera.current
+      ?.takePictureAsync({ quality: 0.3, base64: true })
+      .catch(() => undefined);
+    setShooting(false);
+    if (picture?.base64) setPhoto(`data:image/jpeg;base64,${picture.base64}`);
+    else setFailed(true);
+  };
+  const caption = [font("caption"), { color: c.dim }];
+  const cameraDenied = permission?.granted === false && !permission.canAskAgain;
+  return (
+    <View style={{ gap: 16 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("mealLog.hint")}</Text>
+      <View style={{ gap: 4 }}>
+        <Text style={caption}>{t("mealLog.sentence")}</Text>
+        <TextInput
+          accessibilityLabel={t("mealLog.sentence")}
+          placeholder={t("mealLog.placeholder")}
+          placeholderTextColor={c.dim}
+          multiline
+          value={sentence}
+          onChangeText={setSentence}
+          style={[fieldStyle(c), { minHeight: 96, textAlignVertical: "top" }]}
+        />
+      </View>
+      {shooting ? (
+        <View style={{ gap: 12 }}>
+          <CameraView ref={camera} style={{ height: 280, borderRadius: 12, overflow: "hidden" }} />
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <Button label={t("mealLog.photo")} c={c} onPress={() => void shoot()} />
+            <Button label={t("cancel")} kind="secondary" c={c} onPress={() => setShooting(false)} />
+          </View>
+        </View>
+      ) : photo ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Image source={{ uri: photo }} style={{ width: 80, height: 80, borderRadius: 12 }} />
+          <Button
+            label={t("mealLog.removePhoto")}
+            kind="secondary"
+            c={c}
+            onPress={() => setPhoto(undefined)}
+          />
+        </View>
+      ) : (
+        !cameraDenied && (
+          <Button
+            label={t("mealLog.photo")}
+            kind="secondary"
+            c={c}
+            onPress={async () =>
+              setShooting(permission?.granted || (await requestPermission()).granted)
+            }
+          />
+        )
+      )}
+      {cameraDenied && <Text style={caption}>{t("food.cameraDenied")}</Text>}
+      {!canUseAi && <Text style={caption}>{t("mealLog.needsAi")}</Text>}
+      <Button
+        label={busy ? t("mealLog.estimating") : t("mealLog.estimate")}
+        kind={items.length ? "secondary" : "primary"}
+        disabled={!canUseAi || busy || (!sentence.trim() && !photo)}
+        c={c}
+        onPress={() => void run(false)}
+      />
+      {failed && <Text style={caption}>{t("mealLog.failed")}</Text>}
+      {questions.length > 0 && (
+        <View style={{ gap: 12 }}>
+          <Text style={caption}>{t("mealLog.questions")}</Text>
+          {questions.map((q) => (
+            <View key={q.id} style={{ gap: 8 }}>
+              <Text style={[font("body"), { color: c.ink }]}>{q.question}</Text>
+              {q.options.length > 0 && (
+                <Segmented
+                  options={q.options}
+                  value={answers[q.id]}
+                  cols={2}
+                  name={q.question}
+                  label={(option) => option}
+                  c={c}
+                  onPick={(option) => setAnswers((cur) => ({ ...cur, [q.id]: option }))}
+                />
+              )}
+              <TextInput
+                accessibilityLabel={`${q.question} ${t("mealLog.ownAnswer")}`}
+                placeholder={t("mealLog.ownAnswer")}
+                placeholderTextColor={c.dim}
+                value={q.options.includes(answers[q.id] ?? "") ? "" : (answers[q.id] ?? "")}
+                onChangeText={(answer) => setAnswers((cur) => ({ ...cur, [q.id]: answer }))}
+                style={fieldStyle(c)}
+              />
+            </View>
+          ))}
+          <Button
+            label={busy ? t("mealLog.estimating") : t("mealLog.refine")}
+            kind="secondary"
+            disabled={busy || !questions.some((q) => answers[q.id]?.trim())}
+            c={c}
+            onPress={() => void run(true)}
+          />
+        </View>
+      )}
+      {items.length > 0 && (
+        <View>
+          <Text style={caption}>{t("mealLog.items")}</Text>
+          {items.map((item) => (
+            <View
+              key={item.id}
+              style={{ gap: 4, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TextInput
+                  accessibilityLabel={t("food.name")}
+                  value={item.food.name}
+                  onChangeText={(name) => editItem(item.id, { food: { ...item.food, name } })}
+                  style={[font("body"), { flex: 1, color: c.ink, paddingVertical: 4 }]}
+                />
+                <Tap
+                  accessibilityLabel={t("mealLog.remove", { name: item.food.name })}
+                  onPress={() => setItems((cur) => cur.filter((it) => it !== item))}
+                  style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icon c={c.dim} d="M6 6l12 12M18 6 6 18" size={18} />
+                </Tap>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={[caption, { flex: 1 }]}>
+                  {unitText(language, units, "energy", nutrientsOf(item.food, item.grams).kcal)}
+                  {item.note && ` · ${item.note}`}
+                </Text>
+                <TextInput
+                  accessibilityLabel={t("food.amount", { unit: "g" })}
+                  keyboardType="number-pad"
+                  value={item.grams ? String(item.grams) : ""}
+                  onChangeText={(grams) =>
+                    editItem(item.id, { grams: Math.max(0, Number(grams) || 0) })
+                  }
+                  style={[fieldStyle(c), { width: 80, textAlign: "right" }]}
+                />
+                <Text style={[font("body"), { color: c.dim, width: 40 }]}>g</Text>
+              </View>
+            </View>
+          ))}
+          <View style={{ marginTop: 16 }}>
+            <Button
+              label={t("mealLog.log", { count: items.length })}
+              disabled={items.some((it) => !it.grams || !it.food.name.trim())}
+              c={c}
+              onPress={log}
+            />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
 function AddFood({
   docs,
   units,
@@ -5313,6 +5554,7 @@ function AddFood({
   c,
   onPick,
   onNew,
+  onDescribe,
   onRecipe,
   onDone,
 }: {
@@ -5324,6 +5566,7 @@ function AddFood({
   query: string;
   c: Palette;
   onPick: (food: Food, query: string) => void;
+  onDescribe: (sentence: string) => void;
   onNew: (name: string) => void;
   onRecipe: (name: string) => void;
   onDone: () => void;
@@ -5557,6 +5800,7 @@ function AddFood({
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button label={`+ ${t("food.new")}`} c={c} kind="secondary" onPress={() => onNew(q)} />
         <Button label={`+ ${t("recipe.new")}`} kind="secondary" c={c} onPress={() => onRecipe(q)} />
+        <Button label={t("mealLog.button")} kind="secondary" c={c} onPress={() => onDescribe(q)} />
       </View>
       <Text style={note}>{t("food.sources")}</Text>
     </Page>
