@@ -508,6 +508,7 @@ test("editing preserves original workout timing and repeating prefills a fresh l
     endedAt,
     durationSec: 2520,
     notes: "Felt strong",
+    check: { effort: 7, joints: "none" },
     entries: [
       {
         exerciseId: "ex_bankdruecken",
@@ -535,6 +536,7 @@ test("editing preserves original workout timing and repeating prefills a fresh l
   expect(updated.startedAt).toBe(startedAt);
   expect(updated.endedAt).toBe(endedAt);
   expect(updated.durationSec).toBe(2520);
+  expect(updated.check).toEqual({ effort: 7, joints: "none" });
   expect(updated.entries?.[0]?.sets[1]).toMatchObject({ weightKg: 82.5, reps: 9, done: true });
 
   // Repeat starts a fresh live draft with latest sets unchecked

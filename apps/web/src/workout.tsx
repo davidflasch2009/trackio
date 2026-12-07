@@ -76,7 +76,10 @@ import {
   type WorkoutPlan,
   type WorkoutPR,
   type WorkoutTemplate,
+  jointSpots,
+  type WorkoutCheck,
 } from "@trackio/core/workouts";
+import { ratings } from "@trackio/core/health";
 import {
   barbellPlates,
   defaultBarKg,
@@ -93,6 +96,7 @@ import {
   workoutScore,
 } from "@trackio/core/workoutExtras";
 import { store, undo, workoutDraft } from "./store.ts";
+import { Segmented } from "./main.tsx";
 
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
 
@@ -167,6 +171,8 @@ export function WorkoutView({
     prs: WorkoutPR[];
   } | null>(null);
   const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
+  const [checkId, setCheckId] = useState<string>();
+  const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
 
   const onImportTrainio = async (file: File) => {
@@ -215,6 +221,7 @@ export function WorkoutView({
         const prs = detectWorkoutPRs(docs, saved);
         void store.put(saved, id);
         if (prs.length > 0) setPrBanner({ workoutId: id, name: saved.name, prs });
+        setCheckId(id);
       }
       workoutDraft.set(null);
     };
@@ -391,6 +398,20 @@ export function WorkoutView({
             className="min-h-9 min-w-9 shrink-0 rounded-full text-caption text-dim"
           >
             ×
+          </button>
+        </section>
+      )}
+
+      {checkDoc && (
+        <section className="space-y-4 rounded-2xl p-4 ring-1 ring-line">
+          <h2 className="text-heading font-semibold">{t("workout.check")}</h2>
+          <WorkoutCheckForm doc={checkDoc} t={t} />
+          <button
+            type="button"
+            onClick={() => setCheckId(undefined)}
+            className="min-h-11 rounded-full bg-ink px-6 font-semibold text-bg"
+          >
+            {t(checkDoc.data.check ? "checkin.done" : "checkin.skip")}
           </button>
         </section>
       )}
@@ -1352,6 +1373,46 @@ export function ExerciseForm({
   );
 }
 
+function WorkoutCheckForm({ doc, t }: { doc: Doc<Workout>; t: Say }) {
+  const check = doc.data.check ?? {};
+  const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) => {
+    const { [key]: old, ...rest } = check;
+    const next: WorkoutCheck = old === value ? rest : { ...rest, [key]: value };
+    const { check: _, ...data } = doc.data;
+    void store.put(Object.keys(next).length > 0 ? { ...data, check: next } : data, doc.id);
+  };
+  const scale = (key: "effort" | "pump" | "focus") => (
+    <div>
+      <p className="mb-1.5 text-body">{t(`workout.check.${key}`)}</p>
+      <Segmented
+        options={ratings}
+        value={check[key]}
+        cols={10}
+        name={t(`workout.check.${key}`)}
+        label={String}
+        onPick={(n) => put(key, n)}
+      />
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {scale("effort")}
+      {scale("pump")}
+      <div>
+        <p className="mb-1.5 text-body">{t("workout.check.joints")}</p>
+        <Segmented
+          options={jointSpots}
+          value={check.joints}
+          name={t("workout.check.joints")}
+          label={(spot) => t(`joint.${spot}`)}
+          onPick={(spot) => put("joints", spot)}
+        />
+      </div>
+      {scale("focus")}
+    </div>
+  );
+}
+
 export function WorkoutDetail({
   doc,
   docs,
@@ -1557,6 +1618,15 @@ export function WorkoutDetail({
           );
         })}
       </div>
+
+      {!activity && (
+        <section className="space-y-4">
+          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.check")}
+          </h3>
+          <WorkoutCheckForm doc={doc} t={t} />
+        </section>
+      )}
 
       <div className="space-y-2.5">
         <div className="flex flex-wrap gap-2">

@@ -4001,7 +4001,7 @@ function NumberField({
   );
 }
 
-function Segmented<T>({
+export function Segmented<T>({
   options,
   value,
   label,
