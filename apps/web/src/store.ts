@@ -1,4 +1,5 @@
 import { createAccount, type Session } from "@trackio/core/account";
+import { parseAiConfig, type AiConfig } from "@trackio/core/ai";
 import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
 import { createUndo } from "@trackio/core/undo";
@@ -33,6 +34,34 @@ export const workoutDraft = {
   },
   update: (fn: (current: WorkoutDraft) => WorkoutDraft) => {
     if (activeDraft) workoutDraft.set(fn(activeDraft));
+  },
+};
+
+const aiConfigKey = "aiConfig";
+const loadAiConfig = (): AiConfig => {
+  try {
+    const raw = localStorage.getItem(aiConfigKey);
+    return parseAiConfig(raw ? JSON.parse(raw) : null);
+  } catch {
+    return { target: "server" };
+  }
+};
+let currentAiConfig: AiConfig = loadAiConfig();
+const aiConfigListeners = new Set<() => void>();
+
+export const aiConfig = {
+  get: () => currentAiConfig,
+  subscribe: (listener: () => void) => {
+    aiConfigListeners.add(listener);
+    return () => void aiConfigListeners.delete(listener);
+  },
+  set: (next: AiConfig) => {
+    currentAiConfig = next;
+    try {
+      if (next.target === "server" && !next.custom) localStorage.removeItem(aiConfigKey);
+      else localStorage.setItem(aiConfigKey, JSON.stringify(next));
+    } catch {}
+    for (const listener of aiConfigListeners) listener();
   },
 };
 
