@@ -93,6 +93,7 @@ import {
   type WorkoutCheck,
 } from "@trackio/core/workouts";
 import { ratings } from "@trackio/core/health";
+import { trainingNudges, trainingNudgeText } from "@trackio/core/trainingCoach";
 import {
   experiences,
   profileId,
@@ -489,6 +490,7 @@ export function WorkoutScreen({
   const activePlan = activePlanOf(docs);
   const otherPlans = plans.filter((p) => p.id !== activePlan?.id);
   const nextUp = nextScheduledWorkout(docs, today);
+  const nudges = trainingNudges(docs, today, language);
   const todayDow = weekdayMon(today);
 
   const whenLabel = (inDays: number, dow: number) =>
@@ -532,6 +534,24 @@ export function WorkoutScreen({
           />
           <Button label={t("workout.tools")} kind="secondary" c={c} onPress={onOpenTools} />
         </View>
+
+        {nudges.map((nudge) => (
+          <View
+            key={nudge.kind}
+            style={{
+              padding: 16,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: c.line,
+              gap: 4,
+            }}
+          >
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t(`training.nudgeTitle.${nudge.kind}`)}
+            </Text>
+            <Text style={[font("body"), { color: c.ink }]}>{trainingNudgeText(t, nudge)}</Text>
+          </View>
+        ))}
 
         {prBanner && (
           <View
