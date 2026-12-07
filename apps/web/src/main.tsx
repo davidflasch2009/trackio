@@ -253,25 +253,40 @@ const themes: Theme[] = ["auto", "light", "dark"];
 const calendarIcon =
   "M6.5 5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4";
 
-const tools = [
-  ["blood", "blood.title", "M8.5 3h7M10 3v15a2 2 0 0 0 4 0V3M10 12h4"],
+const tabs = [
+  ["diet", "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5"],
   [
-    "settings",
-    "settings.title",
-    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z",
+    "health",
+    "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z",
   ],
   [
-    "profile",
-    "profile.title",
-    "M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 19.5c1.5-3.3 4-4.5 7-4.5s5.5 1.2 7 4.5",
+    "coach",
+    "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01",
+  ],
+  ["workout", "M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"],
+  [
+    "settings",
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z",
   ],
 ] as const;
 
+type Tab = (typeof tabs)[number][0];
+
+const sidebarIcon =
+  "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 4v16";
+
+const railStartsMini = () => {
+  try {
+    const stored = localStorage.getItem("rail");
+    return stored ? stored === "mini" : innerWidth < 1440;
+  } catch {
+    return innerWidth < 1440;
+  }
+};
+
 type Panel =
   | "calendar"
-  | "coach"
   | "profile"
-  | "settings"
   | "weight"
   | "water"
   | "digestion"
@@ -318,6 +333,9 @@ function App() {
   const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
   const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
+  const [tab, setTab] = useState<Tab>("diet");
+  const [mini, setMini] = useState(railStartsMini);
+  const dated = tab === "diet" || tab === "health";
   const [onboarding, setOnboarding] = useState(false);
   const [ai, setAi] = useState(false);
   const touch = useRef({ x: 0, y: 0 });
@@ -343,6 +361,8 @@ function App() {
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
   const health = healthOn(docs, day);
+  const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
+  const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
   const supplements = dueSupplements(docs, day);
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
@@ -375,13 +395,13 @@ function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (panel || event.target instanceof HTMLInputElement) return;
+      if (!dated || panel || event.target instanceof HTMLInputElement) return;
       const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
       if (by) setPicked((old) => pickDay(old, (d) => shiftDay(d, by), dayOf(new Date())));
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [panel]);
+  }, [panel, dated]);
 
   const close = () => setPanel(null);
   const titleOf = (p: MealPanel) =>
@@ -398,727 +418,835 @@ function App() {
               : p.food.name;
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
 
-  return (
-    <main
-      className="relative mx-auto flex min-h-dvh max-w-xl flex-col wide:grid wide:h-dvh wide:max-w-[100rem] wide:grid-cols-(--split) wide:bg-bg"
-      onTouchStart={(event) => {
-        const { clientX, clientY } = event.touches[0]!;
-        touch.current = { x: clientX, y: clientY };
-      }}
-      onTouchEnd={(event) => {
-        const { clientX, clientY } = event.changedTouches[0]!;
-        const dx = clientX - touch.current.x;
-        if (!panel && Math.abs(dx) > 64 && Math.abs(dx) > 2 * Math.abs(clientY - touch.current.y))
-          setDay((d) => shiftDay(d, dx > 0 ? -1 : 1));
-      }}
-    >
-      <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr] wide:overflow-y-auto">
-        <header className="px-4 pt-4 wide:px-16 wide:pt-16">
-          <nav className="flex justify-end gap-2">
-            {ai && coaching && (
-              <button
-                className="flex h-10 items-center gap-2 rounded-full bg-surface px-2.5 text-dim aria-[current]:text-accent wide:px-4"
-                aria-label={t("coach.title")}
-                aria-current={panel === "coach" ? "true" : undefined}
-                onClick={() => setPanel("coach")}
-              >
-                <Icon d={chatIcon} />
-                <span className="narrow:hidden">{t("coach.title")}</span>
-              </button>
-            )}
-            {tools.map(([p, key, d]) => (
-              <button
-                key={p}
-                className="flex h-10 items-center gap-2 rounded-full bg-surface px-2.5 text-dim aria-[current]:text-accent wide:px-4"
-                aria-label={t(key)}
-                aria-current={panel === p ? "true" : undefined}
-                onClick={() => setPanel(p)}
-              >
-                <Icon d={d} />
-                <span className="narrow:hidden">{t(key)}</span>
-              </button>
-            ))}
-          </nav>
-          <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
-          <div className="mt-1 flex items-center gap-2">
-            <button
-              className="mr-auto flex min-h-11 min-w-0 items-center gap-2 text-title text-dim"
-              aria-label={`${date(day)}, ${t("day.calendar")}`}
-              onClick={() => setPanel("calendar")}
-            >
-              <span className="truncate">{date(day)}</span>
-              <Icon d={calendarIcon} />
-            </button>
-            {day !== today && (
-              <button
-                className="h-10 rounded-full bg-surface px-4 font-semibold"
-                onClick={() => setDay(today)}
-              >
-                {t("day.today")}
-              </button>
-            )}
-            {([-1, 1] as const).map((by) => (
-              <button
-                key={by}
-                className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40"
-                aria-label={t(by < 0 ? "day.previous" : "day.next")}
-                aria-keyshortcuts={by < 0 ? "ArrowLeft" : "ArrowRight"}
-                title={`${t(by < 0 ? "day.previous" : "day.next")} (${by < 0 ? "←" : "→"})`}
-                onClick={() => setDay((d) => shiftDay(d, by))}
-              >
-                <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
-              </button>
-            ))}
-          </div>
-          <div className="mt-6">
-            <h2 className="text-dim">
-              {t("week.title", { energy: unitText(language, units, "energy", average) })}
-            </h2>
-            <nav className="mt-2 flex gap-1">
-              {days.map(({ day: d, kcal, goal }) => (
-                <button
-                  key={d}
-                  className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption disabled:opacity-40 ${d === day ? "bg-surface font-semibold text-ink" : "text-dim"}`}
-                  aria-current={d === day ? "date" : undefined}
-                  onClick={() => setDay(d)}
-                >
-                  <Ring size={32} stroke={4} value={kcal / goal} />
-                  {short(d)} {Number(d.slice(8))}
-                  <Today on={d === today} />
-                </button>
-              ))}
-            </nav>
-          </div>
-        </header>
-
-        <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-12 wide:flex-row wide:gap-12 wide:self-start wide:px-16 wide:pb-12">
-          <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
-            <span
-              className="text-hero font-bold tracking-[-0.035em] select-text"
-              style={{ fontSize: `calc(var(--fs-hero) * ${fit(left, 6)})` }}
-            >
-              {left}
-            </span>
-            <span className="text-dim">
-              {t(eaten.kcal > goals.kcal ? "kcal.over" : eaten.kcal ? "kcal.left" : "kcal.goal", {
-                unit: units.energy,
-                goal: unitNumber(language, units, "energy", goals.kcal),
-              })}
-            </span>
-          </Ring>
-          <div className="w-full flex-1">
-            <div className="grid grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
-              {macros.map((m) => (
-                <div key={m} className="min-w-0">
-                  <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between wide:gap-3">
-                    <span className="narrow:text-caption narrow:text-dim">{t(`macro.${m}`)}</span>
-                    <span className="truncate select-text">
-                      <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
-                      <small className="text-caption text-dim">/ {goals[m]} g</small>
-                    </span>
-                  </div>
-                  <Bar value={eaten[m] / goals[m]} color={`var(--${m})`} />
-                </div>
-              ))}
-            </div>
-            <Picked
-              values={eaten}
-              goals={goals}
-              settings={settings}
-              onPick={() => setPanel("nutrients")}
-              onInfo={() => setPanel("nutrientInfo")}
-            />
-          </div>
-        </section>
+  const dayHeader = (
+    <header className="px-4 pt-4 wide:px-16 wide:pt-16">
+      <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">{weekday(day)}</h1>
+      <div className="mt-1 flex items-center gap-2">
+        <button
+          className="mr-auto flex min-h-11 min-w-0 items-center gap-2 text-title text-dim"
+          aria-label={`${date(day)}, ${t("day.calendar")}`}
+          onClick={() => setPanel("calendar")}
+        >
+          <span className="truncate">{date(day)}</span>
+          <Icon d={calendarIcon} />
+        </button>
+        {day !== today && (
+          <button
+            className="h-10 rounded-full bg-surface px-4 font-semibold"
+            onClick={() => setDay(today)}
+          >
+            {t("day.today")}
+          </button>
+        )}
+        {([-1, 1] as const).map((by) => (
+          <button
+            key={by}
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40"
+            aria-label={t(by < 0 ? "day.previous" : "day.next")}
+            aria-keyshortcuts={by < 0 ? "ArrowLeft" : "ArrowRight"}
+            title={`${t(by < 0 ? "day.previous" : "day.next")} (${by < 0 ? "←" : "→"})`}
+            onClick={() => setDay((d) => shiftDay(d, by))}
+          >
+            <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+          </button>
+        ))}
       </div>
+      <div className="mt-6">
+        <h2 className="text-dim">
+          {t("week.title", { energy: unitText(language, units, "energy", average) })}
+        </h2>
+        <nav className="mt-2 flex gap-1">
+          {days.map(({ day: d, kcal, goal }) => (
+            <button
+              key={d}
+              className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption disabled:opacity-40 ${d === day ? "bg-surface font-semibold text-ink" : "text-dim"}`}
+              aria-current={d === day ? "date" : undefined}
+              onClick={() => setDay(d)}
+            >
+              <Ring size={32} stroke={4} value={kcal / goal} />
+              {short(d)} {Number(d.slice(8))}
+              <Today on={d === today} />
+            </button>
+          ))}
+        </nav>
+      </div>
+    </header>
+  );
 
-      <div className="pane narrow:contents wide:overflow-y-auto wide:bg-bg">
-        {pending && (
-          <div className="mx-4 mt-8 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-16">
-            <h2 className="font-semibold">{t("checkin.title")}</h2>
-            <p className="text-caption text-dim">{t("checkin.prompt")}</p>
-            <div className="mt-4 flex flex-wrap justify-end gap-3">
-              <button
-                className={secondary}
-                onClick={() =>
-                  void store.put(
-                    { ...checkinOn(docs, pending), status: "skipped" },
-                    checkinId(pending),
-                  )
-                }
-              >
-                {t("checkin.skip")}
+  return (
+    <div className="wide:flex wide:h-dvh wide:bg-bg">
+      <nav
+        aria-label={t("app.name")}
+        className={`fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-[5] flex rounded-full bg-surface p-1 wide:static wide:flex-col wide:gap-1 wide:rounded-none wide:border-r wide:border-line wide:bg-bg wide:py-10 ${mini ? "wide:w-22 wide:px-3" : "wide:w-62 wide:px-4"}`}
+      >
+        <div
+          className={`mb-7 flex items-center justify-between narrow:hidden ${mini ? "flex-col gap-3" : "pl-4"}`}
+        >
+          {mini ? (
+            <span className="grid size-10 place-items-center rounded-xl bg-accent text-title font-bold text-white">
+              T
+            </span>
+          ) : (
+            <span className="text-title font-bold">{t("app.name")}</span>
+          )}
+          <button
+            className="grid size-10 place-items-center rounded-full text-dim"
+            aria-label={t(mini ? "rail.expand" : "rail.collapse")}
+            aria-expanded={!mini}
+            onClick={() => {
+              try {
+                localStorage.setItem("rail", mini ? "full" : "mini");
+              } catch {}
+              setMini(!mini);
+            }}
+          >
+            <Icon d={sidebarIcon} />
+          </button>
+        </div>
+        {tabs.map(([id, d]) => (
+          <button
+            key={id}
+            className={`flex min-w-0 flex-auto flex-col items-center gap-0.5 rounded-full py-1.5 text-[0.6875rem] leading-4 font-medium aria-[current]:bg-bg aria-[current]:text-accent wide:h-12 wide:flex-none wide:flex-row wide:gap-3.5 wide:py-0 wide:text-body wide:aria-[current]:bg-surface ${mini ? "wide:justify-center" : "wide:px-4"}`}
+            aria-current={tab === id ? "page" : undefined}
+            title={mini ? t(`tab.${id}`) : undefined}
+            onClick={() => {
+              setTab(id);
+              setPanel(null);
+            }}
+          >
+            <Icon d={d} size={22} />
+            <span className={`max-w-full truncate ${mini ? "wide:sr-only" : ""}`}>
+              {t(`tab.${id}`)}
+            </span>
+          </button>
+        ))}
+      </nav>
+      <main
+        className="relative mx-auto flex min-h-dvh max-w-xl flex-col pb-24 wide:grid wide:h-dvh wide:max-w-none wide:min-w-0 wide:flex-1 wide:grid-cols-(--split) wide:pb-0"
+        onTouchStart={(event) => {
+          const { clientX, clientY } = event.touches[0]!;
+          touch.current = { x: clientX, y: clientY };
+        }}
+        onTouchEnd={(event) => {
+          const { clientX, clientY } = event.changedTouches[0]!;
+          const dx = clientX - touch.current.x;
+          if (
+            dated &&
+            !panel &&
+            Math.abs(dx) > 64 &&
+            Math.abs(dx) > 2 * Math.abs(clientY - touch.current.y)
+          )
+            setDay((d) => shiftDay(d, dx > 0 ? -1 : 1));
+        }}
+      >
+        {tab === "diet" && (
+          <>
+            <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr] wide:overflow-y-auto">
+              {dayHeader}
+
+              <section className="mt-8 flex flex-col items-center gap-8 px-4 wide:mt-12 wide:flex-row wide:gap-12 wide:self-start wide:px-16 wide:pb-12">
+                <Ring size={240} stroke={16} value={eaten.kcal / goals.kcal}>
+                  <span
+                    className="text-hero font-bold tracking-[-0.035em] select-text"
+                    style={{ fontSize: `calc(var(--fs-hero) * ${fit(left, 6)})` }}
+                  >
+                    {left}
+                  </span>
+                  <span className="text-dim">
+                    {t(
+                      eaten.kcal > goals.kcal
+                        ? "kcal.over"
+                        : eaten.kcal
+                          ? "kcal.left"
+                          : "kcal.goal",
+                      {
+                        unit: units.energy,
+                        goal: unitNumber(language, units, "energy", goals.kcal),
+                      },
+                    )}
+                  </span>
+                </Ring>
+                <div className="w-full flex-1">
+                  <div className="grid grid-cols-3 gap-4 wide:grid-cols-1 wide:gap-6">
+                    {macros.map((m) => (
+                      <div key={m} className="min-w-0">
+                        <div className="mb-2 flex flex-col wide:flex-row wide:items-baseline wide:justify-between wide:gap-3">
+                          <span className="narrow:text-caption narrow:text-dim">
+                            {t(`macro.${m}`)}
+                          </span>
+                          <span className="truncate select-text">
+                            <b className="text-title font-semibold">{Math.round(eaten[m])}</b>{" "}
+                            <small className="text-caption text-dim">/ {goals[m]} g</small>
+                          </span>
+                        </div>
+                        <Bar value={eaten[m] / goals[m]} color={`var(--${m})`} />
+                      </div>
+                    ))}
+                  </div>
+                  <Picked
+                    values={eaten}
+                    goals={goals}
+                    settings={settings}
+                    onPick={() => setPanel("nutrients")}
+                    onInfo={() => setPanel("nutrientInfo")}
+                  />
+                </div>
+              </section>
+            </div>
+
+            <div className="pane narrow:contents wide:overflow-y-auto wide:bg-bg">
+              {pending && (
+                <div className="mx-4 mt-8 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-16">
+                  <h2 className="font-semibold">{t("checkin.title")}</h2>
+                  <p className="text-caption text-dim">{t("checkin.prompt")}</p>
+                  <div className="mt-4 flex flex-wrap justify-end gap-3">
+                    <button
+                      className={secondary}
+                      onClick={() =>
+                        void store.put(
+                          { ...checkinOn(docs, pending), status: "skipped" },
+                          checkinId(pending),
+                        )
+                      }
+                    >
+                      {t("checkin.skip")}
+                    </button>
+                    <button className={primary} onClick={() => setPanel("checkin")}>
+                      {t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <section className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:first:mt-16">
+                {mealsOn(settings, foods).map((meal) => (
+                  <div
+                    key={meal}
+                    className="flex items-center gap-2 border-b border-line wide:gap-3"
+                  >
+                    <h2 className="min-w-0 flex-1 text-title font-semibold wide:text-heading wide:tracking-[-0.015em]">
+                      <button
+                        className="flex w-full items-center gap-2 rounded-xl py-3 text-left aria-[current]:text-accent wide:py-4"
+                        aria-current={
+                          open?.step === "list" && open.meal === meal ? "true" : undefined
+                        }
+                        onClick={() => setPanel({ meal, step: "list" })}
+                      >
+                        <span className="truncate">{nameOf(meal)}</span>
+                        <span className="ml-auto shrink-0 text-body font-normal text-dim">
+                          {inMeal(meal).length
+                            ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
+                            : "–"}
+                        </span>
+                        <span className="text-dim">
+                          <Icon d="M9 6l6 6-6 6" size={16} />
+                        </span>
+                      </button>
+                    </h2>
+                    <button
+                      className={plus}
+                      aria-label={t("meal.add", { meal: nameOf(meal) })}
+                      onClick={() => setPanel({ meal, step: "add" })}
+                    >
+                      +
+                    </button>
+                  </div>
+                ))}
+              </section>
+
+              <section className="mt-8 flex flex-col gap-8 px-4 pb-16 wide:px-16">
+                <div>
+                  <div className="flex items-end gap-2">
+                    <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("water")}>
+                      <TileTitle>{t("water.title")}</TileTitle>
+                      <p className="truncate text-number font-semibold tracking-[-0.02em]">
+                        {unitNumber(language, units, "volume", water)}{" "}
+                        <span className="text-body font-normal tracking-normal text-dim">
+                          {t("water.of", {
+                            goal: unitText(language, units, "volume", goals.waterMl),
+                          })}
+                        </span>
+                      </p>
+                    </button>
+                    <button
+                      className={plus}
+                      aria-label={t("water.add", {
+                        amount: unitText(language, units, "volume", lastWaterMl(docs)),
+                      })}
+                      onClick={() => addWater(day, lastWaterMl(docs))}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div
+                    className="mt-4 flex h-8 gap-2 wide:mt-3 wide:h-6 wide:gap-1"
+                    role="img"
+                    aria-label={t("water.entries", { count: entries.length })}
+                  >
+                    {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
+                      <i
+                        key={i}
+                        className={`grow flex-1 rounded-lg ${i < water / glassMl ? "bg-water" : "bg-line"}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <button className="min-w-0 text-left" onClick={() => setPanel("weight")}>
+                  <TileTitle>{t("weight.average")}</TileTitle>
+                  <WeightValue {...weight} units={units} />
+                  <span className="relative mt-4 block h-8 border-b-[1.5px] border-dashed border-line wide:mt-3 wide:h-6">
+                    {trend && <Line points={trend.points} />}
+                  </span>
+                </button>
+                <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
+                  <h2 className="mb-1 truncate text-dim">{t("checkin.title")}</h2>
+                  <p className="truncate">
+                    {lastCheckin
+                      ? t("checkin.last", { date: date(lastCheckin.day) })
+                      : t("checkin.none")}
+                  </p>
+                </button>
+              </section>
+            </div>
+          </>
+        )}
+        {tab === "health" && (
+          <div className={`pb-16 wide:overflow-y-auto ${panel ? "" : "wide:col-span-2"}`}>
+            {dayHeader}
+            <section className="mt-8 grid gap-8 px-4 wide:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-x-16 wide:px-16">
+              <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
+                <TileTitle>{t("bowel.title")}</TileTitle>
+                <p className="truncate">
+                  {lastBowel
+                    ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                    : t("bowel.none")}
+                </p>
               </button>
-              <button className={primary} onClick={() => setPanel("checkin")}>
-                {t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+              <button className="min-w-0 text-left" onClick={() => setPanel("health")}>
+                <TileTitle>{t("health.title")}</TileTitle>
+                <p className="truncate">
+                  {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
+                </p>
               </button>
+              <button className="min-w-0 text-left" onClick={() => setPanel("supplements")}>
+                <TileTitle>{t("supp.title")}</TileTitle>
+                <p className="truncate">
+                  {supplements.length
+                    ? t("supp.taken", {
+                        taken: supplements.filter((s) => s.taken).length,
+                        count: supplements.length,
+                      })
+                    : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
+                </p>
+              </button>
+              <button className="min-w-0 text-left" onClick={() => setPanel("blood")}>
+                <TileTitle>{t("blood.title")}</TileTitle>
+                <p className="truncate">
+                  {lastBlood
+                    ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
+                    : t("health.empty")}
+                </p>
+              </button>
+            </section>
+          </div>
+        )}
+        {tab === "coach" && (
+          <div
+            className={`flex flex-col px-4 pt-4 wide:overflow-y-auto wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}
+          >
+            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+              <h1 className="mb-6 text-day font-bold tracking-[-0.03em]">{t("tab.coach")}</h1>
+              {ai && coaching ? (
+                <Coach
+                  coach={coaching}
+                  docs={docs}
+                  settings={settings}
+                  signedIn={signedIn}
+                  onProfile={() => setPanel("profile")}
+                />
+              ) : (
+                <p className="text-dim">{t("coach.down")}</p>
+              )}
             </div>
           </div>
         )}
-        <section className="mx-4 mt-8 flex flex-col border-t border-line wide:mx-16 wide:first:mt-16">
-          {mealsOn(settings, foods).map((meal) => (
-            <div key={meal} className="flex items-center gap-2 border-b border-line wide:gap-3">
-              <h2 className="min-w-0 flex-1 text-title font-semibold wide:text-heading wide:tracking-[-0.015em]">
-                <button
-                  className="flex w-full items-center gap-2 rounded-xl py-3 text-left aria-[current]:text-accent wide:py-4"
-                  aria-current={open?.step === "list" && open.meal === meal ? "true" : undefined}
-                  onClick={() => setPanel({ meal, step: "list" })}
-                >
-                  <span className="truncate">{nameOf(meal)}</span>
-                  <span className="ml-auto shrink-0 text-body font-normal text-dim">
-                    {inMeal(meal).length
-                      ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
-                      : "–"}
-                  </span>
-                  <span className="text-dim">
-                    <Icon d="M9 6l6 6-6 6" size={16} />
-                  </span>
-                </button>
-              </h2>
-              <button
-                className={plus}
-                aria-label={t("meal.add", { meal: nameOf(meal) })}
-                onClick={() => setPanel({ meal, step: "add" })}
-              >
-                +
-              </button>
-            </div>
-          ))}
-        </section>
+        {tab === "workout" && (
+          <div className={`px-4 pt-4 wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}>
+            <h1 className="mb-2 text-day font-bold tracking-[-0.03em]">{t("tab.workout")}</h1>
+            <p className="text-dim">{t("workout.soon")}</p>
+          </div>
+        )}
 
-        <section className="mt-8 flex flex-col gap-8 px-4 pb-16 wide:px-16">
-          <div>
-            <div className="flex items-end gap-2">
-              <button className="min-w-0 flex-1 text-left" onClick={() => setPanel("water")}>
-                <TileTitle>{t("water.title")}</TileTitle>
-                <p className="truncate text-number font-semibold tracking-[-0.02em]">
-                  {unitNumber(language, units, "volume", water)}{" "}
-                  <span className="text-body font-normal tracking-normal text-dim">
-                    {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
-                  </span>
-                </p>
-              </button>
-              <button
-                className={plus}
-                aria-label={t("water.add", {
-                  amount: unitText(language, units, "volume", lastWaterMl(docs)),
-                })}
-                onClick={() => addWater(day, lastWaterMl(docs))}
-              >
-                +
-              </button>
-            </div>
-            <div
-              className="mt-4 flex h-8 gap-2 wide:mt-3 wide:h-6 wide:gap-1"
-              role="img"
-              aria-label={t("water.entries", { count: entries.length })}
-            >
-              {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
-                <i
-                  key={i}
-                  className={`grow flex-1 rounded-lg ${i < water / glassMl ? "bg-water" : "bg-line"}`}
-                />
-              ))}
-            </div>
-          </div>
-          <button className="min-w-0 text-left" onClick={() => setPanel("weight")}>
-            <TileTitle>{t("weight.average")}</TileTitle>
-            <WeightValue {...weight} units={units} />
-            <span className="relative mt-4 block h-8 border-b-[1.5px] border-dashed border-line wide:mt-3 wide:h-6">
-              {trend && <Line points={trend.points} />}
-            </span>
-          </button>
-          <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
-            <TileTitle>{t("bowel.title")}</TileTitle>
-            <p className="truncate">
-              {lastBowel
-                ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-                : t("bowel.none")}
-            </p>
-          </button>
-          <button className="min-w-0 text-left" onClick={() => setPanel("health")}>
-            <TileTitle>{t("health.title")}</TileTitle>
-            <p className="truncate">
-              {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
-            </p>
-          </button>
-          <button className="min-w-0 text-left" onClick={() => setPanel("supplements")}>
-            <TileTitle>{t("supp.title")}</TileTitle>
-            <p className="truncate">
-              {supplements.length
-                ? t("supp.taken", {
-                    taken: supplements.filter((s) => s.taken).length,
-                    count: supplements.length,
-                  })
-                : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-            </p>
-          </button>
-          <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
-            <h2 className="mb-1 truncate text-dim">{t("checkin.title")}</h2>
-            <p className="truncate">
-              {lastCheckin ? t("checkin.last", { date: date(lastCheckin.day) }) : t("checkin.none")}
-            </p>
-          </button>
-        </section>
-      </div>
-
-      {panel === "coach" && coaching && (
-        <Sheet title={t("coach.title")} onClose={close}>
-          <Coach
-            coach={coaching}
-            docs={docs}
-            settings={settings}
-            signedIn={signedIn}
-            onProfile={() => setPanel("profile")}
-          />
-        </Sheet>
-      )}
-      {panel === "calendar" && (
-        <Sheet title={t("day.calendar")} onClose={close}>
-          <Calendar
-            docs={docs}
-            day={day}
-            today={today}
-            onPick={(d) => {
-              setDay(d);
-              close();
-            }}
-          />
-        </Sheet>
-      )}
-      {panel === "profile" && (
-        <Sheet title={t("profile.title")} autosave onClose={close}>
-          {configured && <Account account={configured} today={today} />}
-          <Goals
-            key={Object.values(units).join()}
-            docs={docs}
-            day={day}
-            units={units}
-            onWeight={() => setPanel("weight")}
-          />
-          <h3 className="mt-8 mb-3 text-dim">{t("profile.about")}</h3>
-          <div className="flex flex-col gap-6">
-            {(["diet", "eating", "health"] as const).map((part) => (
-              <About key={part} profile={profile} part={part} />
-            ))}
-          </div>
-          <Notes docs={docs} day={today} />
-        </Sheet>
-      )}
-      {panel === "settings" && (
-        <Sheet title={t("settings.title")} autosave onClose={close}>
-          <h3 className="mb-3 text-dim">{t("language.title")}</h3>
-          <Segmented
-            options={["auto" as const, ...languages]}
-            value={chosen}
-            label={(l) => t(`language.${l}`)}
-            onPick={(l) => {
-              localStorage.setItem("language", l);
-              location.reload();
-            }}
-          />
-          <h3 className="mt-8 mb-3 text-dim">{t("theme.title")}</h3>
-          <Segmented
-            options={themes}
-            value={settings.theme}
-            label={(theme) => t(`theme.${theme}`)}
-            onPick={(theme) => save({ theme })}
-          />
-          <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
-          <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
-          <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
-          <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
-          <div className="flex flex-col gap-2">
-            {shownMeals.map(({ id }, i) => (
-              <div key={id} className="flex items-center gap-1">
-                <input
-                  className={field}
-                  aria-label={t("meals.name")}
-                  defaultValue={nameOf(id)}
-                  onChange={(event) =>
-                    save({ meals: patchMeal(settings.meals, id, { name: event.target.value }) })
-                  }
-                />
-                {(
-                  [
-                    ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
-                    ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
-                  ] as const
-                ).map(([label, d, to, disabled]) => (
-                  <button
-                    key={label}
-                    className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
-                    aria-label={t(label, { meal: nameOf(id) })}
-                    disabled={disabled}
-                    onClick={() => save({ meals: moveMeal(settings.meals, i, to) })}
-                  >
-                    <Icon d={d} />
-                  </button>
-                ))}
-                <button
-                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
-                  aria-label={t("meals.remove", { meal: nameOf(id) })}
-                  disabled={shownMeals.length === 1}
-                  onClick={() =>
-                    undo.change(
-                      { id: settingsId, data: settings },
-                      { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
-                    )
-                  }
-                >
-                  <Icon d="M6 6l12 12M18 6 6 18" />
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              className="rounded-full bg-surface px-4 py-2 font-semibold"
-              onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
-            >
-              + {t("meals.add")}
-            </button>
-            {settings.meals
-              .filter((m) => m.removed)
-              .map(({ id }) => (
-                <button
-                  key={id}
-                  className="rounded-full px-4 py-2 text-dim"
-                  onClick={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
-                >
-                  {t("meals.restore", { meal: nameOf(id) })}
-                </button>
-              ))}
-          </div>
-          <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
-          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
-          <button className={secondary} onClick={() => setPanel("nutrients")}>
-            {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
-          </button>
-          <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
-          <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
-          <Segmented
-            options={[false, true]}
-            value={settings.urineCheck}
-            label={(on) => t(on ? "urine.on" : "urine.off")}
-            onPick={(urineCheck) => save({ urineCheck })}
-          />
-          <h3 className="mt-8 mb-1 text-dim">{t("checkin.title")}</h3>
-          <p className="mb-3 text-caption text-dim">{t("checkin.dayHint")}</p>
-          <Segmented
-            options={weekdays}
-            value={settings.checkinDay}
-            label={weekdayOf}
-            onPick={(checkinDay) => save({ checkinDay })}
-          />
-          <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
-          <div className="flex flex-col gap-2">
-            <Segmented
-              options={[metric, imperial]}
-              value={systemOf(units)}
-              label={(system) => `${system.weight} · ${system.height}`}
-              onPick={(system) => save({ units: system })}
-            />
-            {dimensions.map((d) => (
-              <div key={d} className="flex items-center gap-3">
-                <span className="flex-1">{t(`units.${d}`)}</span>
-                <div className="w-44">
-                  <Segmented
-                    options={unitChoices[d]}
-                    value={units[d]}
-                    label={(unit) => unit}
-                    onPick={(unit) => save({ units: { ...units, [d]: unit } })}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-          <Summary today={today} />
-          <Backup today={today} />
-        </Sheet>
-      )}
-      {panel === "nutrients" && (
-        <Sheet title={t("nutrients.pick")} onClose={close}>
-          <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
-          <ul>
-            {extras.map((n) => (
-              <li key={n}>
-                <button
-                  className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
-                  aria-pressed={settings.nutrients.includes(n)}
-                  onClick={() => save({ nutrients: toggleNutrient(settings, n) })}
-                >
-                  <span className="min-w-0 flex-1 truncate">{t(`nutrient.${n}`)}</span>
-                  <span className="text-accent">
-                    {settings.nutrients.includes(n) && <Icon d="M5 12l5 5L20 7" />}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Sheet>
-      )}
-      {panel === "nutrientInfo" && (
-        <Sheet title={t("nutrients.title")} onClose={close}>
-          <div className="flex flex-col gap-4">
-            {all.map((n) => (
-              <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} />
-            ))}
-          </div>
-          <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
-        </Sheet>
-      )}
-      {panel === "weight" && (
-        <Sheet title={t("weight.title")} autosave onClose={close}>
-          <Weight key={units.weight} docs={docs} start={day} units={units} />
-        </Sheet>
-      )}
-      {panel === "water" && (
-        <Sheet title={t("water.title")} onClose={close}>
-          <Water docs={docs} day={day} settings={settings} />
-        </Sheet>
-      )}
-      {panel === "digestion" && (
-        <Sheet title={t("bowel.title")} onClose={close}>
-          <Digestion docs={docs} day={day} />
-        </Sheet>
-      )}
-      {panel === "health" && (
-        <Sheet title={t("health.title")} autosave onClose={close}>
-          <HealthForm key={day} health={health} units={units} />
-        </Sheet>
-      )}
-      {panel === "blood" && (
-        <Sheet title={t("blood.title")} onClose={close}>
-          <BloodTests
-            docs={docs}
-            day={day}
-            onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
-          />
-        </Sheet>
-      )}
-      {bloodDoc && (
-        <Sheet
-          title={t("blood.test")}
-          back={t("blood.title")}
-          autosave
-          onClose={() => setPanel("blood")}
-        >
-          <BloodForm
-            key={bloodDoc.id}
-            docs={docs}
-            doc={bloodDoc}
-            today={today}
-            units={units}
-            onMarker={(marker) => setPanel({ marker, test: bloodDoc.id })}
-            onDeleted={() => setPanel("blood")}
-          />
-        </Sheet>
-      )}
-      {panel && typeof panel === "object" && "marker" in panel && (
-        <Sheet
-          title={markerName(language, panel.marker)}
-          back={t("blood.test")}
-          onClose={() => setPanel({ blood: panel.test })}
-        >
-          <MarkerHistory docs={docs} marker={panel.marker} />
-        </Sheet>
-      )}
-      {panel === "supplements" && (
-        <Sheet title={t("supp.title")} onClose={close}>
-          <Supplements
-            docs={docs}
-            day={day}
-            today={today}
-            onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
-          />
-        </Sheet>
-      )}
-      {supplement && (
-        <Sheet
-          title={supplement.data.name}
-          back={t("supp.title")}
-          autosave
-          onClose={() => setPanel("supplements")}
-        >
-          <SupplementForm
-            key={supplement.id}
-            doc={supplement}
-            day={day}
-            units={units}
-            onDeleted={() => setPanel("supplements")}
-          />
-        </Sheet>
-      )}
-      {panel === "checkin" && (
-        <Sheet title={t("checkin.title")} autosave onClose={close}>
-          <CheckInForm key={due} checkin={checkinOn(docs, due)} onDone={close} />
-        </Sheet>
-      )}
-      {panel === "checkinHistory" && (
-        <Sheet title={t("checkin.history")} onClose={close}>
-          <button className={`${secondary} mb-6`} onClick={() => setPanel("checkin")}>
-            {t("checkin.now")}
-          </button>
-          <CheckInHistory docs={docs} />
-        </Sheet>
-      )}
-      {onboarding && (
-        <Onboarding
-          docs={docs}
-          day={today}
-          units={units}
-          onUnits={(next) => save({ units: next })}
-          onDone={() => setOnboarding(false)}
-        />
-      )}
-      {open?.step === "list" && (
-        <Sheet title={titleOf(open)} back={weekday(day)} side="left" onClose={close}>
-          {inMeal(open.meal).length ? (
-            <Entries
-              docs={inMeal(open.meal)}
-              units={units}
-              onPick={(entry) =>
-                setPanel({
-                  meal: entry.data.meal,
-                  step: "amount",
-                  food: entry.data.food,
-                  entry,
-                  back: open,
-                })
-              }
-            />
-          ) : (
-            <p className="text-dim">{t("meal.empty")}</p>
-          )}
-          <button
-            className="mt-8 rounded-full bg-ink px-6 py-3 font-semibold text-bg"
-            onClick={() => setPanel({ meal: open.meal, step: "add", back: open })}
-          >
-            + {t("meal.add", { meal: nameOf(open.meal) })}
-          </button>
-        </Sheet>
-      )}
-      {open && open.step !== "list" && (
-        <Sheet
-          key={open.step}
-          title={titleOf(open)}
-          back={open.back && titleOf(open.back)}
-          onBack={() => setPanel(open.back ?? null)}
-          onClose={close}
-        >
-          {open.step === "add" && (
-            <AddFood
+        {panel === "calendar" && (
+          <Sheet title={t("day.calendar")} onClose={close}>
+            <Calendar
               docs={docs}
-              units={units}
-              query={open.query ?? ""}
-              onPick={(food, query) =>
-                setPanel({ meal: open.meal, step: "amount", food, back: { ...open, query } })
-              }
-              onNew={(name) =>
-                setPanel({ meal: open.meal, step: "new", name, back: { ...open, query: name } })
-              }
-              onRecipe={(name) =>
-                setPanel({
-                  meal: open.meal,
-                  step: "recipe",
-                  id: `recipe:${newId()}`,
-                  draft: { kind: "recipe", name: name || t("recipe.new"), items: [], servings: 1 },
-                  back: { ...open, query: name },
-                })
-              }
-            />
-          )}
-          {open.step === "new" && (
-            <NewFood
-              name={open.name}
-              units={units}
-              onDone={(food) =>
-                setPanel({
-                  meal: open.meal,
-                  step: "amount",
-                  food: shareFood(store, food),
-                  ...(open.back && { back: open.back }),
-                })
-              }
-            />
-          )}
-          {open.step === "edit" && (
-            <NewFood
-              name={open.food.name}
-              food={open.food}
-              units={units}
-              onDone={async (food) => {
-                await configured?.editProduct(food);
-                setPanel({
-                  ...open,
-                  step: "amount",
-                  food,
-                  ...(open.back?.back && { back: open.back.back }),
-                });
-              }}
-            />
-          )}
-          {open.step === "recipe" &&
-            [
-              recipesOf(docs).find((doc) => doc.id === open.id) ??
-                (open.draft && { id: open.id, updatedAt: 0, data: open.draft }),
-            ]
-              .filter((doc) => doc !== undefined)
-              .map((doc) => (
-                <RecipeForm
-                  key={doc.id}
-                  doc={doc}
-                  docs={docs}
-                  units={units}
-                  onLog={(food) => setPanel({ meal: open.meal, step: "amount", food, back: open })}
-                  onDeleted={() => setPanel(open.back ?? null)}
-                />
-              ))}
-          {open.step === "amount" && (
-            <Amount
-              food={open.food}
-              settings={settings}
-              meal={open.meal}
-              day={open.entry?.data.day ?? day}
-              grams={open.entry?.data.grams}
-              onSave={(grams, meal, on) => {
-                const { food, entry } = open;
-                void store.put(
-                  { kind: "food", ...entry?.data, day: on, meal, food, grams },
-                  entry?.id,
-                );
+              day={day}
+              today={today}
+              onPick={(d) => {
+                setDay(d);
                 close();
               }}
-              onEdit={
-                signedIn && open.food.source?.startsWith("trackio:")
-                  ? () => setPanel({ ...open, step: "edit", back: open })
-                  : undefined
-              }
-              onRecipe={
-                open.food.source?.startsWith("recipe:")
-                  ? () =>
-                      setPanel({
-                        meal: open.meal,
-                        step: "recipe",
-                        id: open.food.source!.slice(7),
-                        back: open,
-                      })
-                  : undefined
-              }
-              onDelete={
-                open.entry &&
-                (() => {
-                  undo.change(open.entry!);
-                  close();
-                })
-              }
             />
-          )}
-        </Sheet>
-      )}
-      <UndoBar />
-    </main>
+          </Sheet>
+        )}
+        {panel === "profile" && (
+          <Sheet title={t("profile.title")} autosave onClose={close}>
+            {configured && <Account account={configured} today={today} />}
+            <Goals
+              key={Object.values(units).join()}
+              docs={docs}
+              day={day}
+              units={units}
+              onWeight={() => setPanel("weight")}
+            />
+            <h3 className="mt-8 mb-3 text-dim">{t("profile.about")}</h3>
+            <div className="flex flex-col gap-6">
+              {(["diet", "eating", "health"] as const).map((part) => (
+                <About key={part} profile={profile} part={part} />
+              ))}
+            </div>
+            <Notes docs={docs} day={today} />
+          </Sheet>
+        )}
+        {tab === "settings" && (
+          <div
+            className={`px-4 pt-4 pb-16 wide:overflow-y-auto wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}
+          >
+            <h1 className="text-day font-bold tracking-[-0.03em]">{t("settings.title")}</h1>
+            <p className="mt-1 mb-8 text-caption text-dim">{t("autosave")}</p>
+            <button
+              className="mb-8 flex w-full max-w-2xl items-center justify-between border-y border-line py-4 text-left"
+              onClick={() => setPanel("profile")}
+            >
+              {t("profile.title")}
+              <span className="text-dim">
+                <Icon d="M9 6l6 6-6 6" size={16} />
+              </span>
+            </button>
+            <div className="max-w-2xl">
+              <h3 className="mb-3 text-dim">{t("language.title")}</h3>
+              <Segmented
+                options={["auto" as const, ...languages]}
+                value={chosen}
+                label={(l) => t(`language.${l}`)}
+                onPick={(l) => {
+                  localStorage.setItem("language", l);
+                  location.reload();
+                }}
+              />
+              <h3 className="mt-8 mb-3 text-dim">{t("theme.title")}</h3>
+              <Segmented
+                options={themes}
+                value={settings.theme}
+                label={(theme) => t(`theme.${theme}`)}
+                onPick={(theme) => save({ theme })}
+              />
+              <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
+              <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
+              <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
+              <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
+              <div className="flex flex-col gap-2">
+                {shownMeals.map(({ id }, i) => (
+                  <div key={id} className="flex items-center gap-1">
+                    <input
+                      className={field}
+                      aria-label={t("meals.name")}
+                      defaultValue={nameOf(id)}
+                      onChange={(event) =>
+                        save({ meals: patchMeal(settings.meals, id, { name: event.target.value }) })
+                      }
+                    />
+                    {(
+                      [
+                        ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                        ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+                      ] as const
+                    ).map(([label, d, to, disabled]) => (
+                      <button
+                        key={label}
+                        className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
+                        aria-label={t(label, { meal: nameOf(id) })}
+                        disabled={disabled}
+                        onClick={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                      >
+                        <Icon d={d} />
+                      </button>
+                    ))}
+                    <button
+                      className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
+                      aria-label={t("meals.remove", { meal: nameOf(id) })}
+                      disabled={shownMeals.length === 1}
+                      onClick={() =>
+                        undo.change(
+                          { id: settingsId, data: settings },
+                          { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
+                        )
+                      }
+                    >
+                      <Icon d="M6 6l12 12M18 6 6 18" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  className="rounded-full bg-surface px-4 py-2 font-semibold"
+                  onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
+                >
+                  + {t("meals.add")}
+                </button>
+                {settings.meals
+                  .filter((m) => m.removed)
+                  .map(({ id }) => (
+                    <button
+                      key={id}
+                      className="rounded-full px-4 py-2 text-dim"
+                      onClick={() =>
+                        save({ meals: patchMeal(settings.meals, id, { removed: false }) })
+                      }
+                    >
+                      {t("meals.restore", { meal: nameOf(id) })}
+                    </button>
+                  ))}
+              </div>
+              <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
+              <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+              <button className={secondary} onClick={() => setPanel("nutrients")}>
+                {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
+              </button>
+              <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
+              <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
+              <Segmented
+                options={[false, true]}
+                value={settings.urineCheck}
+                label={(on) => t(on ? "urine.on" : "urine.off")}
+                onPick={(urineCheck) => save({ urineCheck })}
+              />
+              <h3 className="mt-8 mb-1 text-dim">{t("checkin.title")}</h3>
+              <p className="mb-3 text-caption text-dim">{t("checkin.dayHint")}</p>
+              <Segmented
+                options={weekdays}
+                value={settings.checkinDay}
+                label={weekdayOf}
+                onPick={(checkinDay) => save({ checkinDay })}
+              />
+              <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
+              <div className="flex flex-col gap-2">
+                <Segmented
+                  options={[metric, imperial]}
+                  value={systemOf(units)}
+                  label={(system) => `${system.weight} · ${system.height}`}
+                  onPick={(system) => save({ units: system })}
+                />
+                {dimensions.map((d) => (
+                  <div key={d} className="flex items-center gap-3">
+                    <span className="flex-1">{t(`units.${d}`)}</span>
+                    <div className="w-44">
+                      <Segmented
+                        options={unitChoices[d]}
+                        value={units[d]}
+                        label={(unit) => unit}
+                        onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <Summary today={today} />
+              <Backup today={today} />
+            </div>
+          </div>
+        )}
+        {panel === "nutrients" && (
+          <Sheet title={t("nutrients.pick")} onClose={close}>
+            <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+            <ul>
+              {extras.map((n) => (
+                <li key={n}>
+                  <button
+                    className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                    aria-pressed={settings.nutrients.includes(n)}
+                    onClick={() => save({ nutrients: toggleNutrient(settings, n) })}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{t(`nutrient.${n}`)}</span>
+                    <span className="text-accent">
+                      {settings.nutrients.includes(n) && <Icon d="M5 12l5 5L20 7" />}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Sheet>
+        )}
+        {panel === "nutrientInfo" && (
+          <Sheet title={t("nutrients.title")} onClose={close}>
+            <div className="flex flex-col gap-4">
+              {all.map((n) => (
+                <NutrientBar key={n} n={n} value={eaten[n]} goals={goals} units={units} />
+              ))}
+            </div>
+            <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
+          </Sheet>
+        )}
+        {panel === "weight" && (
+          <Sheet title={t("weight.title")} autosave onClose={close}>
+            <Weight key={units.weight} docs={docs} start={day} units={units} />
+          </Sheet>
+        )}
+        {panel === "water" && (
+          <Sheet title={t("water.title")} onClose={close}>
+            <Water docs={docs} day={day} settings={settings} />
+          </Sheet>
+        )}
+        {panel === "digestion" && (
+          <Sheet title={t("bowel.title")} onClose={close}>
+            <Digestion docs={docs} day={day} />
+          </Sheet>
+        )}
+        {panel === "health" && (
+          <Sheet title={t("health.title")} autosave onClose={close}>
+            <HealthForm key={day} health={health} units={units} />
+          </Sheet>
+        )}
+        {panel === "blood" && (
+          <Sheet title={t("blood.title")} onClose={close}>
+            <BloodTests
+              docs={docs}
+              day={day}
+              onOpen={(blood, draft) => setPanel({ blood, ...(draft && { draft }) })}
+            />
+          </Sheet>
+        )}
+        {bloodDoc && (
+          <Sheet
+            title={t("blood.test")}
+            back={t("blood.title")}
+            autosave
+            onClose={() => setPanel("blood")}
+          >
+            <BloodForm
+              key={bloodDoc.id}
+              docs={docs}
+              doc={bloodDoc}
+              today={today}
+              units={units}
+              onMarker={(marker) => setPanel({ marker, test: bloodDoc.id })}
+              onDeleted={() => setPanel("blood")}
+            />
+          </Sheet>
+        )}
+        {panel && typeof panel === "object" && "marker" in panel && (
+          <Sheet
+            title={markerName(language, panel.marker)}
+            back={t("blood.test")}
+            onClose={() => setPanel({ blood: panel.test })}
+          >
+            <MarkerHistory docs={docs} marker={panel.marker} />
+          </Sheet>
+        )}
+        {panel === "supplements" && (
+          <Sheet title={t("supp.title")} onClose={close}>
+            <Supplements
+              docs={docs}
+              day={day}
+              today={today}
+              onOpen={(id, draft) => setPanel({ supplement: id, ...(draft && { draft }) })}
+            />
+          </Sheet>
+        )}
+        {supplement && (
+          <Sheet
+            title={supplement.data.name}
+            back={t("supp.title")}
+            autosave
+            onClose={() => setPanel("supplements")}
+          >
+            <SupplementForm
+              key={supplement.id}
+              doc={supplement}
+              day={day}
+              units={units}
+              onDeleted={() => setPanel("supplements")}
+            />
+          </Sheet>
+        )}
+        {panel === "checkin" && (
+          <Sheet title={t("checkin.title")} autosave onClose={close}>
+            <CheckInForm key={due} checkin={checkinOn(docs, due)} onDone={close} />
+          </Sheet>
+        )}
+        {panel === "checkinHistory" && (
+          <Sheet title={t("checkin.history")} onClose={close}>
+            <button className={`${secondary} mb-6`} onClick={() => setPanel("checkin")}>
+              {t("checkin.now")}
+            </button>
+            <CheckInHistory docs={docs} />
+          </Sheet>
+        )}
+        {onboarding && (
+          <Onboarding
+            docs={docs}
+            day={today}
+            units={units}
+            onUnits={(next) => save({ units: next })}
+            onDone={() => setOnboarding(false)}
+          />
+        )}
+        {open?.step === "list" && (
+          <Sheet title={titleOf(open)} back={weekday(day)} side="left" onClose={close}>
+            {inMeal(open.meal).length ? (
+              <Entries
+                docs={inMeal(open.meal)}
+                units={units}
+                onPick={(entry) =>
+                  setPanel({
+                    meal: entry.data.meal,
+                    step: "amount",
+                    food: entry.data.food,
+                    entry,
+                    back: open,
+                  })
+                }
+              />
+            ) : (
+              <p className="text-dim">{t("meal.empty")}</p>
+            )}
+            <button
+              className="mt-8 rounded-full bg-ink px-6 py-3 font-semibold text-bg"
+              onClick={() => setPanel({ meal: open.meal, step: "add", back: open })}
+            >
+              + {t("meal.add", { meal: nameOf(open.meal) })}
+            </button>
+          </Sheet>
+        )}
+        {open && open.step !== "list" && (
+          <Sheet
+            key={open.step}
+            title={titleOf(open)}
+            back={open.back && titleOf(open.back)}
+            onBack={() => setPanel(open.back ?? null)}
+            onClose={close}
+          >
+            {open.step === "add" && (
+              <AddFood
+                docs={docs}
+                units={units}
+                query={open.query ?? ""}
+                onPick={(food, query) =>
+                  setPanel({ meal: open.meal, step: "amount", food, back: { ...open, query } })
+                }
+                onNew={(name) =>
+                  setPanel({ meal: open.meal, step: "new", name, back: { ...open, query: name } })
+                }
+                onRecipe={(name) =>
+                  setPanel({
+                    meal: open.meal,
+                    step: "recipe",
+                    id: `recipe:${newId()}`,
+                    draft: {
+                      kind: "recipe",
+                      name: name || t("recipe.new"),
+                      items: [],
+                      servings: 1,
+                    },
+                    back: { ...open, query: name },
+                  })
+                }
+              />
+            )}
+            {open.step === "new" && (
+              <NewFood
+                name={open.name}
+                units={units}
+                onDone={(food) =>
+                  setPanel({
+                    meal: open.meal,
+                    step: "amount",
+                    food: shareFood(store, food),
+                    ...(open.back && { back: open.back }),
+                  })
+                }
+              />
+            )}
+            {open.step === "edit" && (
+              <NewFood
+                name={open.food.name}
+                food={open.food}
+                units={units}
+                onDone={async (food) => {
+                  await configured?.editProduct(food);
+                  setPanel({
+                    ...open,
+                    step: "amount",
+                    food,
+                    ...(open.back?.back && { back: open.back.back }),
+                  });
+                }}
+              />
+            )}
+            {open.step === "recipe" &&
+              [
+                recipesOf(docs).find((doc) => doc.id === open.id) ??
+                  (open.draft && { id: open.id, updatedAt: 0, data: open.draft }),
+              ]
+                .filter((doc) => doc !== undefined)
+                .map((doc) => (
+                  <RecipeForm
+                    key={doc.id}
+                    doc={doc}
+                    docs={docs}
+                    units={units}
+                    onLog={(food) =>
+                      setPanel({ meal: open.meal, step: "amount", food, back: open })
+                    }
+                    onDeleted={() => setPanel(open.back ?? null)}
+                  />
+                ))}
+            {open.step === "amount" && (
+              <Amount
+                food={open.food}
+                settings={settings}
+                meal={open.meal}
+                day={open.entry?.data.day ?? day}
+                grams={open.entry?.data.grams}
+                onSave={(grams, meal, on) => {
+                  const { food, entry } = open;
+                  void store.put(
+                    { kind: "food", ...entry?.data, day: on, meal, food, grams },
+                    entry?.id,
+                  );
+                  close();
+                }}
+                onEdit={
+                  signedIn && open.food.source?.startsWith("trackio:")
+                    ? () => setPanel({ ...open, step: "edit", back: open })
+                    : undefined
+                }
+                onRecipe={
+                  open.food.source?.startsWith("recipe:")
+                    ? () =>
+                        setPanel({
+                          meal: open.meal,
+                          step: "recipe",
+                          id: open.food.source!.slice(7),
+                          back: open,
+                        })
+                    : undefined
+                }
+                onDelete={
+                  open.entry &&
+                  (() => {
+                    undo.change(open.entry!);
+                    close();
+                  })
+                }
+              />
+            )}
+          </Sheet>
+        )}
+        <UndoBar />
+      </main>
+    </div>
   );
 }
 
@@ -3507,9 +3635,6 @@ function Segmented<T>({
     </div>
   );
 }
-
-const chatIcon =
-  "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
 const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
 
 function Coach({
@@ -3609,7 +3734,7 @@ function Coach({
         </div>
       )}
       <form
-        className="sticky bottom-0 -mx-1 flex gap-2 bg-bg px-1 py-3"
+        className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] -mx-1 flex gap-2 bg-bg px-1 py-3 wide:bottom-0"
         onSubmit={(event) => {
           event.preventDefault();
           ask(text);
@@ -3912,9 +4037,12 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
 function UndoBar() {
   const pending = useSyncExternalStore(undo.subscribe, undo.pending);
   return (
-    <div role="status" className="fixed inset-x-4 bottom-6 z-20 mx-auto max-w-sm">
-      {pending && (
-        <p className="flex items-center justify-between gap-4 rounded-full bg-ink py-1.5 pr-1.5 pl-5 text-bg shadow-lg">
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-20 mx-auto max-w-sm wide:bottom-6"
+    >
+      {pending > 0 && (
+        <p className="pointer-events-auto flex items-center justify-between gap-4 rounded-full bg-ink py-1.5 pr-1.5 pl-5 text-bg shadow-lg">
           {t("undo.removed")}
           <button className="rounded-full px-4 py-2 font-semibold" onClick={undo.undo}>
             {t("undo.undo")}
