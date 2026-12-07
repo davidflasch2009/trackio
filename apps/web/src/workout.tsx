@@ -20,29 +20,58 @@ import { dayFormat, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
 import {
+  activatePlan,
+  activePlanOf,
   addDraftSet,
   adjustRestTimer,
   clearRestTimer,
+  defaultRestSec,
+  estimateTemplateMinutes,
   finishDraft,
   formatDuration,
   formatTimerClock,
+  nextScheduledWorkout,
+  plansOf,
   removeDraftExercise,
   removeDraftSet,
   restRemainingSec,
   startDraft,
+  startDraftFromTemplate,
+  templatesOf,
   toggleDraftSetDone,
   updateDraftEntry,
   updateDraftSet,
+  weekdayMon,
   weeklyWorkoutSummary,
   workoutsOf,
   workoutStats,
   type DraftEntry,
+  type TemplateExercise,
   type Workout,
   type WorkoutDraft,
+  type WorkoutPlan,
+  type WorkoutTemplate,
 } from "@trackio/core/workouts";
 import { store, undo, workoutDraft } from "./store.ts";
 
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
+
+const weekdayKeys = [
+  "weekday.0",
+  "weekday.1",
+  "weekday.2",
+  "weekday.3",
+  "weekday.4",
+  "weekday.5",
+  "weekday.6",
+] as const;
+
+const launchTemplate = (
+  tpl: Doc<WorkoutTemplate>,
+  docs: Doc<Data>[],
+  language: Language,
+  planId?: string,
+) => workoutDraft.set(startDraftFromTemplate(tpl, docs, language, Date.now(), planId));
 
 const parseOptionalNumber = (raw: string) => {
   const cleaned = raw.replace(",", ".").trim();
@@ -64,6 +93,8 @@ export function WorkoutView({
   onOpenLibrary,
   onPickExercise,
   onOpenWorkout,
+  onEditTemplate,
+  onEditPlan,
 }: {
   docs: Doc<Data>[];
   today: string;
@@ -74,6 +105,8 @@ export function WorkoutView({
   onOpenLibrary: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
+  onEditTemplate: (id?: string) => void;
+  onEditPlan: (id?: string) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
@@ -221,6 +254,20 @@ export function WorkoutView({
 
   const history = workoutsOf(docs);
   const week = weeklyWorkoutSummary(docs, today);
+  const templates = templatesOf(docs);
+  const templateMap = new Map(templates.map((tpl) => [tpl.id, tpl]));
+  const plans = plansOf(docs);
+  const activePlan = activePlanOf(docs);
+  const otherPlans = plans.filter((p) => p.id !== activePlan?.id);
+  const nextUp = nextScheduledWorkout(docs, today);
+  const todayDow = weekdayMon(today);
+
+  const whenLabel = (inDays: number, dow: number) =>
+    inDays === 0
+      ? t("day.today")
+      : inDays === 1
+        ? t("day.tomorrow")
+        : t(weekdayKeys[dow] ?? "weekday.0");
 
   return (
     <div className="space-y-8 pb-24">
@@ -235,13 +282,184 @@ export function WorkoutView({
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={() => workoutDraft.set(startDraft(t("workout.free"), Date.now()))}
-        className="flex min-h-12 w-full items-center justify-center rounded-full bg-accent px-6 text-body font-semibold text-white wide:w-auto"
-      >
-        {t("workout.start")}
-      </button>
+      {nextUp ? (
+        <section className="space-y-3 rounded-2xl bg-surface p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-caption font-medium text-accent">
+                {t("workout.nextUp")} · {whenLabel(nextUp.inDays, nextUp.dow)}
+              </p>
+              <h2 className="mt-0.5 truncate text-heading font-bold">
+                {nextUp.template.data.name}
+              </h2>
+              <p className="text-caption text-dim">
+                {nextUp.plan.data.name} ·{" "}
+                {t("workout.exercisesCount", { count: nextUp.template.data.exercises.length })}
+                {estimateTemplateMinutes(nextUp.template.data) > 0
+                  ? ` · ${t("workout.estMin", { min: estimateTemplateMinutes(nextUp.template.data) })}`
+                  : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => launchTemplate(nextUp.template, docs, language, nextUp.plan.id)}
+              className="min-h-11 shrink-0 rounded-full bg-accent px-5 text-body font-semibold text-white"
+            >
+              {t("workout.startNow")}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => workoutDraft.set(startDraft(t("workout.free"), Date.now()))}
+            className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-ink"
+          >
+            + {t("workout.free")}
+          </button>
+        </section>
+      ) : (
+        <button
+          type="button"
+          onClick={() => workoutDraft.set(startDraft(t("workout.free"), Date.now()))}
+          className="flex min-h-12 w-full items-center justify-center rounded-full bg-accent px-6 text-body font-semibold text-white wide:w-auto"
+        >
+          {t("workout.start")}
+        </button>
+      )}
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.plan")}
+          </h2>
+          <div className="flex items-center gap-3">
+            {activePlan && (
+              <button
+                type="button"
+                onClick={() => onEditPlan(activePlan.id)}
+                className="text-caption font-medium text-accent"
+              >
+                {t("workout.editPlan")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onEditPlan(undefined)}
+              className="text-caption font-medium text-accent"
+            >
+              + {t("workout.newPlan")}
+            </button>
+          </div>
+        </div>
+
+        {activePlan ? (
+          <div className="space-y-3 rounded-2xl bg-surface p-4">
+            <p className="font-semibold">{activePlan.data.name}</p>
+            <div className="grid grid-cols-7 gap-1">
+              {([0, 1, 2, 3, 4, 5, 6] as const).map((dow) => {
+                const tpl = templateMap.get(activePlan.data.schedule[dow] ?? "");
+                const isToday = dow === todayDow;
+                return (
+                  <button
+                    key={dow}
+                    type="button"
+                    onClick={() =>
+                      tpl
+                        ? launchTemplate(tpl, docs, language, activePlan.id)
+                        : onEditPlan(activePlan.id)
+                    }
+                    className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-xl px-1 py-1.5 text-center ${isToday ? "bg-accent/15 ring-1 ring-accent" : "bg-bg"}`}
+                  >
+                    <span
+                      className={`text-caption ${isToday ? "font-semibold text-accent" : "text-dim"}`}
+                    >
+                      {t(`weekday.${dow}`)}
+                    </span>
+                    <span className="w-full truncate text-caption font-medium text-ink">
+                      {tpl ? tpl.data.name : "–"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {otherPlans.length > 0 && (
+              <div className="divide-y divide-line border-t border-line pt-2">
+                {otherPlans.map((plan) => (
+                  <div key={plan.id} className="flex items-center justify-between gap-2 py-2">
+                    <button
+                      type="button"
+                      onClick={() => onEditPlan(plan.id)}
+                      className="min-w-0 flex-1 truncate text-left text-body"
+                    >
+                      {plan.data.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void activatePlan(store, docs, plan.id)}
+                      className="min-h-9 shrink-0 rounded-full bg-bg px-3 text-caption font-medium text-accent"
+                    >
+                      {t("workout.planActivate")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-body text-dim">{t("workout.planEmpty")}</p>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.templates")}
+          </h2>
+          <button
+            type="button"
+            onClick={() => onEditTemplate(undefined)}
+            className="text-caption font-medium text-accent"
+          >
+            + {t("workout.newTemplate")}
+          </button>
+        </div>
+
+        {templates.length === 0 ? (
+          <p className="text-body text-dim">{t("workout.templatesEmpty")}</p>
+        ) : (
+          <div className="space-y-2">
+            {templates.map((tpl) => {
+              const sets = tpl.data.exercises.reduce((s, e) => s + Math.max(1, e.sets), 0);
+              const mins = estimateTemplateMinutes(tpl.data);
+              return (
+                <div
+                  key={tpl.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onEditTemplate(tpl.id)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="truncate font-semibold">{tpl.data.name}</p>
+                    <p className="truncate text-caption text-dim">
+                      {t("workout.exercisesCount", { count: tpl.data.exercises.length })}
+                      {sets > 0 ? ` · ${t("workout.setsCount", { count: sets })}` : ""}
+                      {mins > 0 ? ` · ${t("workout.estMin", { min: mins })}` : ""}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => launchTemplate(tpl, docs, language, activePlan?.id)}
+                    className="min-h-10 shrink-0 rounded-full bg-bg px-4 text-caption font-semibold text-accent"
+                  >
+                    {t("workout.startNow")}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {week.sessions > 0 && (
         <section className="rounded-2xl bg-surface p-4">
@@ -337,6 +555,21 @@ function DraftExerciseCard({
           <h3 className="truncate text-title font-semibold">
             {exercise?.name ?? entry.exerciseName}
           </h3>
+          {(entry.targetReps || entry.suggestion) && (
+            <p className="mt-0.5 text-caption text-accent">
+              {entry.suggestion?.type === "up"
+                ? t("workout.progUp", {
+                    weight: unitText(language, units, "weight", entry.suggestion.weightKg),
+                    reps: entry.suggestion.reps,
+                  })
+                : entry.suggestion?.type === "reps"
+                  ? t("workout.progReps", {
+                      reps: entry.suggestion.reps,
+                      weight: unitText(language, units, "weight", entry.suggestion.weightKg),
+                    })
+                  : `${t("workout.targetReps")}: ${entry.targetReps}`}
+            </p>
+          )}
           {exercise?.note && <p className="mt-0.5 text-caption text-dim">{exercise.note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -959,6 +1192,345 @@ export function WorkoutDetail({
         className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
       >
         {t("workout.delete")}
+      </button>
+    </div>
+  );
+}
+
+export function TemplateForm({
+  docs,
+  id,
+  language,
+  t,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  id?: string;
+  language: Language;
+  t: Say;
+  onDone: () => void;
+}) {
+  const existing = id ? templatesOf(docs).find((doc) => doc.id === id) : undefined;
+  const [name, setName] = useState(existing?.data.name ?? "");
+  const [items, setItems] = useState<(TemplateExercise & { uid: string })[]>(() =>
+    (existing?.data.exercises ?? []).map((ex) => Object.assign({ uid: newId() }, ex)),
+  );
+  const [picking, setPicking] = useState(false);
+
+  const addEx = (ex: ResolvedExercise) => {
+    setItems((cur) => [
+      ...cur,
+      {
+        uid: newId(),
+        exerciseId: ex.id,
+        sets: ex.unit === "cardio" ? 1 : 3,
+        reps: ex.unit === "kg" || ex.unit === "reps" ? "8-12" : "",
+        restSec: defaultRestSec,
+        ...(ex.unilateral ? { uni: true as const } : {}),
+      },
+    ]);
+    setPicking(false);
+  };
+
+  const move = (idx: number, delta: number) =>
+    setItems((cur) => {
+      const target = idx + delta;
+      if (target < 0 || target >= cur.length) return cur;
+      const next = [...cur];
+      const [moved] = next.splice(idx, 1);
+      if (moved) next.splice(target, 0, moved);
+      return next;
+    });
+
+  const patch = (
+    uid: string,
+    fn: (item: TemplateExercise & { uid: string }) => TemplateExercise & { uid: string },
+  ) => setItems((cur) => cur.map((item) => (item.uid === uid ? fn(item) : item)));
+
+  const onSave = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const exercises: TemplateExercise[] = items.map((item) => ({
+      exerciseId: item.exerciseId,
+      sets: Math.max(1, Math.round(item.sets || 3)),
+      ...(item.reps?.trim() ? { reps: item.reps.trim() } : {}),
+      ...(item.restSec !== undefined && item.restSec >= 0
+        ? { restSec: Math.round(item.restSec) }
+        : {}),
+      ...(item.uni ? { uni: true as const } : {}),
+      ...(item.note?.trim() ? { note: item.note.trim() } : {}),
+    }));
+    const data: WorkoutTemplate = { kind: "workoutTemplate", name: trimmed, exercises };
+    await store.put(data, id ?? newId());
+    onDone();
+  };
+
+  if (picking) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => setPicking(false)}
+          className="text-body font-medium text-accent"
+        >
+          ← {t("cancel")}
+        </button>
+        <ExerciseLibrary
+          docs={docs}
+          language={language}
+          t={t}
+          mode="pick"
+          onPick={addEx}
+          onNew={() => {}}
+          onEdit={() => {}}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <label className="mb-1.5 block text-caption text-dim">{t("workout.templateName")}</label>
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Push A"
+          className="min-h-11 w-full rounded-xl bg-surface px-4 text-body outline-none placeholder:text-dim"
+        />
+      </div>
+
+      <div className="space-y-3">
+        {items.map((item, idx) => (
+          <div key={item.uid} className="space-y-2 rounded-2xl bg-surface p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 flex-1 truncate font-semibold">
+                {exerciseName(docs, item.exerciseId, language)}
+              </p>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => move(idx, -1)}
+                  className="grid size-8 place-items-center rounded-full bg-bg text-caption text-dim disabled:opacity-30"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === items.length - 1}
+                  onClick={() => move(idx, 1)}
+                  className="grid size-8 place-items-center rounded-full bg-bg text-caption text-dim disabled:opacity-30"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("workout.removeExercise")}
+                  onClick={() => setItems((cur) => cur.filter((x) => x.uid !== item.uid))}
+                  className="grid size-8 place-items-center rounded-full bg-bg text-dim"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block text-caption text-dim">
+                  {t("workout.targetSets")}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={item.sets}
+                  onChange={(e) => {
+                    const n = parseOptionalNumber(e.target.value);
+                    patch(item.uid, (cur) => ({
+                      ...cur,
+                      sets: n ? Math.max(1, Math.round(n)) : 1,
+                    }));
+                  }}
+                  className="min-h-10 w-full rounded-xl bg-bg px-2 text-center text-body outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-caption text-dim">
+                  {t("workout.targetReps")}
+                </label>
+                <input
+                  type="text"
+                  value={item.reps ?? ""}
+                  placeholder="8-12"
+                  onChange={(e) => patch(item.uid, (cur) => ({ ...cur, reps: e.target.value }))}
+                  className="min-h-10 w-full rounded-xl bg-bg px-2 text-center text-body outline-none placeholder:text-dim"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-caption text-dim">{t("workout.restSec")}</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={item.restSec ?? ""}
+                  placeholder="90"
+                  onChange={(e) => {
+                    const n = parseOptionalNumber(e.target.value);
+                    patch(item.uid, (cur) => {
+                      const next = { ...cur };
+                      if (n === undefined) delete next.restSec;
+                      else next.restSec = Math.round(n);
+                      return next;
+                    });
+                  }}
+                  className="min-h-10 w-full rounded-xl bg-bg px-2 text-center text-body outline-none placeholder:text-dim"
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setPicking(true)}
+        className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-accent"
+      >
+        + {t("workout.addExercise")}
+      </button>
+
+      {existing && (
+        <button
+          type="button"
+          onClick={() => {
+            undo.change(existing);
+            onDone();
+          }}
+          className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
+        >
+          {t("workout.deleteTemplate")}
+        </button>
+      )}
+
+      <button
+        type="button"
+        disabled={!name.trim()}
+        onClick={() => void onSave()}
+        className="min-h-12 w-full rounded-full bg-accent text-body font-semibold text-white disabled:opacity-40"
+      >
+        {t("food.save")}
+      </button>
+    </div>
+  );
+}
+
+export function PlanForm({
+  docs,
+  id,
+  t,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  id?: string;
+  t: Say;
+  onDone: () => void;
+}) {
+  const existing = id ? plansOf(docs).find((doc) => doc.id === id) : undefined;
+  const templates = templatesOf(docs);
+  const [name, setName] = useState(existing?.data.name ?? "");
+  const [schedule, setSchedule] = useState<(string | null)[]>(() =>
+    Array.from({ length: 7 }, (_, i) => existing?.data.schedule[i] ?? null),
+  );
+  const [active, setActive] = useState(existing ? Boolean(existing.data.active) : true);
+
+  const onSave = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const targetId = id ?? newId();
+    const data: WorkoutPlan = {
+      kind: "workoutPlan",
+      name: trimmed,
+      schedule,
+      ...(active ? { active: true as const } : {}),
+    };
+    await store.put(data, targetId);
+    if (active) await activatePlan(store, store.docs(), targetId);
+    onDone();
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <label className="mb-1.5 block text-caption text-dim">{t("workout.planName")}</label>
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Push / Pull / Legs"
+          className="min-h-11 w-full rounded-xl bg-surface px-4 text-body outline-none placeholder:text-dim"
+        />
+      </div>
+
+      <div className="space-y-2">
+        {([0, 1, 2, 3, 4, 5, 6] as const).map((dow) => (
+          <div
+            key={dow}
+            className="flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2"
+          >
+            <span className="w-10 shrink-0 font-semibold">{t(`weekday.${dow}`)}</span>
+            <select
+              aria-label={t(`weekday.${dow}`)}
+              value={schedule[dow] ?? ""}
+              onChange={(e) =>
+                setSchedule((cur) =>
+                  cur.map((val, i) => (i === dow ? e.target.value || null : val)),
+                )
+              }
+              className="min-h-10 min-w-0 flex-1 rounded-lg bg-bg px-3 text-body text-ink outline-none"
+            >
+              <option value="">{t("workout.restDay")}</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.data.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        aria-pressed={active}
+        onClick={() => setActive((v) => !v)}
+        className="flex min-h-11 w-full items-center justify-between rounded-xl bg-surface px-4 text-body"
+      >
+        <span>{t("workout.planActive")}</span>
+        <span className={active ? "font-semibold text-accent" : "text-dim"}>
+          {active ? "✓" : "–"}
+        </span>
+      </button>
+
+      {existing && (
+        <button
+          type="button"
+          onClick={() => {
+            undo.change(existing);
+            onDone();
+          }}
+          className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
+        >
+          {t("workout.deletePlan")}
+        </button>
+      )}
+
+      <button
+        type="button"
+        disabled={!name.trim()}
+        onClick={() => void onSave()}
+        className="min-h-12 w-full rounded-full bg-accent text-body font-semibold text-white disabled:opacity-40"
+      >
+        {t("food.save")}
       </button>
     </div>
   );

@@ -231,7 +231,14 @@ import {
 import type { Doc } from "@trackio/core/store";
 import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
 import { account as configured, server, store, undo, workoutDraft } from "./store.ts";
-import { ExerciseForm, ExerciseLibrary, WorkoutDetail, WorkoutView } from "./workout.tsx";
+import {
+  ExerciseForm,
+  ExerciseLibrary,
+  PlanForm,
+  TemplateForm,
+  WorkoutDetail,
+  WorkoutView,
+} from "./workout.tsx";
 import "./index.css";
 
 const chosen: Language | "auto" =
@@ -335,6 +342,8 @@ type Panel =
   | "exercisePicker"
   | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
   | { workout: string }
+  | { template?: string | undefined }
+  | { plan?: string | undefined }
   | null
   | MealPanel;
 
@@ -828,6 +837,8 @@ function App() {
               onOpenLibrary={() => setPanel("exerciseLibrary")}
               onPickExercise={() => setPanel("exercisePicker")}
               onOpenWorkout={(id) => setPanel({ workout: id })}
+              onEditTemplate={(id) => setPanel({ template: id })}
+              onEditPlan={(id) => setPanel({ plan: id })}
             />
           </div>
         )}
@@ -1371,6 +1382,30 @@ function App() {
               </Sheet>
             ) : null;
           })()}
+        {panel && typeof panel === "object" && "template" in panel && (
+          <Sheet
+            title={panel.template ? t("workout.editTemplate") : t("workout.newTemplate")}
+            onClose={close}
+          >
+            <TemplateForm
+              docs={docs}
+              {...(panel.template ? { id: panel.template } : {})}
+              language={language}
+              t={t}
+              onDone={close}
+            />
+          </Sheet>
+        )}
+        {panel && typeof panel === "object" && "plan" in panel && (
+          <Sheet title={panel.plan ? t("workout.editPlan") : t("workout.newPlan")} onClose={close}>
+            <PlanForm
+              docs={docs}
+              {...(panel.plan ? { id: panel.plan } : {})}
+              t={t}
+              onDone={close}
+            />
+          </Sheet>
+        )}
         <UndoBar />
       </main>
     </div>
