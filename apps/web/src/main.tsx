@@ -4408,38 +4408,40 @@ function DescribeMeal({
           <h3 className="mb-1 text-caption text-dim">{t("mealLog.items")}</h3>
           <ul>
             {items.map((item) => (
-              <li key={item.id} className="flex items-center gap-2 border-b border-line py-2">
-                <span className="flex min-w-0 flex-1 flex-col">
+              <li key={item.id} className="flex flex-col gap-1 border-b border-line py-2">
+                <span className="flex items-center gap-2">
                   <input
-                    className="min-w-0 bg-transparent py-1 outline-accent"
+                    className="min-w-0 flex-1 bg-transparent py-1 outline-accent"
                     aria-label={t("food.name")}
                     value={item.food.name}
                     onChange={(event) =>
                       editItem(item.id, { food: { ...item.food, name: event.target.value } })
                     }
                   />
-                  <small className="text-caption text-dim">
+                  <button
+                    className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                    aria-label={t("mealLog.remove", { name: item.food.name })}
+                    onClick={() => setItems((cur) => cur.filter((it) => it !== item))}
+                  >
+                    <Icon d="M6 6l12 12M18 6 6 18" size={18} />
+                  </button>
+                </span>
+                <span className="flex items-center gap-2">
+                  <small className="min-w-0 flex-1 text-caption text-dim">
                     {unitText(language, units, "energy", nutrientsOf(item.food, item.grams).kcal)}
                     {item.note && ` · ${item.note}`}
                   </small>
+                  <input
+                    className="w-20 rounded-xl bg-surface px-3 py-2 text-right outline-accent"
+                    inputMode="numeric"
+                    aria-label={t("food.amount", { unit: "g" })}
+                    value={item.grams || ""}
+                    onChange={(event) =>
+                      editItem(item.id, { grams: Math.max(0, Number(event.target.value) || 0) })
+                    }
+                  />
+                  <span className="w-10 text-dim">g</span>
                 </span>
-                <input
-                  className="w-20 rounded-xl bg-surface px-3 py-2 text-right outline-accent"
-                  inputMode="numeric"
-                  aria-label={t("food.amount", { unit: "g" })}
-                  value={item.grams || ""}
-                  onChange={(event) =>
-                    editItem(item.id, { grams: Math.max(0, Number(event.target.value) || 0) })
-                  }
-                />
-                <span className="text-dim">g</span>
-                <button
-                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
-                  aria-label={t("mealLog.remove", { name: item.food.name })}
-                  onClick={() => setItems((cur) => cur.filter((it) => it !== item))}
-                >
-                  <Icon d="M6 6l12 12M18 6 6 18" size={18} />
-                </button>
               </li>
             ))}
           </ul>
