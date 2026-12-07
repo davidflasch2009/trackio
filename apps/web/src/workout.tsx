@@ -247,20 +247,20 @@ export function WorkoutView({
         <section className="rounded-2xl bg-surface p-4">
           <p className="mb-2 text-caption font-medium text-dim">{t("workout.last7d")}</p>
           <div className="grid grid-cols-3 gap-3">
-            <div>
-              <p className="text-heading font-bold">{week.sessions}</p>
+            <div className="min-w-0">
+              <p className="truncate text-title font-bold">{week.sessions}</p>
               <p className="text-caption text-dim">
                 {t("workout.sessions", { count: week.sessions })}
               </p>
             </div>
-            <div>
-              <p className="text-heading font-bold">{week.workingSets}</p>
+            <div className="min-w-0">
+              <p className="truncate text-title font-bold">{week.workingSets}</p>
               <p className="text-caption text-dim">
                 {t("workout.setsCount", { count: week.workingSets })}
               </p>
             </div>
-            <div>
-              <p className="text-heading font-bold">
+            <div className="min-w-0">
+              <p className="truncate text-title font-bold">
                 {unitText(language, units, "weight", week.volumeKg)}
               </p>
               <p className="text-caption text-dim">{t("workout.volume")}</p>
@@ -615,15 +615,15 @@ export function ExerciseLibrary({
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
+    <div className="min-w-0 space-y-4">
+      <div className="flex min-w-0 items-center gap-2">
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("exercise.search")}
           aria-label={t("exercise.search")}
-          className="min-h-11 flex-1 rounded-xl bg-surface px-4 text-body outline-none placeholder:text-dim"
+          className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface px-4 text-body outline-none placeholder:text-dim"
         />
         <button
           type="button"
@@ -634,7 +634,7 @@ export function ExerciseLibrary({
         </button>
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-1.5">
         {(["all", ...exerciseCategories, "custom"] as const).map((cat) => (
           <button
             key={cat}

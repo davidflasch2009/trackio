@@ -337,7 +337,10 @@ export function WorkoutScreen({
             </Text>
             <View style={{ flexDirection: "row", gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[font("title"), { fontWeight: "700", color: c.ink }]}
+                >
                   {week.sessions}
                 </Text>
                 <Text style={[font("caption"), { color: c.dim }]}>
@@ -345,7 +348,10 @@ export function WorkoutScreen({
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[font("title"), { fontWeight: "700", color: c.ink }]}
+                >
                   {week.workingSets}
                 </Text>
                 <Text style={[font("caption"), { color: c.dim }]}>
@@ -353,7 +359,10 @@ export function WorkoutScreen({
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[font("title"), { fontWeight: "700", color: c.ink }]}
+                >
                   {unitText(language, units, "weight", week.volumeKg)}
                 </Text>
                 <Text style={[font("caption"), { color: c.dim }]}>{t("workout.volume")}</Text>
