@@ -140,6 +140,13 @@ export const sportMeta = (sport: Sport): SportMeta => sportCatalog[sport];
 export const isActivityWorkout = (workout: Pick<Workout, "sport" | "entries">) =>
   !sportMeta(workout.sport).strength && (!workout.entries || workout.entries.length === 0);
 
+const distanceFmt: Partial<Record<Language, readonly [Intl.NumberFormat, Intl.NumberFormat]>> = {};
+const distanceFormatters = (language: Language) =>
+  (distanceFmt[language] ??= [
+    new Intl.NumberFormat(language, { maximumFractionDigits: 0 }),
+    new Intl.NumberFormat(language, { maximumFractionDigits: 2 }),
+  ]);
+
 export const formatDistance = (
   distanceM: number,
   units: Units,
@@ -147,14 +154,14 @@ export const formatDistance = (
   sport?: Sport,
 ) => {
   if (!Number.isFinite(distanceM) || distanceM <= 0) return "";
-  const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  const [meters, decimal] = distanceFormatters(language);
   if (sport === "swimming" || (units.height !== "in" && distanceM < 1000)) {
-    return `${new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(Math.round(distanceM))} m`;
+    return `${meters.format(Math.round(distanceM))} m`;
   }
   if (units.height === "in") {
-    return `${fmt.format(distanceM / 1609.344)} mi`;
+    return `${decimal.format(distanceM / 1609.344)} mi`;
   }
-  return `${fmt.format(distanceM / 1000)} km`;
+  return `${decimal.format(distanceM / 1000)} km`;
 };
 
 export const derivedPace = (
@@ -1269,10 +1276,97 @@ export const detectWorkoutPRs = (
   return prs;
 };
 
-export const workoutPRs = (docs: Doc<Data>[], workoutId: string): WorkoutPR[] => {
-  const doc = workoutsOf(docs).find((w) => w.id === workoutId);
-  return doc ? detectWorkoutPRs(docs, doc.data, doc.id) : [];
+type RunningBest = { e1rm: number; weight: number; reps: number; volume: number };
+
+const prCache = new WeakMap<Doc<Data>[], { length: number; byId: Map<string, WorkoutPR[]> }>();
+
+const workoutPRMap = (docs: Doc<Data>[]): Map<string, WorkoutPR[]> => {
+  const hit = prCache.get(docs);
+  if (hit && hit.length === docs.length) return hit.byId;
+  const byId = new Map<string, WorkoutPR[]>();
+  const bests = new Map<string, RunningBest>();
+  const ordered = workoutsOf(docs).reverse();
+
+  for (let i = 0; i < ordered.length;) {
+    const startedAt = ordered[i]!.data.startedAt;
+    let j = i + 1;
+    while (j < ordered.length && ordered[j]!.data.startedAt === startedAt) j++;
+
+    for (let k = i; k < j; k++) {
+      const doc = ordered[k]!;
+      const prs: WorkoutPR[] = [];
+      const seen = new Set<string>();
+      const entries = doc.data.entries ?? [];
+      for (const entry of entries) {
+        if (seen.has(entry.exerciseId)) continue;
+        seen.add(entry.exerciseId);
+        const prev = bests.get(entry.exerciseId);
+        if (!prev) continue;
+        const same = entries.filter((e) => e.exerciseId === entry.exerciseId);
+        const combined: WorkoutEntry =
+          same.length === 1 ? entry : { ...entry, sets: same.flatMap((e) => e.sets) };
+        const p = entryPerformance(combined);
+        if (prev.e1rm > 0 && p.bestE1rmKg > prev.e1rm) {
+          prs.push({
+            exerciseId: entry.exerciseId,
+            exerciseName: entry.exerciseName,
+            kind: "e1rm",
+            value: p.bestE1rmKg,
+            previous: prev.e1rm,
+          });
+        }
+        if (prev.weight > 0 && p.bestWeightKg > prev.weight) {
+          prs.push({
+            exerciseId: entry.exerciseId,
+            exerciseName: entry.exerciseName,
+            kind: "weight",
+            value: p.bestWeightKg,
+            previous: prev.weight,
+          });
+        }
+        if (prev.reps > 0 && p.bestReps > prev.reps) {
+          prs.push({
+            exerciseId: entry.exerciseId,
+            exerciseName: entry.exerciseName,
+            kind: "reps",
+            value: p.bestReps,
+            previous: prev.reps,
+          });
+        }
+        if (prev.volume > 0 && p.volumeKg > prev.volume) {
+          prs.push({
+            exerciseId: entry.exerciseId,
+            exerciseName: entry.exerciseName,
+            kind: "volume",
+            value: p.volumeKg,
+            previous: prev.volume,
+          });
+        }
+      }
+      byId.set(doc.id, prs);
+    }
+
+    for (let k = i; k < j; k++) {
+      for (const entry of ordered[k]!.data.entries ?? []) {
+        const p = entryPerformance(entry);
+        const cur = bests.get(entry.exerciseId) ?? { e1rm: 0, weight: 0, reps: 0, volume: 0 };
+        if (p.bestE1rmKg > cur.e1rm) cur.e1rm = p.bestE1rmKg;
+        if (p.bestWeightKg > cur.weight) cur.weight = p.bestWeightKg;
+        if (p.bestReps > cur.reps) cur.reps = p.bestReps;
+        if (p.volumeKg > cur.volume) cur.volume = p.volumeKg;
+        bests.set(entry.exerciseId, cur);
+      }
+    }
+
+    i = j;
+  }
+
+  prCache.set(docs, { length: docs.length, byId });
+  return byId;
 };
+
+export const workoutPRs = (docs: Doc<Data>[], workoutId: string): WorkoutPR[] =>
+  workoutPRMap(docs).get(workoutId) ?? [];
 
 export const exerciseHistory = (docs: Doc<Data>[], exerciseId: string): ExerciseSession[] => {
   const ordered = workoutsOf(docs).reverse();

@@ -56,6 +56,59 @@ export type ResolvedExercise = {
 
 const seedMap = new Map<string, SeedExerciseRow>(seedExerciseRows.map((row) => [row[0], row]));
 
+const collators: Partial<Record<Language, (a: string, b: string) => number>> = {};
+const compareIn = (language: Language) =>
+  (collators[language] ??=
+    typeof Intl.Collator === "function"
+      ? (
+          (c) => (a: string, b: string) =>
+            c.compare(a, b)
+        )(new Intl.Collator(language))
+      : (a: string, b: string) => a.localeCompare(b, language));
+
+const compareDefault =
+  typeof Intl.Collator === "function"
+    ? (
+        (c) => (a: string, b: string) =>
+          c.compare(a, b)
+      )(new Intl.Collator())
+    : (a: string, b: string) => a.localeCompare(b);
+
+const seedLists: Partial<Record<Language, ResolvedExercise[]>> = {};
+const baseSeedList = (language: Language) => {
+  const cached = seedLists[language];
+  if (cached) return cached;
+  const compare = compareIn(language);
+  const list = seedExerciseRows
+    .map((row) => fromSeed(row, language))
+    .sort((a, b) => compare(a.name, b.name));
+  seedLists[language] = list;
+  return list;
+};
+
+type ExerciseCache = {
+  length: number;
+  overrides: Map<string, Exercise>;
+  customCount: number;
+  lists: Partial<Record<Language, ResolvedExercise[]>>;
+};
+const docCache = new WeakMap<Doc<Data>[], ExerciseCache>();
+
+const cacheOf = (docs: Doc<Data>[]): ExerciseCache => {
+  const hit = docCache.get(docs);
+  if (hit && hit.length === docs.length) return hit;
+  const overrides = new Map<string, Exercise>();
+  let customCount = 0;
+  for (const doc of docs) {
+    if (doc.data.kind !== "exercise") continue;
+    overrides.set(doc.id, doc.data);
+    if (!seedMap.has(doc.id)) customCount++;
+  }
+  const entry: ExerciseCache = { length: docs.length, overrides, customCount, lists: {} };
+  docCache.set(docs, entry);
+  return entry;
+};
+
 export const isSeedExercise = (id: string) => seedMap.has(id);
 
 const umlauts: Record<string, string> = { ä: "a", ö: "o", ü: "u", ß: "ss" };
@@ -113,16 +166,29 @@ const fromCustom = (id: string, doc: Exercise): ResolvedExercise => ({
 export const exerciseDocsOf = (docs: Doc<Data>[]) =>
   docs.filter((doc): doc is Doc<Exercise> => doc.data.kind === "exercise");
 
+export const exerciseCount = (docs: Doc<Data>[]) =>
+  seedExerciseRows.length + cacheOf(docs).customCount;
+
 export const allExercises = (docs: Doc<Data>[], language: Language): ResolvedExercise[] => {
-  const overrides = new Map(exerciseDocsOf(docs).map((doc) => [doc.id, doc.data]));
+  const cache = cacheOf(docs);
+  const cached = cache.lists[language];
+  if (cached) return cached;
+  if (cache.overrides.size === 0) {
+    const base = baseSeedList(language);
+    cache.lists[language] = base;
+    return base;
+  }
+  const compare = compareIn(language);
   const list: ResolvedExercise[] = seedExerciseRows.map((row) => {
-    const custom = overrides.get(row[0]);
+    const custom = cache.overrides.get(row[0]);
     return custom ? mergeSeed(row, custom, language) : fromSeed(row, language);
   });
-  for (const [id, data] of overrides) {
+  for (const [id, data] of cache.overrides) {
     if (!seedMap.has(id)) list.push(fromCustom(id, data));
   }
-  return list.sort((a, b) => a.name.localeCompare(b.name, language));
+  list.sort((a, b) => compare(a.name, b.name));
+  cache.lists[language] = list;
+  return list;
 };
 
 export const exerciseById = (
@@ -130,10 +196,10 @@ export const exerciseById = (
   id: string,
   language: Language,
 ): ResolvedExercise | undefined => {
-  const doc = exerciseDocsOf(docs).find((item) => item.id === id);
+  const custom = cacheOf(docs).overrides.get(id);
   const seed = seedMap.get(id);
-  if (seed) return doc ? mergeSeed(seed, doc.data, language) : fromSeed(seed, language);
-  return doc ? fromCustom(doc.id, doc.data) : undefined;
+  if (seed) return custom ? mergeSeed(seed, custom, language) : fromSeed(seed, language);
+  return custom ? fromCustom(id, custom) : undefined;
 };
 
 export const exerciseName = (docs: Doc<Data>[], id: string, language: Language, fallback = id) =>
@@ -177,7 +243,7 @@ export const searchExercises = (
       });
       return ranks.length ? [{ exercise, rank: Math.min(...ranks) }] : [];
     })
-    .sort((a, b) => a.rank - b.rank || a.exercise.name.localeCompare(b.exercise.name))
+    .sort((a, b) => a.rank - b.rank || compareDefault(a.exercise.name, b.exercise.name))
     .map(({ exercise }) => exercise);
   return limit === undefined ? ranked : ranked.slice(0, limit);
 };

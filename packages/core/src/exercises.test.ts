@@ -3,6 +3,7 @@ import type { Data } from "./diary.ts";
 import {
   allExercises,
   exerciseById,
+  exerciseCount,
   exerciseName,
   isSeedExercise,
   searchExercises,
@@ -51,6 +52,10 @@ test("custom exercises merge with seeds and seed overrides attach persistent not
 
   const list = allExercises(docs, "en");
   expect(list).toHaveLength(324);
+  expect(allExercises(docs, "en")).toBe(list);
+  expect(exerciseCount([])).toBe(323);
+  expect(exerciseCount([docs[0]!])).toBe(323);
+  expect(exerciseCount(docs)).toBe(324);
 
   const bench = exerciseById(docs, "ex_bankdruecken", "en");
   expect(bench?.custom).toBe(false);

@@ -20,10 +20,10 @@ test("translator fills in numbers in the language's format and picks the plural 
   expect(translator("en")("water.entries", { count: 0 })).toBe("0 glasses");
 });
 
-test("dayFormat reads the day as a local date", () => {
-  expect(dayFormat("de", { weekday: "long", day: "numeric", month: "long" })("2026-12-01")).toBe(
-    "Dienstag, 1. Dezember",
-  );
+test("dayFormat reads the day as a local date and reuses formatters", () => {
+  const fmt = dayFormat("de", { weekday: "long", day: "numeric", month: "long" });
+  expect(fmt("2026-12-01")).toBe("Dienstag, 1. Dezember");
+  expect(dayFormat("de", { weekday: "long", day: "numeric", month: "long" })).toBe(fmt);
 });
 
 test("clockFormat shows a stored 24-hour time in the language's clock", () => {

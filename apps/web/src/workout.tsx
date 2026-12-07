@@ -5,6 +5,7 @@ import {
   equipmentTypes,
   exerciseById,
   exerciseCategories,
+  exerciseCount,
   exerciseName,
   exerciseUnits,
   isSeedExercise,
@@ -124,6 +125,9 @@ const weekdayKeys = [
 ] as const;
 
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
+const oneDecimalFmt: Partial<Record<Language, Intl.NumberFormat>> = {};
+const oneDecimalOf = (language: Language) =>
+  (oneDecimalFmt[language] ??= new Intl.NumberFormat(language, { maximumFractionDigits: 1 }));
 
 const launchTemplate = (
   tpl: Doc<WorkoutTemplate>,
@@ -214,8 +218,6 @@ export function WorkoutView({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [hasLiveDraft]);
-
-  const exercisesCount = allExercises(docs, language).length;
 
   if (!draft && (!profile.training || editingTraining)) {
     return (
@@ -371,6 +373,7 @@ export function WorkoutView({
   }
 
   const history = workoutsOf(docs);
+  const exercisesCount = exerciseCount(docs);
   const week = weeklyWorkoutSummary(docs, today);
   const templates = templatesOf(docs);
   const templateMap = new Map(templates.map((tpl) => [tpl.id, tpl]));
@@ -1211,7 +1214,10 @@ export function ExerciseLibrary({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const all = allExercises(docs, language);
-  const trainedIds = new Set(trainedExercises(docs, language).map((item) => item.exerciseId));
+  const trainedIds =
+    mode === "browse" && onProgress
+      ? new Set(trainedExercises(docs, language).map((item) => item.exerciseId))
+      : undefined;
   const items = searchExercises(
     all,
     query,
@@ -1281,7 +1287,7 @@ export function ExerciseLibrary({
                 </p>
                 {ex.note && <p className="truncate text-caption text-accent">{ex.note}</p>}
               </button>
-              {mode === "browse" && onProgress && trainedIds.has(ex.id) && (
+              {mode === "browse" && onProgress && trainedIds?.has(ex.id) && (
                 <button
                   type="button"
                   onClick={() => onProgress(ex.id)}
@@ -2076,7 +2082,7 @@ export function ExerciseProgress({
   const activeMetric = !hasWeight && metric !== "reps" ? "reps" : metric;
   const chartData = exerciseChart(sessions, activeMetric, units);
   const formatDay = dayFormat(language, { day: "numeric", month: "short", year: "numeric" });
-  const fmt = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  const fmt = oneDecimalOf(language);
 
   return (
     <div className="space-y-6">
