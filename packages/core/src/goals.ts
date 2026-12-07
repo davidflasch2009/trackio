@@ -10,6 +10,22 @@ export const diets = ["omnivore", "vegetarian", "vegan"] as const;
 export const patterns = ["meals", "fasting", "omad"] as const;
 export const about = ["allergies", "dislikes", "deficiencies", "routine"] as const;
 export const targets = ["kcal", "protein", "carbs", "fat", "waterMl"] as const;
+export const experiences = ["beginner", "intermediate", "returning"] as const;
+export const trainingFocuses = ["hypertrophy", "strength", "endurance", "team"] as const;
+export const trainingPlaces = ["gym", "homeGym", "bodyweight", "outdoor"] as const;
+export const trainingDays = [1, 2, 3, 4, 5, 6, 7] as const;
+export const sessionMinutes = [30, 45, 60, 90] as const;
+export const splits = ["fullBody", "upperLower", "pushPullLegs", "bodyPart"] as const;
+export const trainingNotes = ["injuries", "weakSpots", "avoid"] as const;
+
+export type Training = {
+  experience?: (typeof experiences)[number];
+  focus?: (typeof trainingFocuses)[number];
+  place?: (typeof trainingPlaces)[number];
+  days?: (typeof trainingDays)[number];
+  minutes?: (typeof sessionMinutes)[number];
+  split?: (typeof splits)[number];
+} & { [K in (typeof trainingNotes)[number]]?: string };
 
 export const targetDimension: { [K in (typeof targets)[number]]?: Dimension } = {
   kcal: "energy",
@@ -38,6 +54,7 @@ export type Profile = {
   pattern?: (typeof patterns)[number] | undefined;
   about?: { [K in (typeof about)[number]]?: string | undefined };
   onboarded?: true;
+  training?: Training;
   phases?: { aim: (typeof aims)[number]; from: string }[];
 };
 

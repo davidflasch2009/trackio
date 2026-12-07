@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  KeyboardAvoidingView,
   ScrollView,
   Text,
   TextInput,
@@ -92,6 +93,19 @@ import {
 } from "@trackio/core/workouts";
 import { ratings } from "@trackio/core/health";
 import {
+  experiences,
+  profileId,
+  profileOf,
+  sessionMinutes,
+  splits,
+  trainingDays,
+  trainingFocuses,
+  trainingNotes,
+  trainingPlaces,
+  type Profile,
+  type Training,
+} from "@trackio/core/goals";
+import {
   barbellPlates,
   defaultBarKg,
   estimatedMaxHr,
@@ -140,6 +154,13 @@ export type WorkoutPrimitives = {
     c: MobilePalette;
     cols?: number;
     name?: string;
+  }) => ReactNode;
+  TextField: (props: {
+    label: string;
+    value: string | undefined;
+    parse: (text: string) => string | undefined;
+    c: MobilePalette;
+    onChange: (value: string | undefined) => void;
   }) => ReactNode;
   font: FontFn;
 };
@@ -227,6 +248,8 @@ export function WorkoutScreen({
     prs: WorkoutPR[];
   } | null>(null);
   const [checkId, setCheckId] = useState<string>();
+  const [editingTraining, setEditingTraining] = useState(false);
+  const profile = profileOf(docs);
   const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
   const hasLiveDraft = Boolean(draft && !draft.editingId);
@@ -238,6 +261,21 @@ export function WorkoutScreen({
   }, [hasLiveDraft]);
 
   const exercisesCount = allExercises(docs, language).length;
+
+  if (!draft && (!profile.training || editingTraining)) {
+    return (
+      <MobileTrainingForm
+        profile={profile}
+        t={t}
+        c={c}
+        ui={ui}
+        topInset={topInset}
+        bottomInset={bottomInset}
+        onEdit={() => setEditingTraining(true)}
+        onDone={() => setEditingTraining(false)}
+      />
+    );
+  }
 
   if (draft) {
     const editing = Boolean(draft.editingId);
@@ -950,6 +988,12 @@ export function WorkoutScreen({
         </View>
 
         <View style={{ gap: 8, paddingTop: 4, alignItems: "flex-start" }}>
+          <Button
+            label={t("training.edit")}
+            kind="secondary"
+            c={c}
+            onPress={() => setEditingTraining(true)}
+          />
           <Button
             label={t("workout.importTrainio")}
             kind="secondary"
@@ -1697,6 +1741,104 @@ export function MobileExerciseForm({
         onPress={() => void onSave()}
       />
     </View>
+  );
+}
+
+function MobileTrainingForm({
+  profile,
+  t,
+  c,
+  ui,
+  topInset,
+  bottomInset,
+  onEdit,
+  onDone,
+}: {
+  profile: Profile;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  topInset: number;
+  bottomInset: number;
+  onEdit: () => void;
+  onDone: () => void;
+}) {
+  const { Segmented, TextField, Button, font } = ui;
+  const training = profile.training ?? {};
+  const save = (next: Training) => {
+    onEdit();
+    void store.put({ ...profile, training: next }, profileId);
+  };
+  const put = <K extends keyof Training>(key: K, value: Training[K]) => {
+    const { [key]: old, ...rest } = training;
+    save(old === value || value === undefined ? rest : { ...rest, [key]: value });
+  };
+  const row = <K extends "experience" | "focus" | "place" | "days" | "minutes" | "split">(
+    key: K,
+    options: readonly NonNullable<Training[K]>[],
+    label: (option: NonNullable<Training[K]>) => string,
+    cols?: number,
+  ) => (
+    <View style={{ gap: 6 }}>
+      <Text style={[font("body"), { color: c.ink }]}>{t(`training.${key}`)}</Text>
+      <Segmented<Training[K]>
+        options={options}
+        value={training[key]}
+        name={t(`training.${key}`)}
+        label={(option) => (option === undefined ? "" : label(option))}
+        onPick={(option) => put(key, option)}
+        c={c}
+        {...(cols ? { cols } : {})}
+      />
+    </View>
+  );
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <ScrollView
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingTop: topInset + 24,
+          paddingBottom: bottomInset + 96,
+          paddingHorizontal: 16,
+          gap: 16,
+        }}
+      >
+        <View style={{ gap: 8 }}>
+          <Text style={[font("day"), { fontWeight: "700", letterSpacing: -0.6, color: c.ink }]}>
+            {t("training.title")}
+          </Text>
+          <Text style={[font("body"), { color: c.dim }]}>{t("training.intro")}</Text>
+        </View>
+        {row("experience", experiences, (x) => t(`experience.${x}`), 3)}
+        {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
+        {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
+        {row("days", trainingDays, String, 7)}
+        {row("minutes", sessionMinutes, (x) => `${String(x)} min`)}
+        {row("split", splits, (x) => t(`split.${x}`), 2)}
+        {trainingNotes.map((key) => (
+          <TextField
+            key={key}
+            label={t(`training.${key}`)}
+            value={training[key]}
+            parse={(text) => text.trim()}
+            c={c}
+            onChange={(text) => put(key, text)}
+          />
+        ))}
+        <View style={{ alignItems: "flex-start", paddingTop: 8 }}>
+          <Button
+            label={t(Object.keys(training).length > 0 ? "checkin.done" : "checkin.skip")}
+            kind="primary"
+            c={c}
+            onPress={() => {
+              if (!profile.training) save({});
+              onDone();
+            }}
+          />
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
