@@ -9,7 +9,7 @@ import {
 import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
-import { healthOn, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
+import { healthOn, illnessState, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
 import { notesOn } from "./notes.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
@@ -128,6 +128,7 @@ export const summary = (
     trend.kg !== undefined && trend.delta !== undefined ? trend.kg - trend.delta : undefined;
   const bowelsWeek = Array.from({ length: 7 }, (_, i) => bowelsOn(docs, shiftDay(day, -i))).flat();
   const health = healthOn(docs, day);
+  const illness = illnessState(docs, day);
   const sleep = health.sleepHours ?? sleptHours(health);
   const healthToday = {
     sleep_hours: sleep === undefined ? undefined : round(sleep, 1),
@@ -135,6 +136,11 @@ export const summary = (
     [`rested_1_to_${ratings.length}`]: health.rested,
     steps: health.steps,
     status: health.status,
+    fever_c: health.feverC === undefined ? undefined : round(health.feverC, 1),
+    vomiting_at: health.vomiting?.length ? health.vomiting : undefined,
+    diarrhea_count: health.diarrhea || undefined,
+    doctor_visit: health.doctorVisit || undefined,
+    doctor_note: health.doctorNote?.trim() || undefined,
     symptoms: health.symptoms,
     medication: health.medication,
     caffeine_at: health.caffeine?.length ? health.caffeine : undefined,
@@ -391,6 +397,17 @@ export const summary = (
           },
         }),
         ...(trainNudges.length > 0 && { suggested_nudges: trainNudges.map((n) => n.kind) }),
+      },
+    }),
+    ...(illness.phase !== "none" && {
+      illness_and_recovery: {
+        phase: illness.phase,
+        sick_days_last_14d: illness.sickDays14d,
+        had_fever: illness.hadFever,
+        ...(illness.fluidLoss && { fluid_loss_today: true }),
+        ...(illness.lastSickDay && { last_sick_day: illness.lastSickDay }),
+        recovery_days_total: illness.recoveryDaysTotal,
+        recovery_days_left: illness.recoveryDaysLeft,
       },
     }),
     ...(training.sessions > 0 && {

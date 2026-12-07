@@ -320,6 +320,12 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     illness: "cold",
     suggested_nudges: ["illnessRest"],
   });
+  expect(s.illness_and_recovery).toMatchObject({
+    phase: "sick",
+    sick_days_last_14d: 1,
+    had_fever: false,
+    last_sick_day: "2026-12-04",
+  });
   expect(s.workouts_last_7d).toEqual({
     sessions: 1,
     working_sets: 1,

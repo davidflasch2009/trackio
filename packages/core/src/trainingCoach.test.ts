@@ -99,11 +99,20 @@ test("trainingNudges suggests a recovery meal after a workout logged today", () 
   expect(trainingNudgeText(translator("en"), nudges[0]!)).toContain("Upper");
 });
 
-test("trainingNudges advises rest when sick instead of pushing a session", () => {
+test("trainingNudges advises rest when sick and gradual heart-safe return after fever", () => {
   const docs: Doc<Data>[] = [
     doc("health:2026-12-07", { kind: "health", day: "2026-12-07", status: "cold" }),
   ];
-  expect(trainingNudges(docs, "2026-12-07", "en")).toEqual([
-    { kind: "illnessRest", status: "cold" },
+  expect(trainingNudges(docs, "2026-12-07", "en")).toMatchObject([
+    { kind: "illnessRest", status: "cold", phase: "sick" },
   ]);
+
+  const recoveryDocs: Doc<Data>[] = [
+    doc("health:2026-12-05", { kind: "health", day: "2026-12-05", status: "cold", feverC: 38.8 }),
+  ];
+  const nudges = trainingNudges(recoveryDocs, "2026-12-07", "en");
+  expect(nudges).toMatchObject([
+    { kind: "illnessRest", status: "recovering", phase: "recovery", hadFever: true, daysLeft: 6 },
+  ]);
+  expect(trainingNudgeText(translator("en"), nudges[0]!)).toContain("heart");
 });

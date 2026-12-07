@@ -2,7 +2,7 @@ import { doneCheckins } from "./checkin.ts";
 import { onDay, shiftDay, total, type Data } from "./diary.ts";
 import { exerciseName } from "./exercises.ts";
 import { goalsOf, profileOf } from "./goals.ts";
-import { healthOn, sleepSummary } from "./health.ts";
+import { healthOn, illnessState, sleepSummary, type IllnessPhase } from "./health.ts";
 import type { Language, translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { weekTrend } from "./weight.ts";
@@ -25,7 +25,14 @@ export type TrainingNudge =
       proteinG: number;
       openKcal: number;
     }
-  | { kind: "illnessRest"; status: "cold" | "unwell" | "recovering" }
+  | {
+      kind: "illnessRest";
+      status: "cold" | "unwell" | "recovering";
+      phase: Exclude<IllnessPhase, "none">;
+      hadFever?: boolean | undefined;
+      daysLeft?: number | undefined;
+      totalDays?: number | undefined;
+    }
   | {
       kind: "minimumSession";
       reason: "stress" | "sleep" | "both";
@@ -38,6 +45,10 @@ export type TrainingAnalysis = {
   highStress: boolean;
   poorSleep: boolean;
   illness?: "cold" | "unwell" | "recovering" | undefined;
+  illnessPhase?: Exclude<IllnessPhase, "none"> | undefined;
+  hadFever?: boolean | undefined;
+  recoveryDaysLeft?: number | undefined;
+  recoveryDaysTotal?: number | undefined;
   stalledExercises: string[];
   todayWorkout?:
     | { name: string; sport: Sport; durationMin: number; workingSets: number }
@@ -102,10 +113,15 @@ export const trainingAnalysis = (docs: Doc<Data>[], day: string): TrainingAnalys
   const poorSleep = sleep.poorLastNight || poorCheckinSleep;
 
   const health = healthOn(docs, day);
+  const sick = illnessState(docs, day);
   const illness =
-    health.status === "cold" || health.status === "unwell" || health.status === "recovering"
-      ? health.status
-      : undefined;
+    sick.phase === "sick"
+      ? health.status === "cold" || health.status === "unwell"
+        ? health.status
+        : "unwell"
+      : sick.phase === "recovery"
+        ? "recovering"
+        : undefined;
 
   const todayDoc = workoutsOf(docs).find(({ data }) => data.day === day);
   const todayStats = todayDoc ? workoutStats(todayDoc.data) : undefined;
@@ -126,6 +142,12 @@ export const trainingAnalysis = (docs: Doc<Data>[], day: string): TrainingAnalys
     highStress,
     poorSleep,
     ...(illness && { illness }),
+    ...(sick.phase !== "none" && {
+      illnessPhase: sick.phase,
+      hadFever: sick.hadFever,
+      recoveryDaysLeft: sick.recoveryDaysLeft,
+      recoveryDaysTotal: sick.recoveryDaysTotal,
+    }),
     stalledExercises,
     ...(todayWorkout && { todayWorkout }),
   };
@@ -156,8 +178,15 @@ export const trainingNudges = (
       proteinG,
       openKcal,
     });
-  } else if (info.illness) {
-    nudges.push({ kind: "illnessRest", status: info.illness });
+  } else if (info.illness && info.illnessPhase) {
+    nudges.push({
+      kind: "illnessRest",
+      status: info.illness,
+      phase: info.illnessPhase,
+      hadFever: info.hadFever,
+      daysLeft: info.recoveryDaysLeft,
+      totalDays: info.recoveryDaysTotal,
+    });
   } else if (info.highStress || info.poorSleep) {
     const nextUp = nextScheduledWorkout(docs, day);
     const lifts = (nextUp?.template.data.exercises ?? [])
@@ -197,6 +226,12 @@ export const trainingNudgeText = (t: Translate, nudge: TrainingNudge): string =>
             kcal: nudge.openKcal,
           });
     case "illnessRest":
+      if (nudge.phase === "recovery" && nudge.daysLeft && nudge.totalDays) {
+        return t(nudge.hadFever ? "sick.advice.recoveryFever" : "sick.advice.recoveryMild", {
+          left: nudge.daysLeft,
+          total: nudge.totalDays,
+        });
+      }
       return t("training.nudge.illnessRest", { status: t(`health.${nudge.status}`) });
     case "minimumSession": {
       const reason = t(`training.reason.${nudge.reason}`);
