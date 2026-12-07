@@ -5,6 +5,8 @@ import {
   formatSleepHours,
   healthId,
   healthOn,
+  illnessAdviceText,
+  illnessState,
   sleepSummary,
   sleepTip,
   sleepTipText,
@@ -128,4 +130,54 @@ test("sleepSummary and sleepTip spot late caffeine, heavy dinner, hard training 
   expect(sShift.nights).toBe(5);
   expect(sShift.patterns).toContain("weekendShift");
   expect(sleepTip(shiftDocs, "2026-12-07")).toEqual({ kind: "weekendShift", diffHours: 2 });
+});
+
+test("illnessState detects sick days with fluid loss or fever and sets post-infection recovery windows", () => {
+  const t = translator("en");
+  const sickDocs = [
+    healthDoc("2026-12-07", {
+      status: "unwell",
+      feverC: 38.7,
+      vomiting: ["07:30", "10:15"],
+      diarrhea: 2,
+      doctorVisit: true,
+    }),
+  ];
+  const sick = illnessState(sickDocs, "2026-12-07");
+  expect(sick).toMatchObject({
+    phase: "sick",
+    hadFever: true,
+    fluidLoss: true,
+    vomitingCount: 2,
+    diarrheaCount: 2,
+    doctorVisit: true,
+    recoveryDaysTotal: 7,
+  });
+  expect(illnessAdviceText(t, sick)).toContain("electrolytes");
+
+  const recoveryFever = illnessState(
+    [healthDoc("2026-12-05", { feverC: 38.6, status: "cold" })],
+    "2026-12-07",
+  );
+  expect(recoveryFever).toMatchObject({
+    phase: "recovery",
+    hadFever: true,
+    lastSickDay: "2026-12-05",
+    recoveryDaysTotal: 7,
+    recoveryDaysLeft: 6,
+  });
+  expect(illnessAdviceText(t, recoveryFever)).toContain("heart");
+  expect(illnessAdviceText(t, recoveryFever)).toContain("6 of 7");
+
+  const recoveryMild = illnessState([healthDoc("2026-12-05", { status: "cold" })], "2026-12-07");
+  expect(recoveryMild).toMatchObject({
+    phase: "recovery",
+    hadFever: false,
+    recoveryDaysTotal: 3,
+    recoveryDaysLeft: 2,
+  });
+
+  expect(illnessState([healthDoc("2026-11-25", { status: "cold" })], "2026-12-07").phase).toBe(
+    "none",
+  );
 });

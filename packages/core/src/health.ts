@@ -22,6 +22,11 @@ export type Health = {
   symptoms?: string | undefined;
   medication?: string | undefined;
   caffeine?: string[] | undefined;
+  feverC?: number | undefined;
+  vomiting?: string[] | undefined;
+  diarrhea?: number | undefined;
+  doctorVisit?: boolean | undefined;
+  doctorNote?: string | undefined;
 };
 
 export const healthId = (day: string) => `health:${day}`;
@@ -299,4 +304,123 @@ export const sleepTipText = (t: Translate, tip: SleepTip): string => {
     default:
       return t("sleep.tip.steadySleep", { avg: formatSleepHours(tip.avgHours) });
   }
+};
+
+export type IllnessPhase = "none" | "sick" | "recovery";
+
+export type IllnessState = {
+  phase: IllnessPhase;
+  sickDays14d: number;
+  hadFever: boolean;
+  fluidLoss: boolean;
+  feverC?: number | undefined;
+  vomitingCount: number;
+  diarrheaCount: number;
+  doctorVisit: boolean;
+  lastSickDay?: string | undefined;
+  recoveryDaysTotal: number;
+  recoveryDaysLeft: number;
+};
+
+export const isSickDay = (h: Health): boolean =>
+  h.status === "cold" ||
+  h.status === "unwell" ||
+  (h.feverC !== undefined && h.feverC >= 38) ||
+  (h.vomiting?.length ?? 0) > 0 ||
+  (h.diarrhea ?? 0) > 0;
+
+export const illnessState = (docs: Doc<Data>[], day: string): IllnessState => {
+  const today = healthOn(docs, day);
+  let sickDays14d = 0;
+  let hadFever = false;
+  let lastSickDay: string | undefined;
+  let daysSinceSick = 0;
+
+  for (let i = 0; i < 14; i++) {
+    const d = shiftDay(day, -i);
+    const h = healthOn(docs, d);
+    if (!isSickDay(h)) continue;
+    sickDays14d++;
+    if (h.feverC !== undefined && h.feverC >= 38) hadFever = true;
+    if (lastSickDay === undefined) {
+      lastSickDay = d;
+      daysSinceSick = i;
+    }
+  }
+
+  const vomitingCount = today.vomiting?.length ?? 0;
+  const diarrheaCount = today.diarrhea ?? 0;
+  const fluidLoss = vomitingCount > 0 || diarrheaCount > 0;
+  const doctorVisit = !!today.doctorVisit || !!today.doctorNote?.trim();
+
+  if (isSickDay(today)) {
+    return {
+      phase: "sick",
+      sickDays14d,
+      hadFever,
+      fluidLoss,
+      feverC: today.feverC,
+      vomitingCount,
+      diarrheaCount,
+      doctorVisit,
+      lastSickDay: day,
+      recoveryDaysTotal: hadFever || sickDays14d >= 3 ? 7 : 3,
+      recoveryDaysLeft: hadFever || sickDays14d >= 3 ? 7 : 3,
+    };
+  }
+
+  const recoveryDaysTotal = hadFever || sickDays14d >= 3 ? 7 : 3;
+  if (lastSickDay !== undefined && daysSinceSick <= recoveryDaysTotal) {
+    return {
+      phase: "recovery",
+      sickDays14d,
+      hadFever,
+      fluidLoss: false,
+      vomitingCount: 0,
+      diarrheaCount: 0,
+      doctorVisit,
+      lastSickDay,
+      recoveryDaysTotal,
+      recoveryDaysLeft: Math.max(1, recoveryDaysTotal - daysSinceSick + 1),
+    };
+  }
+
+  if (today.status === "recovering") {
+    return {
+      phase: "recovery",
+      sickDays14d,
+      hadFever: false,
+      fluidLoss: false,
+      vomitingCount: 0,
+      diarrheaCount: 0,
+      doctorVisit,
+      recoveryDaysTotal: 3,
+      recoveryDaysLeft: 3,
+    };
+  }
+
+  return {
+    phase: "none",
+    sickDays14d,
+    hadFever: false,
+    fluidLoss: false,
+    vomitingCount: 0,
+    diarrheaCount: 0,
+    doctorVisit,
+    recoveryDaysTotal: 0,
+    recoveryDaysLeft: 0,
+  };
+};
+
+export const illnessAdviceText = (t: Translate, state: IllnessState): string | undefined => {
+  if (state.phase === "sick") {
+    return state.fluidLoss ? t("sick.advice.fluidLoss") : t("sick.advice.sick");
+  }
+  if (state.phase === "recovery") {
+    return t(state.hadFever ? "sick.advice.recoveryFever" : "sick.advice.recoveryMild", {
+      left: state.recoveryDaysLeft,
+      total: state.recoveryDaysTotal,
+    });
+  }
+  return undefined;
 };
