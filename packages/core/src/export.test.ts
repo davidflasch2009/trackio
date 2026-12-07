@@ -14,13 +14,22 @@ const docs = [
   doc("n1", { kind: "note", text: "No dairy" }),
   doc("m1", { kind: "message", role: "user", text: "Hi", at: new Date(2026, 9, 1, 12).getTime() }),
   doc("session:b", { kind: "session", title: "Plan my week" }),
+  doc("wo1", {
+    kind: "workout",
+    day: "2026-12-05",
+    sport: "strength",
+    name: "Push",
+    startedAt: 1000,
+    durationSec: 2400,
+  }),
 ];
 
 test("an export keeps the chosen kinds inside the range, undated ones always", () => {
-  const picked = exportOf(docs, ["weight", "notes"], "2026-12-01", "2026-12-06");
+  const picked = exportOf(docs, ["weight", "notes", "workouts"], "2026-12-01", "2026-12-06");
   expect(picked.map(({ group, docs: kept }) => [group, kept.map(({ id }) => id)])).toEqual([
     ["weight", ["w2"]],
     ["notes", ["n1"]],
+    ["workouts", ["wo1"]],
   ]);
   const everything = exportOf(docs, ["weight", "coach"], undefined, "2026-12-06");
   expect(everything.map(({ docs: kept }) => kept.length)).toEqual([2, 2]);
