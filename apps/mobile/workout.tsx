@@ -1742,6 +1742,7 @@ function MobileWorkoutCheckForm({
         <Segmented
           options={jointSpots}
           value={check.joints}
+          cols={2}
           name={t("workout.check.joints")}
           label={(spot) => t(`joint.${spot}`)}
           onPick={(spot) => put("joints", spot)}
