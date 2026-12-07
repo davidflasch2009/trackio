@@ -77,6 +77,21 @@ import {
   type WorkoutPR,
   type WorkoutTemplate,
 } from "@trackio/core/workouts";
+import {
+  barbellPlates,
+  defaultBarKg,
+  estimatedMaxHr,
+  heartZones,
+  hiitPresets,
+  hiitStateAt,
+  hiitTotalSec,
+  muscleSetMap,
+  muscleZone,
+  prependWarmupSets,
+  trainingScore,
+  warmupSets,
+  workoutScore,
+} from "@trackio/core/workoutExtras";
 import { store, undo, workoutDraft } from "./store.ts";
 
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
@@ -122,6 +137,7 @@ export function WorkoutView({
   t,
   onOpenLibrary,
   onOpenProgress,
+  onOpenTools,
   onPickExercise,
   onOpenWorkout,
   onLogActivity,
@@ -136,6 +152,7 @@ export function WorkoutView({
   t: Say;
   onOpenLibrary: () => void;
   onOpenProgress: () => void;
+  onOpenTools: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
   onLogActivity: () => void;
@@ -419,6 +436,13 @@ export function WorkoutView({
             >
               + {t("workout.logActivity")}
             </button>
+            <button
+              type="button"
+              onClick={onOpenTools}
+              className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-dim"
+            >
+              {t("workout.tools")}
+            </button>
           </div>
         </section>
       ) : (
@@ -433,9 +457,16 @@ export function WorkoutView({
           <button
             type="button"
             onClick={onLogActivity}
-            className="flex min-h-12 items-center justify-center rounded-full bg-surface px-5 text-body font-semibold text-ink"
+            className="flex min-h-12 items-center justify-center rounded-full bg-surface px-4 text-body font-semibold text-ink"
           >
             + {t("workout.logActivity")}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenTools}
+            className="flex min-h-12 items-center justify-center rounded-full bg-surface px-4 text-body font-medium text-dim"
+          >
+            {t("workout.tools")}
           </button>
         </div>
       )}
@@ -985,14 +1016,34 @@ function DraftExerciseCard({
         ))}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => workoutDraft.update((d) => addDraftSet(d, entry.uid))}
-          className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-accent"
-        >
-          + {t("workout.addSet")}
-        </button>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => workoutDraft.update((d) => addDraftSet(d, entry.uid))}
+            className="min-h-10 rounded-full bg-bg px-4 text-caption font-medium text-accent"
+          >
+            + {t("workout.addSet")}
+          </button>
+          {unit === "kg" &&
+            (() => {
+              const workKg = Math.max(
+                0,
+                ...entry.sets.filter((s) => !s.warmup).map((s) => s.weightKg ?? 0),
+              );
+              return workKg > defaultBarKg ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    workoutDraft.update((d) => prependWarmupSets(d, entry.uid, workKg))
+                  }
+                  className="min-h-10 rounded-full bg-bg px-3.5 text-caption font-medium text-dim"
+                >
+                  {t("workout.addWarmup")}
+                </button>
+              ) : null;
+            })()}
+        </div>
         {entry.sets.length > 1 && (
           <button
             type="button"
@@ -1324,6 +1375,7 @@ export function WorkoutDetail({
 }) {
   const workout = doc.data;
   const stats = workoutStats(workout);
+  const score = workoutScore(docs, doc.id);
   const activity = isActivityWorkout(workout);
   const pace = derivedPace(workout.sport, stats.durationSec, workout.metrics?.distanceM, units);
   const prs = workoutPRs(docs, doc.id);
@@ -1338,11 +1390,16 @@ export function WorkoutDetail({
   return (
     <div className="space-y-6">
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-caption text-dim">{formatDay(workout.day)}</p>
           {workout.sport !== "strength" && (
             <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption text-ink">
               {t(`sport.${workout.sport}`)}
+            </span>
+          )}
+          {score && (
+            <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-caption font-semibold text-accent">
+              {t("workout.score")} {score.score} · {score.grade}
             </span>
           )}
         </div>
@@ -1568,6 +1625,8 @@ export function WorkoutProgress({
   const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
   const trained = trainedExercises(docs, language);
   const bySport = weeklySportBreakdown(docs, today, 7);
+  const score = trainingScore(docs, today, language);
+  const muscleMap = muscleSetMap(docs, today, language, 7);
   const activitySports = loggedActivitySports(docs);
   const [pickedSport, setPickedSport] = useState<Sport | undefined>(() => activitySports[0]);
   const activeSport =
@@ -1587,6 +1646,41 @@ export function WorkoutProgress({
 
   return (
     <div className="space-y-6">
+      {score && (
+        <section className="space-y-3 rounded-2xl bg-surface p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+              {t("workout.trainingScore")}
+            </h3>
+            <span className="text-title font-bold text-accent">{score.score} / 100</span>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            {(
+              [
+                ["workout.scoreConsistency", score.consistency, 40],
+                ["workout.scoreProgression", score.progression, 35],
+                ["workout.scoreBalance", score.balance, 25],
+              ] as const
+            ).map(([labelKey, val, max]) => (
+              <div key={labelKey} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-1 text-caption">
+                  <span className="truncate text-dim">{t(labelKey)}</span>
+                  <span className="font-semibold text-ink">{val}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-bg">
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${Math.round((val / max) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {muscles.length > 0 && <WebBodyMap counts={muscleMap} t={t} />}
+
       {bySport.length > 0 && (
         <section className="space-y-2.5 rounded-2xl bg-surface p-4">
           <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
@@ -1706,20 +1800,32 @@ export function WorkoutProgress({
             {t("workout.muscleSets")}
           </h3>
           <div className="space-y-2">
-            {muscles.map((m) => (
-              <div key={m.muscle} className="space-y-1">
-                <div className="flex items-center justify-between text-caption">
-                  <span className="font-medium text-ink">{t(`exercise.muscle.${m.muscle}`)}</span>
-                  <span className="text-dim">{t("workout.setsCount", { count: m.sets })}</span>
+            {muscles.map((m) => {
+              const zone = muscleZone(m.sets);
+              return (
+                <div key={m.muscle} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-caption">
+                    <span className="font-medium text-ink">{t(`exercise.muscle.${m.muscle}`)}</span>
+                    <div className="flex items-center gap-2">
+                      {zone !== "none" && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${zone === "optimal" ? "bg-accent/15 text-accent" : "bg-bg text-dim"}`}
+                        >
+                          {t(`workout.zone.${zone}`)}
+                        </span>
+                      )}
+                      <span className="text-dim">{t("workout.setsCount", { count: m.sets })}</span>
+                    </div>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-bg">
+                    <div
+                      className="h-full rounded-full bg-accent"
+                      style={{ width: `${Math.round((m.sets / maxMuscle) * 100)}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-bg">
-                  <div
-                    className="h-full rounded-full bg-accent"
-                    style={{ width: `${Math.round((m.sets / maxMuscle) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -2658,6 +2764,601 @@ export function ActivityForm({
       >
         {t("food.save")}
       </button>
+    </div>
+  );
+}
+
+const zoneOpacity = (zone: ReturnType<typeof muscleZone>) =>
+  zone === "optimal" ? 0.95 : zone === "good" ? 0.65 : zone === "low" ? 0.35 : 0.9;
+
+const muscleFill = (sets: number) => {
+  const zone = muscleZone(sets);
+  if (zone === "none") return { fill: "var(--line)", fillOpacity: 0.75 };
+  if (zone === "high") return { fill: "var(--danger)", fillOpacity: 0.85 };
+  return { fill: "var(--accent)", fillOpacity: zoneOpacity(zone) };
+};
+
+function WebBodyMap({ counts, t }: { counts: Partial<Record<MuscleGroup, number>>; t: Say }) {
+  const fillOf = (m: MuscleGroup) => muscleFill(counts[m] ?? 0);
+  const labelOf = (m: MuscleGroup) => `${t(`exercise.muscle.${m}`)}: ${counts[m] ?? 0}`;
+
+  return (
+    <section className="space-y-3 rounded-2xl bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+          {t("workout.bodyMap")}
+        </h3>
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-dim">
+          {(["low", "good", "optimal", "high"] as const).map((z) => (
+            <span key={z} className="flex items-center gap-1">
+              <span
+                className="inline-block size-2 rounded-full"
+                style={{
+                  background: z === "high" ? "var(--danger)" : "var(--accent)",
+                  opacity: zoneOpacity(z),
+                }}
+              />
+              {t(`workout.zone.${z}`)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <figure className="flex flex-col items-center gap-1.5">
+          <svg
+            viewBox="0 0 120 220"
+            className="h-48 w-full max-w-32"
+            role="img"
+            aria-label={t("workout.front")}
+          >
+            <circle cx="60" cy="18" r="11" fill="var(--line)" fillOpacity={0.6} />
+            <rect x="54" y="29" width="12" height="8" rx="3" fill="var(--line)" fillOpacity={0.6} />
+
+            <g {...fillOf("shoulders")}>
+              <title>{labelOf("shoulders")}</title>
+              <ellipse cx="32" cy="48" rx="10" ry="8" />
+              <ellipse cx="88" cy="48" rx="10" ry="8" />
+            </g>
+            <g {...fillOf("chest")}>
+              <title>{labelOf("chest")}</title>
+              <rect x="40" y="40" width="19" height="22" rx="6" />
+              <rect x="61" y="40" width="19" height="22" rx="6" />
+            </g>
+            <g {...fillOf("biceps")}>
+              <title>{labelOf("biceps")}</title>
+              <rect x="22" y="56" width="11" height="28" rx="5" />
+              <rect x="87" y="56" width="11" height="28" rx="5" />
+            </g>
+            <g {...fillOf("forearms")}>
+              <title>{labelOf("forearms")}</title>
+              <rect x="19" y="86" width="10" height="28" rx="4.5" />
+              <rect x="91" y="86" width="10" height="28" rx="4.5" />
+            </g>
+            <g {...fillOf("abs")}>
+              <title>{labelOf("abs")}</title>
+              <rect x="44" y="65" width="32" height="39" rx="7" />
+            </g>
+            <g {...fillOf("abductors")}>
+              <title>{labelOf("abductors")}</title>
+              <rect x="37" y="106" width="8" height="20" rx="4" />
+              <rect x="75" y="106" width="8" height="20" rx="4" />
+            </g>
+            <g {...fillOf("adductors")}>
+              <title>{labelOf("adductors")}</title>
+              <rect x="55" y="110" width="4.5" height="32" rx="2" />
+              <rect x="60.5" y="110" width="4.5" height="32" rx="2" />
+            </g>
+            <g {...fillOf("quads")}>
+              <title>{labelOf("quads")}</title>
+              <rect x="41" y="108" width="14" height="50" rx="6" />
+              <rect x="65" y="108" width="14" height="50" rx="6" />
+            </g>
+            <g {...fillOf("calves")}>
+              <title>{labelOf("calves")}</title>
+              <rect x="43" y="162" width="12" height="44" rx="5.5" />
+              <rect x="65" y="162" width="12" height="44" rx="5.5" />
+            </g>
+          </svg>
+          <figcaption className="text-caption text-dim">{t("workout.front")}</figcaption>
+        </figure>
+
+        <figure className="flex flex-col items-center gap-1.5">
+          <svg
+            viewBox="0 0 120 220"
+            className="h-48 w-full max-w-32"
+            role="img"
+            aria-label={t("workout.back")}
+          >
+            <circle cx="60" cy="18" r="11" fill="var(--line)" fillOpacity={0.6} />
+            <rect x="54" y="29" width="12" height="8" rx="3" fill="var(--line)" fillOpacity={0.6} />
+
+            <g {...fillOf("traps")}>
+              <title>{labelOf("traps")}</title>
+              <path d="M44 37 L76 37 L84 48 L60 55 L36 48 Z" />
+            </g>
+            <g {...fillOf("rear_delts")}>
+              <title>{labelOf("rear_delts")}</title>
+              <ellipse cx="31" cy="49" rx="9" ry="7" />
+              <ellipse cx="89" cy="49" rx="9" ry="7" />
+            </g>
+            <g {...fillOf("back")}>
+              <title>{labelOf("back")}</title>
+              <rect x="40" y="51" width="40" height="31" rx="7" />
+            </g>
+            <g {...fillOf("triceps")}>
+              <title>{labelOf("triceps")}</title>
+              <rect x="22" y="57" width="11" height="27" rx="5" />
+              <rect x="87" y="57" width="11" height="27" rx="5" />
+            </g>
+            <g {...fillOf("forearms")}>
+              <title>{labelOf("forearms")}</title>
+              <rect x="19" y="86" width="10" height="28" rx="4.5" />
+              <rect x="91" y="86" width="10" height="28" rx="4.5" />
+            </g>
+            <g {...fillOf("lower_back")}>
+              <title>{labelOf("lower_back")}</title>
+              <rect x="45" y="84" width="30" height="19" rx="5" />
+            </g>
+            <g {...fillOf("glutes")}>
+              <title>{labelOf("glutes")}</title>
+              <rect x="40" y="105" width="19" height="24" rx="8" />
+              <rect x="61" y="105" width="19" height="24" rx="8" />
+            </g>
+            <g {...fillOf("hamstrings")}>
+              <title>{labelOf("hamstrings")}</title>
+              <rect x="41" y="131" width="15" height="30" rx="6" />
+              <rect x="64" y="131" width="15" height="30" rx="6" />
+            </g>
+            <g {...fillOf("calves")}>
+              <title>{labelOf("calves")}</title>
+              <rect x="43" y="164" width="12" height="42" rx="5.5" />
+              <rect x="65" y="164" width="12" height="42" rx="5.5" />
+            </g>
+          </svg>
+          <figcaption className="text-caption text-dim">{t("workout.back")}</figcaption>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+type ToolTab = "hiit" | "plates" | "warmup" | "hr";
+
+const hiitPresetKeys: Record<string, Key> = {
+  tabata: "workout.hiitPreset.tabata",
+  "30_30": "workout.hiitPreset.30_30",
+  "4x4": "workout.hiitPreset.4x4",
+  emom: "workout.hiitPreset.emom",
+};
+
+const plateHeightPct = (kg: number) =>
+  kg >= 25 ? 92 : kg >= 20 ? 84 : kg >= 15 ? 74 : kg >= 10 ? 64 : kg >= 5 ? 52 : 42;
+
+const saveHiitSession = (today: string, name: string, durationSec: number, notes: string) => {
+  const endedAt = Date.now();
+  const data: Workout = {
+    kind: "workout",
+    day: today,
+    sport: "hiit",
+    name,
+    startedAt: endedAt - durationSec * 1000,
+    endedAt,
+    durationSec,
+    notes,
+  };
+  return store.put(data);
+};
+
+export function WorkoutTools({
+  docs,
+  today,
+  units,
+  language,
+  t,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  units: Units;
+  language: Language;
+  t: Say;
+  onDone: () => void;
+}) {
+  const [tool, setTool] = useState<ToolTab>("hiit");
+
+  // HIIT state
+  const [workSec, setWorkSec] = useState("20");
+  const [restSec, setRestSec] = useState("10");
+  const [rounds, setRounds] = useState("8");
+  const [running, setRunning] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  const hiitConfig = {
+    workSec: Math.max(5, Math.round(parseOptionalNumber(workSec) ?? 20)),
+    restSec: Math.max(0, Math.round(parseOptionalNumber(restSec) ?? 10)),
+    rounds: Math.max(1, Math.round(parseOptionalNumber(rounds) ?? 8)),
+  };
+  const hiitTotal = hiitTotalSec(hiitConfig);
+  const hiitState = hiitStateAt(hiitConfig, elapsedSec);
+
+  useEffect(() => {
+    if (!running) return undefined;
+    const id = setInterval(() => {
+      setElapsedSec((prev) => {
+        const next = prev + 1;
+        if (next >= hiitTotal) {
+          setRunning(false);
+          return hiitTotal;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [running, hiitTotal]);
+
+  const applyPreset = (p: (typeof hiitPresets)[number]) => {
+    setRunning(false);
+    setElapsedSec(0);
+    setWorkSec(String(p.workSec));
+    setRestSec(String(p.restSec));
+    setRounds(String(p.rounds));
+  };
+
+  const saveHiitWorkout = async () => {
+    const durationSec = elapsedSec > 0 ? elapsedSec : hiitTotal;
+    await saveHiitSession(
+      today,
+      t("sport.hiit"),
+      durationSec,
+      `${hiitConfig.workSec}s / ${hiitConfig.restSec}s × ${hiitConfig.rounds}`,
+    );
+    onDone();
+  };
+
+  // Plate calculator state
+  const [targetKgText, setTargetKgText] = useState("100");
+  const [barKgText, setBarKgText] = useState(String(defaultBarKg));
+  const targetKg = parseOptionalNumber(targetKgText) ?? 0;
+  const barKg = parseOptionalNumber(barKgText) ?? defaultBarKg;
+  const plates = barbellPlates(targetKg, barKg);
+  const expandedPlates = plates.perSide.flatMap((p) =>
+    Array.from({ length: p.count }, (_, idx) => ({ kg: p.plateKg, key: `${p.plateKg}-${idx}` })),
+  );
+
+  // Warmup state
+  const [workKgText, setWorkKgText] = useState("100");
+  const [warmupBarText, setWarmupBarText] = useState(String(defaultBarKg));
+  const warmupList = warmupSets(
+    parseOptionalNumber(workKgText) ?? 0,
+    parseOptionalNumber(warmupBarText) ?? defaultBarKg,
+  );
+
+  // HR zones state
+  const [maxHrText, setMaxHrText] = useState(() => String(estimatedMaxHr(docs, today)));
+  const maxHrVal = parseOptionalNumber(maxHrText) ?? estimatedMaxHr(docs, today);
+  const zones = heartZones(maxHrVal);
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-4 gap-1 rounded-full bg-surface p-1">
+        {(["hiit", "plates", "warmup", "hr"] as const).map((tabId) => (
+          <button
+            key={tabId}
+            type="button"
+            aria-pressed={tool === tabId}
+            onClick={() => setTool(tabId)}
+            className={`min-h-9 rounded-full px-2 text-caption font-medium ${tool === tabId ? "bg-accent text-white" : "text-dim"}`}
+          >
+            {t(`workout.tool.${tabId}`)}
+          </button>
+        ))}
+      </div>
+
+      {tool === "hiit" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {hiitPresets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyPreset(p)}
+                className="min-h-9 rounded-full bg-surface px-3 text-caption font-medium text-ink"
+              >
+                {t(hiitPresetKeys[p.id] ?? "workout.tool.hiit")}
+              </button>
+            ))}
+          </div>
+
+          <section className="space-y-3 rounded-2xl bg-surface p-5 text-center">
+            <div className="flex items-center justify-between text-caption">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  hiitState.phase === "work"
+                    ? "bg-accent/15 text-accent"
+                    : hiitState.phase === "rest"
+                      ? "bg-bg text-ink"
+                      : "bg-bg text-dim"
+                }`}
+              >
+                {hiitState.phase === "work"
+                  ? t("workout.hiitWork")
+                  : hiitState.phase === "rest"
+                    ? t("workout.hiitRest")
+                    : t("workout.hiitDone")}
+              </span>
+              <span className="text-dim">
+                {t("workout.hiitRounds")}: {hiitState.round} / {hiitState.rounds}
+              </span>
+            </div>
+            <p className="text-hero font-bold tabular-nums">
+              {formatTimerClock(hiitState.remainingSec)}
+            </p>
+            <div className="h-2 overflow-hidden rounded-full bg-bg">
+              <div
+                className="h-full rounded-full bg-accent transition-all"
+                style={{
+                  width: `${Math.round((hiitState.elapsedSec / Math.max(1, hiitTotal)) * 100)}%`,
+                }}
+              />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (hiitState.phase === "done") {
+                    setElapsedSec(0);
+                    setRunning(true);
+                  } else {
+                    setRunning((r) => !r);
+                  }
+                }}
+                className="min-h-11 flex-1 rounded-full bg-accent px-4 text-body font-semibold text-white"
+              >
+                {running ? t("workout.hiitPause") : t("workout.hiitStart")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRunning(false);
+                  setElapsedSec(0);
+                }}
+                className="min-h-11 rounded-full bg-bg px-4 text-body font-medium text-ink"
+              >
+                {t("workout.hiitReset")}
+              </button>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label className="mb-1 block text-caption text-dim">{t("workout.hiitWorkSec")}</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={workSec}
+                onChange={(e) => {
+                  setRunning(false);
+                  setElapsedSec(0);
+                  setWorkSec(e.target.value);
+                }}
+                aria-label={t("workout.hiitWorkSec")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3 text-body outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-caption text-dim">{t("workout.hiitRestSec")}</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={restSec}
+                onChange={(e) => {
+                  setRunning(false);
+                  setElapsedSec(0);
+                  setRestSec(e.target.value);
+                }}
+                aria-label={t("workout.hiitRestSec")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3 text-body outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-caption text-dim">{t("workout.hiitRounds")}</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={rounds}
+                onChange={(e) => {
+                  setRunning(false);
+                  setElapsedSec(0);
+                  setRounds(e.target.value);
+                }}
+                aria-label={t("workout.hiitRounds")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3 text-body outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void saveHiitWorkout()}
+            className="min-h-12 w-full rounded-full bg-surface text-body font-semibold text-accent"
+          >
+            {t("workout.hiitLog")} ({formatDuration(elapsedSec > 0 ? elapsedSec : hiitTotal)})
+          </button>
+        </div>
+      )}
+
+      {tool === "plates" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-caption text-dim">
+                {t("workout.targetWeight")}
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={targetKgText}
+                onChange={(e) => setTargetKgText(e.target.value)}
+                aria-label={t("workout.targetWeight")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-caption text-dim">{t("workout.barWeight")}</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={barKgText}
+                onChange={(e) => setBarKgText(e.target.value)}
+                aria-label={t("workout.barWeight")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[60, 80, 100, 120, 140].map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => setTargetKgText(String(w))}
+                className="min-h-8 rounded-full bg-surface px-3 text-caption font-medium text-ink"
+              >
+                {w} kg
+              </button>
+            ))}
+          </div>
+
+          <section className="space-y-3 rounded-2xl bg-surface p-4">
+            <div className="flex h-20 items-center justify-center gap-0.5">
+              <div className="h-2.5 w-6 rounded-l-full bg-line" />
+              {[...expandedPlates].reverse().map((p) => (
+                <div
+                  key={`l-${p.key}`}
+                  className="w-3 rounded-sm bg-accent"
+                  style={{ height: `${plateHeightPct(p.kg)}%` }}
+                  title={`${p.kg} kg`}
+                />
+              ))}
+              <div className="h-2.5 w-20 bg-dim/40" />
+              {expandedPlates.map((p) => (
+                <div
+                  key={`r-${p.key}`}
+                  className="w-3 rounded-sm bg-accent"
+                  style={{ height: `${plateHeightPct(p.kg)}%` }}
+                  title={`${p.kg} kg`}
+                />
+              ))}
+              <div className="h-2.5 w-6 rounded-r-full bg-line" />
+            </div>
+
+            <div className="flex items-baseline justify-between gap-2 text-caption">
+              <span className="text-dim">{t("workout.perSide")}</span>
+              <span className="font-semibold text-ink">
+                {t("workout.achievedWeight", {
+                  weight: unitText(language, units, "weight", plates.achievedKg),
+                })}
+              </span>
+            </div>
+
+            {plates.perSide.length === 0 ? (
+              <p className="text-body text-dim">{t("workout.barOnly")}</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {plates.perSide.map((p) => (
+                  <span
+                    key={p.plateKg}
+                    className="rounded-full bg-bg px-3 py-1 text-caption font-semibold text-ink"
+                  >
+                    {p.count} × {p.plateKg} kg
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {tool === "warmup" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-caption text-dim">
+                {t("workout.workWeight")}
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={workKgText}
+                onChange={(e) => setWorkKgText(e.target.value)}
+                aria-label={t("workout.workWeight")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-caption text-dim">{t("workout.barWeight")}</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={warmupBarText}
+                onChange={(e) => setWarmupBarText(e.target.value)}
+                aria-label={t("workout.barWeight")}
+                className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
+              />
+            </div>
+          </div>
+
+          <section className="divide-y divide-line rounded-2xl bg-surface px-4">
+            {warmupList.map((set, idx) => (
+              <div
+                key={`${set.weightKg ?? 0}-${set.reps ?? 0}`}
+                className="flex items-center justify-between py-3"
+              >
+                <span className="text-caption text-dim">
+                  {t("workout.warmup")} {idx + 1}
+                </span>
+                <span className="text-body font-semibold text-ink">
+                  {unitText(language, units, "weight", set.weightKg ?? 0)} × {set.reps ?? 0}{" "}
+                  {t("workout.reps")}
+                </span>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
+
+      {tool === "hr" && (
+        <div className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-caption text-dim">{t("workout.hrMax")}</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={maxHrText}
+              onChange={(e) => setMaxHrText(e.target.value)}
+              aria-label={t("workout.hrMax")}
+              className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
+            />
+          </div>
+
+          <section className="divide-y divide-line rounded-2xl bg-surface px-4">
+            {zones.map((z) => (
+              <div key={z.zone} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{t(`workout.hrZone.${z.zone}`)}</p>
+                  <p className="text-caption text-dim">
+                    {z.minPct}–{z.maxPct}%
+                  </p>
+                </div>
+                <span className="shrink-0 font-semibold text-accent tabular-nums">
+                  {z.minBpm}–{z.maxBpm} bpm
+                </span>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
