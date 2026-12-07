@@ -15,6 +15,7 @@ import { settingsOf } from "./settings.ts";
 import { dayOf, type Data } from "./diary.ts";
 import { uniqueFoods } from "./food.ts";
 import { createStore, type Doc } from "./store.ts";
+import { activePlanOf, templatesOf } from "./workouts.ts";
 
 const doc = (id: string, data: Data, updatedAt = 1): Doc<Data> => ({ id, updatedAt, data });
 const message = (id: string, data: Omit<Message, "kind">) => doc(id, { kind: "message", ...data });
@@ -289,4 +290,47 @@ test("sessions list the newest first, named by their first question unless renam
   await coach.clear("b");
   expect(sessionsOf(store.docs()).map(({ id }) => id)).toEqual(["first"]);
   expect(messagesOf(store.docs())).toHaveLength(2);
+});
+
+test("workout and plan proposals find exercises by name and create templates and the active plan", async () => {
+  const store = await memoryStore();
+  const coach = createCoach(store, async () => "", "en");
+  const reply = parseReply(
+    `Try this.\n<actions>[{"type":"workout","name":"Push","exercises":[{"name":"Bench press","sets":3,"reps":"6-8"},{"name":"Moon walk","sets":3}]},{"type":"plan","name":"Upper/Lower","days":["Upper","Lower",null,"Upper","Rest day",null,null],"workouts":[{"name":"Upper","exercises":[{"name":"Bankdrücken","sets":4,"reps":"8"}]},{"name":"Lower","exercises":[{"name":"Squat","sets":4,"reps":"5"}]}]},{"type":"workout","name":"Nothing","exercises":[{"name":"Moon walk","sets":3}]}]</actions>`,
+    [],
+  );
+  const bench = { exerciseId: "ex_bankdruecken", sets: 3, reps: "6-8" };
+  expect(reply.actions).toEqual([
+    { type: "workout", name: "Push", exercises: [bench] },
+    {
+      type: "plan",
+      name: "Upper/Lower",
+      workouts: [
+        { name: "Upper", exercises: [{ exerciseId: "ex_bankdruecken", sets: 4, reps: "8" }] },
+        { name: "Lower", exercises: [{ exerciseId: "ex_kniebeuge", sets: 4, reps: "5" }] },
+      ],
+      schedule: [0, 1, null, 0, null, null, null],
+    },
+  ]);
+  expect(actionText(reply.actions![1]!, settingsOf([]), "en")).toBe(
+    "Upper/Lower · 2 workouts · Mon, Tue, Thu",
+  );
+  await store.put({ kind: "message", role: "assistant", at: 1, ...reply }, "message:a");
+  await coach.confirm("message:a", 0);
+  await coach.confirm("message:a", 1);
+  const templates = templatesOf(store.docs());
+  expect(templates.map(({ data }) => data.name).sort()).toEqual(["Lower", "Push", "Upper"]);
+  const plan = activePlanOf(store.docs())!;
+  const nameOf = (id: string | null | undefined) =>
+    templates.find((tpl) => tpl.id === id)?.data.name ?? null;
+  expect(plan.data).toMatchObject({ name: "Upper/Lower", active: true });
+  expect(plan.data.schedule.map(nameOf)).toEqual([
+    "Upper",
+    "Lower",
+    null,
+    "Upper",
+    null,
+    null,
+    null,
+  ]);
 });
