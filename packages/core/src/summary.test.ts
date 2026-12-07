@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import { profileId } from "./goals.ts";
 import type { Doc } from "./store.ts";
-import { summary, summaryMarkdown } from "./summary.ts";
+import { nutrientGaps, summary, summaryMarkdown } from "./summary.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 const oats = { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } };
@@ -272,6 +272,32 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
     doctor_advice: "Vitamin D 2000 IU daily",
     next_check: "2027-02-20",
     results: [{ marker: "Ferritin", value: 25, unit: "µg/L", low: 30, high: 400, flag: "low" }],
+    out_of_range: [
+      {
+        marker: "Ferritin",
+        date: "2026-11-20",
+        value: 25,
+        unit: "µg/L",
+        low: 30,
+        high: 400,
+        flag: "low",
+      },
+    ],
+    trends: [
+      {
+        marker: "Ferritin",
+        date: "2026-11-20",
+        value: 25,
+        unit: "µg/L",
+        previous_date: "2026-06-01",
+        previous_value: 10,
+        previous_unit: "µg/L",
+        direction: "up",
+      },
+    ],
+    cues: [
+      "Ferritin is low (25 µg/L) — focus on iron-rich meals with vitamin C and discuss supplementation with your doctor.",
+    ],
   });
   expect(s.latest_checkin).toEqual({
     date: "2026-11-29",
@@ -333,4 +359,53 @@ test("summary carries the notes that still count", () => {
     "Lactose intolerant",
     "Knee hurts (until 2026-12-06)",
   ]);
+});
+
+test("nutrientGaps flags 14-day gaps from tracked foods and skips nutrients already high in blood", () => {
+  const lowIronFood = {
+    name: "Toast",
+    per100g: { kcal: 250, protein: 8, carbs: 48, fat: 3, iron: 2, vitaminD: 0.5 },
+  };
+  const docs: Doc<Data>[] = [
+    doc("f1", {
+      day: "2026-12-01",
+      kind: "food",
+      meal: "breakfast",
+      food: lowIronFood,
+      grams: 100,
+    }),
+    doc("f2", {
+      day: "2026-12-02",
+      kind: "food",
+      meal: "breakfast",
+      food: lowIronFood,
+      grams: 100,
+    }),
+    doc("f3", {
+      day: "2026-12-04",
+      kind: "food",
+      meal: "breakfast",
+      food: lowIronFood,
+      grams: 100,
+    }),
+    doc("b1", {
+      kind: "blood",
+      day: "2026-12-01",
+      results: [{ marker: "vitaminD", value: 120, unit: "ng/mL", low: 30, high: 100 }],
+    }),
+  ];
+  const gaps = nutrientGaps(docs, "2026-12-04");
+  expect(gaps.map((g) => g.nutrient)).toEqual(["iron"]);
+  expect(summary(docs, "2026-12-04", now).nutrient_gaps_14d).toEqual({
+    list: [
+      {
+        nutrient: "iron",
+        daily_avg: 2,
+        reference: 14,
+        unit: "mg",
+        percent_of_reference: 14,
+        days_tracked: 3,
+      },
+    ],
+  });
 });

@@ -1,5 +1,8 @@
 import { expect, test } from "vite-plus/test";
 import {
+  bloodCueText,
+  bloodSummary,
+  bloodTrendText,
   dueBloodCheck,
   findMarkers,
   flagOf,
@@ -11,6 +14,7 @@ import {
   unitsOf,
 } from "./blood.ts";
 import type { Data } from "./diary.ts";
+import { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 
 test("toBase converts lab units to the first unit of a marker, HbA1c included", () => {
@@ -119,4 +123,51 @@ test("dueBloodCheck flags when the latest test's nextCheck has arrived until a n
   expect(dueBloodCheck([first, recheck], "2026-12-07")).toBeUndefined();
   expect(dueBloodCheck([first, recheck], "2027-03-05")?.id).toBe("blood:2");
   expect(dueBloodCheck([first, recheck], "2026-12-03")?.id).toBe("blood:1");
+});
+
+test("bloodSummary combines out-of-range markers, unit-normalized trends, doctor advice and cues", () => {
+  const docs: Doc<Data>[] = [
+    {
+      id: "blood:1",
+      updatedAt: 1,
+      data: {
+        kind: "blood",
+        day: "2026-06-01",
+        advice: "Take iron every other day",
+        results: [
+          { marker: "ferritin", value: 12, unit: "ng/mL", low: 30, high: 400 },
+          { marker: "vitaminD", value: 200, unit: "nmol/L", low: 75, high: 250 },
+        ],
+      },
+    },
+    {
+      id: "blood:2",
+      updatedAt: 2,
+      data: {
+        kind: "blood",
+        day: "2026-11-20",
+        results: [
+          { marker: "ferritin", value: 22, unit: "ng/mL", low: 30, high: 400 },
+          { marker: "vitaminD", value: 115, unit: "ng/mL", low: 30, high: 100 },
+        ],
+      },
+    },
+  ];
+  const info = bloodSummary(docs, "2026-12-07");
+  expect(info.outOfRange.map((r) => [r.marker, r.flag])).toEqual([
+    ["ferritin", "low"],
+    ["vitaminD", "high"],
+  ]);
+  expect(info.trends).toMatchObject([
+    { marker: "ferritin", direction: "up", previousValue: 12, value: 22 },
+    { marker: "vitaminD", direction: "up", previousValue: 200, value: 115 },
+  ]);
+  expect(info.doctorAdvice).toEqual([
+    { day: "2026-06-01", advice: "Take iron every other day", lab: undefined },
+  ]);
+  expect(info.cues.map((c) => c.kind)).toEqual(["lowFerritin", "highVitaminD"]);
+  const t = translator("en");
+  expect(bloodCueText(t, "en", info.cues[0]!)).toContain("iron-rich meals");
+  expect(bloodCueText(t, "en", info.cues[1]!)).toContain("avoid extra vitamin D");
+  expect(bloodTrendText(t, info.trends[0]!)).toBe("up from 12 ng/mL");
 });

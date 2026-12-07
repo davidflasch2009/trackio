@@ -1,13 +1,27 @@
-import { bloodTests, flagOf, markerName } from "./blood.ts";
+import {
+  bloodCueText,
+  bloodSummary,
+  bloodTests,
+  flagOf,
+  markerName,
+  type MarkerId,
+} from "./blood.ts";
 import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import { healthOn, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
 import { notesOn } from "./notes.ts";
+import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
-import { intakesOf, periodOn, supplementsOf } from "./supplements.ts";
+import {
+  fromSupplements,
+  intakesOf,
+  periodOn,
+  supplementsOf,
+  withSupplements,
+} from "./supplements.ts";
 import { latestWeight, weekTrend } from "./weight.ts";
 import { metric } from "./units.ts";
 import {
@@ -20,6 +34,79 @@ import {
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
 const t = translator("en");
+
+const gapNutrients = [
+  "fiber",
+  "omega3",
+  "iron",
+  "calcium",
+  "magnesium",
+  "potassium",
+  "zinc",
+  "folate",
+  "vitaminB12",
+  "vitaminC",
+  "vitaminD",
+] as const satisfies readonly Extra[];
+
+const bloodMarkerOf: Partial<Record<Extra, MarkerId>> = {
+  vitaminD: "vitaminD",
+  iron: "ferritin",
+  calcium: "calcium",
+  magnesium: "magnesium",
+  potassium: "potassium",
+  zinc: "zinc",
+  vitaminB12: "vitaminB12",
+  folate: "folate",
+};
+
+export type NutrientGap = {
+  nutrient: Extra;
+  avg: number;
+  reference: number;
+  unit: string;
+  percent: number;
+  days: number;
+};
+
+export const nutrientGaps = (docs: Doc<Data>[], day: string, windowDays = 14): NutrientGap[] => {
+  const sums: Partial<Record<Extra, number>> = {};
+  const counts: Partial<Record<Extra, number>> = {};
+  for (let i = 0; i < windowDays; i++) {
+    const d = shiftDay(day, -i);
+    const foods = onDay(docs, d, "food");
+    if (foods.length === 0) continue;
+    const supp = fromSupplements(docs, d);
+    const combined = withSupplements(total(foods), supp);
+    for (const n of gapNutrients) {
+      const recorded =
+        foods.some(({ data }) => data.food.per100g[n] !== undefined) || supp[n] !== undefined;
+      if (!recorded) continue;
+      sums[n] = (sums[n] ?? 0) + (combined[n] ?? 0);
+      counts[n] = (counts[n] ?? 0) + 1;
+    }
+  }
+  const highBlood = new Set(
+    bloodSummary(docs, day)
+      .outOfRange.filter((r) => r.flag === "high")
+      .map((r) => r.marker),
+  );
+  return gapNutrients
+    .flatMap((n) => {
+      const days = counts[n] ?? 0;
+      if (days < 3) return [];
+      const marker = bloodMarkerOf[n];
+      if (marker && highBlood.has(marker)) return [];
+      const avg = (sums[n] ?? 0) / days;
+      const reference = references[n];
+      const percent = Math.round((avg / reference) * 100);
+      return percent < 70
+        ? [{ nutrient: n, avg: round(avg, 1), reference, unit: nutrients[n].unit, percent, days }]
+        : [];
+    })
+    .sort((a, b) => a.percent - b.percent)
+    .slice(0, 6);
+};
 
 export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const { profile, goals } = goalsOf(docs, day);
@@ -48,6 +135,12 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const supplements = supplementsOf(docs);
   const active = supplements.filter(({ data }) => periodOn(data, day));
   const blood = bloodTests(docs).find(({ data }) => data.day <= day)?.data;
+  const bloodInfo = bloodSummary(docs, day);
+  const gaps = nutrientGaps(docs, day);
+  const earlierAdvice = bloodInfo.doctorAdvice.filter(
+    (entry) =>
+      !(blood?.advice?.trim() && entry.day === blood.day && entry.advice === blood.advice.trim()),
+  );
   const target = targetKg(profile);
   const about = Object.fromEntries(
     Object.entries(profile.about ?? {}).filter(([, text]) => text?.trim()),
@@ -179,6 +272,51 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
                 },
               ],
         ),
+        ...(bloodInfo.outOfRange.length > 0 && {
+          out_of_range: bloodInfo.outOfRange.map((r) => ({
+            marker: markerName("en", r.marker),
+            date: r.day,
+            value: r.value,
+            unit: r.unit,
+            low: r.low,
+            high: r.high,
+            flag: r.flag,
+          })),
+        }),
+        ...(bloodInfo.trends.length > 0 && {
+          trends: bloodInfo.trends.map((tr) => ({
+            marker: markerName("en", tr.marker),
+            date: tr.day,
+            value: tr.value,
+            unit: tr.unit,
+            previous_date: tr.previousDay,
+            previous_value: tr.previousValue,
+            previous_unit: tr.previousUnit,
+            direction: tr.direction,
+          })),
+        }),
+        ...(earlierAdvice.length > 0 && {
+          earlier_doctor_advice: earlierAdvice.map((a) => ({
+            date: a.day,
+            advice: a.advice,
+            lab: a.lab,
+          })),
+        }),
+        ...(bloodInfo.cues.length > 0 && {
+          cues: bloodInfo.cues.map((cue) => bloodCueText(t, "en", cue)),
+        }),
+      },
+    }),
+    ...(gaps.length > 0 && {
+      nutrient_gaps_14d: {
+        list: gaps.map((g) => ({
+          nutrient: g.nutrient,
+          daily_avg: g.avg,
+          reference: g.reference,
+          unit: g.unit,
+          percent_of_reference: g.percent,
+          days_tracked: g.days,
+        })),
       },
     }),
     ...(checkin && {

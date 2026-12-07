@@ -1,6 +1,8 @@
 import type { Data } from "./diary.ts";
-import type { Language } from "./i18n.ts";
+import type { Language, translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
+
+type Translate = ReturnType<typeof translator>;
 
 type Unit = readonly [name: string, factor: number, offset?: number];
 type Marker = { en: string; de: string; units: readonly [Unit, ...Unit[]] };
@@ -286,3 +288,165 @@ export const history = (docs: Doc<Data>[], id: MarkerId) => {
     })),
   };
 };
+
+export type BloodFlagged = {
+  marker: MarkerId;
+  day: string;
+  value: number;
+  unit: string;
+  low?: number | undefined;
+  high?: number | undefined;
+  flag: "low" | "high";
+};
+
+export type BloodTrend = {
+  marker: MarkerId;
+  day: string;
+  value: number;
+  unit: string;
+  previousDay: string;
+  previousValue: number;
+  previousUnit: string;
+  direction: "up" | "down" | "steady";
+};
+
+export type BloodCueKind =
+  | "highVitaminD"
+  | "lowVitaminD"
+  | "lowFerritin"
+  | "lowB12"
+  | "lowFolate"
+  | "lowZinc"
+  | "lowMagnesium"
+  | "highLipids"
+  | "highGlucose";
+
+export type BloodCue = {
+  kind: BloodCueKind;
+  marker: MarkerId;
+  day: string;
+  value: number;
+  unit: string;
+  flag: "low" | "high";
+  trend?: BloodTrend | undefined;
+};
+
+export type BloodDoctorAdvice = {
+  day: string;
+  advice: string;
+  lab?: string | undefined;
+};
+
+export type BloodSummary = {
+  outOfRange: BloodFlagged[];
+  trends: BloodTrend[];
+  doctorAdvice: BloodDoctorAdvice[];
+  cues: BloodCue[];
+};
+
+const cueKindOf = (marker: MarkerId, flag: "low" | "high"): BloodCueKind | undefined => {
+  if (marker === "vitaminD") return flag === "high" ? "highVitaminD" : "lowVitaminD";
+  if (marker === "ferritin" && flag === "low") return "lowFerritin";
+  if (marker === "vitaminB12" && flag === "low") return "lowB12";
+  if (marker === "folate" && flag === "low") return "lowFolate";
+  if (marker === "zinc" && flag === "low") return "lowZinc";
+  if (marker === "magnesium" && flag === "low") return "lowMagnesium";
+  if (
+    (marker === "ldl" || marker === "cholesterol" || marker === "triglycerides") &&
+    flag === "high"
+  )
+    return "highLipids";
+  if ((marker === "hba1c" || marker === "glucose") && flag === "high") return "highGlucose";
+  return undefined;
+};
+
+export const bloodSummary = (docs: Doc<Data>[], day: string): BloodSummary => {
+  const tests = bloodTests(docs).filter(({ data }) => data.day <= day);
+  type Point = { day: string; result: Result & { value: number } };
+  const latest = new Map<MarkerId, Point>();
+  const previous = new Map<MarkerId, Point>();
+  for (const { data } of tests) {
+    for (const r of data.results) {
+      if (r.value === undefined) continue;
+      const point: Point = { day: data.day, result: { ...r, value: r.value } };
+      if (!latest.has(r.marker)) latest.set(r.marker, point);
+      else if (!previous.has(r.marker)) previous.set(r.marker, point);
+    }
+  }
+
+  const outOfRange: BloodFlagged[] = [];
+  for (const [marker, { day: d, result }] of latest) {
+    const flag = flagOf(result);
+    if (!flag) continue;
+    outOfRange.push({
+      marker,
+      day: d,
+      value: result.value,
+      unit: result.unit,
+      low: result.low,
+      high: result.high,
+      flag,
+    });
+  }
+
+  const trends: BloodTrend[] = [];
+  const trendByMarker = new Map<MarkerId, BloodTrend>();
+  for (const [marker, prev] of previous) {
+    const curr = latest.get(marker);
+    if (!curr) continue;
+    const prevBase = toBase(marker, prev.result.value, prev.result.unit);
+    const currBase = toBase(marker, curr.result.value, curr.result.unit);
+    const diff = currBase - prevBase;
+    const tol = Math.max(0.01, Math.abs(prevBase) * 0.03);
+    const direction = Math.abs(diff) <= tol ? "steady" : diff > 0 ? "up" : "down";
+    const trend: BloodTrend = {
+      marker,
+      day: curr.day,
+      value: curr.result.value,
+      unit: curr.result.unit,
+      previousDay: prev.day,
+      previousValue: prev.result.value,
+      previousUnit: prev.result.unit,
+      direction,
+    };
+    trends.push(trend);
+    trendByMarker.set(marker, trend);
+  }
+
+  const doctorAdvice: BloodDoctorAdvice[] = tests
+    .flatMap(({ data }) => {
+      const advice = data.advice?.trim();
+      return advice ? [{ day: data.day, advice, lab: data.lab }] : [];
+    })
+    .slice(0, 3);
+
+  const seenCues = new Set<BloodCueKind>();
+  const cues: BloodCue[] = [];
+  for (const item of outOfRange) {
+    const kind = cueKindOf(item.marker, item.flag);
+    if (!kind || seenCues.has(kind)) continue;
+    seenCues.add(kind);
+    cues.push({
+      kind,
+      marker: item.marker,
+      day: item.day,
+      value: item.value,
+      unit: item.unit,
+      flag: item.flag,
+      trend: trendByMarker.get(item.marker),
+    });
+  }
+
+  return { outOfRange, trends, doctorAdvice, cues };
+};
+
+export const bloodCueText = (t: Translate, language: Language, cue: BloodCue): string =>
+  t(`blood.cue.${cue.kind}`, {
+    marker: markerName(language, cue.marker),
+    value: `${cue.value} ${cue.unit}`,
+  });
+
+export const bloodTrendText = (t: Translate, trend: BloodTrend): string =>
+  t(`blood.trend.${trend.direction}`, {
+    value: `${trend.previousValue} ${trend.previousUnit}`,
+  });

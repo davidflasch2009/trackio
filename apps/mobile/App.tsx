@@ -178,7 +178,10 @@ import {
   burnedKcal,
 } from "@trackio/core/health";
 import {
+  bloodCueText,
+  bloodSummary,
   bloodTests,
+  bloodTrendText,
   dueBloodCheck,
   findMarkers,
   flagOf,
@@ -2915,6 +2918,8 @@ function BloodTests({
   onOpen: (id: string, draft?: BloodTest) => void;
 }) {
   const tests = bloodTests(docs);
+  const info = bloodSummary(docs, day);
+  const latestAdvice = info.doctorAdvice[0];
   return (
     <View style={{ gap: 16 }}>
       <Button
@@ -2924,6 +2929,48 @@ function BloodTests({
           onOpen(`blood:${newId()}`, { kind: "blood", day, results: [] });
         }}
       />
+      {latestAdvice ? (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {t("blood.advice")} · {date(latestAdvice.day)}
+          </Text>
+          <Text style={[font("body"), { color: c.ink }]}>{latestAdvice.advice}</Text>
+        </View>
+      ) : null}
+      {info.cues.length > 0 ? (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            gap: 8,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("blood.coachTitle")}</Text>
+          {info.cues.map((cue) => (
+            <View key={cue.kind} style={{ gap: 2 }}>
+              <Text style={[font("body"), { color: c.ink }]}>{bloodCueText(t, language, cue)}</Text>
+              {cue.trend ? (
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {bloodTrendText(t, cue.trend)}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+          <Text style={[font("caption"), { color: c.dim }]}>{t("blood.notADoctor")}</Text>
+        </View>
+      ) : null}
       {tests.length ? (
         <View>
           {tests.map(({ id, data }) => {
