@@ -31,6 +31,7 @@ import {
   workoutStats,
 } from "./workouts.ts";
 import { trainingAnalysis, trainingNudges } from "./trainingCoach.ts";
+import { weatherCue, type WeatherSnapshot } from "./weather.ts";
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
@@ -109,7 +110,12 @@ export const nutrientGaps = (docs: Doc<Data>[], day: string, windowDays = 14): N
     .slice(0, 6);
 };
 
-export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
+export const summary = (
+  docs: Doc<Data>[],
+  day: string,
+  now: Date,
+  weather?: WeatherSnapshot | null,
+) => {
   const { profile, goals } = goalsOf(docs, day);
   const changes = overridesFrom(docs, day);
   const notes = notesOn(docs, day);
@@ -162,6 +168,8 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const sleep7 = sleepSummary(docs, day, 7);
   const sleep14 = sleepSummary(docs, day, 14);
   const dailySleepTip = sleepTip(docs, day);
+  const todayWeather = weather && weather.day === day ? weather : undefined;
+  const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
   return {
     export_meta: { app: "Trackio", schema_version: "1.0.0", generated_at: now.toISOString() },
     user_baseline_profile: {
@@ -240,6 +248,24 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
       }),
       ...(Object.values(healthToday).some((v) => v !== undefined) && {
         sleep_and_health: healthToday,
+      }),
+      ...(todayWeather && {
+        weather: {
+          location: todayWeather.location,
+          condition: todayWeather.condition,
+          temp_c: round(todayWeather.tempC, 1),
+          high_c: round(todayWeather.highC, 1),
+          low_c: round(todayWeather.lowC, 1),
+          precipitation_mm: round(todayWeather.precipitationMm, 1),
+          precipitation_prob_pct: Math.round(todayWeather.precipitationProb),
+          ...(todayWeather.tomorrow && {
+            tomorrow_condition: todayWeather.tomorrow.condition,
+            tomorrow_high_c: round(todayWeather.tomorrow.highC, 1),
+            tomorrow_low_c: round(todayWeather.tomorrow.lowC, 1),
+            tomorrow_precipitation_prob_pct: Math.round(todayWeather.tomorrow.precipitationProb),
+          }),
+          ...(todayWeatherCue && { cue: todayWeatherCue }),
+        },
       }),
     },
     ...(active.length > 0 && {
