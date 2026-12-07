@@ -6448,7 +6448,8 @@ function Calendar({
 }) {
   const [month, setMonth] = useState(shiftMonth(day, 0));
   const grid = monthGrid(month);
-  const cell = { width: `${100 / 7}%`, alignItems: "center", gap: 4, paddingVertical: 4 } as const;
+  const weeks = Array.from({ length: grid.length / 7 }, (_, i) => grid.slice(i * 7, i * 7 + 7));
+  const cell = { flex: 1, alignItems: "center", gap: 4, paddingVertical: 4 } as const;
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
@@ -6464,61 +6465,65 @@ function Calendar({
           <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+      <View style={{ flexDirection: "row" }}>
         {grid.slice(0, 7).map((d) => (
-          <View key={d} style={[cell, { aspectRatio: 2 }]}>
+          <View key={d} style={[cell, { paddingBottom: 8 }]}>
             <Text style={[font("caption"), { color: c.dim }]}>{short(d)}</Text>
           </View>
         ))}
-        {grid
-          .map((d) => kcalOn(docs, d))
-          .map(({ day: d, kcal, goal }) => (
-            <Tap
-              key={d}
-              style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
-              accessibilityState={{ selected: d === day }}
-              onPress={() => onPick(d)}
-            >
-              <Ring size={40} stroke={3} value={kcal / goal} c={c}>
+      </View>
+      {weeks.map((row) => (
+        <View key={row[0]} style={{ flexDirection: "row" }}>
+          {row
+            .map((d) => kcalOn(docs, d))
+            .map(({ day: d, kcal, goal }) => (
+              <Tap
+                key={d}
+                style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
+                accessibilityState={{ selected: d === day }}
+                onPress={() => onPick(d)}
+              >
+                <Ring size={40} stroke={3} value={kcal / goal} c={c}>
+                  <View
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 14,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: d === day ? c.accent : undefined,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        font("body"),
+                        {
+                          color:
+                            d === day
+                              ? "#ffffff"
+                              : d.slice(0, 7) === month.slice(0, 7)
+                                ? c.ink
+                                : c.dim,
+                          fontWeight: d === day ? "600" : "400",
+                        },
+                      ]}
+                    >
+                      {Number(d.slice(8))}
+                    </Text>
+                  </View>
+                </Ring>
                 <View
                   style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: d === day ? c.accent : undefined,
+                    width: 4,
+                    height: 4,
+                    borderRadius: 2,
+                    backgroundColor: d === today ? c.accent : undefined,
                   }}
-                >
-                  <Text
-                    style={[
-                      font("body"),
-                      {
-                        color:
-                          d === day
-                            ? "#ffffff"
-                            : d.slice(0, 7) === month.slice(0, 7)
-                              ? c.ink
-                              : c.dim,
-                        fontWeight: d === day ? "600" : "400",
-                      },
-                    ]}
-                  >
-                    {Number(d.slice(8))}
-                  </Text>
-                </View>
-              </Ring>
-              <View
-                style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: d === today ? c.accent : undefined,
-                }}
-              />
-            </Tap>
-          ))}
-      </View>
+                />
+              </Tap>
+            ))}
+        </View>
+      ))}
     </>
   );
 }
