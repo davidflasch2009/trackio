@@ -40,6 +40,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import {
   Animated,
   AppState,
+  Appearance,
   Easing,
   Keyboard,
   KeyboardAvoidingView,
@@ -289,6 +290,19 @@ const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle
 
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
+let shownTheme = themes.find((x) => x === SecureStore.getItem("theme")) ?? "auto";
+Appearance.setColorScheme(shownTheme);
+const followTheme = () => {
+  const next = settingsOf(store.docs()).theme;
+  if (next === shownTheme) return;
+  shownTheme = next;
+  Appearance.setColorScheme(next);
+  SecureStore.setItem("theme", next);
+};
+void store.ready.then(() => {
+  followTheme();
+  store.subscribe(followTheme);
+});
 const minuteOf = () => Math.floor(Date.now() / 60_000);
 const subscribeClock = (onTick: () => void) => {
   const timer = setInterval(onTick, 15_000);
