@@ -17,6 +17,7 @@ export type Settings = {
   urineCheck: boolean;
   checkinDay: number;
   weatherLocation?: WeatherLocation | undefined;
+  supplementReminderAt?: string | undefined;
 };
 export type Meal = { id: string; name?: string; removed?: boolean };
 
