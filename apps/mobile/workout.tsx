@@ -37,6 +37,7 @@ import {
   adjustRestTimer,
   clearRestTimer,
   defaultRestSec,
+  derivedPace,
   detectWorkoutPRs,
   draftFromWorkout,
   estimateTemplateMinutes,
@@ -44,14 +45,22 @@ import {
   exerciseHistory,
   exercisePRs,
   finishDraft,
+  formatDistance,
   formatDuration,
   formatTimerClock,
+  isActivityWorkout,
+  loggedActivitySports,
   nextScheduledWorkout,
   plansOf,
+  popularSports,
   removeDraftExercise,
   removeDraftSet,
   repeatWorkout,
   restRemainingSec,
+  sportGroups,
+  sportMeta,
+  sports,
+  sportWeeklySeries,
   startDraft,
   startDraftFromTemplate,
   templatesOf,
@@ -61,6 +70,7 @@ import {
   updateDraftSet,
   weekdayMon,
   weeklyMuscleSets,
+  weeklySportBreakdown,
   weeklyVolumeSeries,
   weeklyWorkoutSummary,
   workoutPRs,
@@ -68,9 +78,11 @@ import {
   workoutStats,
   type DraftEntry,
   type ProgressMetric,
+  type Sport,
   type TemplateExercise,
   type Workout,
   type WorkoutDraft,
+  type WorkoutMetrics,
   type WorkoutPlan,
   type WorkoutPR,
   type WorkoutTemplate,
@@ -151,6 +163,7 @@ export function WorkoutScreen({
   onOpenProgress,
   onPickExercise,
   onOpenWorkout,
+  onLogActivity,
   onEditTemplate,
   onEditPlan,
   onImportTrainio,
@@ -169,6 +182,7 @@ export function WorkoutScreen({
   onOpenProgress: () => void;
   onPickExercise: () => void;
   onOpenWorkout: (id: string) => void;
+  onLogActivity: () => void;
   onEditTemplate: (id?: string) => void;
   onEditPlan: (id?: string) => void;
   onImportTrainio: () => Promise<{ text: string; failed?: true } | undefined>;
@@ -432,6 +446,15 @@ export function WorkoutScreen({
             kind="secondary"
             c={c}
             onPress={onOpenLibrary}
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Button
+            label={`+ ${t("workout.logActivity")}`}
+            kind="secondary"
+            c={c}
+            onPress={onLogActivity}
           />
         </View>
 
@@ -737,10 +760,12 @@ export function WorkoutScreen({
                   numberOfLines={1}
                   style={[font("title"), { fontWeight: "700", color: c.ink }]}
                 >
-                  {week.workingSets}
+                  {week.workingSets > 0 ? week.workingSets : formatDuration(week.durationMin * 60)}
                 </Text>
                 <Text style={[font("caption"), { color: c.dim }]}>
-                  {t("workout.setsCount", { count: week.workingSets })}
+                  {week.workingSets > 0
+                    ? t("workout.setsCount", { count: week.workingSets })
+                    : t("workout.duration")}
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -748,9 +773,17 @@ export function WorkoutScreen({
                   numberOfLines={1}
                   style={[font("title"), { fontWeight: "700", color: c.ink }]}
                 >
-                  {unitText(language, units, "weight", week.volumeKg)}
+                  {week.volumeKg > 0
+                    ? unitText(language, units, "weight", week.volumeKg)
+                    : week.distanceM > 0
+                      ? formatDistance(week.distanceM, units, language)
+                      : unitText(language, units, "weight", 0)}
                 </Text>
-                <Text style={[font("caption"), { color: c.dim }]}>{t("workout.volume")}</Text>
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {week.volumeKg > 0 || week.distanceM === 0
+                    ? t("workout.volume")
+                    : t("workout.distance")}
+                </Text>
               </View>
             </View>
           </Tap>
@@ -772,6 +805,15 @@ export function WorkoutScreen({
               {history.map(({ id, data }) => {
                 const stats = workoutStats(data);
                 const prs = workoutPRs(docs, id);
+                const pace = derivedPace(
+                  data.sport,
+                  stats.durationSec,
+                  data.metrics?.distanceM,
+                  units,
+                );
+                const distLabel = data.metrics?.distanceM
+                  ? formatDistance(data.metrics.distanceM, units, language, data.sport)
+                  : "";
                 return (
                   <Tap
                     key={id}
@@ -794,6 +836,20 @@ export function WorkoutScreen({
                         >
                           {data.name}
                         </Text>
+                        {data.sport !== "strength" && (
+                          <View
+                            style={{
+                              backgroundColor: c.surface,
+                              borderRadius: 10,
+                              paddingHorizontal: 7,
+                              paddingVertical: 2,
+                            }}
+                          >
+                            <Text style={[font("caption"), { color: c.dim }]}>
+                              {t(`sport.${data.sport}`)}
+                            </Text>
+                          </View>
+                        )}
                         {prs.length > 0 && (
                           <View
                             style={{
@@ -816,13 +872,25 @@ export function WorkoutScreen({
                         {stats.workingSets > 0
                           ? ` · ${t("workout.setsCount", { count: stats.workingSets })}`
                           : ""}
+                        {data.metrics?.avgHr
+                          ? ` · ${String(Math.round(data.metrics.avgHr))} bpm`
+                          : ""}
                       </Text>
                     </View>
-                    {stats.volumeKg > 0 && (
+                    {distLabel ? (
+                      <View style={{ alignItems: "flex-end" }}>
+                        <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                          {distLabel}
+                        </Text>
+                        {pace && (
+                          <Text style={[font("caption"), { color: c.dim }]}>{pace.label}</Text>
+                        )}
+                      </View>
+                    ) : stats.volumeKg > 0 ? (
                       <Text style={[font("caption"), { color: c.dim, fontWeight: "500" }]}>
                         {unitText(language, units, "weight", stats.volumeKg)}
                       </Text>
-                    )}
+                    ) : null}
                   </Tap>
                 );
               })}
@@ -1559,6 +1627,8 @@ export function MobileWorkoutDetail({
   ui,
   onClose,
   onOpenExercise,
+  onEditActivity,
+  onRepeatActivity,
 }: {
   doc: Doc<Workout>;
   docs: Doc<Data>[];
@@ -1569,10 +1639,14 @@ export function MobileWorkoutDetail({
   ui: WorkoutPrimitives;
   onClose: () => void;
   onOpenExercise: (exerciseId: string) => void;
+  onEditActivity: (id: string) => void;
+  onRepeatActivity: (sport: Sport, name: string) => void;
 }) {
   const { Tap, Button, font } = ui;
   const workout = doc.data;
   const stats = workoutStats(workout);
+  const activity = isActivityWorkout(workout);
+  const pace = derivedPace(workout.sport, stats.durationSec, workout.metrics?.distanceM, units);
   const prs = workoutPRs(docs, doc.id);
   const prsByExercise = new Map<string, WorkoutPR[]>();
   for (const pr of prs) {
@@ -1585,11 +1659,25 @@ export function MobileWorkoutDetail({
   return (
     <View style={{ gap: 16 }}>
       <View style={{ gap: 6 }}>
-        <Text style={[font("caption"), { color: c.dim }]}>{formatDay(workout.day)}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{formatDay(workout.day)}</Text>
+          {workout.sport !== "strength" && (
+            <View
+              style={{
+                backgroundColor: c.surface,
+                borderRadius: 10,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+              }}
+            >
+              <Text style={[font("caption"), { color: c.ink }]}>{t(`sport.${workout.sport}`)}</Text>
+            </View>
+          )}
+        </View>
         <Text style={[font("caption"), { color: c.dim }]}>
           {[
             stats.durationSec > 0 ? formatDuration(stats.durationSec) : "",
-            t("workout.setsCount", { count: stats.workingSets }),
+            stats.workingSets > 0 ? t("workout.setsCount", { count: stats.workingSets }) : "",
             stats.volumeKg > 0 ? unitText(language, units, "weight", stats.volumeKg) : "",
           ]
             .filter(Boolean)
@@ -1597,6 +1685,89 @@ export function MobileWorkoutDetail({
         </Text>
         {!!workout.notes && <Text style={[font("body"), { color: c.dim }]}>{workout.notes}</Text>}
       </View>
+
+      {workout.metrics && (
+        <View
+          style={{
+            backgroundColor: c.surface,
+            borderRadius: 16,
+            padding: 14,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 14,
+          }}
+        >
+          {workout.metrics.distanceM !== undefined && workout.metrics.distanceM > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.distance")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {formatDistance(workout.metrics.distanceM, units, language, workout.sport)}
+              </Text>
+            </View>
+          )}
+          {pace && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {sportMeta(workout.sport).paceMode === "speed"
+                  ? t("workout.speed")
+                  : t("workout.pace")}
+              </Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.accent }]}>
+                {pace.label}
+              </Text>
+            </View>
+          )}
+          {workout.metrics.elevationGainM !== undefined && workout.metrics.elevationGainM > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.elevation")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {String(Math.round(workout.metrics.elevationGainM))} m
+              </Text>
+            </View>
+          )}
+          {workout.metrics.avgHr !== undefined && workout.metrics.avgHr > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.avgHr")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {String(Math.round(workout.metrics.avgHr))} bpm
+              </Text>
+            </View>
+          )}
+          {workout.metrics.maxHr !== undefined && workout.metrics.maxHr > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.maxHr")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {String(Math.round(workout.metrics.maxHr))} bpm
+              </Text>
+            </View>
+          )}
+          {workout.metrics.kcal !== undefined && workout.metrics.kcal > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.kcal")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {String(Math.round(workout.metrics.kcal))} kcal
+              </Text>
+            </View>
+          )}
+          {workout.metrics.avgPowerW !== undefined && workout.metrics.avgPowerW > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.powerW")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {String(Math.round(workout.metrics.avgPowerW))} W
+              </Text>
+            </View>
+          )}
+          {workout.metrics.laps !== undefined && workout.metrics.laps > 0 && (
+            <View style={{ minWidth: "42%" }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.laps")}</Text>
+              <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
+                {String(workout.metrics.laps)}
+                {workout.metrics.poolLengthM ? ` × ${String(workout.metrics.poolLengthM)} m` : ""}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
 
       {(workout.entries ?? []).map((entry, idx) => {
         const entryPrs = prsByExercise.get(entry.exerciseId) ?? [];
@@ -1675,8 +1846,11 @@ export function MobileWorkoutDetail({
             kind="primary"
             c={c}
             onPress={() => {
-              launchRepeat(doc, docs, language);
-              onClose();
+              if (activity) onRepeatActivity(workout.sport, workout.name);
+              else {
+                launchRepeat(doc, docs, language);
+                onClose();
+              }
             }}
           />
           <Button
@@ -1684,8 +1858,11 @@ export function MobileWorkoutDetail({
             kind="secondary"
             c={c}
             onPress={() => {
-              workoutDraft.set(draftFromWorkout(doc));
-              onClose();
+              if (activity) onEditActivity(doc.id);
+              else {
+                workoutDraft.set(draftFromWorkout(doc));
+                onClose();
+              }
             }}
           />
         </View>
@@ -1722,67 +1899,200 @@ export function MobileWorkoutProgress({
   ui: WorkoutPrimitives;
   onOpenExercise: (exerciseId: string) => void;
 }) {
-  const { Tap, font } = ui;
+  const { Tap, Chip, font } = ui;
   const weeks = weeklyVolumeSeries(docs, today, 8);
   const maxVolume = Math.max(1, ...weeks.map((w) => w.volumeKg));
+  const hasVolume = weeks.some((w) => w.volumeKg > 0);
   const muscles = weeklyMuscleSets(docs, today, language, 7);
   const maxMuscle = Math.max(1, ...muscles.map((m) => m.sets));
   const trained = trainedExercises(docs, language);
+  const bySport = weeklySportBreakdown(docs, today, 7);
+  const activitySports = loggedActivitySports(docs);
+  const [pickedSport, setPickedSport] = useState<Sport | undefined>(() => activitySports[0]);
+  const activeSport =
+    pickedSport && activitySports.includes(pickedSport) ? pickedSport : activitySports[0];
+  const sportWeeks = activeSport ? sportWeeklySeries(docs, activeSport, today, 8) : [];
+  const sportUsesDist = activeSport ? Boolean(sportMeta(activeSport).distance) : false;
+  const maxSportVal = Math.max(
+    1,
+    ...sportWeeks.map((w) => (sportUsesDist ? w.distanceM : w.durationMin)),
+  );
   const shortDay = dayFormat(language, { day: "numeric", month: "short" });
   const weekLabel = dayFormat(language, { day: "numeric", month: "numeric" });
 
-  if (trained.length === 0 && weeks.every((w) => w.sessions === 0)) {
+  if (trained.length === 0 && weeks.every((w) => w.sessions === 0) && activitySports.length === 0) {
     return <Text style={[font("body"), { color: c.dim }]}>{t("workout.progressEmpty")}</Text>;
   }
 
   return (
     <View style={{ gap: 20 }}>
-      <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 12 }}>
-        <View
-          style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}
-        >
+      {bySport.length > 0 && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 8 }}>
           <Text
             style={[
               font("caption"),
               { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
             ]}
           >
-            {t("workout.weeklyVolume")}
+            {t("workout.bySport")}
           </Text>
-          {weeks.at(-1) && (
-            <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
-              {unitText(language, units, "weight", weeks.at(-1)!.volumeKg)}
-            </Text>
-          )}
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "flex-end", height: 128, gap: 6 }}>
-          {weeks.map((w) => {
-            const pct =
-              w.volumeKg > 0 ? Math.max(10, Math.round((w.volumeKg / maxVolume) * 100)) : 4;
-            return (
-              <View
-                key={w.weekStart}
-                style={{ flex: 1, height: "100%", alignItems: "center", gap: 4 }}
-              >
-                <View style={{ flex: 1, width: "100%", justifyContent: "flex-end" }}>
-                  <View
-                    style={{
-                      width: "100%",
-                      height: `${pct}%`,
-                      borderTopLeftRadius: 6,
-                      borderTopRightRadius: 6,
-                      backgroundColor: w.volumeKg > 0 ? c.accent : c.line,
-                    }}
-                  />
-                </View>
-                <Text numberOfLines={1} style={{ fontSize: 10, color: c.dim }}>
-                  {weekLabel(w.weekStart)}
+          {bySport.map((row) => (
+            <View
+              key={row.sport}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingVertical: 6,
+                borderTopWidth: 1,
+                borderColor: c.line,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[font("body"), { fontWeight: "600", color: c.ink }]}>
+                  {t(`sport.${row.sport}`)}
+                </Text>
+                <Text style={[font("caption"), { color: c.dim }]}>
+                  {t("workout.sessions", { count: row.sessions })}
+                  {row.durationMin > 0 ? ` · ${formatDuration(row.durationMin * 60)}` : ""}
                 </Text>
               </View>
-            );
-          })}
+              {row.distanceM > 0 && (
+                <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                  {formatDistance(row.distanceM, units, language, row.sport)}
+                </Text>
+              )}
+            </View>
+          ))}
         </View>
-      </View>
+      )}
+
+      {activeSport && sportWeeks.length > 0 && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text
+              style={[
+                font("caption"),
+                {
+                  color: c.dim,
+                  fontWeight: "600",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                },
+              ]}
+            >
+              {t("workout.sportWeekly")}
+            </Text>
+            {sportWeeks.at(-1) && (
+              <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                {sportUsesDist
+                  ? formatDistance(sportWeeks.at(-1)!.distanceM, units, language, activeSport) ||
+                    "0"
+                  : formatDuration(sportWeeks.at(-1)!.durationMin * 60)}
+              </Text>
+            )}
+          </View>
+          {activitySports.length > 1 && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {activitySports.map((sp) => (
+                <Chip
+                  key={sp}
+                  label={t(`sport.${sp}`)}
+                  pressed={activeSport === sp}
+                  c={c}
+                  onPress={() => setPickedSport(sp)}
+                />
+              ))}
+            </View>
+          )}
+          <View style={{ flexDirection: "row", alignItems: "flex-end", height: 128, gap: 6 }}>
+            {sportWeeks.map((w) => {
+              const v = sportUsesDist ? w.distanceM : w.durationMin;
+              const pct = v > 0 ? Math.max(10, Math.round((v / maxSportVal) * 100)) : 4;
+              return (
+                <View
+                  key={w.weekStart}
+                  style={{ flex: 1, height: "100%", alignItems: "center", gap: 4 }}
+                >
+                  <View style={{ flex: 1, width: "100%", justifyContent: "flex-end" }}>
+                    <View
+                      style={{
+                        width: "100%",
+                        height: `${pct}%`,
+                        borderTopLeftRadius: 6,
+                        borderTopRightRadius: 6,
+                        backgroundColor: v > 0 ? c.accent : c.line,
+                      }}
+                    />
+                  </View>
+                  <Text numberOfLines={1} style={{ fontSize: 10, color: c.dim }}>
+                    {weekLabel(w.weekStart)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {hasVolume && (
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text
+              style={[
+                font("caption"),
+                { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+              ]}
+            >
+              {t("workout.weeklyVolume")}
+            </Text>
+            {weeks.at(-1) && (
+              <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                {unitText(language, units, "weight", weeks.at(-1)!.volumeKg)}
+              </Text>
+            )}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", height: 128, gap: 6 }}>
+            {weeks.map((w) => {
+              const pct =
+                w.volumeKg > 0 ? Math.max(10, Math.round((w.volumeKg / maxVolume) * 100)) : 4;
+              return (
+                <View
+                  key={w.weekStart}
+                  style={{ flex: 1, height: "100%", alignItems: "center", gap: 4 }}
+                >
+                  <View style={{ flex: 1, width: "100%", justifyContent: "flex-end" }}>
+                    <View
+                      style={{
+                        width: "100%",
+                        height: `${pct}%`,
+                        borderTopLeftRadius: 6,
+                        borderTopRightRadius: 6,
+                        backgroundColor: w.volumeKg > 0 ? c.accent : c.line,
+                      }}
+                    />
+                  </View>
+                  <Text numberOfLines={1} style={{ fontSize: 10, color: c.dim }}>
+                    {weekLabel(w.weekStart)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
 
       {muscles.length > 0 && (
         <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 10 }}>
@@ -2477,6 +2787,420 @@ export function MobilePlanForm({
         label={t("food.save")}
         kind="primary"
         disabled={!name.trim()}
+        c={c}
+        onPress={() => void onSave()}
+      />
+    </View>
+  );
+}
+
+export function MobileActivityForm({
+  docs,
+  today,
+  id,
+  initialSport,
+  initialName,
+  units,
+  t,
+  c,
+  ui,
+  onDone,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  id?: string;
+  initialSport?: Sport;
+  initialName?: string;
+  units: Units;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  onDone: () => void;
+}) {
+  const { Tap, Button, Chip, font } = ui;
+  const existing = id ? workoutsOf(docs).find((w) => w.id === id) : undefined;
+  const imperialDist = units.height === "in";
+  const [sport, setSport] = useState<Sport>(existing?.data.sport ?? initialSport ?? "running");
+  const [showAllSports, setShowAllSports] = useState(
+    () => !popularSports.includes(existing?.data.sport ?? initialSport ?? "running"),
+  );
+  const [name, setName] = useState(existing?.data.name ?? initialName ?? "");
+  const [day, setDay] = useState(existing?.data.day ?? today);
+  const [durationMin, setDurationMin] = useState(() => {
+    const sec = existing ? workoutStats(existing.data).durationSec : 0;
+    return sec > 0 ? String(Math.round(sec / 60)) : "";
+  });
+  const [distance, setDistance] = useState(() => {
+    const m = existing?.data.metrics?.distanceM;
+    if (!m) return "";
+    if ((existing?.data.sport ?? initialSport) === "swimming") return String(Math.round(m));
+    return String(Number((imperialDist ? m / 1609.344 : m / 1000).toFixed(2)));
+  });
+  const [elevation, setElevation] = useState(() =>
+    existing?.data.metrics?.elevationGainM
+      ? String(Math.round(existing.data.metrics.elevationGainM))
+      : "",
+  );
+  const [avgHr, setAvgHr] = useState(() =>
+    existing?.data.metrics?.avgHr ? String(Math.round(existing.data.metrics.avgHr)) : "",
+  );
+  const [maxHr, setMaxHr] = useState(() =>
+    existing?.data.metrics?.maxHr ? String(Math.round(existing.data.metrics.maxHr)) : "",
+  );
+  const [kcal, setKcal] = useState(() =>
+    existing?.data.metrics?.kcal ? String(Math.round(existing.data.metrics.kcal)) : "",
+  );
+  const [cadence, setCadence] = useState(() =>
+    existing?.data.metrics?.avgCadence ? String(Math.round(existing.data.metrics.avgCadence)) : "",
+  );
+  const [powerW, setPowerW] = useState(() =>
+    existing?.data.metrics?.avgPowerW ? String(Math.round(existing.data.metrics.avgPowerW)) : "",
+  );
+  const [laps, setLaps] = useState(() =>
+    existing?.data.metrics?.laps ? String(existing.data.metrics.laps) : "",
+  );
+  const [poolLengthM, setPoolLengthM] = useState(() =>
+    existing?.data.metrics?.poolLengthM ? String(existing.data.metrics.poolLengthM) : "25",
+  );
+  const [notes, setNotes] = useState(existing?.data.notes ?? "");
+
+  const meta = sportMeta(sport);
+  const durMinNum = parseOptionalNumber(durationMin) ?? 0;
+  const durSec = Math.round(durMinNum * 60);
+  const distNum = parseOptionalNumber(distance);
+  const lapsNum = parseOptionalNumber(laps);
+  const poolNum = parseOptionalNumber(poolLengthM);
+  const distanceM =
+    distNum !== undefined && distNum > 0
+      ? Math.round(meta.swimming ? distNum : imperialDist ? distNum * 1609.344 : distNum * 1000)
+      : meta.swimming && lapsNum && poolNum
+        ? Math.round(lapsNum * poolNum)
+        : undefined;
+  const pace = derivedPace(sport, durSec, distanceM, units);
+  const canSave = durSec > 0 || (distanceM !== undefined && distanceM > 0);
+  const inputStyle = [
+    font("body"),
+    {
+      minHeight: 44,
+      borderRadius: 12,
+      backgroundColor: c.surface,
+      paddingHorizontal: 14,
+      color: c.ink,
+    },
+  ];
+
+  const onSave = async () => {
+    if (!canSave) return;
+    const metrics: WorkoutMetrics = {};
+    if (distanceM !== undefined && distanceM > 0) metrics.distanceM = distanceM;
+    const elevNum = parseOptionalNumber(elevation);
+    if (meta.elevation && elevNum && elevNum > 0) metrics.elevationGainM = Math.round(elevNum);
+    const avgHrNum = parseOptionalNumber(avgHr);
+    if (avgHrNum && avgHrNum > 0) metrics.avgHr = Math.round(avgHrNum);
+    const maxHrNum = parseOptionalNumber(maxHr);
+    if (maxHrNum && maxHrNum > 0) metrics.maxHr = Math.round(maxHrNum);
+    const kcalNum = parseOptionalNumber(kcal);
+    if (kcalNum && kcalNum > 0) metrics.kcal = Math.round(kcalNum);
+    const cadNum = parseOptionalNumber(cadence);
+    if (meta.cadence && cadNum && cadNum > 0) metrics.avgCadence = Math.round(cadNum);
+    const powNum = parseOptionalNumber(powerW);
+    if (meta.power && powNum && powNum > 0) metrics.avgPowerW = Math.round(powNum);
+    if (meta.swimming && lapsNum && lapsNum > 0) {
+      metrics.laps = Math.round(lapsNum);
+      if (poolNum && poolNum > 0) metrics.poolLengthM = Math.round(poolNum);
+    }
+
+    const cleanDay = /^\d{4}-\d{2}-\d{2}$/.test(day.trim()) ? day.trim() : today;
+    const startedAt =
+      existing && existing.data.day === cleanDay
+        ? existing.data.startedAt
+        : cleanDay === today
+          ? Date.now()
+          : new Date(`${cleanDay}T12:00:00`).getTime();
+    const endedAt = startedAt + durSec * 1000;
+    const data: Workout = {
+      kind: "workout",
+      day: cleanDay,
+      sport,
+      name: name.trim() || t(`sport.${sport}`),
+      startedAt,
+      endedAt,
+      ...(durSec > 0 ? { durationSec: durSec } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
+      ...(existing?.data.source ? { source: existing.data.source } : {}),
+    };
+    await store.put(data, existing?.id);
+    onDone();
+  };
+
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 8 }}>
+        <View
+          style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.sport")}</Text>
+          <Tap hitSlop={10} onPress={() => setShowAllSports((v) => !v)}>
+            <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+              {t("workout.allSports")} ({String(sports.length)})
+            </Text>
+          </Tap>
+        </View>
+        {showAllSports ? (
+          <View style={{ gap: 10 }}>
+            {sportGroups.map((group) => {
+              const items = sports.filter(
+                (sp) => sportMeta(sp).group === group && !sportMeta(sp).strength,
+              );
+              if (items.length === 0) return null;
+              return (
+                <View key={group} style={{ gap: 6 }}>
+                  <Text style={[font("caption"), { color: c.dim }]}>
+                    {t(`sportGroup.${group}`)}
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {items.map((sp) => (
+                      <Chip
+                        key={sp}
+                        label={t(`sport.${sp}`)}
+                        pressed={sport === sp}
+                        c={c}
+                        onPress={() => setSport(sp)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {popularSports.map((sp) => (
+              <Chip
+                key={sp}
+                label={t(`sport.${sp}`)}
+                pressed={sport === sp}
+                c={c}
+                onPress={() => setSport(sp)}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.name")}</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder={t(`sport.${sport}`)}
+            placeholderTextColor={c.dim}
+            style={inputStyle}
+          />
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.date")}</Text>
+          <TextInput
+            value={day}
+            onChangeText={setDay}
+            placeholder={today}
+            placeholderTextColor={c.dim}
+            style={inputStyle}
+          />
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.durationMin")}</Text>
+          <TextInput
+            value={durationMin}
+            onChangeText={setDurationMin}
+            keyboardType="decimal-pad"
+            placeholder="30"
+            placeholderTextColor={c.dim}
+            style={inputStyle}
+          />
+        </View>
+        {meta.distance && (
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {meta.swimming
+                ? t("workout.distanceM")
+                : imperialDist
+                  ? t("workout.distanceMi")
+                  : t("workout.distanceKm")}
+            </Text>
+            <TextInput
+              value={distance}
+              onChangeText={setDistance}
+              keyboardType="decimal-pad"
+              placeholder={meta.swimming ? "1000" : "5"}
+              placeholderTextColor={c.dim}
+              style={inputStyle}
+            />
+          </View>
+        )}
+      </View>
+
+      {pace && (
+        <View
+          style={{
+            backgroundColor: `${c.accent}1f`,
+            borderRadius: 16,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+            {meta.paceMode === "speed" ? t("workout.speed") : t("workout.pace")}
+          </Text>
+          <Text style={[font("body"), { color: c.accent, fontWeight: "700" }]}>{pace.label}</Text>
+        </View>
+      )}
+
+      {meta.swimming && (
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("workout.laps")}</Text>
+            <TextInput
+              value={laps}
+              onChangeText={setLaps}
+              keyboardType="number-pad"
+              placeholder="40"
+              placeholderTextColor={c.dim}
+              style={inputStyle}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("workout.poolLengthM")}</Text>
+            <TextInput
+              value={poolLengthM}
+              onChangeText={setPoolLengthM}
+              keyboardType="number-pad"
+              placeholder="25"
+              placeholderTextColor={c.dim}
+              style={inputStyle}
+            />
+          </View>
+        </View>
+      )}
+
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.avgHr")}</Text>
+          <TextInput
+            value={avgHr}
+            onChangeText={setAvgHr}
+            keyboardType="number-pad"
+            placeholder="148"
+            placeholderTextColor={c.dim}
+            style={inputStyle}
+          />
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.maxHr")}</Text>
+          <TextInput
+            value={maxHr}
+            onChangeText={setMaxHr}
+            keyboardType="number-pad"
+            placeholder="172"
+            placeholderTextColor={c.dim}
+            style={inputStyle}
+          />
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.kcal")}</Text>
+          <TextInput
+            value={kcal}
+            onChangeText={setKcal}
+            keyboardType="number-pad"
+            placeholder="350"
+            placeholderTextColor={c.dim}
+            style={inputStyle}
+          />
+        </View>
+        {meta.elevation && (
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("workout.elevationM")}</Text>
+            <TextInput
+              value={elevation}
+              onChangeText={setElevation}
+              keyboardType="number-pad"
+              placeholder="120"
+              placeholderTextColor={c.dim}
+              style={inputStyle}
+            />
+          </View>
+        )}
+      </View>
+
+      {(meta.cadence || meta.power) && (
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {meta.cadence && (
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.cadence")}</Text>
+              <TextInput
+                value={cadence}
+                onChangeText={setCadence}
+                keyboardType="number-pad"
+                placeholder="170"
+                placeholderTextColor={c.dim}
+                style={inputStyle}
+              />
+            </View>
+          )}
+          {meta.power && (
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.powerW")}</Text>
+              <TextInput
+                value={powerW}
+                onChangeText={setPowerW}
+                keyboardType="number-pad"
+                placeholder="190"
+                placeholderTextColor={c.dim}
+                style={inputStyle}
+              />
+            </View>
+          )}
+        </View>
+      )}
+
+      <View style={{ gap: 6 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("workout.notes")}</Text>
+        <TextInput
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          placeholderTextColor={c.dim}
+          style={[inputStyle, { minHeight: 68, paddingVertical: 10, textAlignVertical: "top" }]}
+        />
+      </View>
+
+      {existing && (
+        <Button
+          label={t("workout.delete")}
+          kind="danger"
+          c={c}
+          onPress={() => {
+            undo.change(existing);
+            onDone();
+          }}
+        />
+      )}
+
+      <Button
+        label={t("food.save")}
+        kind="primary"
+        disabled={!canSave}
         c={c}
         onPress={() => void onSave()}
       />
