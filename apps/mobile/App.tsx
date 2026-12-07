@@ -69,6 +69,11 @@ import {
   useSafeAreaInsets,
   type EdgeInsets,
 } from "react-native-safe-area-context";
+import {
+  KeyboardChatScrollView,
+  KeyboardProvider,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import { Tabs } from "react-native-screens";
 import { FormSheet } from "react-native-screens/experimental";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
@@ -405,9 +410,11 @@ function useTyping() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <Day />
-    </SafeAreaProvider>
+    <KeyboardProvider enabled={Platform.OS === "ios"}>
+      <SafeAreaProvider>
+        <Day />
+      </SafeAreaProvider>
+    </KeyboardProvider>
   );
 }
 
@@ -844,11 +851,7 @@ function Day() {
           </ScrollView>
         )}
         {shown === "coach" && (
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            keyboardVerticalOffset={-inset.bottom}
-          >
+          <View style={{ flex: 1 }}>
             {coaching && ai ? (
               <Coach
                 coach={coaching}
@@ -856,7 +859,7 @@ function Day() {
                 settings={settings}
                 signedIn={signedIn}
                 top={inset.top + 24}
-                bottom={Platform.OS === "ios" || !typing ? inset.bottom + 8 : 8}
+                bottom={Platform.OS === "ios" || !typing ? inset.bottom : 0}
                 c={c}
                 onProfile={() => setNav({ ...nav, tab: "settings" })}
               />
@@ -866,7 +869,7 @@ function Day() {
                 <Text style={[font("body"), dim]}>{t("coach.down")}</Text>
               </View>
             )}
-          </KeyboardAvoidingView>
+          </View>
         )}
         {shown === "settings" && (
           <ScrollView
@@ -1518,16 +1521,15 @@ function Day() {
           />
         )}
       </Sheet>
-      {onboarding && (
-        <Onboarding
-          docs={docs}
-          day={today}
-          units={units}
-          c={c}
-          onUnits={(next) => save({ units: next })}
-          onDone={() => setOnboarding(false)}
-        />
-      )}
+      <Onboarding
+        open={onboarding}
+        docs={docs}
+        day={today}
+        units={units}
+        c={c}
+        onUnits={(next) => save({ units: next })}
+        onDone={() => setOnboarding(false)}
+      />
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
@@ -3236,6 +3238,7 @@ function About({
 const steps = ["body", "aim", "diet", "eating", "health"] as const;
 
 function Onboarding({
+  open,
   docs,
   day,
   units,
@@ -3243,6 +3246,7 @@ function Onboarding({
   onUnits,
   onDone,
 }: {
+  open: boolean;
   docs: Doc<Data>[];
   day: string;
   units: Units;
@@ -3263,7 +3267,7 @@ function Onboarding({
   const last = step === steps.length - 1;
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
-    <Modal visible animationType="fade" onRequestClose={finish} {...edgeToEdge}>
+    <Modal visible={open} animationType="fade" onRequestClose={finish} {...edgeToEdge}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
@@ -4944,8 +4948,9 @@ function Coach({
     );
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView
+      <KeyboardChatScrollView
         ref={list}
+        offset={bottom}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         onContentSizeChange={() => list.current?.scrollToEnd()}
@@ -5073,8 +5078,11 @@ function Coach({
             />
           </View>
         )}
-      </ScrollView>
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom, gap: 8 }}>
+      </KeyboardChatScrollView>
+      <KeyboardStickyView
+        offset={{ opened: bottom }}
+        style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom + 8, gap: 8 }}
+      >
         {notice && (
           <Tap onPress={() => setNotice(undefined)}>
             <Text style={[font("caption"), { color: c.dim, textAlign: "center" }]}>
@@ -5227,7 +5235,7 @@ function Coach({
             </Tap>
           </View>
         </Glass>
-      </View>
+      </KeyboardStickyView>
       <Sheet
         open={sheet === "add"}
         title={t("coach.add")}
