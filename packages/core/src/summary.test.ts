@@ -96,6 +96,8 @@ const extras = [
     kind: "blood",
     day: "2026-11-20",
     lab: "Lab X",
+    advice: "Vitamin D 2000 IU daily",
+    nextCheck: "2027-02-20",
     results: [
       { marker: "ferritin", value: 25, unit: "µg/L", low: 30, high: 400 },
       { marker: "ldl", unit: "mg/dL" },
@@ -267,6 +269,8 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
   expect(s.latest_blood_test).toEqual({
     date: "2026-11-20",
     lab: "Lab X",
+    doctor_advice: "Vitamin D 2000 IU daily",
+    next_check: "2027-02-20",
     results: [{ marker: "Ferritin", value: 25, unit: "µg/L", low: 30, high: 400, flag: "low" }],
   });
   expect(s.latest_checkin).toEqual({

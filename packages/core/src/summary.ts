@@ -160,6 +160,8 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
       latest_blood_test: {
         date: blood.day,
         ...(blood.lab && { lab: blood.lab }),
+        ...(blood.advice && { doctor_advice: blood.advice }),
+        ...(blood.nextCheck && { next_check: blood.nextCheck }),
         results: blood.results.flatMap((r) =>
           r.value === undefined
             ? []
