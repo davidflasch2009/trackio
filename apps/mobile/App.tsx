@@ -15,6 +15,7 @@ import {
 import { errorKey } from "@trackio/core/account";
 import {
   actionText,
+  actionVerb,
   createCoach,
   firstSession,
   messagesOf,
@@ -5368,8 +5369,7 @@ function Coach({
                   >
                     <Icon c={c.dim} d={coachIcons.check} size={16} />
                     <Text style={[font("body"), { color: c.dim, flexShrink: 1 }]}>
-                      {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
-                      {actionText(action, settings, language)}
+                      {t(actionVerb(action, true))} · {actionText(action, settings, language)}
                     </Text>
                   </View>
                 ) : (
@@ -5386,7 +5386,7 @@ function Coach({
                   >
                     <Text style={body}>
                       <Text style={{ color: c.accent, fontWeight: "600" }}>
-                        {t(action.type === "goal" ? "coach.apply" : "coach.log")}
+                        {t(actionVerb(action, false))}
                       </Text>{" "}
                       · {actionText(action, settings, language)}
                     </Text>

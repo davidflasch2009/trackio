@@ -144,6 +144,7 @@ import {
 import { errorKey } from "@trackio/core/account";
 import {
   actionText,
+  actionVerb,
   createCoach,
   firstSession,
   messagesOf,
@@ -4250,8 +4251,7 @@ function Coach({
                 data.done?.includes(i) ? (
                   <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
                     <Icon d="M5 12l5 5L20 7" size={16} />
-                    {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
-                    {actionText(action, settings, language)}
+                    {t(actionVerb(action, true))} · {actionText(action, settings, language)}
                   </p>
                 ) : (
                   <button
@@ -4260,7 +4260,7 @@ function Coach({
                     onClick={() => void coach.confirm(id, i)}
                   >
                     <span className="font-semibold text-accent">
-                      {t(action.type === "goal" ? "coach.apply" : "coach.log")}
+                      {t(actionVerb(action, false))}
                     </span>{" "}
                     · {actionText(action, settings, language)}
                   </button>

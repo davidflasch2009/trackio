@@ -6,6 +6,8 @@ import { mealName, settingsOf, type Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { summary } from "./summary.ts";
 import { unitText } from "./units.ts";
+import { allExercises, searchExercises, type ResolvedExercise } from "./exercises.ts";
+import { activatePlan, templatesOf, type TemplateExercise } from "./workouts.ts";
 
 export type Action =
   | {
@@ -20,7 +22,10 @@ export type Action =
       day?: string;
     }
   | { type: "water"; ml: number; day?: string }
-  | { type: "goal"; target: Target; value: number; until?: string };
+  | { type: "goal"; target: Target; value: number; until?: string }
+  | ({ type: "workout" } & CoachWorkout)
+  | { type: "plan"; name: string; workouts: CoachWorkout[]; schedule: (number | null)[] };
+export type CoachWorkout = { name: string; exercises: TemplateExercise[] };
 export type Message = {
   kind: "message";
   role: "user" | "assistant";
@@ -109,17 +114,25 @@ export const coachChat = (
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>
   When the user plans tomorrow, the same with its date:
 <actions>[{"type":"food","meal":"breakfast","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3,"day":"${shiftDay(day, 1)}"}]</actions>
+  When the user asks for a workout or a training plan, propose it the same way, fitted to the training profile in the data (days, minutes, place, injuries, exercises to avoid), with common English exercise names and 4 to 7 exercises per workout:
+<actions>[{"type":"plan","name":"Upper/Lower","days":["Upper","Lower",null,"Upper","Lower",null,null],"workouts":[{"name":"Upper","exercises":[{"name":"Bench Press","sets":3,"reps":"6-8"}]},{"name":"Lower","exercises":[{"name":"Squat","sets":3,"reps":"5"}]}]}]</actions>
+  "days" has 7 entries, Monday to Sunday, each a workout name from "workouts" or null for rest. A single workout without a week: {"type":"workout","name":"Push","exercises":[{"name":"Bench Press","sets":3,"reps":"8-10"}]}.
   Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion), "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food) and "goal" (a daily goal change: target is kcal, protein, carbs, fat or waterMl, e.g. {"type":"goal","target":"kcal","value":2400,"until":"2026-12-10"}; leave out until for a lasting change). Food and water are for today. When the user plans another day, every proposal for that day needs "day" with its date from the list below. Leave the line out when there is nothing to log.
-- You cannot log anything yourself: the user taps a button under your answer to log each proposal. Never write that something is logged, tracked or added.
+- You cannot log or create anything yourself: the user taps a button under your answer for each proposal. Never write that something is logged, tracked, added or created.
 Now: ${weekday}, ${day}, ${clockOf(now)}.
 Next days: ${Array.from({ length: 14 }, (_, i) => {
     const next = shiftDay(day, i + 1);
     return `${new Date(`${next}T12:00`).toLocaleDateString("en", { weekday: "short" })} ${next}`;
   }).join(", ")}.
 Meals (id: name): ${meals}.
+Saved workouts: ${
+    templatesOf(docs)
+      .map(({ data: w }) => w.name)
+      .join(", ") || "none"
+  }.
 Today so far: ${eaten.calories_kcal} of ${daily.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${daily.water_ml} ml water.
 User data (JSON): ${JSON.stringify(data)}
-Remember: whenever you suggest a dish or a goal change, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
+Remember: whenever you suggest a dish, a goal change, a workout or a plan, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
   return [
     { role: "system", content: system },
     ...messagesOf(docs, session)
@@ -134,10 +147,54 @@ const amount = (value: unknown, max: number) =>
 const dateOf = (value: unknown) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
 
-const actionOf = (value: unknown, meals: string[]): Action | undefined => {
+const nameOf = (value: unknown, max: number) =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
+
+const workoutOf = (value: unknown, exercises: ResolvedExercise[]): CoachWorkout | undefined => {
+  if (typeof value !== "object" || value === null) return undefined;
+  const v: Record<string, unknown> = { ...value };
+  const name = nameOf(v.name, 80);
+  const list = (Array.isArray(v.exercises) ? v.exercises : []).flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null) return [];
+    const e: Record<string, unknown> = { ...item };
+    const found = searchExercises(exercises, nameOf(e.name, 80), undefined, 1)[0];
+    const sets = Math.round(amount(e.sets, 10) ?? 0);
+    const reps = nameOf(typeof e.reps === "number" ? String(e.reps) : e.reps, 12);
+    return found && nameOf(e.name, 80) && sets > 0
+      ? [{ exerciseId: found.id, sets, ...(reps && { reps }) }]
+      : [];
+  });
+  return name && list.length > 0 ? { name, exercises: list } : undefined;
+};
+
+const actionOf = (
+  value: unknown,
+  meals: string[],
+  exercises: ResolvedExercise[],
+): Action | undefined => {
   if (typeof value !== "object" || value === null || !("type" in value)) return undefined;
   const v: Record<string, unknown> = { ...value };
   const day = dateOf(v.day);
+  if (v.type === "workout") {
+    const workout = workoutOf(v, exercises);
+    return workout && { type: "workout", ...workout };
+  }
+  if (v.type === "plan") {
+    const name = nameOf(v.name, 80);
+    const workouts = (Array.isArray(v.workouts) ? v.workouts : [])
+      .map((w: unknown) => workoutOf(w, exercises))
+      .filter((w) => w !== undefined);
+    const days: unknown[] = Array.isArray(v.days) ? v.days : [];
+    const schedule = Array.from({ length: 7 }, (_, i) => {
+      const at = workouts.findIndex(
+        (w) => w.name.toLowerCase() === nameOf(days[i], 80).toLowerCase(),
+      );
+      return at >= 0 ? at : null;
+    });
+    return name && schedule.some((at) => at !== null)
+      ? { type: "plan", name, workouts, schedule }
+      : undefined;
+  }
   if (v.type === "water") {
     const ml = amount(v.ml, 5000);
     return ml ? { type: "water", ml, ...(day && { day }) } : undefined;
@@ -182,8 +239,9 @@ export const parseReply = (reply: string, docs: Doc<Data>[]): Pick<Message, "tex
   const meals = settingsOf(docs)
     .meals.filter((m) => !m.removed)
     .map((m) => m.id);
+  const exercises = allExercises(docs, "en");
   const actions = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : [])
-    .map((value) => actionOf(value, meals))
+    .map((value) => actionOf(value, meals, exercises))
     .filter((action) => action !== undefined);
   return actions.length ? { text, actions } : { text };
 };
@@ -192,6 +250,15 @@ export const actionText = (action: Action, settings: Settings, language: Languag
   const say = translator(language);
   const { units } = settings;
   const date = dayFormat(language, { day: "numeric", month: "long" });
+  if (action.type === "workout")
+    return `${action.name} · ${say("workout.exercisesCount", { count: action.exercises.length })}`;
+  if (action.type === "plan") {
+    const weekday = dayFormat(language, { weekday: "short" });
+    const days = action.schedule.flatMap((at, i) =>
+      at === null ? [] : [weekday(shiftDay("2026-11-30", i))],
+    );
+    return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}`;
+  }
   const on = action.type !== "goal" && action.day ? ` · ${date(action.day)}` : "";
   if (action.type === "water")
     return `${say("water.title")} · ${unitText(language, units, "volume", action.ml)}${on}`;
@@ -207,7 +274,20 @@ export const actionText = (action: Action, settings: Settings, language: Languag
   return `${say(`change.${action.target}`)} ${value} · ${until}`;
 };
 
-export const entryOf = (action: Exclude<Action, { type: "goal" }>, now: Date): Entry => {
+export const actionVerb = (action: Action, done: boolean): Key =>
+  action.type === "goal"
+    ? done
+      ? "coach.applied"
+      : "coach.apply"
+    : action.type === "workout" || action.type === "plan"
+      ? done
+        ? "coach.created"
+        : "coach.create"
+      : done
+        ? "coach.logged"
+        : "coach.log";
+
+export const entryOf = (action: Extract<Action, { type: "food" | "water" }>, now: Date): Entry => {
   const day = action.day ?? dayOf(now);
   return action.type === "water"
     ? { day, kind: "water", ml: action.ml, ...(day === dayOf(now) && { time: clockOf(now) }) }
@@ -299,8 +379,30 @@ export function createCoach(
       if (!action || current()?.done?.includes(index) || confirming.has(key)) return;
       confirming.add(key);
       const now = new Date();
-      if (action.type !== "goal") await store.put(entryOf(action, now));
-      else if (action.until) {
+      if (action.type === "food" || action.type === "water") await store.put(entryOf(action, now));
+      else if (action.type === "workout")
+        await store.put(
+          { kind: "workoutTemplate", name: action.name, exercises: action.exercises },
+          newId(),
+        );
+      else if (action.type === "plan") {
+        const ids = action.workouts.map(() => newId());
+        await Promise.all(
+          action.workouts.map(({ name, exercises }, i) =>
+            store.put({ kind: "workoutTemplate", name, exercises }, ids[i]),
+          ),
+        );
+        const planId = newId();
+        await store.put(
+          {
+            kind: "workoutPlan",
+            name: action.name,
+            schedule: action.schedule.map((at) => (at === null ? null : (ids[at] ?? null))),
+          },
+          planId,
+        );
+        await activatePlan(store, store.docs(), planId);
+      } else if (action.until) {
         const messages = messagesOf(store.docs());
         const asked = messages
           .slice(
