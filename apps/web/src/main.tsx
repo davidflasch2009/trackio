@@ -142,7 +142,14 @@ import {
   type OffHit,
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
-import { actionText, createCoach, firstSession, messagesOf } from "@trackio/core/coach";
+import {
+  actionText,
+  createCoach,
+  firstSession,
+  messagesOf,
+  sessionsOf,
+  type Attachment,
+} from "@trackio/core/coach";
 import { notesOn, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -782,9 +789,9 @@ function App() {
         )}
         {tab === "coach" && (
           <div
-            className={`flex flex-col px-4 pt-4 wide:overflow-y-auto wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}
+            className={`flex flex-1 flex-col px-4 pt-4 wide:overflow-y-auto wide:px-16 wide:pt-16 wide:pb-0 ${panel ? "" : "wide:col-span-2"}`}
           >
-            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+            <div className="flex w-full flex-1 flex-col">
               <h1 className="mb-6 text-day font-bold tracking-[-0.03em]">{t("tab.coach")}</h1>
               {ai && coaching ? (
                 <Coach
@@ -3841,6 +3848,29 @@ function Segmented<T>({
 }
 const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
 
+type Recognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  start: () => void;
+  stop: () => void;
+  addEventListener(
+    type: "result",
+    listener: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void,
+  ): void;
+  addEventListener(type: "error", listener: (event: { error: string }) => void): void;
+  addEventListener(type: "end", listener: () => void): void;
+};
+declare global {
+  var SpeechRecognition: (new () => Recognition) | undefined;
+  var webkitSpeechRecognition: (new () => Recognition) | undefined;
+}
+const Speech = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
+
+const binary = (text: string) => text.includes("�") || text.includes("\0");
+const joined = (before: string, said: string) =>
+  [before.trim(), said.trim()].filter(Boolean).join(" ");
+
 function Coach({
   coach,
   docs,
@@ -3855,11 +3885,58 @@ function Coach({
   onProfile: () => void;
 }) {
   const state = useSyncExternalStore(coach.subscribe, coach.state);
+  const sessions = sessionsOf(docs);
+  const [picked, setPicked] = useState<string>();
+  const session = picked ?? sessions[0]?.id ?? firstSession;
+  const named = sessions.find(({ id }) => id === session)?.title || t("coach.newSession");
   const [text, setText] = useState("");
-  const messages = messagesOf(docs, firstSession);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [open, setOpen] = useState<"sessions" | "model">();
+  const [notice, setNotice] = useState<"coach.fileUnreadable" | "coach.dictationFailed">();
+  const [listening, setListening] = useState<Recognition>();
+  const messages = messagesOf(docs, session);
+  const canSend = !state.pending && (!!text.trim() || files.length > 0);
   const ask = (question: string) => {
     setText("");
-    void coach.ask(question);
+    setFiles([]);
+    void coach.ask(question, session, files);
+  };
+  const start = (id: string) => {
+    setPicked(id);
+    setText("");
+    setFiles([]);
+    setOpen(undefined);
+  };
+  const addFiles = async (list: FileList) => {
+    const read = await Promise.all(
+      [...list].map(async (file) => ({
+        name: file.name,
+        text: (await file.text().catch(() => "")).slice(0, 20_000),
+      })),
+    );
+    const readable = read.filter((file) => file.text.trim() && !binary(file.text));
+    setNotice(readable.length < read.length ? "coach.fileUnreadable" : undefined);
+    setFiles((before) => [
+      ...before.filter((file) => !readable.some(({ name }) => name === file.name)),
+      ...readable,
+    ]);
+  };
+  const dictate = () => {
+    if (!Speech) return;
+    const recognition = new Speech();
+    recognition.lang = language === "de" ? "de-DE" : "en-US";
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.addEventListener("result", ({ results }) =>
+      setText((before) => joined(before, results[results.length - 1]?.[0]?.transcript ?? "")),
+    );
+    recognition.addEventListener("error", ({ error }) => {
+      if (error !== "aborted" && error !== "no-speech") setNotice("coach.dictationFailed");
+    });
+    recognition.addEventListener("end", () => setListening(undefined));
+    setNotice(undefined);
+    recognition.start();
+    setListening(recognition);
   };
 
   if (!signedIn)
@@ -3871,103 +3948,285 @@ function Coach({
         </button>
       </>
     );
+  const list = (
+    <nav aria-label={t("coach.sessions")} className="flex flex-col gap-0.5">
+      {sessions.map(({ id, title, at }) => (
+        <button
+          key={id}
+          className="rounded-xl px-3 py-2.5 text-left aria-[current]:bg-bg aria-[current]:font-semibold narrow:aria-[current]:bg-surface"
+          aria-current={id === session ? "true" : undefined}
+          onClick={() => start(id)}
+        >
+          <span className="block truncate">{title || t("coach.newSession")}</span>
+          {at > 0 && (
+            <span className="block text-caption font-normal text-dim">
+              {longDate(dayOf(new Date(at)))}
+            </span>
+          )}
+        </button>
+      ))}
+    </nav>
+  );
   return (
-    <div className="flex flex-col gap-4">
-      {messages.length === 0 && (
-        <>
-          <p className="text-dim">{t("coach.intro")}</p>
-          <div className="flex flex-wrap gap-2">
-            {suggestions.map((key) => (
-              <button
-                key={key}
-                className="rounded-full bg-surface px-4 py-2"
-                disabled={state.pending}
-                onClick={() => ask(t(key))}
-              >
-                {t(key)}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {messages.map(({ id, data }) =>
-        data.role === "user" ? (
-          <p
-            key={id}
-            className="max-w-[85%] self-end rounded-2xl bg-surface px-4 py-2 whitespace-pre-wrap select-text"
+    <div className="flex flex-1 gap-10 wide:min-h-0">
+      <aside className="w-72 shrink-0 self-stretch rounded-3xl bg-surface p-3 narrow:hidden">
+        <div className="mb-2 flex h-10 items-center justify-between pl-3">
+          <h2 className="text-title font-semibold">{t("coach.sessions")}</h2>
+          <button
+            className="grid size-10 place-items-center rounded-full bg-bg"
+            aria-label={t("coach.newSession")}
+            onClick={() => start(newId())}
           >
-            {data.text}
-          </p>
-        ) : (
-          <div key={id} className="flex flex-col items-start gap-2">
-            {data.text && <p className="whitespace-pre-wrap select-text">{data.text}</p>}
-            {data.actions?.map((action, i) =>
-              data.done?.includes(i) ? (
-                <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
-                  <Icon d="M5 12l5 5L20 7" size={16} />
-                  {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
-                  {actionText(action, settings, language)}
-                </p>
-              ) : (
-                <button
-                  key={JSON.stringify(action)}
-                  className="rounded-2xl bg-surface px-4 py-2 text-left"
-                  onClick={() => void coach.confirm(id, i)}
-                >
-                  <span className="font-semibold text-accent">
-                    {t(action.type === "goal" ? "coach.apply" : "coach.log")}
-                  </span>{" "}
-                  · {actionText(action, settings, language)}
-                </button>
-              ),
-            )}
-          </div>
-        ),
-      )}
-      {state.pending && (
-        <p role="status" className="animate-pulse text-dim">
-          {t("coach.pending")}
-        </p>
-      )}
-      {!state.pending && messages.at(-1)?.data.role === "user" && (
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          {state.error && <p className="text-danger">{t(state.error)}</p>}
-          <button className="rounded-full bg-surface px-4 py-2" onClick={() => void coach.retry()}>
-            {t("coach.retry")}
+            <Icon d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
           </button>
         </div>
-      )}
-      <form
-        className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] -mx-1 flex gap-2 bg-bg px-1 py-3 wide:bottom-0"
-        onSubmit={(event) => {
-          event.preventDefault();
-          ask(text);
-        }}
-      >
-        <input
-          className={field}
-          aria-label={t("coach.placeholder")}
-          placeholder={t("coach.placeholder")}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <button
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-50"
-          aria-label={t("coach.send")}
-          disabled={state.pending || !text.trim()}
+        {list}
+      </aside>
+      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
+        <div className="flex h-10 items-center gap-2">
+          <input
+            key={`${session}:${named}`}
+            className="min-w-0 flex-1 truncate rounded-lg bg-transparent text-title font-semibold outline-accent"
+            aria-label={t("coach.sessionName")}
+            defaultValue={named}
+            onBlur={(event) => {
+              const title = event.target.value.trim();
+              if (title && title !== named) void coach.rename(session, title);
+            }}
+            onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+          />
+          <button
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-surface wide:hidden"
+            aria-label={t("coach.sessions")}
+            onClick={() => setOpen("sessions")}
+          >
+            <Icon d="M4 7h16M4 12h16M4 17h10" />
+          </button>
+          <button
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-surface wide:hidden"
+            aria-label={t("coach.newSession")}
+            onClick={() => start(newId())}
+          >
+            <Icon d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </button>
+          {messages.length > 0 && (
+            <button
+              className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+              aria-label={t("coach.deleteSession")}
+              onClick={() => {
+                void coach.clear(session);
+                setPicked(undefined);
+              }}
+            >
+              <Icon d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+            </button>
+          )}
+        </div>
+        {messages.length === 0 && (
+          <>
+            <p className="text-dim">{t("coach.intro")}</p>
+            <div className="flex flex-wrap gap-2">
+              {suggestions.map((key) => (
+                <button
+                  key={key}
+                  className="rounded-full bg-surface px-4 py-2"
+                  disabled={state.pending}
+                  onClick={() => ask(t(key))}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {messages.map(({ id, data }) =>
+          data.role === "user" ? (
+            <div
+              key={id}
+              className="flex max-w-[85%] flex-col items-end gap-2 self-end rounded-2xl bg-surface px-4 py-2"
+            >
+              {data.files?.map(({ name }) => (
+                <span key={name} className="rounded-lg bg-bg px-2.5 py-1 text-caption">
+                  {name}
+                </span>
+              ))}
+              {data.text && <p className="whitespace-pre-wrap select-text">{data.text}</p>}
+            </div>
+          ) : (
+            <div key={id} className="flex flex-col items-start gap-2">
+              {data.text && <p className="whitespace-pre-wrap select-text">{data.text}</p>}
+              {data.actions?.map((action, i) =>
+                data.done?.includes(i) ? (
+                  <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
+                    <Icon d="M5 12l5 5L20 7" size={16} />
+                    {t(action.type === "goal" ? "coach.applied" : "coach.logged")} ·{" "}
+                    {actionText(action, settings, language)}
+                  </p>
+                ) : (
+                  <button
+                    key={JSON.stringify(action)}
+                    className="rounded-2xl bg-surface px-4 py-2 text-left"
+                    onClick={() => void coach.confirm(id, i)}
+                  >
+                    <span className="font-semibold text-accent">
+                      {t(action.type === "goal" ? "coach.apply" : "coach.log")}
+                    </span>{" "}
+                    · {actionText(action, settings, language)}
+                  </button>
+                ),
+              )}
+            </div>
+          ),
+        )}
+        {state.pending && (
+          <p role="status" className="animate-pulse text-dim">
+            {t("coach.pending")}
+          </p>
+        )}
+        {!state.pending && messages.at(-1)?.data.role === "user" && (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            {state.error && <p className="text-danger">{t(state.error)}</p>}
+            <button
+              className="rounded-full bg-surface px-4 py-2"
+              onClick={() => void coach.retry(session)}
+            >
+              {t("coach.retry")}
+            </button>
+          </div>
+        )}
+        <div className="flex-1" />
+        <form
+          className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] rounded-[1.75rem] bg-surface p-3 wide:bottom-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSend) ask(text);
+          }}
         >
-          <Icon d="M12 19V5M5 12l7-7 7 7" />
-        </button>
-      </form>
-      {messages.length > 0 && (
-        <button className="self-start text-dim" onClick={() => void coach.clear()}>
-          {t("coach.clear")}
-        </button>
+          {files.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {files.map(({ name }) => (
+                <span
+                  key={name}
+                  className="flex items-center gap-1 rounded-lg bg-bg py-1 pr-1 pl-2.5 text-caption"
+                >
+                  {name}
+                  <button
+                    type="button"
+                    className="grid size-6 place-items-center rounded-full text-dim"
+                    aria-label={t("coach.removeFile", { name })}
+                    onClick={() => setFiles(files.filter((file) => file.name !== name))}
+                  >
+                    <Icon d="M6 6l12 12M18 6 6 18" size={14} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <input
+            className="w-full bg-transparent px-2 py-2 outline-none"
+            aria-label={t("coach.placeholder")}
+            placeholder={t("coach.placeholder")}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <div className="mt-1 flex items-center gap-2">
+            <label
+              className="grid size-9 cursor-pointer place-items-center rounded-full bg-bg has-focus-visible:outline-2"
+              title={t("coach.files")}
+            >
+              <Icon d="M12 5v14M5 12h14" size={18} />
+              <input
+                type="file"
+                multiple
+                accept=".txt,.md,.csv,.json,text/*,application/json"
+                className="sr-only"
+                aria-label={t("coach.files")}
+                onChange={(event) => {
+                  if (event.target.files) void addFiles(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            <div className="relative">
+              <button
+                type="button"
+                className="flex h-9 items-center gap-1 rounded-full px-2 text-caption font-semibold"
+                aria-label={`${t("coach.model")}: ${t("coach.modelTrackio")}`}
+                aria-expanded={open === "model"}
+                onClick={() => setOpen(open === "model" ? undefined : "model")}
+              >
+                {t("coach.modelTrackio")}
+                <Icon d="M6 9l6 6 6-6" size={14} />
+              </button>
+              {open === "model" && (
+                <div className="absolute bottom-11 left-0 z-10 w-[min(20rem,calc(100vw-7rem))] rounded-2xl border border-line bg-bg p-2 shadow-lg">
+                  <p className="px-3 py-2 text-caption text-dim">{t("coach.model")}</p>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-xl bg-surface px-3 py-2.5 text-left"
+                    onClick={() => setOpen(undefined)}
+                  >
+                    <span className="flex-1">
+                      <span className="block font-semibold">{t("coach.modelTrackio")}</span>
+                      <span className="block text-caption text-dim">
+                        {t("coach.modelTrackioHint")}
+                      </span>
+                    </span>
+                    <span className="text-accent">
+                      <Icon d="M5 12l5 5L20 7" />
+                    </span>
+                  </button>
+                  <p className="flex items-center gap-3 px-3 py-2.5 text-dim">
+                    <span className="flex-1">
+                      <span className="block">{t("coach.modelOwn")}</span>
+                      <span className="block text-caption">{t("coach.modelOwnHint")}</span>
+                    </span>
+                    <span className="text-caption">{t("coach.soon")}</span>
+                  </p>
+                </div>
+              )}
+            </div>
+            <span className="flex-1" />
+            {Speech && (
+              <button
+                type="button"
+                className={`grid size-9 place-items-center rounded-full ${listening ? "bg-accent text-white" : ""}`}
+                aria-label={t(listening ? "coach.stopDictation" : "coach.dictate")}
+                onClick={() => (listening ? listening.stop() : dictate())}
+              >
+                <Icon
+                  d={
+                    listening
+                      ? "M7 7h10v10H7Z"
+                      : "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3"
+                  }
+                  size={18}
+                />
+              </button>
+            )}
+            <button
+              className="grid size-9 place-items-center rounded-full bg-accent text-white disabled:opacity-40"
+              aria-label={t("coach.send")}
+              disabled={!canSend}
+            >
+              <Icon d="M12 19V5M5 12l7-7 7 7" size={18} />
+            </button>
+          </div>
+          {notice && <p className="mt-2 px-2 text-caption text-dim">{t(notice)}</p>}
+        </form>
+        <div
+          key={`${session}${messages.length}${state.pending}`}
+          ref={(node) => node?.scrollIntoView({ block: "end" })}
+        />
+      </div>
+      {open === "sessions" && (
+        <Sheet title={t("coach.sessions")} onClose={() => setOpen(undefined)}>
+          <button className={`${secondary} mb-4`} onClick={() => start(newId())}>
+            + {t("coach.newSession")}
+          </button>
+          {list}
+        </Sheet>
       )}
-      <div
-        key={`${messages.length}${state.pending}`}
-        ref={(node) => node?.scrollIntoView({ block: "end" })}
-      />
     </div>
   );
 }
