@@ -1,17 +1,54 @@
 import { expect, test } from "vite-plus/test";
-import { openAi } from "./ai.ts";
+import { aiConfigFromEnv, openAi } from "./ai.ts";
 
-test("openAi posts the chat with the key and returns the first answer, failing on errors", async () => {
+test("openAi posts the chat with optional key and model and returns the first answer", async () => {
   const sent: unknown[] = [];
-  const model = (status: number, body: unknown) =>
-    openAi("https://ki.example/v1", "secret", async (...args) => {
+  const model = (status: number, body: unknown, opts: string | { key?: string; model?: string }) =>
+    openAi("https://ki.example/v1/", opts, async (...args) => {
       sent.push(args);
       return { status, body };
     });
   const messages = [{ role: "user", content: "Hi" }] as const;
   const answer = { choices: [{ message: { role: "assistant", content: "Hello" } }] };
-  expect(await model(200, answer)([...messages])).toBe("Hello");
-  expect(sent).toEqual([["https://ki.example/v1/chat/completions", "secret", { messages }]]);
-  await expect(model(503, { error: "busy" })([...messages])).rejects.toThrow("503");
-  await expect(model(200, { choices: [] })([...messages])).rejects.toThrow("200");
+  expect(await model(200, answer, "secret")([...messages])).toBe("Hello");
+  expect(await model(200, answer, { model: "llama3.2" })([...messages])).toBe("Hello");
+  expect(sent).toEqual([
+    ["https://ki.example/v1/chat/completions", "secret", { messages }],
+    ["https://ki.example/v1/chat/completions", "", { model: "llama3.2", messages }],
+  ]);
+  await expect(model(503, { error: "busy" }, "secret")([...messages])).rejects.toThrow("503");
+  await expect(model(200, { choices: [] }, "secret")([...messages])).rejects.toThrow("200");
+});
+
+test("aiConfigFromEnv reads AI_URL, optional AI_MODEL, and key from env, file, or credentials", () => {
+  expect(aiConfigFromEnv({})).toBeUndefined();
+  expect(aiConfigFromEnv({ AI_URL: "http://localhost:11434/v1", AI_MODEL: "llama3.2" })).toEqual({
+    url: "http://localhost:11434/v1",
+    key: "",
+    model: "llama3.2",
+    host: "localhost:11434",
+  });
+  expect(
+    aiConfigFromEnv({
+      AI_URL: "https://api.openai.com/v1",
+      AI_MODEL: "gpt-4o-mini",
+      AI_KEY: "sk-env",
+    }),
+  ).toEqual({
+    url: "https://api.openai.com/v1",
+    key: "sk-env",
+    model: "gpt-4o-mini",
+    host: "api.openai.com",
+  });
+  expect(
+    aiConfigFromEnv(
+      { AI_URL: "https://ki.anien.me:8443/v1", CREDENTIALS_DIRECTORY: "/run/creds" },
+      (path) => (path === "/run/creds/ki-api-key" ? "from-cred\n" : ""),
+      (path) => path === "/run/creds/ki-api-key",
+    ),
+  ).toEqual({
+    url: "https://ki.anien.me:8443/v1",
+    key: "from-cred",
+    host: "ki.anien.me:8443",
+  });
 });

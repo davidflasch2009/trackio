@@ -249,14 +249,23 @@ test("anyone finds products shared through sync by every word of their name, del
 
 test("the ai route passes signed-in chats to the model and tells clients whether it exists", async () => {
   const seen: Chat[] = [];
-  const smart = await createApp(db, async (messages) => {
-    seen.push(messages);
-    if (messages[0]?.content === "fail") throw new Error("model down");
-    return "Oats with berries.";
-  });
+  const smart = await createApp(
+    db,
+    async (messages) => {
+      seen.push(messages);
+      if (messages[0]?.content === "fail") throw new Error("model down");
+      return "Oats with berries.";
+    },
+    { model: "gemma-4-e4b", host: "ki.anien.me:8443" },
+  );
   const me = await device(await signUp("g@example.com"), undefined, smart);
   const token = me.session()?.token;
   expect(await me.account.aiAvailable()).toBe(true);
+  expect(await me.account.aiInfo()).toEqual({
+    available: true,
+    model: "gemma-4-e4b",
+    host: "ki.anien.me:8443",
+  });
   const question = { role: "user", content: "Dinner?" } as const;
   expect(await me.account.ask([{ ...question, extra: 1 } as typeof question])).toBe(
     "Oats with berries.",
@@ -281,6 +290,7 @@ test("the ai route passes signed-in chats to the model and tells clients whether
     (await ask({ messages: [{ role: "user", content: "x".repeat(100_001) }] }, token)).status,
   ).toBe(400);
   expect(await (await device()).account.aiAvailable()).toBe(false);
+  expect(await (await device()).account.aiInfo()).toEqual({ available: false });
   expect((await post("ai", { messages: [question] }, token)).status).toBe(404);
   await me.account.logOut();
 });

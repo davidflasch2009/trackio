@@ -1,3 +1,4 @@
+import type { ServerAiInfo } from "./ai.ts";
 import type { Food } from "./diary.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
@@ -118,6 +119,13 @@ export function createAccount<T>(
     },
     aiAvailable: async () =>
       (await request(`${server}/api/ai`, {}).catch(() => undefined))?.status === 204,
+    aiInfo: async (): Promise<ServerAiInfo> => {
+      const res = await request(`${server}/api/ai`, {}).catch(() => undefined);
+      if (!res || (res.status !== 204 && res.status !== 200)) return { available: false };
+      const model = res.headers.get("x-ai-model")?.trim() || undefined;
+      const host = res.headers.get("x-ai-host")?.trim() || undefined;
+      return { available: true, ...(model && { model }), ...(host && { host }) };
+    },
     ask: async (messages: Chat) => {
       const body: unknown = await (await post("ai", { messages }, state.session?.token)).json();
       if (typeof body !== "object" || body === null || !("content" in body)) return "";
