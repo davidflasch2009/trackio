@@ -3377,8 +3377,6 @@ function Amount({
           </span>
         ))}
       </p>
-      <h3 className="mt-6 text-title font-semibold">{t("details.facts")}</h3>
-      <NutritionFacts values={n} units={units} />
       <div className="mt-3 flex flex-wrap gap-3">
         <button className={primary} disabled={!value}>
           {t(onDelete ? "food.save" : "food.add")}
@@ -3403,6 +3401,8 @@ function Amount({
           </button>
         )}
       </div>
+      <h3 className="mt-6 text-title font-semibold">{t("details.facts")}</h3>
+      <NutritionFacts values={n} units={units} />
     </form>
   );
 }
