@@ -3,7 +3,15 @@ import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { errorKey } from "@trackio/core/account";
 import {
   actionText,
@@ -40,6 +48,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import {
   Animated,
   AppState,
+  Appearance,
   Easing,
   Keyboard,
   KeyboardAvoidingView,
@@ -68,7 +77,13 @@ import {
   useSafeAreaInsets,
   type EdgeInsets,
 } from "react-native-safe-area-context";
+import {
+  KeyboardChatScrollView,
+  KeyboardProvider,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import { Tabs } from "react-native-screens";
+import { FormSheet } from "react-native-screens/experimental";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
   clockOn,
@@ -289,6 +304,19 @@ const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle
 
 const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
+let shownTheme = themes.find((x) => x === SecureStore.getItem("theme")) ?? "auto";
+Appearance.setColorScheme(shownTheme);
+const followTheme = () => {
+  const next = settingsOf(store.docs()).theme;
+  if (next === shownTheme) return;
+  shownTheme = next;
+  Appearance.setColorScheme(next);
+  SecureStore.setItem("theme", next);
+};
+void store.ready.then(() => {
+  followTheme();
+  store.subscribe(followTheme);
+});
 const minuteOf = () => Math.floor(Date.now() / 60_000);
 const subscribeClock = (onTick: () => void) => {
   const timer = setInterval(onTick, 15_000);
@@ -396,9 +424,11 @@ function useTyping() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <Day />
-    </SafeAreaProvider>
+    <KeyboardProvider>
+      <SafeAreaProvider>
+        <Day />
+      </SafeAreaProvider>
+    </KeyboardProvider>
   );
 }
 
@@ -426,6 +456,16 @@ function Day() {
   const [onboarding, setOnboarding] = useState(false);
   const [ai, setAi] = useState(false);
   const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
+  const view = !panel
+    ? nav.tab
+    : typeof panel === "string"
+      ? panel
+      : "step" in panel
+        ? `meal:${panel.step}`
+        : `${Object.keys(panel)[0]}:`;
+  const offer = useSyncExternalStore(undo.subscribe, undo.pending);
+  const [undoAt, setUndoAt] = useState({ offer, view });
+  if (offer !== undoAt.offer) setUndoAt({ offer, view });
   const typing = useTyping();
 
   useEffect(() => {
@@ -835,11 +875,7 @@ function Day() {
           </ScrollView>
         )}
         {shown === "coach" && (
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior="padding"
-            keyboardVerticalOffset={Platform.OS === "ios" ? -inset.bottom : 0}
-          >
+          <View style={{ flex: 1 }}>
             {coaching && ai ? (
               <Coach
                 coach={coaching}
@@ -847,7 +883,7 @@ function Day() {
                 settings={settings}
                 signedIn={signedIn}
                 top={inset.top + 24}
-                bottom={Platform.OS === "ios" || !typing ? inset.bottom + 8 : 8}
+                bottom={Platform.OS === "ios" || !typing ? inset.bottom : 0}
                 c={c}
                 onProfile={() => setNav({ ...nav, tab: "settings" })}
               />
@@ -857,7 +893,7 @@ function Day() {
                 <Text style={[font("body"), dim]}>{t("coach.down")}</Text>
               </View>
             )}
-          </KeyboardAvoidingView>
+          </View>
         )}
         {shown === "settings" && (
           <ScrollView
@@ -1067,7 +1103,7 @@ function Day() {
     );
   };
 
-  return (
+  const page = (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {Platform.OS === "ios" ? (
         <Tabs.Host
@@ -1159,7 +1195,14 @@ function Day() {
           }}
         />
       </Sheet>
-      <Sheet open={panel === "profile"} title={t("profile.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "profile"}
+        title={t("profile.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <Goals
           key={Object.values(units).join()}
           docs={docs}
@@ -1176,7 +1219,7 @@ function Day() {
         </View>
         <Notes docs={docs} day={today} c={c} />
       </Sheet>
-      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} c={c} onClose={close}>
+      <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} full c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
         {extras.map((n) => (
           <Tap
@@ -1226,7 +1269,14 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "weight"} title={t("weight.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "weight"}
+        title={t("weight.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
@@ -1253,6 +1303,7 @@ function Day() {
         open={!!bloodDoc}
         title={t("blood.test")}
         autosave
+        full
         c={c}
         onClose={() => setPanel("blood")}
       >
@@ -1290,6 +1341,7 @@ function Day() {
         open={!!supplement}
         title={supplement?.data.name ?? ""}
         autosave
+        full
         c={c}
         onClose={() => setPanel("supplements")}
       >
@@ -1304,10 +1356,23 @@ function Day() {
           />
         )}
       </Sheet>
-      <Sheet open={panel === "checkin"} title={t("checkin.title")} autosave c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkin"}
+        title={t("checkin.title")}
+        autosave
+        full
+        c={c}
+        onClose={close}
+      >
         <CheckInForm key={due} checkin={checkinOn(docs, due)} c={c} onDone={close} />
       </Sheet>
-      <Sheet open={panel === "checkinHistory"} title={t("checkin.history")} c={c} onClose={close}>
+      <Sheet
+        open={panel === "checkinHistory"}
+        title={t("checkin.history")}
+        full
+        c={c}
+        onClose={close}
+      >
         <View style={{ flexDirection: "row", marginBottom: 24 }}>
           <Button
             label={t("checkin.now")}
@@ -1480,19 +1545,19 @@ function Day() {
           />
         )}
       </Sheet>
-      {onboarding && (
-        <Onboarding
-          docs={docs}
-          day={today}
-          units={units}
-          c={c}
-          onUnits={(next) => save({ units: next })}
-          onDone={() => setOnboarding(false)}
-        />
-      )}
+      <Onboarding
+        open={onboarding}
+        docs={docs}
+        day={today}
+        units={units}
+        c={c}
+        onUnits={(next) => save({ units: next })}
+        onDone={() => setOnboarding(false)}
+      />
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </View>
   );
+  return <UndoHere value={!!offer && undoAt.view === view}>{page}</UndoHere>;
 }
 
 function Goals({
@@ -3199,6 +3264,7 @@ function About({
 const steps = ["body", "aim", "diet", "eating", "health"] as const;
 
 function Onboarding({
+  open,
   docs,
   day,
   units,
@@ -3206,6 +3272,7 @@ function Onboarding({
   onUnits,
   onDone,
 }: {
+  open: boolean;
   docs: Doc<Data>[];
   day: string;
   units: Units;
@@ -3226,7 +3293,7 @@ function Onboarding({
   const last = step === steps.length - 1;
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
-    <Modal visible animationType="fade" onRequestClose={finish} {...edgeToEdge}>
+    <Modal visible={open} animationType="fade" onRequestClose={finish} {...edgeToEdge}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
           style={{ flex: 1, backgroundColor: c.bg }}
@@ -4909,8 +4976,9 @@ function Coach({
     );
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView
+      <KeyboardChatScrollView
         ref={list}
+        offset={bottom}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         onContentSizeChange={() => list.current?.scrollToEnd()}
@@ -5038,8 +5106,11 @@ function Coach({
             />
           </View>
         )}
-      </ScrollView>
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom, gap: 8 }}>
+      </KeyboardChatScrollView>
+      <KeyboardStickyView
+        offset={{ opened: bottom }}
+        style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom + 8, gap: 8 }}
+      >
         {notice && (
           <Tap onPress={() => setNotice(undefined)}>
             <Text style={[font("caption"), { color: c.dim, textAlign: "center" }]}>
@@ -5192,7 +5263,7 @@ function Coach({
             </Tap>
           </View>
         </Glass>
-      </View>
+      </KeyboardStickyView>
       <Sheet
         open={sheet === "add"}
         title={t("coach.add")}
@@ -5260,6 +5331,7 @@ function Coach({
       <Sheet
         open={sheet === "sessions"}
         title={t("coach.sessions")}
+        full
         c={c}
         onClose={() => setSheet(undefined)}
       >
@@ -5488,8 +5560,14 @@ function Export({
   };
   return (
     <>
-      <Sheet open={open} title={t("export.title")} c={c} onClose={onClose}>
+      <Sheet open={open} title={t("export.title")} full c={c} onClose={onClose}>
         <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
+        <Check
+          label={t("export.allGroups")}
+          checked={picked.length === groups.length}
+          c={c}
+          onPress={() => setPicked(picked.length === groups.length ? [] : groups)}
+        />
         {groups.map((group) => (
           <Check
             key={group}
@@ -5776,10 +5854,13 @@ function Account({
   );
 }
 
+const UndoHere = createContext(true);
+
 function UndoBar({ c, bottom }: { c: Palette; bottom?: number }) {
+  const here = useContext(UndoHere);
   const pending = useSyncExternalStore(undo.subscribe, undo.pending);
   const insets = useSafeAreaInsets();
-  if (!pending) return null;
+  if (!pending || !here) return null;
   return (
     <Glass
       c={c}
@@ -5857,6 +5938,21 @@ function Page({
   );
 }
 
+let presentations = 0;
+const presentationWatchers = new Set<() => void>();
+const watchPresentations = (onChange: () => void) => {
+  presentationWatchers.add(onChange);
+  return () => void presentationWatchers.delete(onChange);
+};
+const changePresentations = (by: number) => {
+  presentations += by;
+  for (const onChange of presentationWatchers) onChange();
+};
+const holdPresentation = () => {
+  changePresentations(1);
+  return () => changePresentations(-1);
+};
+
 function Sheet({
   open,
   title,
@@ -5884,36 +5980,24 @@ function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [drag] = useState(() => new Animated.Value(0));
-  const [enter] = useState(() => new Animated.Value(0));
-  const [shown, setShown] = useState(open);
-  if (open && !shown) setShown(true);
-  useEffect(() => {
-    if (open) {
-      drag.setValue(0);
-      Animated.spring(enter, {
-        toValue: 1,
-        stiffness: 320,
-        damping: 36,
-        overshootClamping: true,
-        useNativeDriver: true,
-      }).start();
-    } else
-      Animated.timing(enter, {
-        toValue: 0,
-        duration: 220,
-        easing: Easing.in((x) => Easing.quad(x)),
-        useNativeDriver: true,
-      }).start(({ finished }) => finished && setShown(false));
-  }, [open, drag, enter]);
-  const grab = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 96 || g.vy > 1) onClose();
-      else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
-    },
-  });
+  const free = useSyncExternalStore(watchPresentations, () => presentations === 0);
+  const [presented, setPresented] = useState(false);
+  const shown = open && (presented || free);
+  const [kept, setKept] = useState(children);
+  if (open && kept !== children) setKept(children);
+  const content = open ? children : kept;
+  const [measured, setMeasured] = useState(false);
+  const [filled, setFilled] = useState(false);
+  if (!open && !presented && (measured || filled)) {
+    setMeasured(false);
+    setFilled(false);
+  }
+  useEffect(
+    () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
+    [presented],
+  );
+  const appeared = () => setPresented(true);
+  const gone = () => setPresented(false);
   const note = autosave && (
     <Text
       style={[
@@ -5928,18 +6012,20 @@ function Sheet({
   if (full)
     return (
       <Modal
-        visible={open}
+        visible={shown}
+        onShow={appeared}
+        onDismiss={gone}
         animationType="slide"
         onRequestClose={onBack ?? onClose}
         {...edgeToEdge}
       >
         <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
           {fill ? (
-            children
+            content
           ) : (
             <Page title={title} c={c}>
               {note}
-              {children}
+              {content}
             </Page>
           )}
           <EdgeFade top={insets.top} c={c} />
@@ -5965,92 +6051,62 @@ function Sheet({
         <UndoBar c={c} />
       </Modal>
     );
+  if (!open && !presented) return null;
+  const stepBack = back && onBack;
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType="none"
-      onRequestClose={onBack ?? onClose}
-      {...edgeToEdge}
+    <FormSheet
+      isOpen={shown && measured}
+      onWillAppear={appeared}
+      onDidDisappear={gone}
+      detents="fitToContents"
+      prefersGrabberVisible
+      onNativeDismiss={onClose}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          inset: 0,
-          opacity: enter,
-          backgroundColor: c.scheme === "dark" ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.2)",
-        }}
-      />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <Pressable accessibilityLabel={t("close")} style={{ flex: 1 }} onPress={onClose} />
-        <Animated.View
-          style={{
-            maxHeight: "85%",
-            transform: [
-              {
-                translateY: Animated.add(
-                  enter.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }),
-                  drag,
-                ),
-              },
-            ],
-          }}
-        >
-          <Glass
-            c={c}
-            solid={c.bg}
+      {filled ? (
+        <>
+          <View
+            onLayout={() => setMeasured(true)}
             style={{
-              margin: 8,
-              marginTop: 0,
-              borderRadius: 40,
-              overflow: "hidden",
               paddingHorizontal: 24,
-              paddingBottom: Math.max(insets.bottom - 8, 0) + 24,
+              paddingTop: 24,
+              paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 16,
             }}
           >
-            <View {...grab.panHandlers} style={{ paddingTop: 8, marginBottom: 24 }}>
-              <View
-                style={{
-                  alignSelf: "center",
-                  width: 36,
-                  height: 5,
-                  borderRadius: 3,
-                  marginBottom: 12,
-                  backgroundColor: c.dim,
-                  opacity: 0.4,
-                }}
-              />
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <Round
-                  label={back && onBack ? back : t("close")}
-                  c={c}
-                  onPress={back && onBack ? onBack : onClose}
-                >
-                  <Icon c={c.ink} d={back && onBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
-                </Round>
-                <Text
-                  accessibilityRole="header"
-                  numberOfLines={2}
-                  style={[
-                    font("title"),
-                    { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-                  ]}
-                >
-                  {title}
-                </Text>
-                <View style={{ width: 44 }} />
-              </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
+              <Round
+                label={stepBack ? back : t("close")}
+                c={c}
+                onPress={stepBack ? onBack : onClose}
+              >
+                <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
+              </Round>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={2}
+                style={[
+                  font("title"),
+                  { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+                ]}
+              >
+                {title}
+              </Text>
+              <View style={{ width: 44 }} />
             </View>
             {note}
-            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-              {children}
+            <ScrollView
+              style={{ maxHeight: height - insets.top - insets.bottom - 160 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              {content}
             </ScrollView>
-          </Glass>
-        </Animated.View>
-      </KeyboardAvoidingView>
-      <UndoBar c={c} />
-    </Modal>
+          </View>
+          <UndoBar c={c} />
+        </>
+      ) : (
+        <View onLayout={() => setFilled(true)} />
+      )}
+    </FormSheet>
   );
 }
 
