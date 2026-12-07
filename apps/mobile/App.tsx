@@ -107,6 +107,7 @@ import { Tabs } from "react-native-screens";
 import { FormSheet } from "react-native-screens/experimental";
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import {
+  clockOf,
   clockOn,
   pickDay,
   timeOn,
@@ -177,6 +178,8 @@ import {
   formatSleepHours,
   healthId,
   healthOn,
+  illnessAdviceText,
+  illnessState,
   ratings,
   sleepSummary,
   sleepTip,
@@ -598,6 +601,8 @@ function Day() {
   const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
   const health = healthOn(docs, day);
+  const illness = illnessState(docs, day);
+  const illnessAdvice = illnessAdviceText(t, illness);
   const dailySleepTip = sleepTip(docs, day);
   const supplements = dueSupplements(docs, day);
   const slept = health.sleepHours ?? sleptHours(health);
@@ -605,6 +610,9 @@ function Day() {
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
     health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
     health.status && t(`health.${health.status}`),
+    health.feverC !== undefined && `${decimal(health.feverC)} °C`,
+    health.vomiting?.length && t("sick.vomitingCount", { count: health.vomiting.length }),
+    health.diarrhea && t("sick.diarrheaCount", { count: health.diarrhea }),
   ].filter(Boolean);
   const trend = chart(weighIns(docs), day, 7, units);
   const { goals, profile } = goalsOf(docs, day);
@@ -731,7 +739,16 @@ function Day() {
                 }}
               >
                 {stat(t("home.eaten"), eaten.kcal)}
-                <Ring size={156} stroke={12} value={eaten.kcal / budget} c={c}>
+                <Ring
+                  size={156}
+                  stroke={12}
+                  value={
+                    illness.phase === "sick"
+                      ? Math.min(1, eaten.kcal / budget)
+                      : eaten.kcal / budget
+                  }
+                  c={c}
+                >
                   <Text
                     style={[
                       font("number"),
@@ -739,14 +756,25 @@ function Day() {
                       {
                         fontWeight: "700",
                         letterSpacing: -1,
-                        fontSize: type.number[0] * fit(left, 6),
+                        fontSize:
+                          type.number[0] *
+                          fit(
+                            illness.phase === "sick"
+                              ? unitNumber(language, units, "energy", eaten.kcal)
+                              : left,
+                            6,
+                          ),
                       },
                     ]}
                   >
-                    {left}
+                    {illness.phase === "sick"
+                      ? unitNumber(language, units, "energy", eaten.kcal)
+                      : left}
                   </Text>
                   <Text style={[font("caption"), dim, { textAlign: "center" }]}>
-                    {t(eaten.kcal > budget ? "home.over" : "home.left", { unit: units.energy })}
+                    {illness.phase === "sick"
+                      ? t("sick.ringLabel", { unit: units.energy })
+                      : t(eaten.kcal > budget ? "home.over" : "home.left", { unit: units.energy })}
                   </Text>
                 </Ring>
                 {stat(t("home.burned"), burned)}
@@ -775,6 +803,23 @@ function Day() {
               onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
             />
 
+            {illnessAdvice && (
+              <Tap
+                onPress={() => setPanel("health")}
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  gap: 4,
+                }}
+              >
+                <Text style={[font("caption"), dim]}>
+                  {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
+                </Text>
+                <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
+              </Tap>
+            )}
             {pending && (
               <View
                 style={{
@@ -975,6 +1020,23 @@ function Day() {
         {shown === "health" && (
           <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
             {header}
+            {illnessAdvice && (
+              <Tap
+                onPress={() => setPanel("health")}
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  gap: 4,
+                }}
+              >
+                <Text style={[font("caption"), dim]}>
+                  {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
+                </Text>
+                <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
+              </Tap>
+            )}
             {dailySleepTip && (
               <Tap
                 onPress={() => setPanel("health")}
@@ -2950,6 +3012,130 @@ function HealthForm({
         onPick={(s) => put({ status: health.status === s ? undefined : s })}
         c={c}
       />
+      {heading(t("sick.title"))}
+      <View style={grid}>
+        <NumberField
+          label={t("sick.fever")}
+          units={units}
+          value={health.feverC}
+          placeholder={36.8}
+          onChange={(feverC) => put({ feverC })}
+          c={c}
+        />
+        <View style={{ flex: 1, minWidth: 140, gap: 6 }}>
+          <Text style={[font("caption"), { color: c.dim }]}>{t("sick.diarrhea")}</Text>
+          <View
+            style={{
+              height: 48,
+              borderRadius: 12,
+              backgroundColor: c.surface,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: 8,
+            }}
+          >
+            <Tap
+              onPress={() =>
+                health.diarrhea
+                  ? put({ diarrhea: health.diarrhea > 1 ? health.diarrhea - 1 : undefined })
+                  : undefined
+              }
+              style={{
+                width: 36,
+                height: 36,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: health.diarrhea ? 1 : 0.4,
+              }}
+            >
+              <Text style={[font("title"), { color: c.dim }]}>−</Text>
+            </Tap>
+            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              {health.diarrhea ?? 0}
+            </Text>
+            <Tap
+              onPress={() => put({ diarrhea: (health.diarrhea ?? 0) + 1 })}
+              style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={[font("title"), { color: c.ink }]}>+</Text>
+            </Tap>
+          </View>
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {t("sick.vomiting")}
+            {health.vomiting?.length ? ` (${health.vomiting.length})` : ""}
+          </Text>
+          <Button
+            label={t("sick.vomitingAdd")}
+            kind="secondary"
+            c={c}
+            onPress={() => put({ vomiting: [...(health.vomiting ?? []), clockOf(new Date())] })}
+          />
+        </View>
+        {health.vomiting && health.vomiting.length > 0 ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {health.vomiting.map((time, idx) => {
+              const nth = health.vomiting!.slice(0, idx).filter((t0) => t0 === time).length;
+              return (
+                <Tap
+                  key={`${time}-${nth}`}
+                  onPress={() => {
+                    const next = (health.vomiting ?? []).filter((_, i) => i !== idx);
+                    put({ vomiting: next.length ? next : undefined });
+                  }}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: c.line,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <Text style={[font("caption"), { color: c.ink }]}>{hhmm(time)}</Text>
+                  <Text style={[font("caption"), { color: c.dim }]}>×</Text>
+                </Tap>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+      <View style={{ alignItems: "flex-start", gap: 12 }}>
+        <Button
+          label={t("sick.doctorVisit")}
+          kind={health.doctorVisit ? "primary" : "secondary"}
+          c={c}
+          onPress={() =>
+            put({
+              doctorVisit: health.doctorVisit ? undefined : true,
+              ...(health.doctorVisit ? { doctorNote: undefined } : {}),
+            })
+          }
+        />
+      </View>
+      {health.doctorVisit ? (
+        <TextField
+          label={t("sick.doctorNote")}
+          placeholder={t("sick.doctorNoteHint")}
+          value={health.doctorNote}
+          parse={(text) => text.trim()}
+          c={c}
+          onChange={(doctorNote) => put({ doctorNote })}
+        />
+      ) : null}
       <TextField
         label={t("health.symptoms")}
         value={health.symptoms}
