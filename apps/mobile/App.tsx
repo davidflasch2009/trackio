@@ -164,12 +164,17 @@ import {
   type WeighIn,
 } from "@trackio/core/weight";
 import {
+  formatSleepHours,
   healthId,
   healthOn,
   ratings,
+  sleepSummary,
+  sleepTip,
+  sleepTipText,
   sleptHours,
   statuses,
   type Health,
+  type SleepTip,
   burnedKcal,
 } from "@trackio/core/health";
 import {
@@ -552,6 +557,7 @@ function Day() {
   const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
   const health = healthOn(docs, day);
+  const dailySleepTip = sleepTip(docs, day);
   const supplements = dueSupplements(docs, day);
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
@@ -928,6 +934,21 @@ function Day() {
         {shown === "health" && (
           <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
             {header}
+            {dailySleepTip && (
+              <Tap
+                onPress={() => setPanel("health")}
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  gap: 4,
+                }}
+              >
+                <Text style={[font("caption"), dim]}>{t("sleep.tipTitle")}</Text>
+                <Text style={[font("body"), ink]}>{sleepTipText(t, dailySleepTip)}</Text>
+              </Tap>
+            )}
             <Tap onPress={() => setPanel("health")}>
               <TileTitle c={c}>{t("health.title")}</TileTitle>
               <Text numberOfLines={1} style={[font("body"), ink]}>
@@ -1446,7 +1467,7 @@ function Day() {
         <Urine docs={docs} day={day} c={c} />
       </Sheet>
       <Sheet open={panel === "health"} title={t("health.title")} autosave c={c} onClose={close}>
-        <HealthForm key={day} health={health} units={units} c={c} />
+        <HealthForm key={day} health={health} units={units} tip={dailySleepTip} c={c} />
       </Sheet>
       <Sheet open={panel === "blood"} title={t("blood.title")} c={c} onClose={close}>
         <BloodTests
@@ -2764,7 +2785,17 @@ function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palett
   );
 }
 
-function HealthForm({ health, units, c }: { health: Health; units: Units; c: Palette }) {
+function HealthForm({
+  health,
+  units,
+  tip,
+  c,
+}: {
+  health: Health;
+  units: Units;
+  tip?: SleepTip | undefined;
+  c: Palette;
+}) {
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
@@ -2774,6 +2805,21 @@ function HealthForm({ health, units, c }: { health: Health; units: Units; c: Pal
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <View style={{ gap: 12 }}>
+      {tip && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 4,
+            marginBottom: 8,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("sleep.tipTitle")}</Text>
+          <Text style={[font("body"), { color: c.ink }]}>{sleepTipText(t, tip)}</Text>
+        </View>
+      )}
       <Text style={[font("body"), { color: c.dim }]}>{t("health.sleep")}</Text>
       <View style={grid}>
         <TextField
@@ -3574,8 +3620,36 @@ function CheckInForm({
   const put = (patch: Partial<CheckIn>) =>
     void store.put({ ...checkin, ...patch }, checkinId(checkin.day));
   const extra = followUpQuestions(docs, checkin);
+  const weekSleep = sleepSummary(docs, checkin.day, 7);
   return (
     <View style={{ gap: 12 }}>
+      {weekSleep.nights > 0 && weekSleep.avgHours !== undefined && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 4,
+            marginBottom: 8,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("sleep.weekTitle")}</Text>
+          <Text style={[font("body"), { color: c.ink, fontWeight: "500" }]}>
+            {t("sleep.weekAvg", {
+              avg: formatSleepHours(weekSleep.avgHours),
+              nights: t("sleep.nights", { count: weekSleep.nights }),
+            })}
+            {weekSleep.shortNights > 0 &&
+              ` · ${t("sleep.weekShort", { count: weekSleep.shortNights })}`}
+          </Text>
+          {weekSleep.patterns.length > 0 && (
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {weekSleep.patterns.map((p) => t(`sleep.pattern.${p}`)).join(" · ")}
+            </Text>
+          )}
+        </View>
+      )}
       <Text style={[font("body"), { color: c.dim }]}>{t("checkin.week")}</Text>
       {scales.map((scale) => (
         <View key={scale} style={{ gap: 6 }}>

@@ -75,13 +75,18 @@ import {
   type WeighIn,
 } from "@trackio/core/weight";
 import {
+  formatSleepHours,
   healthId,
   healthOn,
   ratings,
   burnedKcal,
+  sleepSummary,
+  sleepTip,
+  sleepTipText,
   sleptHours,
   statuses,
   type Health,
+  type SleepTip,
 } from "@trackio/core/health";
 import {
   bloodTests,
@@ -443,6 +448,7 @@ function App() {
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
   const health = healthOn(docs, day);
+  const dailySleepTip = sleepTip(docs, day);
   const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
   const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
@@ -828,6 +834,15 @@ function App() {
         {tab === "health" && (
           <div className={`pb-16 wide:overflow-y-auto ${panel ? "" : "wide:col-span-2"}`}>
             {dayHeader}
+            {dailySleepTip && (
+              <button
+                className="mx-4 mt-8 block w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line p-4 text-left wide:mx-16"
+                onClick={() => setPanel("health")}
+              >
+                <p className="text-caption text-dim">{t("sleep.tipTitle")}</p>
+                <p className="mt-1">{sleepTipText(t, dailySleepTip)}</p>
+              </button>
+            )}
             <section className="mt-8 grid gap-8 px-4 wide:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-x-16 wide:px-16">
               <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
                 <TileTitle>{t("bowel.title")}</TileTitle>
@@ -1156,7 +1171,7 @@ function App() {
         )}
         {panel === "health" && (
           <Sheet title={t("health.title")} autosave onClose={close}>
-            <HealthForm key={day} health={health} units={units} />
+            <HealthForm key={day} health={health} units={units} tip={dailySleepTip} />
           </Sheet>
         )}
         {panel === "blood" && (
@@ -1814,12 +1829,26 @@ function Digestion({ docs, day }: { docs: Doc<Data>[]; day: string }) {
   );
 }
 
-function HealthForm({ health, units }: { health: Health; units: Units }) {
+function HealthForm({
+  health,
+  units,
+  tip,
+}: {
+  health: Health;
+  units: Units;
+  tip?: SleepTip | undefined;
+}) {
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
   return (
     <>
+      {tip && (
+        <div className="mb-6 rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">{t("sleep.tipTitle")}</p>
+          <p className="mt-1">{sleepTipText(t, tip)}</p>
+        </div>
+      )}
       <h3 className="mb-3 text-dim">{t("health.sleep")}</h3>
       <div className="grid grid-cols-2 gap-3">
         <TextField
@@ -2521,8 +2550,27 @@ function CheckInForm({
   const put = (patch: Partial<CheckIn>) =>
     void store.put({ ...checkin, ...patch }, checkinId(checkin.day));
   const extra = followUpQuestions(docs, checkin);
+  const weekSleep = sleepSummary(docs, checkin.day, 7);
   return (
     <>
+      {weekSleep.nights > 0 && weekSleep.avgHours !== undefined && (
+        <div className="mb-6 rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">{t("sleep.weekTitle")}</p>
+          <p className="mt-1 font-medium">
+            {t("sleep.weekAvg", {
+              avg: formatSleepHours(weekSleep.avgHours),
+              nights: t("sleep.nights", { count: weekSleep.nights }),
+            })}
+            {weekSleep.shortNights > 0 &&
+              ` · ${t("sleep.weekShort", { count: weekSleep.shortNights })}`}
+          </p>
+          {weekSleep.patterns.length > 0 && (
+            <p className="mt-1 text-caption text-dim">
+              {weekSleep.patterns.map((p) => t(`sleep.pattern.${p}`)).join(" · ")}
+            </p>
+          )}
+        </div>
+      )}
       <h3 className="mb-3 text-dim">{t("checkin.week")}</h3>
       <div className="flex flex-col gap-4">
         {scales.map((scale) => (
