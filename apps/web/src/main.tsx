@@ -92,6 +92,17 @@ import {
   type SleepTip,
 } from "@trackio/core/health";
 import {
+  alcoholGrams,
+  alcoholSummary,
+  drinkKcal,
+  drinkPresets,
+  drinksOn,
+  drinkTypes,
+  standardDrinks,
+  withDrinks,
+  type DrinkType,
+} from "@trackio/core/alcohol";
+import {
   bloodCueText,
   bloodSummary,
   bloodTests,
@@ -389,6 +400,7 @@ type Panel =
   | "nutrients"
   | { details: string }
   | "health"
+  | "alcohol"
   | "blood"
   | { blood: string; draft?: BloodTest }
   | { marker: MarkerId; test: string }
@@ -475,7 +487,9 @@ function App() {
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
-  const eaten = withSupplements(total(foods), fromSupplements(docs, day));
+  const todayDrinks = drinksOn(docs, day);
+  const eaten = withDrinks(withSupplements(total(foods), fromSupplements(docs, day)), todayDrinks);
+  const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
@@ -1025,6 +1039,20 @@ function App() {
                     : t("health.empty")}
                 </p>
               </button>
+              <button className="min-w-0 text-left" onClick={() => setPanel("alcohol")}>
+                <TileTitle>{t("alcohol.title")}</TileTitle>
+                <p className={`truncate ${alcohol.limitReached ? "text-danger" : ""}`}>
+                  {alcohol.limitReached && alcohol.weeklyLimit !== undefined
+                    ? t("alcohol.tileLimit", {
+                        drinks: decimal(alcohol.week.standardDrinks),
+                        limit: decimal(alcohol.weeklyLimit),
+                      })
+                    : t("alcohol.tileSummary", {
+                        drinks: decimal(alcohol.week.standardDrinks),
+                        free: alcohol.week.alcoholFreeDays,
+                      })}
+                </p>
+              </button>
             </section>
           </div>
         )}
@@ -1325,6 +1353,17 @@ function App() {
         {panel === "health" && (
           <Sheet title={t("health.title")} autosave onClose={close}>
             <HealthForm key={day} health={health} units={units} tip={dailySleepTip} />
+          </Sheet>
+        )}
+        {panel === "alcohol" && (
+          <Sheet title={t("alcohol.title")} onClose={close}>
+            <Alcohol
+              docs={docs}
+              day={day}
+              units={units}
+              weeklyLimit={settings.weeklyDrinkLimit}
+              onLimit={(weeklyDrinkLimit) => save({ weeklyDrinkLimit })}
+            />
           </Sheet>
         )}
         {panel === "blood" && (
@@ -2178,6 +2217,200 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function Alcohol({
+  docs,
+  day,
+  units,
+  weeklyLimit,
+  onLimit,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  weeklyLimit?: number | undefined;
+  onLimit: (value: number | undefined) => void;
+}) {
+  const [drinkType, setDrinkType] = useState<DrinkType>("beer");
+  const [volume, setVolume] = useState<number | undefined>(500);
+  const [abv, setAbv] = useState<number | undefined>(5);
+  const info = alcoholSummary(docs, day, weeklyLimit);
+  const todayList = drinksOn(docs, day);
+  const previewGrams = Math.round(alcoholGrams(volume ?? 0, abv ?? 0) * 10) / 10;
+  const previewDrinks = Math.round(standardDrinks(previewGrams) * 10) / 10;
+  const previewKcal = drinkKcal(volume ?? 0, abv ?? 0, drinkType);
+
+  const log = (drinkKind: DrinkType, name: string, volumeMl: number, abvPct: number) => {
+    if (volumeMl <= 0) return;
+    void store.put(
+      {
+        kind: "drink",
+        day,
+        time: clockOf(new Date()),
+        drinkType: drinkKind,
+        name,
+        volumeMl,
+        abv: abvPct,
+      },
+      `drink:${newId()}`,
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {info.limitReached && info.weeklyLimit !== undefined && (
+        <div className="rounded-2xl border border-danger/40 px-4 py-3 text-danger">
+          <p>
+            {t("alcohol.limitReached", {
+              drinks: decimal(info.week.standardDrinks),
+              limit: decimal(info.weeklyLimit),
+            })}
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">{t("alcohol.today")}</p>
+          <p className="mt-1 text-title font-semibold">
+            {t("alcohol.drinks", { count: decimal(info.today.standardDrinks) })}
+          </p>
+          <p className="mt-0.5 text-caption text-dim">
+            {t("alcohol.grams", { grams: decimal(info.today.grams) })} ·{" "}
+            {unitText(language, units, "energy", info.today.kcal)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">{t("alcohol.week")}</p>
+          <p className="mt-1 text-title font-semibold">
+            {t("alcohol.drinks", { count: decimal(info.week.standardDrinks) })}
+          </p>
+          <p className="mt-0.5 text-caption text-dim">
+            {t("alcohol.freeDays", { count: info.week.alcoholFreeDays })}
+          </p>
+          {info.trend && (
+            <p className="mt-0.5 text-caption text-dim">{t(`alcohol.trend.${info.trend}`)}</p>
+          )}
+        </div>
+      </div>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-dim">{t("alcohol.presets")}</h3>
+        <div className="flex flex-wrap gap-2">
+          {drinkPresets.map((preset) => {
+            const name = t(`alcohol.preset.${preset.id}`);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={secondary}
+                onClick={() => log(preset.drinkType, name, preset.volumeMl, preset.abv)}
+              >
+                + {name}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-dim">{t("alcohol.custom")}</h3>
+        <Segmented
+          options={drinkTypes}
+          value={drinkType}
+          cols={2}
+          label={(kind) => t(`alcohol.type.${kind}`)}
+          onPick={(kind) => {
+            setDrinkType(kind);
+            if (kind === "beer") {
+              setVolume(500);
+              setAbv(5);
+            } else if (kind === "wine") {
+              setVolume(200);
+              setAbv(12.5);
+            } else if (kind === "spirits") {
+              setVolume(40);
+              setAbv(40);
+            } else {
+              setVolume(250);
+              setAbv(10);
+            }
+          }}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label={t("alcohol.volume")}
+            units={units}
+            value={volume}
+            onChange={setVolume}
+          />
+          <NumberField label={t("alcohol.abv")} units={units} value={abv} onChange={setAbv} />
+        </div>
+        <p className="text-caption text-dim">
+          {t("alcohol.grams", { grams: decimal(previewGrams) })} ·{" "}
+          {t("alcohol.drinks", { count: decimal(previewDrinks) })} ·{" "}
+          {unitText(language, units, "energy", previewKcal)}
+        </p>
+        <button
+          type="button"
+          className={`${primary} self-start`}
+          disabled={!volume || volume <= 0}
+          onClick={() => log(drinkType, t(`alcohol.type.${drinkType}`), volume ?? 0, abv ?? 0)}
+        >
+          + {t("alcohol.add")}
+        </button>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-dim">{t("alcohol.today")}</h3>
+        {todayList.length ? (
+          <ul>
+            {todayList.map((doc) => {
+              const g = Math.round(alcoholGrams(doc.data.volumeMl, doc.data.abv) * 10) / 10;
+              const kcal = drinkKcal(doc.data.volumeMl, doc.data.abv, doc.data.drinkType);
+              return (
+                <li key={doc.id} className="flex items-center gap-3 border-b border-line py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">
+                      {doc.data.name}
+                      {doc.data.time && (
+                        <span className="font-normal text-dim"> · {hhmm(doc.data.time)}</span>
+                      )}
+                    </p>
+                    <p className="text-caption text-dim">
+                      {doc.data.volumeMl} ml · {decimal(doc.data.abv)}% ·{" "}
+                      {t("alcohol.grams", { grams: decimal(g) })} ·{" "}
+                      {unitText(language, units, "energy", kcal)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t("alcohol.remove", { name: doc.data.name })}
+                    className="grid size-9 shrink-0 place-items-center rounded-full text-dim"
+                    onClick={() => undo.change(doc)}
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-dim">{t("alcohol.noneToday")}</p>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <NumberField
+          label={t("alcohol.limit")}
+          units={units}
+          value={weeklyLimit}
+          onChange={onLimit}
+        />
+        <p className="text-caption text-dim">{t("alcohol.limitHint")}</p>
+      </section>
+    </div>
+  );
+}
 
 function BloodTests({
   docs,

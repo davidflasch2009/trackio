@@ -1,3 +1,4 @@
+import { drinkKcalOn } from "./alcohol.ts";
 import { onDay, total, weekOf, type Data } from "./diary.ts";
 import type { Doc } from "./store.ts";
 import type { Dimension } from "./units.ts";
@@ -122,7 +123,7 @@ export const goalsOf = (docs: Doc<Data>[], day: string) => {
 
 export const kcalOn = (docs: Doc<Data>[], day: string) => ({
   day,
-  kcal: total(onDay(docs, day, "food")).kcal,
+  kcal: total(onDay(docs, day, "food")).kcal + drinkKcalOn(docs, day),
   goal: goalsOf(docs, day).goals.kcal,
 });
 
