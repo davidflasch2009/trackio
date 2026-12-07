@@ -1,5 +1,5 @@
 import { bloodTests, flagOf, markerName } from "./blood.ts";
-import { checkinsOf } from "./checkin.ts";
+import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import { healthOn, ratings, sleptHours } from "./health.ts";
@@ -55,6 +55,12 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
   const checkin = checkinsOf(docs)
     .reverse()
     .find((c) => c.status === "done" && c.day <= day);
+  const checkinFollowUps = Object.fromEntries(
+    followUps.flatMap((key) => {
+      const answer = checkin?.followUps?.[key]?.trim();
+      return answer ? [[t(`followup.${key}`), answer]] : [];
+    }),
+  );
   const training = weeklyWorkoutSummary(docs, day);
   const bySport = weeklySportBreakdown(docs, day, 7);
   return {
@@ -175,6 +181,7 @@ export const summary = (docs: Doc<Data>[], day: string, now: Date) => {
         date: checkin.day,
         [`scales_1_to_${ratings.length}`]: checkin.scales,
         plans: checkin.plan,
+        ...(Object.keys(checkinFollowUps).length > 0 && { follow_ups: checkinFollowUps }),
       },
     }),
     ...(training.sessions > 0 && {

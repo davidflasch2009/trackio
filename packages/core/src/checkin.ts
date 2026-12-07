@@ -1,6 +1,7 @@
-import { dayOf, shiftDay, type Data } from "./diary.ts";
-import { ratings } from "./health.ts";
+import { bristolOf, dayOf, shiftDay, type Bowel, type Data } from "./diary.ts";
+import { ratings, type Health } from "./health.ts";
 import type { Doc } from "./store.ts";
+import { weighIns, weekTrend } from "./weight.ts";
 
 export const scales = [
   "energy",
@@ -13,6 +14,8 @@ export const scales = [
   "routine",
 ] as const;
 export const plans = ["workouts", "appointments", "travel", "meals", "busy", "window"] as const;
+export const followUps = ["stress", "digestion", "illness"] as const;
+export type FollowUp = (typeof followUps)[number];
 
 export type CheckIn = {
   kind: "checkin";
@@ -20,6 +23,7 @@ export type CheckIn = {
   status: "open" | "done" | "skipped";
   scales: { [S in (typeof scales)[number]]?: number | undefined };
   plan: { [P in (typeof plans)[number]]?: string | undefined };
+  followUps?: { [F in FollowUp]?: string | undefined } | undefined;
 };
 
 export const checkinId = (day: string) => `checkin:${day}`;
@@ -47,7 +51,71 @@ export const checkinOn = (docs: Doc<Data>[], day: string): CheckIn =>
   };
 
 export const answered = (c: CheckIn) =>
-  [...Object.values(c.scales), ...Object.values(c.plan)].some((v) => v !== undefined && v !== "");
+  [...Object.values(c.scales), ...Object.values(c.plan), ...Object.values(c.followUps ?? {})].some(
+    (v) => v !== undefined && v !== "",
+  );
+
+const weightJumpKg = 1.5;
+const trendJumpKg = 1;
+
+export const followUpsFor = (docs: Doc<Data>[], day: string): FollowUp[] => {
+  const from = shiftDay(day, -7);
+  const inWeek = (d: string) => d > from && d <= day;
+  const prev = doneCheckins(docs)
+    .reverse()
+    .find((c) => c.day < day);
+
+  const picked: FollowUp[] = [];
+
+  if (
+    prev &&
+    ((prev.scales.stress !== undefined && prev.scales.stress >= 7) ||
+      (prev.scales.mood !== undefined && prev.scales.mood <= 4))
+  ) {
+    picked.push("stress");
+  }
+
+  const ins = weighIns(docs);
+  const weekIns = ins.filter((w) => inWeek(w.day));
+  const beforeWeek = [...ins].reverse().find((w) => w.day <= from && w.day >= shiftDay(from, -2));
+  const series = beforeWeek ? [beforeWeek, ...weekIns] : weekIns;
+  const weightJump =
+    series.some((w, i) => i > 0 && Math.abs(w.kg - series[i - 1]!.kg) >= weightJumpKg) ||
+    Math.abs(weekTrend(docs, day).delta ?? 0) >= trendJumpKg;
+
+  const bowels = docs
+    .map((d) => d.data)
+    .filter((d): d is Bowel => d.kind === "bowel" && inWeek(d.day));
+  const badBowels = bowels.filter((b) => b.consistency !== "normal");
+  const extremeBowel = bowels.some((b) => {
+    const n = bristolOf(b);
+    return n === 1 || n === 7;
+  });
+  const digestionTrouble =
+    (prev?.scales.digestion !== undefined && prev.scales.digestion <= 4) ||
+    weekIns.some((w) => w.stomach === "bloated") ||
+    extremeBowel ||
+    badBowels.length >= 2;
+
+  if (weightJump || digestionTrouble) picked.push("digestion");
+
+  const ill = docs
+    .map((d) => d.data)
+    .some(
+      (d): d is Health =>
+        d.kind === "health" &&
+        inWeek(d.day) &&
+        ((d.status !== undefined && d.status !== "fit") || Boolean(d.symptoms?.trim())),
+    );
+  if (ill) picked.push("illness");
+
+  return picked;
+};
+
+export const followUpQuestions = (docs: Doc<Data>[], checkin: CheckIn): FollowUp[] => {
+  const triggered = new Set(followUpsFor(docs, checkin.day));
+  return followUps.filter((key) => triggered.has(key) || Boolean(checkin.followUps?.[key]));
+};
 
 export const pendingCheckin = (docs: Doc<Data>[], now: Date, weekday: number) => {
   const day = dueDay(now, weekday);

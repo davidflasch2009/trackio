@@ -495,6 +495,7 @@ const en = {
   "checkin.history": "History",
   "checkin.dayHint": "On this day from 17:00, the day view asks how your week went.",
   "checkin.week": "Your week (1 = low, 10 = high)",
+  "checkin.followUp": "Follow-up from last week",
   "checkin.ahead": "The week ahead",
   "checkin.empty": "Finished check-ins show up here as a line per scale.",
   "checkin.range": "1 = low, 10 = high on every line.",
@@ -514,6 +515,12 @@ const en = {
   "plan.meals": "Social meals",
   "plan.busy": "Stressful phases",
   "plan.window": "Planned eating window",
+  "followup.stress":
+    "Stress or mood was rough last week — is the cause still there, and should deficit or training go easier?",
+  "followup.digestion":
+    "Weight jumped or digestion was off — anything unusual with meal times, salt, food volume or bowel rhythm?",
+  "followup.illness":
+    "You were unwell this week — are you fully recovered before going back to full training?",
   "data.title": "Data",
   "data.hint":
     "Save everything on this device to a file, or import a Trackio or Trainio backup. Newer entries win.",
@@ -1334,6 +1341,7 @@ const de: Record<Key, Message> = {
   "checkin.history": "Verlauf",
   "checkin.dayHint": "An diesem Tag fragt die Tagesansicht ab 17 Uhr, wie deine Woche war.",
   "checkin.week": "Deine Woche (1 = niedrig, 10 = hoch)",
+  "checkin.followUp": "Nachfragen zur letzten Woche",
   "checkin.ahead": "Die kommende Woche",
   "checkin.empty": "Abgeschlossene Check-ins erscheinen hier als Linie pro Skala.",
   "checkin.range": "1 = niedrig, 10 = hoch auf jeder Linie.",
@@ -1353,6 +1361,12 @@ const de: Record<Key, Message> = {
   "plan.meals": "Essen mit anderen",
   "plan.busy": "Stressige Phasen",
   "plan.window": "Geplantes Essensfenster",
+  "followup.stress":
+    "Stress oder Stimmung waren letzte Woche schwierig — besteht der Grund noch, und sollten Defizit oder Training lockerer sein?",
+  "followup.digestion":
+    "Gewichtssprung oder unruhige Verdauung — war etwas anders bei Essenszeiten, Salz, Essensmenge oder Stuhlgang?",
+  "followup.illness":
+    "Du warst diese Woche angeschlagen — bist du wieder ganz fit für volles Training?",
   "data.title": "Daten",
   "data.hint":
     "Speichere alles auf diesem Gerät in eine Datei oder importiere ein Trackio- oder Trainio-Backup. Neuere Einträge gewinnen.",
