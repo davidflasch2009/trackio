@@ -18,6 +18,7 @@ import {
 } from "@trackio/core/exercises";
 import { dayFormat, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
+import { importTrainioBackup } from "@trackio/core/trainio";
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
 import {
   activatePlan,
@@ -134,7 +135,26 @@ export function WorkoutView({
     name: string;
     prs: WorkoutPR[];
   } | null>(null);
+  const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
+
+  const onImportTrainio = async (file: File) => {
+    try {
+      const res = await importTrainioBackup(store, await file.text());
+      setImportNote({
+        text:
+          res.total > 0
+            ? t("data.trainioImported", {
+                workouts: res.workouts,
+                templates: res.templates,
+                plans: res.plans,
+              })
+            : t("data.trainioNone"),
+      });
+    } catch {
+      setImportNote({ text: t("data.invalid"), failed: true });
+    }
+  };
 
   const hasLiveDraft = Boolean(draft && !draft.editingId);
   useEffect(() => {
@@ -604,6 +624,30 @@ export function WorkoutView({
               );
             })}
           </ul>
+        )}
+      </section>
+
+      <section className="space-y-2 pt-2">
+        <label className="relative inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-surface px-4 text-caption font-medium text-dim has-focus-visible:outline-2">
+          {t("workout.importTrainio")}
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void onImportTrainio(file);
+            }}
+          />
+        </label>
+        {importNote && (
+          <p
+            role="status"
+            className={`text-caption ${importNote.failed ? "text-danger" : "text-dim"}`}
+          >
+            {importNote.text}
+          </p>
         )}
       </section>
     </div>
