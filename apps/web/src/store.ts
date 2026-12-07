@@ -4,6 +4,7 @@ import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
 import { createUndo } from "@trackio/core/undo";
 import { isWorkoutDraft, type WorkoutDraft } from "@trackio/core/workouts";
+import { isWeatherSnapshot, type WeatherSnapshot } from "@trackio/core/weather";
 
 const draftKey = "workoutDraft";
 const loadDraft = (): WorkoutDraft | null => {
@@ -62,6 +63,35 @@ export const aiConfig = {
       else localStorage.setItem(aiConfigKey, JSON.stringify(next));
     } catch {}
     for (const listener of aiConfigListeners) listener();
+  },
+};
+
+const weatherKey = "weatherCache";
+const loadWeather = (): WeatherSnapshot | null => {
+  try {
+    const raw = localStorage.getItem(weatherKey);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return isWeatherSnapshot(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+let currentWeather: WeatherSnapshot | null = loadWeather();
+const weatherListeners = new Set<() => void>();
+
+export const weatherCache = {
+  get: () => currentWeather,
+  subscribe: (listener: () => void) => {
+    weatherListeners.add(listener);
+    return () => void weatherListeners.delete(listener);
+  },
+  set: (next: WeatherSnapshot | null) => {
+    currentWeather = next;
+    try {
+      if (next) localStorage.setItem(weatherKey, JSON.stringify(next));
+      else localStorage.removeItem(weatherKey);
+    } catch {}
+    for (const listener of weatherListeners) listener();
   },
 };
 

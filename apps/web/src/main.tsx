@@ -177,6 +177,16 @@ import { importJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
+  fetchWeather,
+  isWeatherFresh,
+  searchCities,
+  weatherCue,
+  weatherCueText,
+  weatherSummaryLine,
+  type WeatherLocation,
+  type WeatherSnapshot,
+} from "@trackio/core/weather";
+import {
   exportJson,
   exportMarkdown,
   exportOf,
@@ -254,7 +264,15 @@ import {
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
 import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
-import { account as configured, aiConfig, server, store, undo, workoutDraft } from "./store.ts";
+import {
+  account as configured,
+  aiConfig,
+  server,
+  store,
+  undo,
+  weatherCache,
+  workoutDraft,
+} from "./store.ts";
 import {
   ActivityForm,
   ExerciseForm,
@@ -279,7 +297,7 @@ const askAi = (messages: Chat) => {
   if (configured) return configured.ask(messages);
   return Promise.reject(new AccountError(404));
 };
-const coaching = createCoach(store, askAi, language);
+const coaching = createCoach(store, askAi, language, () => weatherCache.get());
 const aiReady: Promise<ServerAiInfo> =
   configured?.aiInfo() ?? Promise.resolve<ServerAiInfo>({ available: false });
 const weekday = dayFormat(language, { weekday: "long" });
@@ -428,6 +446,26 @@ function App() {
   const [serverAi, setServerAi] = useState<ServerAiInfo>({ available: false });
   const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
   const currentAi = activeAi(aiSettings, serverAi);
+  const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
+  const todayWeather = day === today && weather?.day === today ? weather : undefined;
+  const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
+  useEffect(() => {
+    const loc = settings.weatherLocation;
+    if (!loc) {
+      if (weatherCache.get()) weatherCache.set(null);
+      return undefined;
+    }
+    if (isWeatherFresh(weatherCache.get(), loc, today)) return undefined;
+    let active = true;
+    void fetchWeather(loc, today)
+      .then((snap) => {
+        if (active && snap) weatherCache.set(snap);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [settings.weatherLocation, today]);
   const touch = useRef({ x: 0, y: 0 });
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
@@ -846,6 +884,17 @@ function App() {
                 <p className="mt-1">{sleepTipText(t, dailySleepTip)}</p>
               </button>
             )}
+            {todayWeather && (
+              <div className="mx-4 mt-4 max-w-2xl rounded-2xl border border-line p-4 wide:mx-16">
+                <p className="text-caption text-dim">
+                  {t("weather.title")} · {todayWeather.location}
+                </p>
+                <p className="mt-1 font-medium">{weatherSummaryLine(t, todayWeather)}</p>
+                {todayWeatherCue && (
+                  <p className="mt-1 text-dim">{weatherCueText(t, todayWeatherCue)}</p>
+                )}
+              </div>
+            )}
             <section className="mt-8 grid gap-8 px-4 wide:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-x-16 wide:px-16">
               <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
                 <TileTitle>{t("bowel.title")}</TileTitle>
@@ -991,6 +1040,11 @@ function App() {
             </button>
             <div className="max-w-2xl">
               <AiSettings config={aiSettings} serverInfo={serverAi} onChange={aiConfig.set} />
+              <WeatherSettings
+                location={settings.weatherLocation}
+                weather={weather}
+                onPick={(weatherLocation) => save({ weatherLocation })}
+              />
               <h3 className="mt-8 mb-3 text-dim">{t("language.title")}</h3>
               <Segmented
                 options={["auto" as const, ...languages]}
@@ -4437,6 +4491,128 @@ function AiSettings({
   );
 }
 
+function WeatherSettings({
+  location,
+  weather,
+  onPick,
+}: {
+  location?: WeatherLocation | undefined;
+  weather: WeatherSnapshot | null;
+  onPick: (loc: WeatherLocation | undefined) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<WeatherLocation[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const search = async () => {
+    if (query.trim().length < 2) return;
+    setBusy(true);
+    try {
+      setHits(await searchCities(query, language));
+      setSearched(true);
+    } catch {
+      setHits([]);
+      setSearched(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const locate = () => {
+    if (!("geolocation" in navigator)) return;
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setBusy(false);
+        onPick({
+          name: t("weather.currentLocation"),
+          lat: Math.round(coords.latitude * 100) / 100,
+          lon: Math.round(coords.longitude * 100) / 100,
+        });
+      },
+      () => setBusy(false),
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 },
+    );
+  };
+  return (
+    <section className="mt-8 flex flex-col gap-3">
+      <h3 className="text-dim">{t("weather.title")}</h3>
+      <p className="text-caption text-dim">{t("weather.hint")}</p>
+      <div className="rounded-2xl border border-line p-4">
+        <p className="font-medium">{location ? location.name : t("weather.none")}</p>
+        {location && weather && (
+          <p className="mt-1 text-caption text-dim">{weatherSummaryLine(t, weather)}</p>
+        )}
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void search();
+        }}
+      >
+        <label className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="text-caption text-dim">{t("weather.city")}</span>
+          <input
+            className={field}
+            placeholder={t("weather.cityPlaceholder")}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSearched(false);
+            }}
+          />
+        </label>
+        <button type="submit" className={secondary} disabled={busy || query.trim().length < 2}>
+          {t("weather.search")}
+        </button>
+      </form>
+      <div className="flex flex-wrap gap-3">
+        {"geolocation" in navigator && (
+          <button type="button" className={secondary} disabled={busy} onClick={locate}>
+            {t("weather.useLocation")}
+          </button>
+        )}
+        {location && (
+          <button
+            type="button"
+            className={secondary}
+            onClick={() => {
+              setHits([]);
+              setSearched(false);
+              onPick(undefined);
+            }}
+          >
+            {t("weather.clear")}
+          </button>
+        )}
+      </div>
+      {hits.length > 0 && (
+        <ul>
+          {hits.map((city) => (
+            <li key={city.name}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between border-b border-line py-3 text-left"
+                onClick={() => {
+                  onPick(city);
+                  setQuery("");
+                  setHits([]);
+                  setSearched(false);
+                }}
+              >
+                <span>{city.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {searched && hits.length === 0 && (
+        <p className="text-caption text-dim">{t("weather.noMatch")}</p>
+      )}
+    </section>
+  );
+}
+
 function Coach({
   coach,
   docs,
@@ -4906,7 +5082,7 @@ function Notes({ docs, day }: { docs: Doc<Data>[]; day: string }) {
 function Summary({ today }: { today: string }) {
   const [note, setNote] = useState<{ text: string; failed?: true }>();
   const copy = async (format: "Markdown" | "JSON") => {
-    const data = summary(store.docs(), today, new Date());
+    const data = summary(store.docs(), today, new Date(), weatherCache.get());
     try {
       await navigator.clipboard.writeText(
         format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),

@@ -4,6 +4,7 @@ import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
 import { createUndo } from "@trackio/core/undo";
 import { isWorkoutDraft, type WorkoutDraft } from "@trackio/core/workouts";
+import { isWeatherSnapshot, type WeatherSnapshot } from "@trackio/core/weather";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
 import { AppState } from "react-native";
@@ -83,6 +84,47 @@ export const aiConfig = {
       void SecureStore.deleteItemAsync(aiConfigKey).catch(() => {});
     else void SecureStore.setItemAsync(aiConfigKey, JSON.stringify(next)).catch(() => {});
     for (const listener of aiConfigListeners) listener();
+  },
+};
+
+let currentWeather: WeatherSnapshot | null = null;
+const weatherListeners = new Set<() => void>();
+const notifyWeather = () => {
+  for (const listener of weatherListeners) listener();
+};
+
+void db.then(async (conn) => {
+  try {
+    const row = await conn.getFirstAsync<{ json: string }>(
+      "SELECT json FROM meta WHERE key = ?",
+      "weatherCache",
+    );
+    const parsed: unknown = row ? JSON.parse(row.json) : null;
+    if (isWeatherSnapshot(parsed)) {
+      currentWeather = parsed;
+      notifyWeather();
+    }
+  } catch {}
+});
+
+export const weatherCache = {
+  get: () => currentWeather,
+  subscribe: (listener: () => void) => {
+    weatherListeners.add(listener);
+    return () => void weatherListeners.delete(listener);
+  },
+  set: (next: WeatherSnapshot | null) => {
+    currentWeather = next;
+    notifyWeather();
+    void db.then((conn) =>
+      next
+        ? conn.runAsync(
+            "INSERT OR REPLACE INTO meta (key, json) VALUES (?, ?)",
+            "weatherCache",
+            JSON.stringify(next),
+          )
+        : conn.runAsync("DELETE FROM meta WHERE key = ?", "weatherCache"),
+    );
   },
 };
 

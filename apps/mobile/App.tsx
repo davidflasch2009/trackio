@@ -46,6 +46,16 @@ import {
   type ExportGroup,
 } from "@trackio/core/export";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
+import {
+  fetchWeather,
+  isWeatherFresh,
+  searchCities,
+  weatherCue,
+  weatherCueText,
+  weatherSummaryLine,
+  type WeatherLocation,
+  type WeatherSnapshot,
+} from "@trackio/core/weather";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import {
@@ -309,7 +319,15 @@ import {
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
 import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
-import { account as configured, aiConfig, server, store, undo, workoutDraft } from "./store";
+import {
+  account as configured,
+  aiConfig,
+  server,
+  store,
+  undo,
+  weatherCache,
+  workoutDraft,
+} from "./store";
 import {
   MobileActivityForm,
   MobileExerciseForm,
@@ -335,7 +353,7 @@ const askAi = (messages: Chat) => {
   if (configured) return configured.ask(messages);
   return Promise.reject(new AccountError(404));
 };
-const coaching = createCoach(store, askAi, language);
+const coaching = createCoach(store, askAi, language, () => weatherCache.get());
 const aiReady: Promise<ServerAiInfo> =
   configured?.aiInfo() ?? Promise.resolve<ServerAiInfo>({ available: false });
 const weekday = dayFormat(language, { weekday: "long" });
@@ -515,6 +533,26 @@ function Day() {
   const [serverAi, setServerAi] = useState<ServerAiInfo>({ available: false });
   const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
   const currentAi = activeAi(aiSettings, serverAi);
+  const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
+  const todayWeather = day === today && weather?.day === today ? weather : undefined;
+  const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
+  useEffect(() => {
+    const loc = settings.weatherLocation;
+    if (!loc) {
+      if (weatherCache.get()) weatherCache.set(null);
+      return undefined;
+    }
+    if (isWeatherFresh(weatherCache.get(), loc, today)) return undefined;
+    let active = true;
+    void fetchWeather(loc, today)
+      .then((snap) => {
+        if (active && snap) weatherCache.set(snap);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [settings.weatherLocation, today]);
   const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
   const view = !panel
     ? nav.tab
@@ -952,6 +990,27 @@ function Day() {
                 <Text style={[font("body"), ink]}>{sleepTipText(t, dailySleepTip)}</Text>
               </Tap>
             )}
+            {todayWeather && (
+              <View
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  gap: 4,
+                }}
+              >
+                <Text style={[font("caption"), dim]}>
+                  {t("weather.title")} · {todayWeather.location}
+                </Text>
+                <Text style={[font("body"), ink, { fontWeight: "500" }]}>
+                  {weatherSummaryLine(t, todayWeather)}
+                </Text>
+                {todayWeatherCue ? (
+                  <Text style={[font("body"), dim]}>{weatherCueText(t, todayWeatherCue)}</Text>
+                ) : null}
+              </View>
+            )}
             <Tap onPress={() => setPanel("health")}>
               <TileTitle c={c}>{t("health.title")}</TileTitle>
               <Text numberOfLines={1} style={[font("body"), ink]}>
@@ -1047,6 +1106,12 @@ function Day() {
               </Row>
             </View>
             <AiSettings config={aiSettings} serverInfo={serverAi} c={c} onChange={aiConfig.set} />
+            <WeatherSettings
+              location={settings.weatherLocation}
+              weather={weather}
+              c={c}
+              onPick={(weatherLocation) => save({ weatherLocation })}
+            />
             <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
               {t("language.title")}
             </Text>
@@ -1217,7 +1282,7 @@ function Day() {
                   kind="secondary"
                   c={c}
                   onPress={() => {
-                    const data = summary(store.docs(), today, new Date());
+                    const data = summary(store.docs(), today, new Date(), weatherCache.get());
                     void Share.share({
                       message:
                         format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
@@ -5636,6 +5701,116 @@ function AiSettings({
           </View>
         </View>
       )}
+    </View>
+  );
+}
+
+function WeatherSettings({
+  location,
+  weather,
+  c,
+  onPick,
+}: {
+  location?: WeatherLocation | undefined;
+  weather: WeatherSnapshot | null;
+  c: Palette;
+  onPick: (loc: WeatherLocation | undefined) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<WeatherLocation[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const search = async () => {
+    if (query.trim().length < 2) return;
+    setBusy(true);
+    try {
+      setHits(await searchCities(query, language));
+      setSearched(true);
+    } catch {
+      setHits([]);
+      setSearched(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: 12, marginTop: 32 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("weather.title")}</Text>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("weather.hint")}</Text>
+      <View
+        style={{
+          padding: 16,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: c.line,
+          gap: 4,
+        }}
+      >
+        <Text style={[font("body"), { color: c.ink, fontWeight: "500" }]}>
+          {location ? location.name : t("weather.none")}
+        </Text>
+        {location && weather ? (
+          <Text style={[font("caption"), { color: c.dim }]}>{weatherSummaryLine(t, weather)}</Text>
+        ) : null}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("weather.city")}</Text>
+        <TextInput
+          accessibilityLabel={t("weather.city")}
+          placeholder={t("weather.cityPlaceholder")}
+          placeholderTextColor={c.dim}
+          returnKeyType="search"
+          value={query}
+          onChangeText={(value) => {
+            setQuery(value);
+            setSearched(false);
+          }}
+          onSubmitEditing={() => void search()}
+          style={fieldStyle(c)}
+        />
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <Button
+          label={t("weather.search")}
+          kind="secondary"
+          disabled={busy || query.trim().length < 2}
+          c={c}
+          onPress={() => void search()}
+        />
+        {location && (
+          <Button
+            label={t("weather.clear")}
+            kind="secondary"
+            c={c}
+            onPress={() => {
+              setHits([]);
+              setSearched(false);
+              onPick(undefined);
+            }}
+          />
+        )}
+      </View>
+      {hits.length > 0 ? (
+        <View>
+          {hits.map((city) => (
+            <Row
+              key={city.name}
+              c={c}
+              onPress={() => {
+                onPick(city);
+                setQuery("");
+                setHits([]);
+                setSearched(false);
+              }}
+            >
+              <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{city.name}</Text>
+            </Row>
+          ))}
+        </View>
+      ) : null}
+      {searched && hits.length === 0 ? (
+        <Text style={[font("caption"), { color: c.dim }]}>{t("weather.noMatch")}</Text>
+      ) : null}
     </View>
   );
 }
