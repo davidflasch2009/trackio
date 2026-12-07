@@ -164,22 +164,39 @@ export function WorkoutScreen({
             gap: 16,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <View style={{ flex: 1 }}>
-              <TextInput
-                value={draft.name}
-                accessibilityLabel={t("workout.name")}
-                placeholder={t("workout.free")}
-                placeholderTextColor={c.dim}
-                onChangeText={(name) => workoutDraft.update((d) => ({ ...d, name }))}
-                style={[font("day"), { fontWeight: "700", letterSpacing: -0.6, color: c.ink }]}
-              />
-              <Text style={[font("caption"), { color: c.dim }]}>
+          <View style={{ gap: 8 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <Text style={[font("body"), { fontWeight: "600", color: c.dim }]}>
                 {formatTimerClock(elapsedSec)}
               </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Tap
+                  accessibilityRole="button"
+                  onPress={onDiscard}
+                  style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: "center" }}
+                >
+                  <Text style={[font("body"), { color: colors.danger, fontWeight: "600" }]}>
+                    {t("workout.discard")}
+                  </Text>
+                </Tap>
+                <Button label={t("workout.finish")} kind="primary" c={c} onPress={onFinish} />
+              </View>
             </View>
-            <Button label={t("workout.discard")} kind="danger" c={c} onPress={onDiscard} />
-            <Button label={t("workout.finish")} kind="primary" c={c} onPress={onFinish} />
+            <TextInput
+              value={draft.name}
+              accessibilityLabel={t("workout.name")}
+              placeholder={t("workout.free")}
+              placeholderTextColor={c.dim}
+              onChangeText={(name) => workoutDraft.update((d) => ({ ...d, name }))}
+              style={[font("day"), { fontWeight: "700", letterSpacing: -0.6, color: c.ink }]}
+            />
           </View>
 
           {!!notice && (

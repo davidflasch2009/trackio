@@ -110,34 +110,34 @@ export function WorkoutView({
 
     return (
       <div className="space-y-6 pb-24">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <input
-              type="text"
-              value={draft.name}
-              aria-label={t("workout.name")}
-              onChange={(e) => workoutDraft.update((d) => ({ ...d, name: e.target.value }))}
-              className="w-full bg-transparent text-day font-bold tracking-[-0.03em] outline-none placeholder:text-dim"
-              placeholder={t("workout.free")}
-            />
-            <p className="text-caption text-dim">{formatTimerClock(elapsedSec)}</p>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-body font-semibold text-dim">{formatTimerClock(elapsedSec)}</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onDiscard}
+                className="min-h-11 rounded-full bg-surface px-4 text-body text-danger"
+              >
+                {t("workout.discard")}
+              </button>
+              <button
+                type="button"
+                onClick={onFinish}
+                className="min-h-11 rounded-full bg-accent px-5 text-body font-semibold text-white"
+              >
+                {t("workout.finish")}
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onDiscard}
-              className="min-h-11 rounded-full bg-surface px-4 text-body text-danger"
-            >
-              {t("workout.discard")}
-            </button>
-            <button
-              type="button"
-              onClick={onFinish}
-              className="min-h-11 rounded-full bg-accent px-5 text-body font-semibold text-white"
-            >
-              {t("workout.finish")}
-            </button>
-          </div>
+          <input
+            type="text"
+            value={draft.name}
+            aria-label={t("workout.name")}
+            onChange={(e) => workoutDraft.update((d) => ({ ...d, name: e.target.value }))}
+            className="w-full bg-transparent text-day font-bold tracking-[-0.03em] outline-none placeholder:text-dim"
+            placeholder={t("workout.free")}
+          />
         </div>
 
         {notice && (
