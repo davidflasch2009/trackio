@@ -90,6 +90,12 @@ import {
   type BloodReportDraft,
 } from "@trackio/core/bloodReport";
 import {
+  mealEstimateChat,
+  parseMealEstimate,
+  type MealItem,
+  type MealQuestion,
+} from "@trackio/core/mealEstimate";
+import {
   chart,
   latestWeight,
   ranges,
@@ -453,6 +459,7 @@ type MealPanel = { meal: string; back?: MealPanel } & (
   | { step: "list" }
   | { step: "add"; query?: string }
   | { step: "new"; name: string }
+  | { step: "describe"; sentence: string }
   | { step: "recipe"; id: string; draft?: Recipe }
   | { step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> }
 );
@@ -613,13 +620,15 @@ function App() {
       ? nameOf(p.meal)
       : p.step === "add"
         ? t("meal.add", { meal: nameOf(p.meal) })
-        : p.step === "new"
-          ? t("food.new")
-          : p.step === "recipe"
-            ? t("recipe.edit")
-            : p.step === "edit"
-              ? t("food.edit")
-              : p.food.name;
+        : p.step === "describe"
+          ? t("mealLog.button")
+          : p.step === "new"
+            ? t("food.new")
+            : p.step === "recipe"
+              ? t("recipe.edit")
+              : p.step === "edit"
+                ? t("food.edit")
+                : p.food.name;
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
 
   const dayHeader = (
@@ -1617,6 +1626,14 @@ function App() {
                 onNew={(name) =>
                   setPanel({ meal: open.meal, step: "new", name, back: { ...open, query: name } })
                 }
+                onDescribe={(sentence) =>
+                  setPanel({
+                    meal: open.meal,
+                    step: "describe",
+                    sentence,
+                    back: { ...open, query: sentence },
+                  })
+                }
                 onRecipe={(name) =>
                   setPanel({
                     meal: open.meal,
@@ -1631,6 +1648,16 @@ function App() {
                     back: { ...open, query: name },
                   })
                 }
+              />
+            )}
+            {open.step === "describe" && (
+              <DescribeMeal
+                sentence={open.sentence}
+                day={day}
+                meal={open.meal}
+                canUseAi={currentAi.ready && (currentAi.kind === "custom" || signedIn)}
+                units={units}
+                onLogged={() => setPanel({ meal: open.meal, step: "list" })}
               />
             )}
             {open.step === "new" && (
@@ -4032,6 +4059,7 @@ function AddFood({
   day,
   meal,
   onPick,
+  onDescribe,
   onNew,
   onRecipe,
   onDone,
@@ -4043,6 +4071,7 @@ function AddFood({
   meal: string;
   onPick: (food: Food, query: string) => void;
   onNew: (name: string) => void;
+  onDescribe: (sentence: string) => void;
   onRecipe: (name: string) => void;
   onDone: () => void;
 }) {
@@ -4215,6 +4244,9 @@ function AddFood({
         <button className={secondary} onClick={() => onRecipe(q)}>
           + {t("recipe.new")}
         </button>
+        <button className={secondary} onClick={() => onDescribe(q)}>
+          {t("mealLog.button")}
+        </button>
       </div>
       <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
       <div className="sticky bottom-4 mt-6 flex justify-center">
@@ -4223,6 +4255,204 @@ function AddFood({
         </button>
       </div>
     </>
+  );
+}
+
+const shrinkPhoto = (file: globalThis.File) =>
+  createImageBitmap(file).then((bitmap) => {
+    const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.8);
+  });
+
+function DescribeMeal({
+  sentence: initial,
+  day,
+  meal,
+  canUseAi,
+  units,
+  onLogged,
+}: {
+  sentence: string;
+  day: string;
+  meal: string;
+  canUseAi: boolean;
+  units: Units;
+  onLogged: () => void;
+}) {
+  const [sentence, setSentence] = useState(initial);
+  const [photo, setPhoto] = useState<string>();
+  const [questions, setQuestions] = useState<MealQuestion[]>([]);
+  const [items, setItems] = useState<(MealItem & { id: string })[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const run = async (refine: boolean) => {
+    setBusy(true);
+    setFailed(false);
+    const next = await askAi(
+      mealEstimateChat(
+        {
+          sentence,
+          imageDataUrl: photo,
+          ...(refine && {
+            previous: items,
+            answers: questions.map((q) => ({
+              question: q.question,
+              answer: answers[q.id] ?? "",
+            })),
+          }),
+        },
+        language,
+      ),
+    ).then(parseMealEstimate, () => undefined);
+    setBusy(false);
+    if (!next?.items.length) return setFailed(true);
+    setItems(next.items.map((item) => ({ ...item, id: newId() })));
+    setQuestions(next.questions);
+    setAnswers({});
+  };
+  const editItem = (id: string, patch: Partial<MealItem>) =>
+    setItems((cur) => cur.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  const log = () => {
+    for (const { food, grams, note } of items)
+      void store.put({ kind: "food", day, meal, food, grams, ...(note && { note }) });
+    onLogged();
+  };
+  const hasAnswer = questions.some((q) => answers[q.id]?.trim());
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-dim">{t("mealLog.hint")}</p>
+      <label className="flex flex-col gap-1 text-caption text-dim">
+        {t("mealLog.sentence")}
+        <textarea
+          className={`${field} min-h-24 text-body text-ink`}
+          placeholder={t("mealLog.placeholder")}
+          value={sentence}
+          onChange={(event) => setSentence(event.target.value)}
+        />
+      </label>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void shrinkPhoto(file).then(setPhoto, () => setFailed(true));
+        }}
+      />
+      {photo ? (
+        <div className="flex items-center gap-3">
+          <img src={photo} alt="" className="size-20 rounded-xl object-cover" />
+          <button className={secondary} onClick={() => setPhoto(undefined)}>
+            {t("mealLog.removePhoto")}
+          </button>
+        </div>
+      ) : (
+        <button className={`${secondary} self-start`} onClick={() => fileRef.current?.click()}>
+          {t("mealLog.photo")}
+        </button>
+      )}
+      {!canUseAi && <p className="text-caption text-dim">{t("mealLog.needsAi")}</p>}
+      <button
+        className={`${items.length ? secondary : primary} self-start`}
+        disabled={!canUseAi || busy || (!sentence.trim() && !photo)}
+        onClick={() => void run(false)}
+      >
+        {busy ? t("mealLog.estimating") : t("mealLog.estimate")}
+      </button>
+      {failed && <p className="text-caption text-dim">{t("mealLog.failed")}</p>}
+      {questions.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-caption text-dim">{t("mealLog.questions")}</h3>
+          {questions.map((q) => (
+            <div key={q.id} className="flex flex-col gap-2">
+              <p>{q.question}</p>
+              {q.options.length > 0 && (
+                <Segmented
+                  options={q.options}
+                  value={answers[q.id]}
+                  cols={2}
+                  name={q.question}
+                  label={(option) => option}
+                  onPick={(option) => setAnswers((cur) => ({ ...cur, [q.id]: option }))}
+                />
+              )}
+              <input
+                className={field}
+                aria-label={`${q.question} ${t("mealLog.ownAnswer")}`}
+                placeholder={t("mealLog.ownAnswer")}
+                value={q.options.includes(answers[q.id] ?? "") ? "" : (answers[q.id] ?? "")}
+                onChange={(event) => setAnswers((cur) => ({ ...cur, [q.id]: event.target.value }))}
+              />
+            </div>
+          ))}
+          <button
+            className={`${secondary} self-start`}
+            disabled={busy || !hasAnswer}
+            onClick={() => void run(true)}
+          >
+            {busy ? t("mealLog.estimating") : t("mealLog.refine")}
+          </button>
+        </section>
+      )}
+      {items.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-caption text-dim">{t("mealLog.items")}</h3>
+          <ul>
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center gap-2 border-b border-line py-2">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <input
+                    className="min-w-0 bg-transparent py-1 outline-accent"
+                    aria-label={t("food.name")}
+                    value={item.food.name}
+                    onChange={(event) =>
+                      editItem(item.id, { food: { ...item.food, name: event.target.value } })
+                    }
+                  />
+                  <small className="text-caption text-dim">
+                    {unitText(language, units, "energy", nutrientsOf(item.food, item.grams).kcal)}
+                    {item.note && ` · ${item.note}`}
+                  </small>
+                </span>
+                <input
+                  className="w-20 rounded-xl bg-surface px-3 py-2 text-right outline-accent"
+                  inputMode="numeric"
+                  aria-label={t("food.amount", { unit: "g" })}
+                  value={item.grams || ""}
+                  onChange={(event) =>
+                    editItem(item.id, { grams: Math.max(0, Number(event.target.value) || 0) })
+                  }
+                />
+                <span className="text-dim">g</span>
+                <button
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  aria-label={t("mealLog.remove", { name: item.food.name })}
+                  onClick={() => setItems((cur) => cur.filter((it) => it !== item))}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            className={`${primary} mt-4`}
+            disabled={items.some((it) => !it.grams || !it.food.name.trim())}
+            onClick={log}
+          >
+            {t("mealLog.log", { count: items.length })}
+          </button>
+        </section>
+      )}
+    </div>
   );
 }
 
