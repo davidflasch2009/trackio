@@ -342,6 +342,10 @@ importers:
         version: 1.8.0(@types/node@26.6.11)(@vitest/ui@5.1.1)(jiti@2.7.0)(terser@5.51.4)(typescript@6.0.3)
 
   packages/core:
+    dependencies:
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
     devDependencies:
       typescript:
         specifier: 'catalog:'

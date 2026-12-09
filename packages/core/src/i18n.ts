@@ -419,6 +419,9 @@ const en = {
   "blood.importConfirm": "Confirm & save",
   "blood.importDiscard": "Cancel",
   "blood.importCount": "{count} values found",
+  "blood.importCheckValue": "The report says {value}. Enter a number or remove this value.",
+  "blood.importCheckUnit": "Pick the unit; the report says {unit}.",
+  "blood.importPhoto": "Take photo",
   "blood.trend.steady": "steady vs. {value}",
   "blood.cue.highVitaminD":
     "{marker} is high ({value}) — avoid extra vitamin D unless advised by your doctor.",
@@ -1556,6 +1559,9 @@ const de: Record<Key, Message> = {
   "blood.importConfirm": "Bestätigen & speichern",
   "blood.importDiscard": "Abbrechen",
   "blood.importCount": "{count} Werte erkannt",
+  "blood.importCheckValue": "Im Befund steht {value}. Gib eine Zahl ein oder entferne den Wert.",
+  "blood.importCheckUnit": "Wähle die Einheit; im Befund steht {unit}.",
+  "blood.importPhoto": "Foto aufnehmen",
   "blood.trend.steady": "stabil ggü. {value}",
   "blood.cue.highVitaminD":
     "{marker} ist hoch ({value}) — kein zusätzliches Vitamin D ohne ärztliche Rücksprache.",

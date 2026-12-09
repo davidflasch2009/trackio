@@ -62,11 +62,11 @@ import {
   type PortionShareId,
 } from "@trackio/core/leftovers";
 import {
-  bloodReportChat,
-  extractPdfText,
-  parseBloodReportReply,
-  parseLabTextOffline,
+  bloodTestFromDraft,
+  importLabReport,
   type BloodReportDraft,
+  type DraftResult,
+  type LabReportInput,
 } from "@trackio/core/bloodReport";
 import {
   mealEstimateChat,
@@ -3837,48 +3837,31 @@ function BloodImport({
   const [error, setError] = useState<string>();
   const [draft, setDraft] = useState<BloodReportDraft>();
 
-  const extractFromInput = async (input: {
-    text?: string;
-    imageDataUrl?: string;
-    filename?: string;
-  }) => {
+  const [shooting, setShooting] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const camera = useRef<CameraView>(null);
+
+  const extractFromInput = async (input: LabReportInput) => {
     setBusy(true);
     setError(undefined);
-    try {
-      let next: BloodReportDraft = { day, results: [] };
-      if (input.imageDataUrl) {
-        if (!canUseAi) {
-          setError(t("blood.importNeedsAiPhoto"));
-          return;
-        }
-        const reply = await askAi(bloodReportChat(input, language));
-        next = parseBloodReportReply(reply, day);
-      } else {
-        const text = (input.text ?? "").trim();
-        if (canUseAi && text) {
-          try {
-            const reply = await askAi(
-              bloodReportChat({ text, filename: input.filename }, language),
-            );
-            next = parseBloodReportReply(reply, day);
-          } catch {
-            next = parseLabTextOffline(text, day);
-          }
-        }
-        if (next.results.length === 0 && text) {
-          next = parseLabTextOffline(text, day);
-        }
-      }
-      if (next.results.length === 0) {
-        setError(t("blood.importNoValues"));
-        return;
-      }
-      setDraft(next);
-    } catch {
-      setError(t("blood.importNoValues"));
-    } finally {
-      setBusy(false);
-    }
+    const next = await importLabReport(input, {
+      day,
+      language,
+      ask: canUseAi ? askAi : undefined,
+    });
+    setBusy(false);
+    if (typeof next === "string") setError(t(next));
+    else setDraft(next);
+  };
+
+  const shoot = async () => {
+    const picture = await camera.current
+      ?.takePictureAsync({ quality: 0.3, base64: true })
+      .catch(() => undefined);
+    setShooting(false);
+    if (picture?.base64)
+      await extractFromInput({ imageDataUrl: `data:image/jpeg;base64,${picture.base64}` });
+    else setError(t("blood.importNoValues"));
   };
 
   const pickFile = async () => {
@@ -3905,11 +3888,12 @@ function BloodImport({
       return;
     }
     const bytes = await file.bytes().catch(() => new Uint8Array());
-    const text = await extractPdfText(bytes);
-    await extractFromInput({ text, filename: asset.name });
+    await extractFromInput({ bytes, filename: asset.name });
   };
 
-  const updateResult = (idx: number, change: Partial<Result>) =>
+  const cameraDenied = permission?.granted === false && !permission.canAskAgain;
+
+  const updateResult = (idx: number, change: Partial<DraftResult>) =>
     setDraft((cur) =>
       cur
         ? { ...cur, results: cur.results.map((r, i) => (i === idx ? { ...r, ...change } : r)) }
@@ -3919,22 +3903,14 @@ function BloodImport({
   const removeResult = (idx: number) =>
     setDraft((cur) => (cur ? { ...cur, results: cur.results.filter((_, i) => i !== idx) } : cur));
 
-  const confirm = () => {
-    if (!draft || draft.results.length === 0) return;
-    const id = `blood:${newId()}`;
-    void store.put(
-      {
-        kind: "blood",
-        day: draft.day,
-        ...(draft.lab?.trim() ? { lab: draft.lab.trim() } : {}),
-        results: draft.results,
-      },
-      id,
-    );
-    onSaved(id);
-  };
-
   if (draft) {
+    const test = bloodTestFromDraft(draft);
+    const confirm = () => {
+      if (!test) return;
+      const id = `blood:${newId()}`;
+      void store.put(test, id);
+      onSaved(id);
+    };
     return (
       <View style={{ gap: 16 }}>
         <View
@@ -3996,7 +3972,7 @@ function BloodImport({
                   </Text>
                 ) : null}
                 <Tap
-                  accessibilityLabel={t("blood.remove", { name: markerName(language, r.marker) })}
+                  accessibilityLabel={t("blood.remove", { marker: markerName(language, r.marker) })}
                   onPress={() => removeResult(idx)}
                   style={{
                     width: 32,
@@ -4056,11 +4032,21 @@ function BloodImport({
                   />
                 </View>
               </View>
+              {r.value === undefined && r.rawValue ? (
+                <Text style={[font("caption"), { color: colors.danger }]}>
+                  {t("blood.importCheckValue", { value: r.rawValue })}
+                </Text>
+              ) : null}
+              {r.unit ? null : (
+                <Text style={[font("caption"), { color: colors.danger }]}>
+                  {t("blood.importCheckUnit", { unit: r.rawUnit ?? "–" })}
+                </Text>
+              )}
             </View>
           );
         })}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-          <Button label={t("blood.importConfirm")} c={c} onPress={confirm} />
+          <Button label={t("blood.importConfirm")} disabled={!test} c={c} onPress={confirm} />
           <Button label={t("blood.importDiscard")} kind="secondary" c={c} onPress={onCancel} />
         </View>
       </View>
@@ -4070,15 +4056,38 @@ function BloodImport({
   return (
     <View style={{ gap: 16 }}>
       <Text style={[font("body"), { color: c.dim }]}>{t("blood.importHint")}</Text>
-      <View style={{ flexDirection: "row" }}>
-        <Button
-          label={busy ? t("blood.importReading") : t("blood.importPickFile")}
-          c={c}
-          onPress={() => {
-            if (!busy) void pickFile();
-          }}
-        />
-      </View>
+      {shooting ? (
+        <View style={{ gap: 12 }}>
+          <CameraView ref={camera} style={{ height: 280, borderRadius: 12, overflow: "hidden" }} />
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <Button label={t("blood.importPhoto")} c={c} onPress={() => void shoot()} />
+            <Button label={t("cancel")} kind="secondary" c={c} onPress={() => setShooting(false)} />
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          <Button
+            label={busy ? t("blood.importReading") : t("blood.importPickFile")}
+            c={c}
+            onPress={() => {
+              if (!busy) void pickFile();
+            }}
+          />
+          {!cameraDenied && (
+            <Button
+              label={t("blood.importPhoto")}
+              kind="secondary"
+              c={c}
+              onPress={async () => {
+                if (!busy) setShooting(permission?.granted || (await requestPermission()).granted);
+              }}
+            />
+          )}
+        </View>
+      )}
+      {cameraDenied && (
+        <Text style={[font("caption"), { color: c.dim }]}>{t("food.cameraDenied")}</Text>
+      )}
       <View style={{ gap: 6 }}>
         <Text style={[font("caption"), { color: c.dim }]}>{t("blood.importPaste")}</Text>
         <TextInput

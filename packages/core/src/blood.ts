@@ -233,7 +233,11 @@ export const toBase = (id: MarkerId, value: number, unit: string) => {
   return (value + offset) * factor;
 };
 
-export const flagOf = ({ value, low, high }: Result): "low" | "high" | undefined =>
+export const flagOf = ({
+  value,
+  low,
+  high,
+}: Omit<Result, "unit"> & { unit?: string | undefined }): "low" | "high" | undefined =>
   value === undefined
     ? undefined
     : low !== undefined && value < low
