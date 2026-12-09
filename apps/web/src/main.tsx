@@ -83,11 +83,11 @@ import {
   type Profile,
 } from "@trackio/core/goals";
 import {
-  bloodReportChat,
-  extractPdfText,
-  parseBloodReportReply,
-  parseLabTextOffline,
+  bloodTestFromDraft,
+  importLabReport,
   type BloodReportDraft,
+  type DraftResult,
+  type LabReportInput,
 } from "@trackio/core/bloodReport";
 import {
   mealEstimateChat,
@@ -2706,48 +2706,17 @@ function BloodImport({
   const [error, setError] = useState<string>();
   const [draft, setDraft] = useState<BloodReportDraft>();
 
-  const extractFromInput = async (input: {
-    text?: string;
-    imageDataUrl?: string;
-    filename?: string;
-  }) => {
+  const extractFromInput = async (input: LabReportInput) => {
     setBusy(true);
     setError(undefined);
-    try {
-      let next: BloodReportDraft = { day, results: [] };
-      if (input.imageDataUrl) {
-        if (!canUseAi) {
-          setError(t("blood.importNeedsAiPhoto"));
-          return;
-        }
-        const reply = await askAi(bloodReportChat(input, language));
-        next = parseBloodReportReply(reply, day);
-      } else {
-        const text = (input.text ?? "").trim();
-        if (canUseAi && text) {
-          try {
-            const reply = await askAi(
-              bloodReportChat({ text, filename: input.filename }, language),
-            );
-            next = parseBloodReportReply(reply, day);
-          } catch {
-            next = parseLabTextOffline(text, day);
-          }
-        }
-        if (next.results.length === 0 && text) {
-          next = parseLabTextOffline(text, day);
-        }
-      }
-      if (next.results.length === 0) {
-        setError(t("blood.importNoValues"));
-        return;
-      }
-      setDraft(next);
-    } catch {
-      setError(t("blood.importNoValues"));
-    } finally {
-      setBusy(false);
-    }
+    const next = await importLabReport(input, {
+      day,
+      language,
+      ask: canUseAi ? askAi : undefined,
+    });
+    setBusy(false);
+    if (typeof next === "string") setError(t(next));
+    else setDraft(next);
   };
 
   const onFile = async (file: globalThis.File | undefined) => {
@@ -2770,12 +2739,13 @@ function BloodImport({
       }
       return;
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const text = await extractPdfText(bytes);
-    await extractFromInput({ text, filename: file.name });
+    await extractFromInput({
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      filename: file.name,
+    });
   };
 
-  const updateResult = (idx: number, change: Partial<Result>) =>
+  const updateResult = (idx: number, change: Partial<DraftResult>) =>
     setDraft((cur) =>
       cur
         ? { ...cur, results: cur.results.map((r, i) => (i === idx ? { ...r, ...change } : r)) }
@@ -2785,22 +2755,14 @@ function BloodImport({
   const removeResult = (idx: number) =>
     setDraft((cur) => (cur ? { ...cur, results: cur.results.filter((_, i) => i !== idx) } : cur));
 
-  const confirm = () => {
-    if (!draft || draft.results.length === 0) return;
-    const id = `blood:${newId()}`;
-    void store.put(
-      {
-        kind: "blood",
-        day: draft.day,
-        ...(draft.lab?.trim() ? { lab: draft.lab.trim() } : {}),
-        results: draft.results,
-      },
-      id,
-    );
-    onSaved(id);
-  };
-
   if (draft) {
+    const test = bloodTestFromDraft(draft);
+    const confirm = () => {
+      if (!test) return;
+      const id = `blood:${newId()}`;
+      void store.put(test, id);
+      onSaved(id);
+    };
     return (
       <div className="flex flex-col gap-5">
         <div className="rounded-2xl border border-line px-4 py-3">
@@ -2866,9 +2828,10 @@ function BloodImport({
                     {t("blood.unit")}
                     <select
                       className={field}
-                      value={r.unit}
+                      value={r.unit ?? ""}
                       onChange={(e) => updateResult(idx, { unit: e.target.value })}
                     >
+                      {!r.unit && <option value="" />}
                       {allowed.map(([name]) => (
                         <option key={name} value={name}>
                           {name}
@@ -2895,17 +2858,22 @@ function BloodImport({
                     />
                   </label>
                 </div>
+                {r.value === undefined && r.rawValue && (
+                  <p className="mt-2 text-caption text-danger">
+                    {t("blood.importCheckValue", { value: r.rawValue })}
+                  </p>
+                )}
+                {!r.unit && (
+                  <p className="mt-2 text-caption text-danger">
+                    {t("blood.importCheckUnit", { unit: r.rawUnit ?? "–" })}
+                  </p>
+                )}
               </li>
             );
           })}
         </ul>
         <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className={primary}
-            disabled={draft.results.length === 0}
-            onClick={confirm}
-          >
+          <button type="button" className={primary} disabled={!test} onClick={confirm}>
             {t("blood.importConfirm")}
           </button>
           <button type="button" className={secondary} onClick={onCancel}>
