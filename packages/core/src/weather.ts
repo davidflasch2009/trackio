@@ -1,5 +1,6 @@
 import { dayOf } from "./diary.ts";
 import type { Language, translator } from "./i18n.ts";
+import { unitNumber, type Units } from "./units.ts";
 
 type Translate = ReturnType<typeof translator>;
 
@@ -189,13 +190,22 @@ export const weatherCue = (w: WeatherSnapshot): WeatherCueKind | undefined => {
 export const weatherCueText = (t: Translate, cue: WeatherCueKind): string =>
   t(`weather.cue.${cue}`);
 
-export const weatherSummaryLine = (t: Translate, w: WeatherSnapshot): string =>
-  t("weather.line", {
-    temp: Math.round(w.tempC),
-    low: Math.round(w.lowC),
-    high: Math.round(w.highC),
+export const weatherSummaryLine = (
+  t: Translate,
+  language: Language,
+  units: Units,
+  w: WeatherSnapshot,
+): string => {
+  const degrees = (c: number) =>
+    unitNumber(language, units, "temperature", c, { maximumFractionDigits: 0 });
+  return t("weather.line", {
+    temp: degrees(w.tempC),
+    low: degrees(w.lowC),
+    high: degrees(w.highC),
+    unit: units.temperature,
     condition: t(`weather.cond.${w.condition}`),
   });
+};
 
 export const searchCities = async (
   query: string,

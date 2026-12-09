@@ -11,7 +11,14 @@ import {
   unitText,
 } from "./units.ts";
 
-const imperial = { mass: "oz", volume: "fl oz", energy: "kJ", height: "in", weight: "lb" } as const;
+const imperial = {
+  mass: "oz",
+  volume: "fl oz",
+  energy: "kJ",
+  height: "in",
+  weight: "lb",
+  temperature: "°F",
+} as const;
 
 test("inUnit and fromUnit convert from and to the stored base unit", () => {
   expect(inUnit(imperial, "mass", 28.349523125)).toBeCloseTo(1);
@@ -20,6 +27,8 @@ test("inUnit and fromUnit convert from and to the stored base unit", () => {
   expect(inUnit(imperial, "height", 180)).toBeCloseTo(70.866);
   expect(inUnit(imperial, "weight", 80)).toBeCloseTo(176.37);
   expect(inUnit(metric, "volume", 2500)).toBe(2.5);
+  expect(inUnit(imperial, "temperature", 38.5)).toBeCloseTo(101.3);
+  expect(fromUnit(imperial, "temperature", 212)).toBeCloseTo(100);
   for (const d of dimensions) {
     expect(fromUnit(imperial, d, inUnit(imperial, d, 123))).toBeCloseTo(123);
     expect(fromUnit(metric, d, inUnit(metric, d, 123))).toBe(123);
@@ -31,6 +40,7 @@ test("unitText rounds per unit in the language's format with a real minus; unitI
   expect(unitText("de", imperial, "energy", 2000)).toBe("8.368 kJ");
   expect(unitText("de", metric, "volume", 1250)).toBe("1,25 l");
   expect(unitText("en", imperial, "weight", 80)).toBe("176.4 lb");
+  expect(unitText("de", metric, "temperature", 38.25)).toBe("38,3 °C");
   const signed = { signDisplay: "exceptZero" } as const;
   expect(unitNumber("de", metric, "weight", -0.5, signed)).toBe("−0,5");
   expect(unitNumber("en", metric, "weight", 0.5, signed)).toBe("+0.5");

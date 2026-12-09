@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { translator } from "./i18n.ts";
+import { imperial, metric } from "./units.ts";
 import {
   deviceLocation,
   fetchWeather,
@@ -85,7 +86,8 @@ test("parseForecast parses Open-Meteo current + 2-day forecast and weatherCue pi
   expect(weatherCue(snap!)).toBe("rainIndoor");
   const t = translator("en");
   expect(weatherCueText(t, "rainIndoor")).toContain("indoor");
-  expect(weatherSummaryLine(t, snap!)).toBe("9 °C (5–11 °C) · Rain");
+  expect(weatherSummaryLine(t, "en", metric, snap!)).toBe("9 °C (5–11 °C) · Rain");
+  expect(weatherSummaryLine(t, "en", imperial, snap!)).toBe("49 °F (41–52 °F) · Rain");
 
   const base: WeatherSnapshot = { ...snap!, precipitationProb: 10, precipitationMm: 0 };
   expect(weatherCue({ ...base, tempC: 30, highC: 32, condition: "clear" })).toBe("hotHydrate");

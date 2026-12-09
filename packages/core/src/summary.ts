@@ -10,7 +10,15 @@ import {
 import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
-import { healthOn, illnessState, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
+import {
+  healthOn,
+  illnessState,
+  ratings,
+  sickDayGoals,
+  sleepSummary,
+  sleepTip,
+  sleptHours,
+} from "./health.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
@@ -118,7 +126,9 @@ export const summary = (
   now: Date,
   weather?: WeatherSnapshot | null,
 ) => {
-  const { profile, goals } = goalsOf(docs, day);
+  const illness = illnessState(docs, day);
+  const { profile, goals: baseGoals } = goalsOf(docs, day);
+  const goals = sickDayGoals(baseGoals, illness);
   const changes = overridesFrom(docs, day);
   const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
@@ -133,7 +143,6 @@ export const summary = (
     trend.kg !== undefined && trend.delta !== undefined ? trend.kg - trend.delta : undefined;
   const bowelsWeek = Array.from({ length: 7 }, (_, i) => bowelsOn(docs, shiftDay(day, -i))).flat();
   const health = healthOn(docs, day);
-  const illness = illnessState(docs, day);
   const sleep = health.sleepHours ?? sleptHours(health);
   const healthToday = {
     sleep_hours: sleep === undefined ? undefined : round(sleep, 1),
@@ -178,7 +187,7 @@ export const summary = (
   const trainNudges = trainingNudges(docs, day, "en");
   const sleep7 = sleepSummary(docs, day, 7);
   const sleep14 = sleepSummary(docs, day, 14);
-  const dailySleepTip = sleepTip(docs, day);
+  const dailySleepTip = sleepTip(docs, day, sleep14, sleep7);
   const todayWeather = weather && weather.day === day ? weather : undefined;
   const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
   return {
@@ -445,7 +454,7 @@ export const summary = (
     ...(illness.phase !== "none" && {
       illness_and_recovery: {
         phase: illness.phase,
-        sick_days_last_14d: illness.sickDays14d,
+        sick_days_in_episode: illness.episodeDays,
         had_fever: illness.hadFever,
         ...(illness.fluidLoss && { fluid_loss_today: true }),
         ...(illness.lastSickDay && { last_sick_day: illness.lastSickDay }),

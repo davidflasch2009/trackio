@@ -39,6 +39,12 @@ export const healthOn = (docs: Doc<Data>[], day: string): Health =>
     day,
   };
 
+const healthByDay = (docs: Doc<Data>[]) => {
+  const byDay = new Map<string, Health>();
+  for (const { data } of docs) if (data.kind === "health") byDay.set(data.day, data);
+  return (day: string): Health => byDay.get(day) ?? { kind: "health", day };
+};
+
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 
 export const sleptHours = ({ bed, wake }: Health) =>
@@ -134,9 +140,10 @@ const isPoorNight = (hours: number | undefined, rested: number | undefined) =>
   (hours !== undefined && hours < shortHours) || (rested !== undefined && rested <= 4);
 
 export const sleepSummary = (docs: Doc<Data>[], day: string, windowDays = 14): SleepSummary => {
+  const healthAt = healthByDay(docs);
   const days = Array.from({ length: windowDays }, (_, i) => shiftDay(day, -(windowDays - 1 - i)));
   const entries = days.map((d) => {
-    const h = healthOn(docs, d);
+    const h = healthAt(d);
     return { day: d, health: h, hours: sleepDuration(h) };
   });
 
@@ -158,7 +165,7 @@ export const sleepSummary = (docs: Doc<Data>[], day: string, windowDays = 14): S
   const bedtimeSpreadMin =
     bedMins.length >= 3 ? Math.max(...bedMins) - Math.min(...bedMins) : undefined;
 
-  const today = healthOn(docs, day);
+  const today = healthAt(day);
   const lastNightHours = sleepDuration(today);
   const lastNightRested = today.rested;
   const poorLastNight = isPoorNight(lastNightHours, lastNightRested);
@@ -223,9 +230,12 @@ export const sleepSummary = (docs: Doc<Data>[], day: string, windowDays = 14): S
   };
 };
 
-export const sleepTip = (docs: Doc<Data>[], day: string): SleepTip | undefined => {
-  const s14 = sleepSummary(docs, day, 14);
-  const s7 = sleepSummary(docs, day, 7);
+export const sleepTip = (
+  docs: Doc<Data>[],
+  day: string,
+  s14 = sleepSummary(docs, day, 14),
+  s7 = sleepSummary(docs, day, 7),
+): SleepTip | undefined => {
   if (s14.nights === 0 && s14.lastNightRested === undefined) return undefined;
 
   const prev = shiftDay(day, -1);
@@ -310,7 +320,7 @@ export type IllnessPhase = "none" | "sick" | "recovery";
 
 export type IllnessState = {
   phase: IllnessPhase;
-  sickDays14d: number;
+  episodeDays: number;
   hadFever: boolean;
   fluidLoss: boolean;
   feverC?: number | undefined;
@@ -322,86 +332,29 @@ export type IllnessState = {
   recoveryDaysLeft: number;
 };
 
+const hasFever = (h: Health) => h.feverC !== undefined && h.feverC >= 38;
+
 export const isSickDay = (h: Health): boolean =>
   h.status === "cold" ||
   h.status === "unwell" ||
-  (h.feverC !== undefined && h.feverC >= 38) ||
+  hasFever(h) ||
   (h.vomiting?.length ?? 0) > 0 ||
   (h.diarrhea ?? 0) > 0;
 
+const longRecoveryDays = 7;
+const shortRecoveryDays = 3;
+const maxEpisodeDays = 60;
+
 export const illnessState = (docs: Doc<Data>[], day: string): IllnessState => {
-  const today = healthOn(docs, day);
-  let sickDays14d = 0;
-  let hadFever = false;
-  let lastSickDay: string | undefined;
-  let daysSinceSick = 0;
-
-  for (let i = 0; i < 14; i++) {
-    const d = shiftDay(day, -i);
-    const h = healthOn(docs, d);
-    if (!isSickDay(h)) continue;
-    sickDays14d++;
-    if (h.feverC !== undefined && h.feverC >= 38) hadFever = true;
-    if (lastSickDay === undefined) {
-      lastSickDay = d;
-      daysSinceSick = i;
-    }
-  }
-
-  const vomitingCount = today.vomiting?.length ?? 0;
-  const diarrheaCount = today.diarrhea ?? 0;
-  const fluidLoss = vomitingCount > 0 || diarrheaCount > 0;
+  const healthAt = healthByDay(docs);
+  const today = healthAt(day);
   const doctorVisit = !!today.doctorVisit || !!today.doctorNote?.trim();
-
-  if (isSickDay(today)) {
-    return {
-      phase: "sick",
-      sickDays14d,
-      hadFever,
-      fluidLoss,
-      feverC: today.feverC,
-      vomitingCount,
-      diarrheaCount,
-      doctorVisit,
-      lastSickDay: day,
-      recoveryDaysTotal: hadFever || sickDays14d >= 3 ? 7 : 3,
-      recoveryDaysLeft: hadFever || sickDays14d >= 3 ? 7 : 3,
-    };
-  }
-
-  const recoveryDaysTotal = hadFever || sickDays14d >= 3 ? 7 : 3;
-  if (lastSickDay !== undefined && daysSinceSick <= recoveryDaysTotal) {
-    return {
-      phase: "recovery",
-      sickDays14d,
-      hadFever,
-      fluidLoss: false,
-      vomitingCount: 0,
-      diarrheaCount: 0,
-      doctorVisit,
-      lastSickDay,
-      recoveryDaysTotal,
-      recoveryDaysLeft: Math.max(1, recoveryDaysTotal - daysSinceSick + 1),
-    };
-  }
-
-  if (today.status === "recovering") {
-    return {
-      phase: "recovery",
-      sickDays14d,
-      hadFever: false,
-      fluidLoss: false,
-      vomitingCount: 0,
-      diarrheaCount: 0,
-      doctorVisit,
-      recoveryDaysTotal: 3,
-      recoveryDaysLeft: 3,
-    };
-  }
-
-  return {
+  const sinceSick = Array.from({ length: longRecoveryDays + 1 }, (_, i) => i).find((i) =>
+    isSickDay(healthAt(shiftDay(day, -i))),
+  );
+  const none = {
     phase: "none",
-    sickDays14d,
+    episodeDays: 0,
     hadFever: false,
     fluidLoss: false,
     vomitingCount: 0,
@@ -409,8 +362,83 @@ export const illnessState = (docs: Doc<Data>[], day: string): IllnessState => {
     doctorVisit,
     recoveryDaysTotal: 0,
     recoveryDaysLeft: 0,
-  };
+  } as const;
+  const recovering =
+    today.status === "recovering"
+      ? {
+          ...none,
+          phase: "recovery" as const,
+          recoveryDaysTotal: shortRecoveryDays,
+          recoveryDaysLeft: shortRecoveryDays,
+        }
+      : none;
+  if (sinceSick === undefined) return recovering;
+
+  const lastSickDay = shiftDay(day, -sinceSick);
+  let episodeDays = 0;
+  let hadFever = false;
+  for (; episodeDays < maxEpisodeDays; episodeDays++) {
+    const h = healthAt(shiftDay(lastSickDay, -episodeDays));
+    if (!isSickDay(h)) break;
+    hadFever ||= hasFever(h);
+  }
+  const recoveryDaysTotal = hadFever || episodeDays >= 3 ? longRecoveryDays : shortRecoveryDays;
+
+  if (sinceSick === 0) {
+    const vomitingCount = today.vomiting?.length ?? 0;
+    const diarrheaCount = today.diarrhea ?? 0;
+    return {
+      ...none,
+      phase: "sick",
+      episodeDays,
+      hadFever,
+      fluidLoss: vomitingCount > 0 || diarrheaCount > 0,
+      feverC: today.feverC,
+      vomitingCount,
+      diarrheaCount,
+      lastSickDay,
+      recoveryDaysTotal,
+      recoveryDaysLeft: recoveryDaysTotal,
+    };
+  }
+  if (sinceSick <= recoveryDaysTotal) {
+    return {
+      ...none,
+      phase: "recovery",
+      episodeDays,
+      hadFever,
+      lastSickDay,
+      recoveryDaysTotal,
+      recoveryDaysLeft: recoveryDaysTotal - sinceSick + 1,
+    };
+  }
+  return recovering;
 };
+
+export const sickDayGoals = <G extends { waterMl: number }>(goals: G, illness: IllnessState): G =>
+  illness.phase === "sick"
+    ? { ...goals, waterMl: goals.waterMl + (illness.fluidLoss ? 1000 : 500) }
+    : goals;
+
+export const energyRing = (budget: number, eaten: number, illness: IllnessState) =>
+  illness.phase === "sick"
+    ? { value: Math.min(1, eaten / budget), kcal: eaten, label: "sick.ringLabel" as const }
+    : {
+        value: eaten / budget,
+        kcal: Math.abs(budget - eaten),
+        label: eaten > budget ? ("home.over" as const) : ("home.left" as const),
+      };
+
+export const dayHealth = (() => {
+  let last: { docs: Doc<Data>[]; day: string; illness: IllnessState; tip?: SleepTip } | undefined;
+  return (docs: Doc<Data>[], day: string) => {
+    if (last?.docs !== docs || last.day !== day) {
+      const tip = sleepTip(docs, day);
+      last = { docs, day, illness: illnessState(docs, day), ...(tip && { tip }) };
+    }
+    return last;
+  };
+})();
 
 export const illnessAdviceText = (t: Translate, state: IllnessState): string | undefined => {
   if (state.phase === "sick") {
