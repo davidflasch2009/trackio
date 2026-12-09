@@ -75,7 +75,7 @@ export const since = (today: string, count: number, period: (typeof periods)[num
 export const phaseStart = (docs: Doc<Data>[], aim: (typeof aims)[number]) => {
   const profile = profileOf(docs);
   const phases = profile.phases ?? [{ aim: profile.aim }];
-  const phase = [...phases].reverse().find((phase) => phase.aim === aim);
+  const phase = [...phases].reverse().find((recorded) => recorded.aim === aim);
   if (!phase) return undefined;
   return (
     phase.from ??
@@ -158,21 +158,22 @@ const toMarkdown = (exported: Exported, { from, to }: Span, say: (key: Key) => s
 const cell = (value: string) =>
   /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
+const csvValue = (data: Data, key: string) => {
+  if (key === "day") return dayOfData(data) ?? "";
+  if (key === "kind") return data.kind;
+  const item = fieldsOf(data).find(([field]) => field === key)?.[1];
+  return item === undefined ? "" : text(key, item);
+};
+
 const toCsv = (exported: Exported) => {
   const rows = exported.flatMap(({ docs }) => docs.map(({ data }) => data));
-  const keys = [...new Set(rows.flatMap((data) => fieldsOf(data).map(([key]) => key)))];
+  const columns = [
+    "day",
+    "kind",
+    ...new Set(rows.flatMap((data) => fieldsOf(data).map(([key]) => key))),
+  ];
   return (
-    [
-      ["day", "kind", ...keys],
-      ...rows.map((data) => {
-        const fields = new Map(fieldsOf(data));
-        return [
-          dayOfData(data) ?? "",
-          data.kind,
-          ...keys.map((key) => (fields.has(key) ? text(key, fields.get(key)) : "")),
-        ];
-      }),
-    ]
+    [columns, ...rows.map((data) => columns.map((key) => csvValue(data, key)))]
       .map((row) => row.map(cell).join(","))
       .join("\r\n") + "\r\n"
   );
