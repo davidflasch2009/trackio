@@ -1,3 +1,4 @@
+import { chatLimit } from "@trackio/core/ai";
 import { all, main } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
 import { batch, page, type SyncRequest } from "@trackio/core/sync";
@@ -90,7 +91,7 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       "/api/*",
       cors({ origin: "*", exposeHeaders: ["set-auth-token", "x-ai-model", "x-ai-host"] }),
     )
-    .use("/api/*", bodyLimit({ maxSize: batch * maxDocLength + 100_000 }))
+    .use("/api/*", bodyLimit({ maxSize: Math.max(batch * maxDocLength, chatLimit.size) + 100_000 }))
     .on(["GET", "POST"], "/api/auth/*", async (c) => {
       const res = await auth.handler(
         new Request(c.req.raw, { headers: withoutCookie(c.req.raw.headers) }),
