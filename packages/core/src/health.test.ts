@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import {
   burnedKcal,
+  dayHealth,
   energyRing,
   formatSleepHours,
   healthId,
@@ -216,5 +217,9 @@ test("sick days raise the water goal and show eaten energy instead of the defici
   expect(sickDayGoals(goals, well)).toBe(goals);
   expect(energyRing(2000, 2500, sick)).toEqual({ value: 1, kcal: 2500, label: "sick.ringLabel" });
   expect(energyRing(2000, 2500, well)).toEqual({ value: 1.25, kcal: 500, label: "home.over" });
+  const docs = [healthDoc("2026-12-07", { status: "cold" })];
+  expect(dayHealth(docs, "2026-12-07")).toBe(dayHealth(docs, "2026-12-07"));
+  expect(dayHealth([...docs], "2026-12-07")).not.toBe(dayHealth(docs, "2026-12-07"));
+  expect(dayHealth(docs, "2026-12-07").illness.phase).toBe("sick");
   expect(energyRing(2000, 500, well)).toEqual({ value: 0.25, kcal: 1500, label: "home.left" });
 });

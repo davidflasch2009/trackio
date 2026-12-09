@@ -429,6 +429,17 @@ export const energyRing = (budget: number, eaten: number, illness: IllnessState)
         label: eaten > budget ? ("home.over" as const) : ("home.left" as const),
       };
 
+export const dayHealth = (() => {
+  let last: { docs: Doc<Data>[]; day: string; illness: IllnessState; tip?: SleepTip } | undefined;
+  return (docs: Doc<Data>[], day: string) => {
+    if (last?.docs !== docs || last.day !== day) {
+      const tip = sleepTip(docs, day);
+      last = { docs, day, illness: illnessState(docs, day), ...(tip && { tip }) };
+    }
+    return last;
+  };
+})();
+
 export const illnessAdviceText = (t: Translate, state: IllnessState): string | undefined => {
   if (state.phase === "sick") {
     return state.fluidLoss ? t("sick.advice.fluidLoss") : t("sick.advice.sick");

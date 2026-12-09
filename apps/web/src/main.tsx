@@ -110,11 +110,12 @@ import {
   healthId,
   healthOn,
   illnessAdviceText,
-  illnessState,
+  dayHealth,
+  energyRing,
+  sickDayGoals,
   ratings,
   burnedKcal,
   sleepSummary,
-  sleepTip,
   sleepTipText,
   sleptHours,
   statuses,
@@ -538,9 +539,8 @@ function App() {
   const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
   const health = healthOn(docs, day);
-  const illness = illnessState(docs, day);
+  const { illness, tip: dailySleepTip } = dayHealth(docs, day);
   const illnessAdvice = illnessAdviceText(t, illness);
-  const dailySleepTip = sleepTip(docs, day);
   const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
   const dueBlood = dueBloodCheck(docs, day);
   const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
@@ -556,17 +556,19 @@ function App() {
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
     health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
     health.status && t(`health.${health.status}`),
-    health.feverC !== undefined && `${decimal(health.feverC)} °C`,
+    health.feverC !== undefined && unitText(language, units, "temperature", health.feverC),
     health.vomiting?.length && t("sick.vomitingCount", { count: health.vomiting.length }),
     health.diarrhea && t("sick.diarrheaCount", { count: health.diarrhea }),
   ].filter(Boolean);
   const trend = chart(weighIns(docs), day, 7, units);
-  const { goals, profile } = goalsOf(docs, day);
+  const { goals: baseGoals, profile } = goalsOf(docs, day);
+  const goals = sickDayGoals(baseGoals, illness);
   const { days, average } = week(docs, day);
   const burned = burnedKcal(docs, day);
   const budget = goals.kcal + burned;
   const ringSize = isNarrow ? 156 : 240;
-  const left = unitNumber(language, units, "energy", Math.abs(budget - eaten.kcal));
+  const ring = energyRing(budget, eaten.kcal, illness);
+  const ringKcal = unitNumber(language, units, "energy", ring.kcal);
 
   useEffect(() => {
     for (const [name, value] of Object.entries({ ...palettes[scheme], ...colors })) {
@@ -761,36 +763,15 @@ function App() {
                       <span className="text-caption text-dim wide:text-body">{t(key)}</span>
                     </p>
                   ))}
-                  <Ring
-                    size={ringSize}
-                    stroke={ringSize / 13}
-                    value={
-                      illness.phase === "sick"
-                        ? Math.min(1, eaten.kcal / budget)
-                        : eaten.kcal / budget
-                    }
-                  >
+                  <Ring size={ringSize} stroke={ringSize / 13} value={ring.value}>
                     <span
                       className="text-number font-bold tracking-[-0.03em] select-text wide:text-hero"
-                      style={{
-                        scale: fit(
-                          illness.phase === "sick"
-                            ? unitNumber(language, units, "energy", eaten.kcal)
-                            : left,
-                          6,
-                        ),
-                      }}
+                      style={{ scale: fit(ringKcal, 6) }}
                     >
-                      {illness.phase === "sick"
-                        ? unitNumber(language, units, "energy", eaten.kcal)
-                        : left}
+                      {ringKcal}
                     </span>
                     <span className="text-caption text-dim wide:text-body">
-                      {illness.phase === "sick"
-                        ? t("sick.ringLabel", { unit: units.energy })
-                        : t(eaten.kcal > budget ? "home.over" : "home.left", {
-                            unit: units.energy,
-                          })}
+                      {t(ring.label, { unit: units.energy })}
                     </span>
                   </Ring>
                 </div>
@@ -1104,7 +1085,9 @@ function App() {
                 <p className="text-caption text-dim">
                   {t("weather.title")} · {todayWeather.location}
                 </p>
-                <p className="mt-1 font-medium">{weatherSummaryLine(t, todayWeather)}</p>
+                <p className="mt-1 font-medium">
+                  {weatherSummaryLine(t, language, units, todayWeather)}
+                </p>
                 {todayWeatherCue && (
                   <p className="mt-1 text-dim">{weatherCueText(t, todayWeatherCue)}</p>
                 )}
@@ -1277,6 +1260,7 @@ function App() {
               <WeatherSettings
                 location={settings.weatherLocation}
                 weather={weather}
+                units={units}
                 onPick={(weatherLocation) => save({ weatherLocation })}
               />
               <h3 className="mt-8 mb-3 text-dim">{t("language.title")}</h3>
@@ -2198,6 +2182,9 @@ function HealthForm({
   const put = (patch: Partial<Health>) =>
     void store.put({ ...health, ...patch }, healthId(health.day));
   const slept = sleptHours(health);
+  const [vomitTime, setVomitTime] = useState(() => clockOn(health.day, new Date()) ?? "");
+  const vomitAt = parseClock(vomitTime);
+  const vomiting = health.vomiting ?? [];
   return (
     <>
       {tip && (
@@ -2265,76 +2252,64 @@ function HealthForm({
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 items-end gap-3">
           <NumberField
-            label={t("sick.fever")}
+            label={t("sick.fever", { unit: units.temperature })}
             units={units}
+            dimension="temperature"
             value={health.feverC}
             placeholder={36.8}
             onChange={(feverC) => put({ feverC })}
           />
-          <div className="flex flex-col gap-1.5">
-            <span className="text-caption text-dim">{t("sick.diarrhea")}</span>
-            <div className="flex h-12 items-center justify-between rounded-xl bg-surface px-2">
-              <button
-                type="button"
-                className="grid size-9 place-items-center rounded-lg text-title text-dim disabled:opacity-40"
-                disabled={!health.diarrhea}
-                onClick={() =>
-                  put({
-                    diarrhea: (health.diarrhea ?? 0) > 1 ? (health.diarrhea ?? 0) - 1 : undefined,
-                  })
-                }
-              >
-                −
-              </button>
-              <span className="font-semibold">{health.diarrhea ?? 0}</span>
-              <button
-                type="button"
-                className="grid size-9 place-items-center rounded-lg text-title"
-                onClick={() => put({ diarrhea: (health.diarrhea ?? 0) + 1 })}
-              >
-                +
-              </button>
-            </div>
-          </div>
+          <NumberField
+            label={t("sick.diarrhea")}
+            units={units}
+            value={health.diarrhea}
+            onChange={(n) => put({ diarrhea: n && Math.round(n) })}
+          />
         </div>
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-caption text-dim">
-              {t("sick.vomiting")}
-              {health.vomiting?.length ? ` (${health.vomiting.length})` : ""}
-            </span>
-            <button
-              type="button"
-              className={secondary}
-              onClick={() =>
-                put({
-                  vomiting: [...(health.vomiting ?? []), clockOf(new Date())],
-                })
-              }
-            >
+        <div>
+          <p className="mb-2 text-caption text-dim">{t("sick.vomiting")}</p>
+          <form
+            className="flex items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (vomitAt) put({ vomiting: [...vomiting, vomitAt].sort() });
+            }}
+          >
+            <label className="flex w-36 flex-col gap-1 text-caption text-dim">
+              {t("health.caffeineAt")}
+              <input
+                type="time"
+                className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+                aria-invalid={!vomitAt}
+                value={vomitTime}
+                onChange={(event) => setVomitTime(event.target.value)}
+              />
+            </label>
+            <button className={secondary} disabled={!vomitAt}>
               {t("sick.vomitingAdd")}
             </button>
-          </div>
-          {health.vomiting && health.vomiting.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {health.vomiting.map((time, idx) => {
-                const nth = health.vomiting!.slice(0, idx).filter((t0) => t0 === time).length;
-                return (
+          </form>
+          {vomiting.length > 0 && (
+            <ul className="mt-3">
+              {vomiting.map((when, idx) => (
+                <li
+                  key={`${when}-${vomiting.slice(0, idx).filter((other) => other === when).length}`}
+                  className="flex items-center gap-3 border-b border-line py-1"
+                >
+                  <span className="flex-1 tabular-nums select-text">{hhmm(when)}</span>
                   <button
-                    key={`${time}-${nth}`}
-                    type="button"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-caption"
+                    className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                    aria-label={t("sick.vomitingRemove", { time: hhmm(when) })}
                     onClick={() => {
-                      const next = (health.vomiting ?? []).filter((_, i) => i !== idx);
+                      const next = vomiting.filter((_, i) => i !== idx);
                       put({ vomiting: next.length ? next : undefined });
                     }}
                   >
-                    <span>{hhmm(time)}</span>
-                    <span className="text-dim">×</span>
+                    <Icon d="M6 6l12 12M18 6 6 18" />
                   </button>
-                );
-              })}
-            </div>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
         <div className="flex flex-col gap-3">
@@ -5706,10 +5681,12 @@ function AiSettings({
 function WeatherSettings({
   location,
   weather,
+  units,
   onPick,
 }: {
   location?: WeatherLocation | undefined;
   weather: WeatherSnapshot | null;
+  units: Units;
   onPick: (loc: WeatherLocation | undefined) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -5752,7 +5729,9 @@ function WeatherSettings({
       <div className="rounded-2xl border border-line p-4">
         <p className="font-medium">{location ? location.name : t("weather.none")}</p>
         {location && weather && (
-          <p className="mt-1 text-caption text-dim">{weatherSummaryLine(t, weather)}</p>
+          <p className="mt-1 text-caption text-dim">
+            {weatherSummaryLine(t, language, units, weather)}
+          </p>
         )}
       </div>
       <form
