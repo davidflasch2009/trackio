@@ -1,4 +1,4 @@
-import { onDay, type Data } from "./diary.ts";
+import { onDay, shiftDay, type Data } from "./diary.ts";
 import { extras, type Extra, type Nutrients } from "./nutrients.ts";
 import type { Doc } from "./store.ts";
 
@@ -103,45 +103,75 @@ export const withSupplements = (eaten: Nutrients, extra: { [N in Extra]?: number
 export type ReminderReason = "meal" | "any" | "evening";
 export type DueReminder = Doc<Supplement> & { reason: ReminderReason };
 
+const timeOn = (day: string, clock: string) => {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
+  const [y, m, d] = day.split("-").map(Number);
+  return match && y && m && d
+    ? new Date(y, m - 1, d, Number(match[1]), Number(match[2])).getTime()
+    : undefined;
+};
+
+const mealFrom: { [meal: string]: string } = { lunch: "11:00", dinner: "17:00" };
+
+export const firstMealAt = (docs: Doc<Data>[], day: string) =>
+  Math.min(
+    ...onDay(docs, day, "food").map(({ updatedAt, data }) =>
+      Math.max(updatedAt, timeOn(day, mealFrom[data.meal] ?? "06:00") ?? 0),
+    ),
+  );
+
 export const supplementReminders = (
   docs: Doc<Data>[],
   day: string,
-  nowClock: string,
+  now: number,
   reminderAt = defaultReminderAt,
-): {
-  due: DueReminder[];
-  waitingForMeal: Doc<Supplement>[];
-  openCount: number;
-  eveningAt: string;
-} => {
-  const hasMeal = onDay(docs, day, "food").length > 0;
-  const isEvening = !!reminderAt && nowClock >= reminderAt;
-  const open = dueSupplements(docs, day).filter((item) => !item.taken);
-  const due: DueReminder[] = [];
-  const waitingForMeal: Doc<Supplement>[] = [];
-  for (const item of open) {
+) => {
+  const hasMeal = firstMealAt(docs, day) <= now;
+  const isEvening = (timeOn(day, reminderAt) ?? Infinity) <= now;
+  return dueSupplements(docs, day).flatMap((item): DueReminder[] => {
+    if (item.taken) return [];
     if (item.data.timing === "fatty") {
-      if (hasMeal) due.push({ ...item, reason: "meal" });
-      else if (isEvening) due.push({ ...item, reason: "evening" });
-      else waitingForMeal.push(item);
-    } else if (item.data.timing === "sleep") {
-      if (isEvening) due.push({ ...item, reason: "evening" });
-    } else {
-      due.push({ ...item, reason: isEvening ? "evening" : "any" });
+      if (hasMeal) return [{ ...item, reason: "meal" }];
+      return isEvening ? [{ ...item, reason: "evening" }] : [];
     }
-  }
-  return { due, waitingForMeal, openCount: open.length, eveningAt: reminderAt };
+    if (item.data.timing === "sleep") return isEvening ? [{ ...item, reason: "evening" }] : [];
+    return [{ ...item, reason: isEvening ? "evening" : "any" }];
+  });
 };
 
-export const nextEveningReminderDate = (
-  day: string,
+export type Notice = { id: string; at: number; kind: "meal" | "evening"; names: string[] };
+
+export const supplementNotices = (
+  docs: Doc<Data>[],
+  today: string,
   reminderAt: string,
-  now: Date,
-): Date | undefined => {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(reminderAt);
-  if (!match) return undefined;
-  const [y, m, d] = day.split("-").map(Number);
-  if (!y || !m || !d) return undefined;
-  const target = new Date(y, m - 1, d, Number(match[1]), Number(match[2]), 0, 0);
-  return target.getTime() > now.getTime() ? target : undefined;
-};
+  now: number,
+  days = 7,
+) =>
+  Array.from({ length: days }, (_, i) => shiftDay(today, i)).flatMap((day) => {
+    const open = dueSupplements(docs, day).filter((item) => !item.taken);
+    const fatty = open.filter((item) => item.data.timing === "fatty");
+    const notices: Notice[] = [
+      {
+        id: `trackio-supp-meal:${day}`,
+        at: firstMealAt(docs, day),
+        kind: "meal",
+        names: fatty.map((s) => s.data.name),
+      },
+      {
+        id: `trackio-supp-evening:${day}`,
+        at: timeOn(day, reminderAt) ?? 0,
+        kind: "evening",
+        names: open.map((s) => s.data.name),
+      },
+    ];
+    return notices.filter((n) => n.names.length > 0 && n.at > now && n.at < Infinity);
+  });
+
+const same = (a: Notice, b: Notice) =>
+  a.id === b.id && a.at === b.at && a.names.join("\n") === b.names.join("\n");
+
+export const notificationPlan = (prev: Notice[], next: Notice[]) => ({
+  cancel: prev.filter((p) => !next.some((n) => same(p, n))).map((p) => p.id),
+  schedule: next.filter((n) => !prev.some((p) => same(p, n))),
+});

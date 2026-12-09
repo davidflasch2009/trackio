@@ -8,10 +8,12 @@ import {
   intakesOf,
   intakeId,
   lowOn,
-  nextEveningReminderDate,
+  firstMealAt,
   pause,
   resume,
   stockLeft,
+  notificationPlan,
+  supplementNotices,
   supplementReminders,
   withSupplements,
   type Supplement,
@@ -107,62 +109,82 @@ test("checked-off ingredients add to the day's nutrients", () => {
   });
 });
 
+const omega: Supplement = { ...d3, name: "Omega-3", timing: "fatty" };
+const mag: Supplement = { ...d3, name: "Magnesium", timing: "sleep" };
+const creatine: Supplement = { ...d3, name: "Creatine", timing: "any" };
+const base: Doc<Data>[] = [
+  { id: "d3", updatedAt: 1, data: d3 },
+  { id: "omega", updatedAt: 1, data: omega },
+  { id: "mag", updatedAt: 1, data: mag },
+  { id: "creatine", updatedAt: 1, data: creatine },
+];
+const at = (hour: number, minute = 0, date = 3) => new Date(2026, 11, date, hour, minute).getTime();
+const food = (meal: string, loggedAt: number): Doc<Data> => ({
+  id: `food:${meal}`,
+  updatedAt: loggedAt,
+  data: {
+    kind: "food",
+    day: "2026-12-03",
+    meal,
+    grams: 200,
+    food: { name: "Eggs", per100g: { kcal: 155, protein: 13, carbs: 1, fat: 11 } },
+  },
+});
+
+const reasons = (docs: Doc<Data>[], now: number, reminderAt = "20:00") =>
+  supplementReminders(docs, "2026-12-03", now, reminderAt).map((r) => [r.id, r.reason]);
+
 test("supplementReminders holds fat-soluble supplements until first meal and catches open ones in the evening", () => {
-  const omega: Supplement = { ...d3, name: "Omega-3", timing: "fatty" };
-  const mag: Supplement = { ...d3, name: "Magnesium", timing: "sleep" };
-  const creatine: Supplement = { ...d3, name: "Creatine", timing: "any" };
-  const base: Doc<Data>[] = [
-    { id: "d3", updatedAt: 1, data: d3 },
-    { id: "omega", updatedAt: 1, data: omega },
-    { id: "mag", updatedAt: 1, data: mag },
-    { id: "creatine", updatedAt: 1, data: creatine },
-  ];
-
-  // Fasting at 11:00: only "any" is due; fatty supplements wait for first meal; sleep waits for evening
-  const fasting = supplementReminders(base, "2026-12-03", "11:00", "20:00");
-  expect(fasting.due.map((r) => [r.id, r.reason])).toEqual([["creatine", "any"]]);
-  expect(fasting.waitingForMeal.map((s) => s.id)).toEqual(["d3", "omega"]);
-
-  // After first meal at 13:00: fat-soluble supplements remind now
-  const withMeal: Doc<Data>[] = [
-    ...base,
-    {
-      id: "food:1",
-      updatedAt: 2,
-      data: {
-        kind: "food",
-        day: "2026-12-03",
-        meal: "lunch",
-        grams: 200,
-        food: { name: "Eggs", per100g: { kcal: 155, protein: 13, carbs: 1, fat: 11 } },
-      },
-    },
-  ];
-  const afterMeal = supplementReminders(withMeal, "2026-12-03", "13:00", "20:00");
-  expect(afterMeal.due.map((r) => [r.id, r.reason])).toEqual([
+  expect(reasons(base, at(11))).toEqual([["creatine", "any"]]);
+  const lunch = [...base, food("lunch", at(13))];
+  expect(reasons(lunch, at(13))).toEqual([
     ["creatine", "any"],
     ["d3", "meal"],
     ["omega", "meal"],
   ]);
-  expect(afterMeal.waitingForMeal).toEqual([]);
-
-  // At 20:30 with D3 taken, remaining open ones (including sleep) remind in evening catch-up
-  const evening = supplementReminders(
-    [...withMeal, intake("2026-12-03", 3)],
-    "2026-12-03",
-    "20:30",
-    "20:00",
-  );
-  expect(evening.due.map((r) => [r.id, r.reason])).toEqual([
+  expect(reasons([...lunch, intake("2026-12-03", 3)], at(20, 30))).toEqual([
     ["creatine", "evening"],
     ["omega", "meal"],
     ["mag", "evening"],
   ]);
+  expect(reasons(base, at(23), "")).toEqual([["creatine", "any"]]);
+});
 
-  expect(
-    nextEveningReminderDate("2026-12-03", "20:00", new Date(2026, 11, 3, 14, 0))?.getHours(),
-  ).toBe(20);
-  expect(
-    nextEveningReminderDate("2026-12-03", "20:00", new Date(2026, 11, 3, 20, 5)),
-  ).toBeUndefined();
+test("food logged ahead counts as eaten only once its meal has begun", () => {
+  const planned = [...base, food("dinner", at(8))];
+  expect(firstMealAt(planned, "2026-12-03")).toBe(at(17));
+  expect(supplementReminders(planned, "2026-12-03", at(9)).map((r) => r.id)).toEqual(["creatine"]);
+  expect(firstMealAt([...base, food("snacks", at(20, 0, 2))], "2026-12-03")).toBe(at(6));
+  expect(firstMealAt(base, "2026-12-03")).toBe(Infinity);
+});
+
+test("supplementNotices schedules meal and evening reminders ahead; notificationPlan diffs them", () => {
+  const notices = supplementNotices(
+    [...base, food("dinner", at(8))],
+    "2026-12-03",
+    "20:00",
+    at(9),
+    2,
+  );
+  expect(notices.map((n) => [n.id, n.at, n.names])).toEqual([
+    ["trackio-supp-meal:2026-12-03", at(17), ["D3+K2", "Omega-3"]],
+    ["trackio-supp-evening:2026-12-03", at(20), ["Creatine", "D3+K2", "Omega-3", "Magnesium"]],
+    [
+      "trackio-supp-evening:2026-12-04",
+      at(20, 0, 4),
+      ["Creatine", "D3+K2", "Omega-3", "Magnesium"],
+    ],
+  ]);
+  expect(supplementNotices(base, "2026-12-03", "", at(9), 2)).toEqual([]);
+  expect(supplementNotices(base, "2026-12-03", "20:00", at(21), 1)).toEqual([]);
+
+  const [meal, evening, tomorrow] = notices;
+  if (!meal || !evening || !tomorrow) throw new Error("expected 3 notices");
+  const fewer = { ...evening, names: ["Creatine"] };
+  expect(notificationPlan([], notices)).toEqual({ cancel: [], schedule: notices });
+  expect(notificationPlan(notices, notices)).toEqual({ cancel: [], schedule: [] });
+  expect(notificationPlan(notices, [fewer, tomorrow])).toEqual({
+    cancel: [meal.id, evening.id],
+    schedule: [fewer],
+  });
 });

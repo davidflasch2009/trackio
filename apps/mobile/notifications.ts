@@ -1,11 +1,9 @@
-import { nextEveningReminderDate } from "@trackio/core/supplements";
+import { notificationPlan, type Notice } from "@trackio/core/supplements";
 import { requireOptionalNativeModule } from "expo";
 import type * as ExpoNotifications from "expo-notifications";
 
 let mod: typeof ExpoNotifications | null | undefined;
 let permissionReady = false;
-let lastMealKey = "";
-let lastEveningKey = "";
 
 const load = async (): Promise<typeof ExpoNotifications | null> => {
   if (mod !== undefined) return mod;
@@ -42,61 +40,42 @@ const ensurePermission = async (n: typeof ExpoNotifications) => {
   return permissionReady;
 };
 
-export type SyncSupplementParams = {
-  day: string;
-  mealDueNames: string[];
-  openNames: string[];
-  reminderAt: string;
-  mealTitle: string;
-  eveningTitle: string;
-};
+let syncing = Promise.resolve();
 
-const eveningId = "trackio-supp-evening";
+export const syncSupplementNotifications = (
+  next: Notice[],
+  titles: { [K in Notice["kind"]]: string },
+) => (syncing = syncing.then(() => sync(next, titles)));
 
-export const syncSupplementNotifications = async ({
-  day,
-  mealDueNames,
-  openNames,
-  reminderAt,
-  mealTitle,
-  eveningTitle,
-}: SyncSupplementParams) => {
+const sync = async (next: Notice[], titles: { [K in Notice["kind"]]: string }) => {
   const n = await load();
   if (!n) return;
   try {
-    if (mealDueNames.length === 0 && openNames.length === 0) {
-      if (lastEveningKey) {
-        await n.cancelScheduledNotificationAsync(eveningId).catch(() => {});
-        lastEveningKey = "";
-      }
-      return;
-    }
-    if (!(await ensurePermission(n))) return;
-
-    if (mealDueNames.length > 0) {
-      const key = `${day}:${mealDueNames.join(",")}`;
-      if (key !== lastMealKey) {
-        lastMealKey = key;
-        await n.scheduleNotificationAsync({
-          content: { title: mealTitle, body: mealDueNames.join(", ") },
-          trigger: null,
-        });
-      }
-    }
-
-    const eveningAt = nextEveningReminderDate(day, reminderAt, new Date());
-    const nextKey =
-      eveningAt && openNames.length > 0 ? `${day}:${reminderAt}:${openNames.join(",")}` : "";
-    if (nextKey !== lastEveningKey) {
-      await n.cancelScheduledNotificationAsync(eveningId).catch(() => {});
-      lastEveningKey = nextKey;
-      if (eveningAt && openNames.length > 0) {
-        await n.scheduleNotificationAsync({
-          identifier: eveningId,
-          content: { title: eveningTitle, body: openNames.join(", ") },
-          trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: eveningAt },
-        });
-      }
-    }
+    const prev = (await n.getAllScheduledNotificationsAsync()).flatMap(
+      ({ identifier, content }): Notice[] => {
+        if (!identifier.startsWith("trackio-supp-")) return [];
+        const { at, kind, names } = content.data ?? {};
+        return [
+          {
+            id: identifier,
+            at: Number(at),
+            kind: kind === "meal" ? "meal" : "evening",
+            names: Array.isArray(names) ? names.map(String) : [],
+          },
+        ];
+      },
+    );
+    const { cancel, schedule } = notificationPlan(prev, next);
+    await Promise.all(cancel.map((id) => n.cancelScheduledNotificationAsync(id)));
+    if (schedule.length === 0 || !(await ensurePermission(n))) return;
+    await Promise.all(
+      schedule.map((notice) =>
+        n.scheduleNotificationAsync({
+          identifier: notice.id,
+          content: { title: titles[notice.kind], body: notice.names.join(", "), data: notice },
+          trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: notice.at },
+        }),
+      ),
+    );
   } catch {}
 };
