@@ -1,11 +1,25 @@
+import { inflateSync, strFromU8, unzlibSync } from "fflate";
 import type { Chat, ContentPart } from "./account.ts";
-import { markerIds, markers, unitsOf, type MarkerId, type Result } from "./blood.ts";
+import {
+  markerIds,
+  markers,
+  unitsOf,
+  type BloodTest,
+  type MarkerId,
+  type Result,
+} from "./blood.ts";
 import type { Language } from "./i18n.ts";
+
+export type DraftResult = Omit<Result, "unit"> & {
+  unit?: string | undefined;
+  rawValue?: string | undefined;
+  rawUnit?: string | undefined;
+};
 
 export type BloodReportDraft = {
   day: string;
   lab?: string | undefined;
-  results: Result[];
+  results: DraftResult[];
 };
 
 const fold = (text: string) =>
@@ -24,7 +38,7 @@ const markerAliases: Record<MarkerId, readonly string[]> = {
   platelets: ["plt", "thrombo", "thrombozyten", "platelets"],
   mcv: ["mcv"],
   ferritin: ["ferritin"],
-  iron: ["iron", "eisen", "fe", "serum iron"],
+  iron: ["iron", "eisen", "fe", "serum iron", "serumeisen"],
   transferrinSaturation: [
     "transferrin saturation",
     "transferrinsattigung",
@@ -33,17 +47,27 @@ const markerAliases: Record<MarkerId, readonly string[]> = {
   ],
   vitaminD: [
     "vitamin d",
+    "vitamin d3",
     "vit d",
     "25 oh vitamin d",
+    "25 oh vitamin d3",
     "25 oh vit d",
     "25 hydroxy vitamin d",
     "25 oh d",
     "calcidiol",
   ],
-  vitaminB12: ["vitamin b12", "vit b12", "b12", "cobalamin", "holotranscobalamin"],
+  vitaminB12: ["vitamin b12", "vit b12", "b12", "cobalamin"],
   folate: ["folate", "folic acid", "folsaure", "folsaeure", "vitamin b9"],
   tsh: ["tsh", "tsh basal"],
-  hba1c: ["hba1c", "hb a1c", "a1c"],
+  hba1c: [
+    "hba1c",
+    "hb a1c",
+    "a1c",
+    "hemoglobin a1c",
+    "haemoglobin a1c",
+    "hamoglobin a1c",
+    "glykohamoglobin",
+  ],
   glucose: ["glucose", "glukose", "fasting glucose", "nuchternglukose", "blutzucker"],
   cholesterol: [
     "cholesterol",
@@ -71,61 +95,107 @@ const markerAliases: Record<MarkerId, readonly string[]> = {
   ck: ["ck", "creatine kinase", "kreatinkinase", "cpk"],
 };
 
+const namesOf = (id: MarkerId) => [
+  fold(id),
+  fold(markers[id].en),
+  fold(markers[id].de),
+  ...markerAliases[id],
+];
+
+const otherMeasure = ["non", "aktiv", "active", "holo", "ratio", "quotient"];
+
 export const matchMarker = (raw: string): MarkerId | undefined => {
   const needle = fold(raw);
   if (!needle) return undefined;
+  const exact = markerIds.find((id) => namesOf(id).includes(needle));
+  if (exact) return exact;
+  const words = ` ${needle} `;
+  if (otherMeasure.some((word) => words.includes(` ${word} `))) return undefined;
+  let best: { id: MarkerId; length: number } | undefined;
   for (const id of markerIds) {
-    if (fold(id) === needle || fold(markers[id].en) === needle || fold(markers[id].de) === needle) {
-      return id;
-    }
-    if (markerAliases[id].some((alias) => alias === needle)) return id;
-  }
-  for (const id of markerIds) {
-    if (
-      needle.length >= 3 &&
-      (markerAliases[id].some((alias) => alias.length >= 4 && needle.includes(alias)) ||
-        fold(markers[id].en).includes(needle) ||
-        fold(markers[id].de).includes(needle))
-    ) {
-      return id;
+    for (const name of namesOf(id)) {
+      if (name.length >= 3 && name.length > (best?.length ?? 0) && words.includes(` ${name} `)) {
+        best = { id, length: name.length };
+      }
     }
   }
-  return undefined;
+  return best?.id;
 };
 
 const normUnit = (u: string) => u.trim().toLowerCase().replace(/μ|µ/g, "u").replace(/\s+/g, "");
 
-export const matchUnit = (marker: MarkerId, raw?: string): string => {
+export const matchUnit = (marker: MarkerId, raw?: string): string | undefined => {
   const allowed = unitsOf(marker);
-  const fallback = allowed[0]?.[0] ?? "";
-  if (!raw?.trim()) return fallback;
-  const needle = normUnit(raw);
-  const found = allowed.find(([name]) => normUnit(name) === needle);
-  return found ? found[0] : fallback;
+  if (!raw?.trim()) return allowed.length === 1 ? allowed[0]![0] : undefined;
+  return allowed.find(([name]) => normUnit(name) === normUnit(raw))?.[0];
 };
 
+const qualified = /^\s*[<>≤≥]/;
+
 const parseNum = (value: unknown): number | undefined => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const cleaned = value
-      .trim()
-      .replace(",", ".")
-      .replace(/^[<>≤≥]\s*/, "");
-    if (!cleaned) return undefined;
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? n : undefined;
-  }
-  return undefined;
+  const n =
+    typeof value === "string" && value.trim()
+      ? Number(value.trim().replace(",", ".").replace(qualified, ""))
+      : value;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+};
+
+const isDay = (day: string) => {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day) : Number.NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === day;
 };
 
 const parseDay = (raw: unknown): string | undefined => {
   if (typeof raw !== "string") return undefined;
-  const s = raw.trim();
-  const iso = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(s);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const dmy = /\b(\d{1,2})\.(\d{1,2})\.(20\d{2})\b/.exec(s);
-  if (dmy) return `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
-  return undefined;
+  const iso = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(raw);
+  const dmy = /\b(\d{1,2})\.(\d{1,2})\.(20\d{2})\b/.exec(raw);
+  const day = iso
+    ? `${iso[1]}-${iso[2]}-${iso[3]}`
+    : dmy && `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
+  return day && isDay(day) ? day : undefined;
+};
+
+type Row = { name: string; value: unknown; unit?: string | undefined; low: unknown; high: unknown };
+
+const draftResults = (rows: Row[]): DraftResult[] => {
+  const seen = new Set<MarkerId>();
+  const results: DraftResult[] = [];
+  for (const row of rows) {
+    const marker = matchMarker(row.name);
+    if (!marker || seen.has(marker)) continue;
+    const rawValue =
+      typeof row.value === "string" && qualified.test(row.value) ? row.value.trim() : undefined;
+    const value = rawValue ? undefined : parseNum(row.value);
+    if (value === undefined && !rawValue) continue;
+    seen.add(marker);
+    const unit = matchUnit(marker, row.unit);
+    const low = parseNum(row.low);
+    const high = parseNum(row.high);
+    results.push({
+      marker,
+      ...(rawValue ? { rawValue } : { value }),
+      ...(unit ? { unit } : row.unit?.trim() && { rawUnit: row.unit.trim() }),
+      ...(low !== undefined && { low }),
+      ...(high !== undefined && { high }),
+    });
+  }
+  return results;
+};
+
+export const bloodTestFromDraft = ({ day, lab, results }: BloodReportDraft) => {
+  if (!isDay(day) || results.length === 0) return undefined;
+  const saved: Result[] = [];
+  for (const { rawValue: _value, rawUnit: _unit, ...result } of results) {
+    if (result.value === undefined || !result.unit) return undefined;
+    saved.push({ ...result, unit: result.unit });
+  }
+  const test: BloodTest = {
+    kind: "blood",
+    day,
+    ...(lab?.trim() && { lab: lab.trim() }),
+    results: saved,
+  };
+  return test;
 };
 
 const decodePdfLiteral = (raw: string): string => {
@@ -224,26 +294,14 @@ const extractStringsFromStream = (content: string): string => {
   return lines.join("\n");
 };
 
-const tryInflate = async (
-  bytes: Uint8Array,
-  format: "deflate" | "deflate-raw",
-): Promise<Uint8Array | undefined> => {
-  if (typeof DecompressionStream === "undefined") return undefined;
-  try {
-    const ds = new DecompressionStream(format);
-    const writer = ds.writable.getWriter();
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    void writer.write(copy).then(() => writer.close());
-    const out = await new Response(ds.readable).arrayBuffer();
-    return new Uint8Array(out);
-  } catch {
-    return undefined;
+const inflate = (bytes: Uint8Array) => {
+  for (const decode of [unzlibSync, inflateSync]) {
+    try {
+      return decode(bytes);
+    } catch {}
   }
+  return undefined;
 };
-
-const inflateStream = async (bytes: Uint8Array): Promise<Uint8Array | undefined> =>
-  (await tryInflate(bytes, "deflate")) ?? (await tryInflate(bytes, "deflate-raw"));
 
 const latin1 = (bytes: Uint8Array) => {
   let out = "";
@@ -251,28 +309,23 @@ const latin1 = (bytes: Uint8Array) => {
   return out;
 };
 
-export const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
+export const extractPdfText = (bytes: Uint8Array): string => {
   const raw = latin1(bytes);
-  if (!raw.startsWith("%PDF")) {
-    return new TextDecoder("utf-8", { fatal: false }).decode(bytes).trim();
-  }
-  const matches = [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\n?endstream/g)];
-  const parts = await Promise.all(
-    matches.map(async (match) => {
-      const body = match[1] ?? "";
-      const startOffset = (match.index ?? 0) + match[0].indexOf("\n") + 1;
-      const rawSlice = bytes.subarray(startOffset, startOffset + body.length);
-      const header = raw.slice(Math.max(0, (match.index ?? 0) - 250), match.index ?? 0);
-      const compressed = /\/FlateDecode\b/.test(header);
-      let textSource = body;
-      if (compressed) {
-        const inflated = await inflateStream(rawSlice);
-        if (!inflated) return "";
-        textSource = latin1(inflated);
-      }
-      return extractStringsFromStream(textSource);
-    }),
-  );
+  if (!raw.startsWith("%PDF")) return strFromU8(bytes).trim();
+  const parts = [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\n?endstream/g)].map((match) => {
+    const body = match[1] ?? "";
+    const startOffset = (match.index ?? 0) + match[0].indexOf("\n") + 1;
+    const rawSlice = bytes.subarray(startOffset, startOffset + body.length);
+    const header = raw.slice(Math.max(0, (match.index ?? 0) - 250), match.index ?? 0);
+    const compressed = /\/FlateDecode\b/.test(header);
+    let textSource = body;
+    if (compressed) {
+      const inflated = inflate(rawSlice);
+      if (!inflated) return "";
+      textSource = latin1(inflated);
+    }
+    return extractStringsFromStream(textSource);
+  });
   return parts.filter(Boolean).join("\n").trim();
 };
 
@@ -346,63 +399,59 @@ export const parseBloodReportReply = (reply: string, fallbackDay: string): Blood
   const day = parseDay(record.day) ?? fallbackDay;
   const lab = typeof record.lab === "string" && record.lab.trim() ? record.lab.trim() : undefined;
   const rawResults: unknown[] = Array.isArray(record.results) ? record.results : [];
-  const seen = new Set<MarkerId>();
-  const results: Result[] = [];
-  for (const item of rawResults) {
-    if (typeof item !== "object" || item === null) continue;
+  const rows = rawResults.flatMap((item): Row[] => {
+    if (typeof item !== "object" || item === null) return [];
     const r: Record<string, unknown> = { ...item };
-    const rawMarker =
-      typeof r.marker === "string" ? r.marker : typeof r.name === "string" ? r.name : "";
-    const marker = matchMarker(rawMarker);
-    if (!marker || seen.has(marker)) continue;
-    const value = parseNum(r.value);
-    if (value === undefined) continue;
-    seen.add(marker);
-    const unit = matchUnit(marker, typeof r.unit === "string" ? r.unit : undefined);
-    const low = parseNum(r.low);
-    const high = parseNum(r.high);
-    results.push({
-      marker,
-      value,
-      unit,
-      ...(low !== undefined && { low }),
-      ...(high !== undefined && { high }),
-    });
-  }
-  return { day, ...(lab && { lab }), results };
+    const name = typeof r.marker === "string" ? r.marker : typeof r.name === "string" ? r.name : "";
+    const unit = typeof r.unit === "string" ? r.unit : undefined;
+    return [{ name, value: r.value, unit, low: r.low, high: r.high }];
+  });
+  return { day, ...(lab && { lab }), results: draftResults(rows) };
 };
 
 export const parseLabTextOffline = (text: string, fallbackDay: string): BloodReportDraft => {
   const day = parseDay(text) ?? fallbackDay;
   const labMatch = /^(?:lab(?:oratory|or)?|praxis|klinik)\s*[:-]\s*(.+)$/im.exec(text);
   const lab = labMatch?.[1]?.trim();
-  const seen = new Set<MarkerId>();
-  const results: Result[] = [];
-  const lines = text.split(/\r?\n/);
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
+  const rows = text.split(/\r?\n/).flatMap((line): Row[] => {
     const m =
       /^([A-Za-zÄÖÜäöüß0-9\s()/-]+?)[\s:]+([<>]?\d+(?:[.,]\d+)?)\s*([A-Za-zµμ%/²0-9.]+)?(?:\s*(?:\(|\[|ref(?:erence|erenz)?[:\s]*)?(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\)?)?/i.exec(
-        line,
+        line.trim(),
       );
-    if (!m) continue;
-    const marker = matchMarker(m[1] ?? "");
-    if (!marker || seen.has(marker)) continue;
-    const value = parseNum(m[2]);
-    if (value === undefined) continue;
-    seen.add(marker);
-    const unit = matchUnit(marker, m[3]);
-    const low = parseNum(m[4]);
-    const high = parseNum(m[5]);
-    results.push({
-      marker,
-      value,
-      unit,
-      ...(low !== undefined && { low }),
-      ...(high !== undefined && { high }),
-    });
+    return m ? [{ name: m[1] ?? "", value: m[2], unit: m[3], low: m[4], high: m[5] }] : [];
+  });
+  return { day, ...(lab && { lab }), results: draftResults(rows) };
+};
+
+export type LabReportInput = {
+  text?: string | undefined;
+  bytes?: Uint8Array | undefined;
+  imageDataUrl?: string | undefined;
+  filename?: string | undefined;
+};
+
+export const importLabReport = async (
+  input: LabReportInput,
+  {
+    day,
+    language,
+    ask,
+  }: { day: string; language: Language; ask?: ((chat: Chat) => Promise<string>) | undefined },
+): Promise<BloodReportDraft | "blood.importNeedsAiPhoto" | "blood.importNoValues"> => {
+  const viaAi = async (chat: Chat) =>
+    ask?.(chat).then(
+      (reply) => parseBloodReportReply(reply, day),
+      () => undefined,
+    );
+  if (input.imageDataUrl) {
+    if (!ask) return "blood.importNeedsAiPhoto";
+    const draft = await viaAi(bloodReportChat(input, language));
+    return draft?.results.length ? draft : "blood.importNoValues";
   }
-  return { day, ...(lab && { lab }), results };
+  const text = (input.text ?? (input.bytes ? extractPdfText(input.bytes) : "")).trim();
+  if (!text) return "blood.importNoValues";
+  const draft = await viaAi(bloodReportChat({ text, filename: input.filename }, language));
+  if (draft?.results.length) return draft;
+  const offline = parseLabTextOffline(text, day);
+  return offline.results.length ? offline : "blood.importNoValues";
 };
