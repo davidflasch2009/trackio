@@ -56,7 +56,7 @@ export type Profile = {
   about?: { [K in (typeof about)[number]]?: string | undefined };
   onboarded?: true;
   training?: Training;
-  phases?: { aim: (typeof aims)[number]; from: string }[];
+  phases?: { aim: (typeof aims)[number]; from?: string | undefined }[];
 };
 
 export const withAim = (profile: Profile, aim: (typeof aims)[number], day: string): Profile =>
@@ -66,7 +66,7 @@ export const withAim = (profile: Profile, aim: (typeof aims)[number], day: strin
         ...profile,
         aim,
         phases: [
-          ...(profile.phases ?? []).filter((phase) => phase.from !== day),
+          ...(profile.phases ?? [{ aim: profile.aim }]).filter((phase) => phase.from !== day),
           { aim, from: day },
         ],
       };

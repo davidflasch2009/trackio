@@ -4,26 +4,53 @@ import { profileOf, type aims } from "./goals.ts";
 import type { Key } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 
-export const exportGroups = {
-  food: ["food", "water"],
-  weight: ["weight"],
-  health: ["health"],
-  digestion: ["bowel", "urine"],
-  supplements: ["supplement", "intake"],
-  workouts: ["workout", "exercise", "workoutTemplate", "workoutPlan"],
-  blood: ["blood"],
-  checkins: ["checkin"],
-  notes: ["note"],
-  coach: ["message", "session"],
-  recipes: ["recipe", "product"],
-  profile: ["profile", "override", "settings"],
-} as const satisfies Record<string, Data["kind"][]>;
-export type ExportGroup = keyof typeof exportGroups;
-export const groups = Object.keys(exportGroups).filter(
-  (group): group is ExportGroup => group in exportGroups,
-);
+export const exportGroups = [
+  "food",
+  "alcohol",
+  "weight",
+  "health",
+  "digestion",
+  "supplements",
+  "workouts",
+  "blood",
+  "checkins",
+  "notes",
+  "coach",
+  "recipes",
+  "profile",
+] as const;
+export type ExportGroup = (typeof exportGroups)[number];
+
+const groupOf: Record<Data["kind"], ExportGroup> = {
+  food: "food",
+  water: "food",
+  leftover: "food",
+  drink: "alcohol",
+  weight: "weight",
+  health: "health",
+  bowel: "digestion",
+  urine: "digestion",
+  supplement: "supplements",
+  intake: "supplements",
+  workout: "workouts",
+  exercise: "workouts",
+  workoutTemplate: "workouts",
+  workoutPlan: "workouts",
+  blood: "blood",
+  checkin: "checkins",
+  note: "notes",
+  message: "coach",
+  session: "coach",
+  recipe: "recipes",
+  product: "recipes",
+  profile: "profile",
+  override: "profile",
+  settings: "profile",
+};
+
 export const periods = ["days", "months", "years"] as const;
-export const formats = ["md", "json"] as const;
+export const formats = ["md", "json", "csv"] as const;
+export type ExportFormat = (typeof formats)[number];
 
 const dayOfData = (data: Data) =>
   "day" in data
@@ -32,7 +59,9 @@ const dayOfData = (data: Data) =>
       ? dayOf(new Date(data.at))
       : data.kind === "override"
         ? data.from
-        : undefined;
+        : data.kind === "leftover"
+          ? data.createdDay
+          : undefined;
 
 export const since = (today: string, count: number, period: (typeof periods)[number]) => {
   if (period === "days") return shiftDay(today, 1 - count);
@@ -45,65 +74,129 @@ export const since = (today: string, count: number, period: (typeof periods)[num
 
 export const phaseStart = (docs: Doc<Data>[], aim: (typeof aims)[number]) => {
   const profile = profileOf(docs);
-  const recorded = [...(profile.phases ?? [])].reverse().find((phase) => phase.aim === aim)?.from;
-  if (recorded || profile.aim !== aim) return recorded;
-  return docs
-    .map(({ data }) => dayOfData(data))
-    .filter((day) => day !== undefined)
-    .sort()[0];
+  const phases = profile.phases ?? [{ aim: profile.aim }];
+  const phase = [...phases].reverse().find((phase) => phase.aim === aim);
+  if (!phase) return undefined;
+  return (
+    phase.from ??
+    docs
+      .map(({ data }) => dayOfData(data))
+      .filter((day) => day !== undefined)
+      .sort()[0]
+  );
 };
 
-export const exportOf = (
+export type Span = { from?: string | undefined; to?: string | undefined };
+
+export const exportRange = (
   docs: Doc<Data>[],
-  chosen: ExportGroup[],
-  from: string | undefined,
-  to: string,
-) =>
-  chosen.map((group) => {
-    const kinds: readonly Data["kind"][] = exportGroups[group];
-    return {
-      group,
-      docs: docs
-        .filter(({ data }) => kinds.includes(data.kind))
-        .filter(({ data }) => {
-          const day = dayOfData(data);
-          return !day || ((!from || day >= from) && day <= to);
-        })
-        .sort((a, b) => (dayOfData(a.data) ?? "").localeCompare(dayOfData(b.data) ?? "")),
-    };
-  });
+  today: string,
+  choice: {
+    range: "all" | "last" | "since";
+    count: number;
+    period: (typeof periods)[number];
+    aim: (typeof aims)[number];
+  },
+): Span =>
+  choice.range === "all"
+    ? {}
+    : {
+        from:
+          choice.range === "last"
+            ? since(today, Math.max(1, Math.round(choice.count) || 1), choice.period)
+            : phaseStart(docs, choice.aim),
+        to: today,
+      };
+
+export const exportOf = (docs: Doc<Data>[], chosen: readonly ExportGroup[], { from, to }: Span) =>
+  chosen.map((group) => ({
+    group,
+    docs: docs
+      .filter(({ data }) => groupOf[data.kind] === group)
+      .filter(({ data }) => {
+        const day = dayOfData(data);
+        return !day || ((!from || day >= from) && (!to || day <= to));
+      })
+      .sort((a, b) => (dayOfData(a.data) ?? "").localeCompare(dayOfData(b.data) ?? "")),
+  }));
 
 type Exported = ReturnType<typeof exportOf>;
 
-export const exportJson = (exported: Exported) => toJson(exported.flatMap(({ docs }) => docs));
-
-const value = (key: string, item: unknown): string =>
+const text = (key: string, item: unknown): string =>
   key === "food" && typeof item === "object" && item !== null && "name" in item
     ? String(item.name)
     : typeof item === "string"
       ? item
       : JSON.stringify(item);
 
+const markdown = (value: string) =>
+  value.replace(/\s*[\r\n]+\s*/g, " ").replace(/[\\`*_[\]#<>|~]/g, "\\$&");
+
+const fieldsOf = (data: Data) =>
+  Object.entries(data).filter(
+    ([key, item]) => key !== "kind" && key !== "day" && item !== undefined,
+  );
+
 const line = (data: Data) => {
   const day = dayOfData(data);
-  const fields = Object.entries(data)
-    .filter(([key, item]) => key !== "kind" && key !== "day" && item !== undefined)
-    .map(([key, item]) => `${key}: ${value(key, item)}`)
+  const fields = fieldsOf(data)
+    .map(([key, item]) => `${key}: ${markdown(text(key, item))}`)
     .join(", ");
   return `- ${day ? `**${day}** · ` : ""}${data.kind} · ${fields}`;
 };
 
-export const exportMarkdown = (
-  exported: Exported,
-  from: string | undefined,
-  to: string,
-  say: (key: Key) => string,
-) =>
+const toMarkdown = (exported: Exported, { from, to }: Span, say: (key: Key) => string) =>
   [
     `# ${say("export.title")}`,
-    `${from ?? "…"} – ${to}`,
+    `${from ?? "…"} – ${to ?? "…"}`,
     ...exported.map(
       ({ group, docs }) =>
         `## ${say(`export.group.${group}`)}\n\n${docs.length ? docs.map(({ data }) => line(data)).join("\n") : "–"}`,
     ),
   ].join("\n\n") + "\n";
+
+const cell = (value: string) =>
+  /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+
+const toCsv = (exported: Exported) => {
+  const rows = exported.flatMap(({ docs }) => docs.map(({ data }) => data));
+  const keys = [...new Set(rows.flatMap((data) => fieldsOf(data).map(([key]) => key)))];
+  return (
+    [
+      ["day", "kind", ...keys],
+      ...rows.map((data) => {
+        const fields = new Map(fieldsOf(data));
+        return [
+          dayOfData(data) ?? "",
+          data.kind,
+          ...keys.map((key) => (fields.has(key) ? text(key, fields.get(key)) : "")),
+        ];
+      }),
+    ]
+      .map((row) => row.map(cell).join(","))
+      .join("\r\n") + "\r\n"
+  );
+};
+
+const types = {
+  md: { mimeType: "text/markdown", UTI: "net.daringfireball.markdown" },
+  json: { mimeType: "application/json", UTI: "public.json" },
+  csv: { mimeType: "text/csv", UTI: "public.comma-separated-values-text" },
+} as const;
+
+export const exportFile = (
+  exported: Exported,
+  format: ExportFormat,
+  span: Span,
+  today: string,
+  say: (key: Key) => string,
+) => ({
+  name: `trackio-export-${today}.${format}`,
+  ...types[format],
+  text:
+    format === "json"
+      ? toJson(exported.flatMap(({ docs }) => docs))
+      : format === "csv"
+        ? toCsv(exported)
+        : toMarkdown(exported, span, say),
+});
