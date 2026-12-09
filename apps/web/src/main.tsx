@@ -234,14 +234,13 @@ import {
   type WeatherSnapshot,
 } from "@trackio/core/weather";
 import {
-  exportJson,
-  exportMarkdown,
+  exportFile,
+  exportGroups,
   exportOf,
+  exportRange,
   formats,
-  groups as exportable,
   periods,
   phaseStart,
-  since,
   type ExportGroup,
 } from "@trackio/core/export";
 import {
@@ -6406,50 +6405,40 @@ const check = (label: string, checked: boolean, onPress: () => void) => (
 );
 
 function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
-  const [picked, setPicked] = useState<readonly ExportGroup[]>(exportable);
-  const [kinds, setKinds] = useState<readonly (typeof formats)[number][]>(formats);
+  const [picked, setPicked] = useState<readonly ExportGroup[]>(exportGroups);
+  const [format, setFormat] = useState<(typeof formats)[number]>("md");
   const [range, setRange] = useState<"all" | "last" | "since">("all");
   const [count, setCount] = useState("30");
   const [period, setPeriod] = useState<(typeof periods)[number]>("days");
   const [phase, setPhase] = useState(profileOf(docs).aim);
-  const from =
-    range === "all"
-      ? undefined
-      : range === "last"
-        ? since(today, Math.max(1, Math.round(Number(count)) || 1), period)
-        : phaseStart(docs, phase);
-  const ready = picked.length > 0 && kinds.length > 0 && (range !== "since" || !!from);
+  const span = exportRange(docs, today, { range, count: Number(count), period, aim: phase });
+  const ready = picked.length > 0 && (range !== "since" || !!span.from);
   const download = () => {
-    const exported = exportOf(store.docs(), [...picked], from, today);
-    for (const format of kinds) {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        format === "json"
-          ? new Blob([exportJson(exported)], { type: "application/json" })
-          : new Blob([exportMarkdown(exported, from, today, t)], { type: "text/markdown" }),
-      );
-      link.download = `trackio-export-${today}.${format}`;
-      link.click();
-      URL.revokeObjectURL(link.href);
-    }
+    const file = exportFile(exportOf(store.docs(), picked, span), format, span, today, t);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([file.text], { type: file.mimeType }));
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
   return (
     <>
       <h3 className="mb-2 text-dim">{t("export.what")}</h3>
-      {check(t("export.allGroups"), picked.length === exportable.length, () =>
-        setPicked(picked.length === exportable.length ? [] : exportable),
+      {check(t("export.allGroups"), picked.length === exportGroups.length, () =>
+        setPicked(picked.length === exportGroups.length ? [] : exportGroups),
       )}
-      {exportable.map((group) =>
+      {exportGroups.map((group) =>
         check(t(`export.group.${group}`), picked.includes(group), () =>
           setPicked(toggled(picked, group)),
         ),
       )}
-      <h3 className="mt-8 mb-2 text-dim">{t("export.format")}</h3>
-      {formats.map((format) =>
-        check(format === "md" ? "Markdown" : "JSON", kinds.includes(format), () =>
-          setKinds(toggled(kinds, format)),
-        ),
-      )}
+      <h3 className="mt-8 mb-3 text-dim">{t("export.format")}</h3>
+      <Segmented
+        options={formats}
+        value={format}
+        label={(f) => t(`export.${f}`)}
+        onPick={setFormat}
+      />
       <h3 className="mt-8 mb-3 text-dim">{t("export.range")}</h3>
       <Segmented
         options={["all", "last", "since"] as const}

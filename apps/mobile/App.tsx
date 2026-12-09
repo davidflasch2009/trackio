@@ -35,14 +35,13 @@ import { notesOf, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import {
-  exportJson,
-  exportMarkdown,
+  exportFile,
+  exportGroups,
   exportOf,
+  exportRange,
   formats,
-  groups,
   periods,
   phaseStart,
-  since,
   type ExportGroup,
 } from "@trackio/core/export";
 import {
@@ -7946,44 +7945,26 @@ function Export({
   c: Palette;
   onClose: () => void;
 }) {
-  const [picked, setPicked] = useState<readonly ExportGroup[]>(groups);
-  const [kinds, setKinds] = useState<readonly (typeof formats)[number][]>(formats);
+  const [picked, setPicked] = useState<readonly ExportGroup[]>(exportGroups);
+  const [format, setFormat] = useState<(typeof formats)[number]>("md");
   const [range, setRange] = useState<"all" | "last" | "since">("all");
   const [count, setCount] = useState("30");
   const [period, setPeriod] = useState<(typeof periods)[number]>("days");
   const [phase, setPhase] = useState(profileOf(docs).aim);
-  const days = Number(count);
-  const from =
-    range === "all"
-      ? undefined
-      : range === "last"
-        ? since(today, Math.max(1, Math.round(days) || 1), period)
-        : phaseStart(docs, phase);
-  const ready = picked.length > 0 && kinds.length > 0 && (range !== "since" || !!from);
+  const span = exportRange(docs, today, { range, count: Number(count), period, aim: phase });
+  const ready = picked.length > 0 && (range !== "since" || !!span.from);
   const label = [font("body"), { color: c.dim, marginTop: 24, marginBottom: 8 }];
   const share = async () => {
-    const exported = exportOf(store.docs(), [...picked], from, today);
-    const files = await Promise.all(
-      kinds.map(async (format) => {
-        const file = new File(Paths.cache, `trackio-export-${today}.${format}`);
-        await file.write(
-          format === "json" ? exportJson(exported) : exportMarkdown(exported, from, today, t),
-        );
-        return { format, file };
-      }),
+    const { name, text, mimeType, UTI } = exportFile(
+      exportOf(store.docs(), picked, span),
+      format,
+      span,
+      today,
+      t,
     );
-    await files.reduce<Promise<unknown>>(
-      (before, { format, file }) =>
-        before.then(() =>
-          shareAsync(
-            file.uri,
-            format === "json"
-              ? { mimeType: "application/json", UTI: "public.json" }
-              : { mimeType: "text/markdown", UTI: "net.daringfireball.markdown" },
-          ),
-        ),
-      Promise.resolve(),
-    );
+    const file = new File(Paths.cache, name);
+    await file.write(text);
+    await shareAsync(file.uri, { mimeType, UTI });
   };
   return (
     <>
@@ -7991,11 +7972,11 @@ function Export({
         <Text style={[label, { marginTop: 0 }]}>{t("export.what")}</Text>
         <Check
           label={t("export.allGroups")}
-          checked={picked.length === groups.length}
+          checked={picked.length === exportGroups.length}
           c={c}
-          onPress={() => setPicked(picked.length === groups.length ? [] : groups)}
+          onPress={() => setPicked(picked.length === exportGroups.length ? [] : exportGroups)}
         />
-        {groups.map((group) => (
+        {exportGroups.map((group) => (
           <Check
             key={group}
             label={t(`export.group.${group}`)}
@@ -8005,15 +7986,13 @@ function Export({
           />
         ))}
         <Text style={label}>{t("export.format")}</Text>
-        {formats.map((format) => (
-          <Check
-            key={format}
-            label={format === "md" ? "Markdown" : "JSON"}
-            checked={kinds.includes(format)}
-            c={c}
-            onPress={() => setKinds(toggled(kinds, format))}
-          />
-        ))}
+        <Segmented
+          options={formats}
+          value={format}
+          label={(f) => t(`export.${f}`)}
+          onPick={setFormat}
+          c={c}
+        />
         <Text style={label}>{t("export.range")}</Text>
         <Segmented
           options={["all", "last", "since"] as const}
