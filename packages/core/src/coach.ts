@@ -1,4 +1,5 @@
-import { AccountError, type Chat } from "./account.ts";
+import { AccountError, type Chat, type ChatMessage } from "./account.ts";
+import { chatLimit, CustomAiError } from "./ai.ts";
 import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
 import { leftoverOf } from "./leftovers.ts";
 import { profileId, profileOf, targetDimension, targets } from "./goals.ts";
@@ -39,7 +40,7 @@ export type Message = {
   session?: string;
   files?: Attachment[];
 };
-export type Attachment = { name: string; text: string };
+export type Attachment = { name: string; text: string; image?: string };
 export type Session = { kind: "session"; title: string };
 
 type Target = (typeof targets)[number];
@@ -54,6 +55,33 @@ const isTarget = (value: unknown): value is Target => targets.some((target) => t
 const history = 12;
 const t = translator("en");
 const example = { en: "Greek yogurt with berries", de: "Griechischer Joghurt mit Beeren" };
+
+const fileLimit = 20_000;
+const filesLimit = 40_000;
+const photoLimit = 4;
+const binary = (text: string) => text.includes("\uFFFD") || text.includes("\0");
+
+export const attach = (before: Attachment[], read: Attachment[]) => {
+  const readable = read
+    .filter((file) => file.image || (file.text.trim() && !binary(file.text)))
+    .map((file) => (file.image ? file : { name: file.name, text: file.text.slice(0, fileLimit) }));
+  const all = [
+    ...before.filter((file) => !readable.some(({ name }) => name === file.name)),
+    ...readable,
+  ];
+  let text = 0;
+  let photos = 0;
+  const files = all.filter((file) =>
+    file.image ? ++photos <= photoLimit : (text += file.text.length) <= filesLimit,
+  );
+  const notice: Key | undefined =
+    files.length < all.length
+      ? "coach.filesTooLarge"
+      : readable.length < read.length
+        ? "coach.fileUnreadable"
+        : undefined;
+  return { files, notice };
+};
 
 export const firstSession = "first";
 export const sessionId = (session: string) => `session:${session}`;
@@ -81,11 +109,27 @@ export const sessionsOf = (docs: Doc<Data>[]) => {
     .sort((a, b) => b.at - a.at);
 };
 
-const contentOf = ({ text, actions, files }: Message) =>
-  [
+const contentOf = ({ text, actions, files = [] }: Message, photos?: string[]) => {
+  const said = [
     actions?.length ? `${text}\n<actions>${JSON.stringify(actions)}</actions>` : text,
-    ...(files ?? []).map(({ name, text: file }) => `<file name="${name}">\n${file}\n</file>`),
+    ...(photos
+      ? files.flatMap(({ name, text: file }) =>
+          file ? [`<file name="${name}">\n${file}\n</file>`] : [],
+        )
+      : files.map(({ name }) => `<file name="${name}" />`)),
   ].join("\n\n");
+  return photos?.length
+    ? [
+        { type: "text" as const, text: said },
+        ...photos.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+      ]
+    : said;
+};
+
+const textOf = (content: ChatMessage["content"]) =>
+  typeof content === "string"
+    ? content.length
+    : content.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 0), 0);
 
 export const coachChat = (
   docs: Doc<Data>[],
@@ -93,6 +137,7 @@ export const coachChat = (
   language: Language,
   session = firstSession,
   weather?: WeatherSnapshot | null,
+  photos?: string[],
 ): Chat => {
   const day = dayOf(now);
   const settings = settingsOf(docs);
@@ -142,19 +187,25 @@ Saved workouts: ${
 Today so far: ${eaten.calories_kcal} of ${daily.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${daily.water_ml} ml water.
 User data (JSON): ${JSON.stringify(data)}
 Remember: whenever you suggest a dish, a goal change, a workout or a plan, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
-  return [
-    { role: "system", content: system },
-    ...messagesOf(docs, session)
-      .slice(-history)
-      .map(({ data: message }) => ({ role: message.role, content: contentOf(message) })),
-  ];
+  let left = chatLimit.text - system.length;
+  const recent = messagesOf(docs, session)
+    .slice(-history)
+    .reverse()
+    .map(({ data: message }, i) => ({
+      role: message.role,
+      content: contentOf(message, i === 0 ? (photos ?? []) : undefined),
+    }))
+    .filter(({ content }, i) => (left -= textOf(content)) >= 0 || i === 0);
+  return [{ role: "system", content: system }, ...recent.reverse()];
 };
 
 const amount = (value: unknown, max: number) =>
   typeof value === "number" && value >= 0 && value <= max ? Math.round(value * 10) / 10 : undefined;
 
 const dateOf = (value: unknown) =>
-  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && shiftDay(value, 0) === value
+    ? value
+    : undefined;
 
 const nameOf = (value: unknown, max: number) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -180,6 +231,7 @@ const actionOf = (
   value: unknown,
   meals: string[],
   exercises: ResolvedExercise[],
+  today: string,
 ): Action | undefined => {
   if (typeof value !== "object" || value === null || !("type" in value)) return undefined;
   const v: Record<string, unknown> = { ...value };
@@ -213,6 +265,7 @@ const actionOf = (
     const [low = 0, high = 0] = ranges[v.target];
     if (v.value < low || v.value > high) return undefined;
     const until = dateOf(v.until);
+    if (v.until !== undefined && (!until || until < today)) return undefined;
     return { type: "goal", target: v.target, value: Math.round(v.value), ...(until && { until }) };
   }
   const grams = amount(v.grams, 5000);
@@ -246,7 +299,11 @@ const actionOf = (
 const block =
   /<actions>\s*([\s\S]*?)\s*(?:<\/actions>|$)|```(?:json)?\s*(\[[\s\S]*?\])\s*```|\n\s*(\[\s*\{[\s\S]*\}\s*\]|\{[^\n]*"type"[^\n]*\})\s*$/;
 
-export const parseReply = (reply: string, docs: Doc<Data>[]): Pick<Message, "text" | "actions"> => {
+export const parseReply = (
+  reply: string,
+  docs: Doc<Data>[],
+  now = new Date(),
+): Pick<Message, "text" | "actions"> => {
   const found = block.exec(reply);
   const text = (
     found ? reply.slice(0, found.index) + reply.slice(found.index + found[0].length) : reply
@@ -262,7 +319,7 @@ export const parseReply = (reply: string, docs: Doc<Data>[]): Pick<Message, "tex
     .map((m) => m.id);
   const exercises = allExercises(docs, "en");
   const actions = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : [])
-    .map((value) => actionOf(value, meals, exercises))
+    .map((value) => actionOf(value, meals, exercises, dayOf(now)))
     .filter((action) => action !== undefined);
   return actions.length ? { text, actions } : { text };
 };
@@ -332,9 +389,23 @@ export type CoachState = { pending: boolean; error?: Key };
 
 const errors: Record<number, Key> = {
   0: "account.offline",
+  400: "coach.tooLarge",
   401: "coach.signIn",
+  404: "coach.unavailable",
+  413: "coach.tooLarge",
   429: "coach.busy",
-  502: "coach.down",
+};
+const customErrors: Record<number, Key> = {
+  ...errors,
+  401: "coach.keyWrong",
+  403: "coach.keyWrong",
+  404: "coach.endpointWrong",
+};
+
+export const coachError = (error: unknown): Key => {
+  if (!(error instanceof AccountError)) return "account.failed";
+  const key = (error instanceof CustomAiError ? customErrors : errors)[error.status];
+  return key ?? (error.status >= 500 ? "coach.down" : "account.failed");
 };
 
 export function createCoach(
@@ -344,6 +415,7 @@ export function createCoach(
   getWeather?: () => WeatherSnapshot | null | undefined,
 ) {
   let state: CoachState = { pending: false };
+  let photos: { id: string; images: string[] } | undefined;
   const confirming = new Set<string>();
   const listeners = new Set<() => void>();
   const set = (next: CoachState) => {
@@ -355,7 +427,9 @@ export function createCoach(
     set({ pending: true });
     const tag = session === firstSession ? {} : { session };
     try {
-      if (question)
+      if (question !== undefined) {
+        const id = `message:${newId()}`;
+        photos = { id, images: (files ?? []).flatMap(({ image }) => (image ? [image] : [])) };
         await store.put(
           {
             kind: "message",
@@ -363,12 +437,16 @@ export function createCoach(
             text: question,
             at: Date.now(),
             ...tag,
-            ...(files?.length && { files }),
+            ...(files?.length && { files: files.map(({ name, text }) => ({ name, text })) }),
           },
-          `message:${newId()}`,
+          id,
         );
+        if (!store.docs().some((doc) => doc.id === id)) throw new AccountError(413);
+      }
+      const newest = messagesOf(store.docs(), session).at(-1)?.id;
+      const images = newest && newest === photos?.id ? photos.images : undefined;
       const reply = parseReply(
-        await send(coachChat(store.docs(), new Date(), language, session, getWeather?.())),
+        await send(coachChat(store.docs(), new Date(), language, session, getWeather?.(), images)),
         store.docs(),
       );
       if (!reply.text && !reply.actions) throw new AccountError(502);
@@ -378,10 +456,7 @@ export function createCoach(
       );
       set({ pending: false });
     } catch (error) {
-      set({
-        pending: false,
-        error: (error instanceof AccountError && errors[error.status]) || "account.failed",
-      });
+      set({ pending: false, error: coachError(error) });
     }
   };
   return {
@@ -398,65 +473,64 @@ export function createCoach(
       const action = current()?.actions?.[index];
       const key = `${id}:${index}`;
       if (!action || current()?.done?.includes(index) || confirming.has(key)) return;
-      confirming.add(key);
       const now = new Date();
-      if (action.type === "food" || action.type === "water") {
-        const entry = entryOf(action, now);
-        await store.put(entry);
-        if (entry.kind === "food" && action.type === "food" && action.leftover)
-          await store.put(leftoverOf(entry, action.leftover));
-      } else if (action.type === "workout")
-        await store.put(
-          { kind: "workoutTemplate", name: action.name, exercises: action.exercises },
-          newId(),
-        );
-      else if (action.type === "plan") {
-        const ids = action.workouts.map(() => newId());
-        await Promise.all(
-          action.workouts.map(({ name, exercises }, i) =>
-            store.put({ kind: "workoutTemplate", name, exercises }, ids[i]),
-          ),
-        );
-        const planId = newId();
-        await store.put(
-          {
-            kind: "workoutPlan",
-            name: action.name,
-            schedule: action.schedule.map((at) => (at === null ? null : (ids[at] ?? null))),
-          },
-          planId,
-        );
-        await activatePlan(store, store.docs(), planId);
-      } else if (action.until) {
-        const messages = messagesOf(store.docs());
-        const asked = messages
-          .slice(
-            0,
-            messages.findIndex((doc) => doc.id === id),
-          )
-          .reverse()
-          .find(({ data: m }) => m.role === "user")?.data.text;
-        await store.put(
-          {
-            kind: "override",
-            target: action.target,
-            value: action.value,
-            from: dayOf(now),
-            until: action.until,
-            reason: asked?.slice(0, 120),
-          },
-          `override:${newId()}`,
-        );
-      } else {
-        const profile = profileOf(store.docs());
-        await store.put(
-          { ...profile, targets: { ...profile.targets, [action.target]: action.value } },
-          profileId,
-        );
+      if (action.type === "goal" && action.until && action.until < dayOf(now))
+        return set({ pending: state.pending, error: "coach.expired" });
+      confirming.add(key);
+      try {
+        if (action.type === "food" || action.type === "water") {
+          const entry = entryOf(action, now);
+          await store.put(entry);
+          if (entry.kind === "food" && action.type === "food" && action.leftover)
+            await store.put(leftoverOf(entry, action.leftover));
+        } else if (action.type === "workout")
+          await store.put(
+            { kind: "workoutTemplate", name: action.name, exercises: action.exercises },
+            newId(),
+          );
+        else if (action.type === "plan") {
+          const ids = action.workouts.map(() => newId());
+          await Promise.all(
+            action.workouts.map(({ name, exercises }, i) =>
+              store.put({ kind: "workoutTemplate", name, exercises }, ids[i]),
+            ),
+          );
+          const planId = newId();
+          await store.put(
+            {
+              kind: "workoutPlan",
+              name: action.name,
+              schedule: action.schedule.map((at) => (at === null ? null : (ids[at] ?? null))),
+            },
+            planId,
+          );
+          await activatePlan(store, store.docs(), planId);
+        } else {
+          const messages = messagesOf(store.docs());
+          const asked = messages
+            .slice(
+              0,
+              messages.findIndex((doc) => doc.id === id),
+            )
+            .reverse()
+            .find(({ data: m }) => m.role === "user")?.data.text;
+          await store.put(
+            {
+              kind: "override",
+              target: action.target,
+              value: action.value,
+              from: dayOf(now),
+              ...(action.until && { until: action.until }),
+              reason: asked?.slice(0, 120),
+            },
+            `override:${newId()}`,
+          );
+        }
+        const latest = current();
+        if (latest) await store.put({ ...latest, done: [...(latest.done ?? []), index] }, id);
+      } finally {
+        confirming.delete(key);
       }
-      const latest = current();
-      if (latest) await store.put({ ...latest, done: [...(latest.done ?? []), index] }, id);
-      confirming.delete(key);
     },
     rename: (session: string, title: string) =>
       store.put({ kind: "session", title: title.slice(0, 60) }, sessionId(session)),

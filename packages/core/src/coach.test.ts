@@ -1,8 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import { AccountError, type Chat } from "./account.ts";
+import { CustomAiError, chatLimit } from "./ai.ts";
 import {
   actionText,
+  attach,
   coachChat,
+  coachError,
   createCoach,
   entryOf,
   messagesOf,
@@ -196,6 +199,115 @@ test("a failed answer keeps the question, names the reason and can be retried", 
   expect(messagesOf(store.docs()).map(({ data }) => data.text)).toEqual(["Dinner?", "Here."]);
 });
 
+test("errors name their cause per status, apart for a custom endpoint", () => {
+  const keys = [
+    new AccountError(401),
+    new AccountError(404),
+    new AccountError(413),
+    new AccountError(400),
+    new CustomAiError(401),
+    new CustomAiError(404),
+    new CustomAiError(503),
+    new CustomAiError(418),
+    new Error("x"),
+  ].map(coachError);
+  expect(keys).toEqual([
+    "coach.signIn",
+    "coach.unavailable",
+    "coach.tooLarge",
+    "coach.tooLarge",
+    "coach.keyWrong",
+    "coach.endpointWrong",
+    "coach.down",
+    "account.failed",
+    "account.failed",
+  ]);
+});
+
+test("attaching keeps readable files, cut to size, and refuses more than fits in one message", () => {
+  const one = attach(
+    [],
+    [
+      { name: "a.md", text: "x".repeat(30_000) },
+      { name: "b.bin", text: "\0\0" },
+      { name: "c.jpg", text: "", image: "data:image/jpeg;base64,AA" },
+    ],
+  );
+  expect(one.notice).toBe("coach.fileUnreadable");
+  expect(one.files.map(({ name, text }) => [name, text.length])).toEqual([
+    ["a.md", 20_000],
+    ["c.jpg", 0],
+  ]);
+  const two = attach(one.files, [
+    { name: "a.md", text: "new" },
+    { name: "d.md", text: "y".repeat(20_000) },
+    { name: "e.md", text: "z".repeat(20_000) },
+  ]);
+  expect(two.notice).toBe("coach.filesTooLarge");
+  expect(two.files.map(({ name }) => name)).toEqual(["c.jpg", "a.md", "d.md"]);
+});
+
+test("only the newest message carries its files and photos, history fits the text limit", () => {
+  const big = { name: "log.csv", text: "x".repeat(20_000) };
+  const docs = Array.from({ length: 12 }, (_, i) =>
+    message(`m${i}`, {
+      role: i % 2 ? "assistant" : "user",
+      text: "y".repeat(i === 3 ? 90_000 : 10),
+      at: i,
+      files: [big, big],
+    }),
+  );
+  const chat = coachChat(docs, new Date(2026, 11, 5), "en", undefined, undefined, [
+    "data:image/jpeg;base64,AA",
+  ]);
+  const sizes = chat.map(({ content }) =>
+    typeof content === "string" ? content.length : JSON.stringify(content).length,
+  );
+  expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(chatLimit.text);
+  expect(chat).toHaveLength(9);
+  expect(chat.at(-2)?.content).toBe(
+    'yyyyyyyyyy\n\n<file name="log.csv" />\n\n<file name="log.csv" />',
+  );
+  const newest = chat.at(-1)?.content;
+  expect(Array.isArray(newest) && newest.map(({ type }) => type)).toEqual(["text", "image_url"]);
+  expect(JSON.stringify(newest)).toContain("x".repeat(20_000));
+});
+
+test("a photo goes to the model with its question, also on retry, but is never stored", async () => {
+  const store = await memoryStore();
+  const sent: Chat[] = [];
+  const replies = [new AccountError(502), "Nice."];
+  const coach = createCoach(
+    store,
+    async (chat) => {
+      sent.push(chat);
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return reply ?? "";
+    },
+    "en",
+  );
+  const photo = { name: "meal.jpg", text: "", image: "data:image/jpeg;base64,AA" };
+  await coach.ask("", undefined, [photo]);
+  await coach.retry();
+  expect(sent.map((chat) => JSON.stringify(chat.at(-1)).includes(photo.image))).toEqual([
+    true,
+    true,
+  ]);
+  expect(messagesOf(store.docs())[0]?.data.files).toEqual([{ name: "meal.jpg", text: "" }]);
+  await coach.ask("And now?");
+  expect(JSON.stringify(sent.at(-1))).not.toContain(photo.image);
+});
+
+test("a question too large to save is not sent", async () => {
+  const store = await memoryStore();
+  const sent: Chat[] = [];
+  const coach = createCoach(store, async (chat) => (sent.push(chat), "Ok."), "en");
+  await coach.ask("x".repeat(200_000));
+  expect(coach.state()).toEqual({ pending: false, error: "coach.tooLarge" });
+  expect(sent).toEqual([]);
+});
+
 test("confirming logs each proposal once, even when tapped twice, with its leftover, and clearing removes the chat", async () => {
   const store = await memoryStore();
   const coach = createCoach(store, async () => "", "en");
@@ -224,12 +336,35 @@ test("confirming logs each proposal once, even when tapped twice, with its lefto
   expect(store.docs()).toHaveLength(3);
 });
 
+test("a failed confirm can be tapped again", async () => {
+  let fail = false;
+  const store = createStore<Data>({
+    load: async () => [],
+    save: async () => {
+      if (fail) throw new Error("disk full");
+    },
+    clear: async () => {},
+  });
+  await store.ready;
+  const coach = createCoach(store, async () => "", "en");
+  await store.put(
+    { kind: "message", role: "assistant", text: "", at: 1, actions: [yogurt] },
+    "message:a",
+  );
+  fail = true;
+  await expect(coach.confirm("message:a", 0)).rejects.toThrow("disk full");
+  fail = false;
+  await coach.confirm("message:a", 0);
+  expect(messagesOf(store.docs())[0]?.data.done).toEqual([0]);
+});
+
 test("a goal proposal changes the goal until its last day, or for good without one", async () => {
   const store = await memoryStore();
   const coach = createCoach(store, async () => "", "en");
   const reply = parseReply(
-    `Enjoy.\n<actions>[{"type":"goal","target":"kcal","value":2400,"until":"2999-12-10"},{"type":"goal","target":"protein","value":150},{"type":"goal","target":"kcal","value":90000},{"type":"goal","target":"sugar","value":10}]</actions>`,
+    `Enjoy.\n<actions>[{"type":"goal","target":"kcal","value":2400,"until":"2999-12-10"},{"type":"goal","target":"protein","value":150},{"type":"goal","target":"kcal","value":90000},{"type":"goal","target":"sugar","value":10},{"type":"goal","target":"fat","value":80,"until":"2026-12-04"},{"type":"goal","target":"fat","value":80,"until":"2026-02-31"},{"type":"goal","target":"fat","value":80,"until":"soon"}]</actions>`,
     [],
+    new Date(2026, 11, 5),
   );
   expect(reply.actions).toEqual([
     { type: "goal", target: "kcal", value: 2400, until: "2999-12-10" },
@@ -252,11 +387,27 @@ test("a goal proposal changes the goal until its last day, or for good without o
       until: "2999-12-10",
       reason: "Vacation for 5 days",
     },
+    { kind: "override", target: "protein", value: 150, from: today, reason: "Vacation for 5 days" },
   ]);
   expect(goalsOf(store.docs(), today).goals).toMatchObject({ kcal: 2400, protein: 150 });
   expect(actionText(reply.actions![0]!, settingsOf([]), "en")).toBe(
     "Energy goal 2,400 kcal · until December 10",
   );
+  await store.put(
+    {
+      kind: "message",
+      role: "assistant",
+      at: 3,
+      text: "",
+      actions: [{ type: "goal", target: "fat", value: 80, until: "2020-01-01" }],
+    },
+    "message:old",
+  );
+  await coach.confirm("message:old", 0);
+  expect(coach.state()).toEqual({ pending: false, error: "coach.expired" });
+  expect(
+    messagesOf(store.docs()).find(({ id }) => id === "message:old")?.data.done,
+  ).toBeUndefined();
 });
 
 test("each session sends only its own messages, attached files after the text", () => {

@@ -13,6 +13,10 @@ export type AiConfig = {
   custom?: CustomAi | undefined;
 };
 
+export const chatLimit = { text: 100_000, size: 5_000_000 };
+
+export class CustomAiError extends AccountError {}
+
 export type ServerAiInfo = {
   available: boolean;
   model?: string | undefined;
@@ -91,9 +95,9 @@ export const askOpenAi = async (
     },
     body: JSON.stringify({ model: custom.model, messages }),
   }).catch(() => {
-    throw new AccountError(0);
+    throw new CustomAiError(0);
   });
-  if (!res.ok) throw new AccountError(res.status);
+  if (!res.ok) throw new CustomAiError(res.status);
   const body: unknown = await res.json().catch(() => null);
   const content =
     typeof body === "object" &&
@@ -101,6 +105,15 @@ export const askOpenAi = async (
     "choices" in body &&
     Array.isArray(body.choices) &&
     body.choices[0]?.message?.content;
-  if (typeof content !== "string") throw new AccountError(502);
+  if (typeof content !== "string") throw new CustomAiError(502);
   return content;
 };
+
+export const askWith =
+  (config: () => AiConfig, account?: { ask: (messages: Chat) => Promise<string> }) =>
+  (messages: Chat) => {
+    const { target, custom } = config();
+    if (target === "custom" && custom) return askOpenAi(custom, messages);
+    if (account) return account.ask(messages);
+    return Promise.reject(new AccountError(404));
+  };

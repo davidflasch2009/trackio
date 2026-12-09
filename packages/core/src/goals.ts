@@ -1,6 +1,6 @@
 import { drinkKcalOn } from "./alcohol.ts";
 import { onDay, total, weekOf, type Data } from "./diary.ts";
-import type { Doc } from "./store.ts";
+import type { Doc, Store } from "./store.ts";
 import type { Dimension } from "./units.ts";
 import { latestWeight } from "./weight.ts";
 
@@ -54,7 +54,7 @@ export type Override = {
   target: (typeof targets)[number];
   value: number;
   from: string;
-  until: string;
+  until?: string | undefined;
   reason?: string | undefined;
 };
 export type Profile = {
@@ -122,18 +122,41 @@ const suggest = (p: Profile, kg: number | undefined, day: string): Goals | undef
 
 export const overridesFrom = (docs: Doc<Data>[], day: string) =>
   docs
-    .filter((doc): doc is Doc<Override> => doc.data.kind === "override" && doc.data.until >= day)
+    .filter(
+      (doc): doc is Doc<Override> =>
+        doc.data.kind === "override" && (!doc.data.until || doc.data.until >= day),
+    )
     .sort((a, b) => a.updatedAt - b.updatedAt);
+
+const lasting = (docs: Doc<Data>[], target: (typeof targets)[number]) =>
+  docs.filter(({ data }) => data.kind === "override" && data.target === target && !data.until);
+
+export const setTarget = (
+  store: Store<Data>,
+  target: (typeof targets)[number],
+  value: number | undefined,
+) => {
+  const docs = store.docs();
+  const profile = profileOf(docs);
+  return Promise.all([
+    store.put({ ...profile, targets: { ...profile.targets, [target]: value } }, profileId),
+    ...lasting(docs, target).map(store.remove),
+  ]);
+};
 
 export const goalsOf = (docs: Doc<Data>[], day: string) => {
   const profile = profileOf(docs);
   const personal = suggest(profile, latestWeight(docs, day)?.kg, day);
   const suggested = personal ?? fallback;
   const goals = { ...suggested };
+  const chosen = { ...profile.targets };
   for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
   for (const { data } of overridesFrom(docs, day))
-    if (data.from <= day) goals[data.target] = data.value;
-  return { profile, suggested, goals, personal: !!personal };
+    if (data.from <= day) {
+      goals[data.target] = data.value;
+      if (!data.until) chosen[data.target] = data.value;
+    }
+  return { profile, suggested, goals, chosen, personal: !!personal };
 };
 
 export const kcalOn = (docs: Doc<Data>[], day: string) => ({
