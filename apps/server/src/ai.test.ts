@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { chatLimit } from "@trackio/core/ai";
 import { aiConfigFromEnv, isChat, openAi } from "./ai.ts";
 
 test("openAi posts the chat with optional key and model and returns the first answer", async () => {
@@ -53,6 +54,11 @@ test("aiConfigFromEnv reads AI_URL, optional AI_MODEL, and key from env, file, o
   });
 });
 
+const photo = (size: number) => ({
+  type: "image_url",
+  image_url: { url: `data:image/jpeg;base64,${"A".repeat(size)}` },
+});
+
 test("isChat accepts text and multimodal data-image parts, rejecting remote image URLs", () => {
   expect(isChat([{ role: "user", content: "hi" }])).toBe(true);
   expect(
@@ -74,4 +80,6 @@ test("isChat accepts text and multimodal data-image parts, rejecting remote imag
       },
     ]),
   ).toBe(false);
+  expect(isChat([{ role: "user", content: [photo(chatLimit.size - 100)] }])).toBe(true);
+  expect(isChat([{ role: "user", content: [photo(chatLimit.size)] }])).toBe(false);
 });

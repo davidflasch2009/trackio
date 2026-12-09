@@ -69,6 +69,7 @@ import {
   diets,
   goalsOf,
   overridesFrom,
+  setTarget,
   needsOnboarding,
   weeklyKg,
   patterns,
@@ -200,10 +201,10 @@ import {
   type BlsRow,
   type OffHit,
 } from "@trackio/core/food";
-import { AccountError, errorKey, type Chat } from "@trackio/core/account";
+import { errorKey } from "@trackio/core/account";
 import {
   activeAi,
-  askOpenAi,
+  askWith,
   hostOf,
   normalizeCustomAi,
   type AiConfig,
@@ -213,6 +214,7 @@ import {
 import {
   actionText,
   actionVerb,
+  attach,
   createCoach,
   firstSession,
   messagesOf,
@@ -339,12 +341,7 @@ const chosen: Language | "auto" =
   languages.find((l) => l === localStorage.getItem("language")) ?? "auto";
 const language = pickLanguage(chosen === "auto" ? navigator.languages : [chosen]);
 const t = translator(language);
-const askAi = (messages: Chat) => {
-  const cfg = aiConfig.get();
-  if (cfg.target === "custom" && cfg.custom) return askOpenAi(cfg.custom, messages);
-  if (configured) return configured.ask(messages);
-  return Promise.reject(new AccountError(404));
-};
+const askAi = askWith(aiConfig.get, configured);
 const coaching = createCoach(store, askAi, language, () => weatherCache.get());
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
@@ -2691,14 +2688,7 @@ function BloodImport({
     const isImage =
       file.type.startsWith("image/") || /\.(png|jpe?g|webp|heic|gif)$/i.test(file.name);
     if (isImage) {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.addEventListener("load", () =>
-          resolve(typeof reader.result === "string" ? reader.result : ""),
-        );
-        reader.addEventListener("error", () => reject(reader.error));
-        reader.readAsDataURL(file);
-      }).catch(() => "");
+      const dataUrl = await shrinkPhoto(file).catch(() => "");
       if (dataUrl.startsWith("data:image/")) {
         await extractFromInput({ imageDataUrl: dataUrl, filename: file.name });
       } else {
@@ -5344,7 +5334,7 @@ function Goals({
   units: Units;
   onWeight: () => void;
 }) {
-  const { profile, suggested, personal } = goalsOf(docs, day);
+  const { profile, suggested, own, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   return (
     <>
@@ -5412,9 +5402,9 @@ function Goals({
             label={t(`goals.${key}`, targetDimension[key] && { unit: units[targetDimension[key]] })}
             units={units}
             dimension={targetDimension[key]}
-            value={profile.targets[key]}
+            value={own[key]}
             placeholder={suggested[key]}
-            onChange={(value) => put({ targets: { ...profile.targets, [key]: value } })}
+            onChange={(value) => void setTarget(store, key, value)}
           />
         ))}
       </div>
@@ -5551,7 +5541,6 @@ declare global {
 }
 const Speech = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 
-const binary = (text: string) => text.includes("�") || text.includes("\0");
 const joined = (before: string, said: string) =>
   [before.trim(), said.trim()].filter(Boolean).join(" ");
 
@@ -5836,9 +5825,7 @@ function Coach({
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [open, setOpen] = useState<"sessions" | "model">();
-  const [notice, setNotice] = useState<
-    "coach.fileUnreadable" | "coach.dictationFailed" | "notes.saved"
-  >();
+  const [notice, setNotice] = useState<Key>();
   const [listening, setListening] = useState<Recognition>();
   const messages = messagesOf(docs, session);
   const canSend = !state.pending && (!!text.trim() || files.length > 0);
@@ -5855,17 +5842,15 @@ function Coach({
   };
   const addFiles = async (list: FileList) => {
     const read = await Promise.all(
-      [...list].map(async (file) => ({
-        name: file.name,
-        text: (await file.text().catch(() => "")).slice(0, 20_000),
-      })),
+      [...list].map(async (file) =>
+        file.type.startsWith("image/")
+          ? { name: file.name, text: "", image: await shrinkPhoto(file).catch(() => "") }
+          : { name: file.name, text: await file.text().catch(() => "") },
+      ),
     );
-    const readable = read.filter((file) => file.text.trim() && !binary(file.text));
-    setNotice(readable.length < read.length ? "coach.fileUnreadable" : undefined);
-    setFiles((before) => [
-      ...before.filter((file) => !readable.some(({ name }) => name === file.name)),
-      ...readable,
-    ]);
+    const added = attach(files, read);
+    setNotice(added.notice);
+    setFiles(added.files);
   };
   const dictate = () => {
     if (!Speech) return;
@@ -6088,7 +6073,7 @@ function Coach({
               <input
                 type="file"
                 multiple
-                accept=".txt,.md,.csv,.json,text/*,application/json"
+                accept=".txt,.md,.csv,.json,text/*,application/json,image/*"
                 className="sr-only"
                 aria-label={t("coach.files")}
                 onChange={(event) => {

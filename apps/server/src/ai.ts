@@ -3,7 +3,7 @@ import { request as http } from "node:http";
 import { request as https } from "node:https";
 
 import type { Chat } from "@trackio/core/account";
-import { hostOf } from "@trackio/core/ai";
+import { chatLimit, hostOf } from "@trackio/core/ai";
 
 export type { Chat };
 export type Model = (messages: Chat) => Promise<string>;
@@ -66,7 +66,7 @@ export const isChat = (body: unknown): body is Chat => {
       return false;
     }
   }
-  return textLen <= 100_000 && totalLen <= 6_000_000;
+  return textLen <= chatLimit.text && totalLen <= chatLimit.size;
 };
 
 const post: Post = (url, key, body) =>

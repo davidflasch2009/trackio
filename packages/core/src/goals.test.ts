@@ -5,12 +5,13 @@ import {
   needsOnboarding,
   overridesFrom,
   profileId,
+  setTarget,
   week,
   weeklyKg,
   withTrainingNotes,
   type Profile,
 } from "./goals.ts";
-import type { Doc } from "./store.ts";
+import { createStore, type Doc } from "./store.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 const profile: Profile = {
@@ -101,4 +102,22 @@ test("withTrainingNotes sets typed notes, clears blank ones and keeps the rest",
   expect(
     withTrainingNotes(training, { injuries: "knee", weakSpots: " calves ", avoid: " " }),
   ).toEqual({ days: 3, injuries: "knee", weakSpots: "calves" });
+});
+
+test("a lasting goal change shows as the own goal until a manual edit of that goal replaces it", async () => {
+  const store = createStore<Data>({
+    load: async () => [],
+    save: async () => {},
+    clear: async () => {},
+  });
+  await store.ready;
+  await store.put({ kind: "override", target: "kcal", value: 2400, from: "2026-12-05" }, "o1");
+  await store.put({ kind: "override", target: "fat", value: 80, from: "2026-12-05" }, "o2");
+  expect(goalsOf(store.docs(), "2026-12-04").goals.kcal).toBe(2000);
+  const later = goalsOf(store.docs(), "2027-03-01");
+  expect([later.goals.kcal, later.own.kcal, later.own.fat]).toEqual([2400, 2400, 80]);
+  expect(overridesFrom(store.docs(), "2027-03-01").map(({ id }) => id)).toEqual(["o1", "o2"]);
+  await setTarget(store, "kcal", 2100);
+  expect(goalsOf(store.docs(), "2027-03-01").goals).toMatchObject({ kcal: 2100, fat: 80 });
+  expect(overridesFrom(store.docs(), "2027-03-01").map(({ id }) => id)).toEqual(["o2"]);
 });

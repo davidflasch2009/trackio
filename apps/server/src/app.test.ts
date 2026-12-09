@@ -1,3 +1,4 @@
+import { chatLimit } from "@trackio/core/ai";
 import { PGlite } from "@electric-sql/pglite";
 import { createAccount, type Session } from "@trackio/core/account";
 import { createStore, type Stored } from "@trackio/core/store";
@@ -289,6 +290,9 @@ test("the ai route passes signed-in chats to the model and tells clients whether
   expect(
     (await ask({ messages: [{ role: "user", content: "x".repeat(100_001) }] }, token)).status,
   ).toBe(400);
+  const photo = `data:image/jpeg;base64,${"A".repeat(chatLimit.size - 100)}`;
+  const big = [{ role: "user", content: [{ type: "image_url", image_url: { url: photo } }] }];
+  expect((await ask({ messages: big }, token)).status).toBe(200);
   expect(await (await device()).account.aiInfo()).toEqual({ available: false });
   expect((await post("ai", { messages: [question] }, token)).status).toBe(404);
   await me.account.logOut();

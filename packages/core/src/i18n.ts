@@ -702,8 +702,13 @@ const en = {
   "coach.photos": "Photos",
   "coach.files": "Add files",
   "coach.session": "Session",
-  "coach.soon": "Soon",
-  "coach.imagesLater": "The coach reads photos as soon as its model understands images.",
+  "coach.filesTooLarge": "That is too much to attach at once. Leave some files or photos out.",
+  "coach.tooLarge": "The coach could not take this message. Send less text or fewer attachments.",
+  "coach.unavailable": "This server has no coach set up.",
+  "coach.keyWrong": "Your AI endpoint refused the key. Check it in the model settings.",
+  "coach.endpointWrong":
+    "Your AI endpoint does not know this address or model. Check the model settings.",
+  "coach.expired": "This goal change ended in the past. Ask the coach again.",
   "coach.fileUnreadable": "Only text files like .txt, .md, .csv or .json can be read.",
   "coach.removeFile": "Remove {name}",
   "coach.model": "Select model",
@@ -1852,8 +1857,15 @@ const de: Record<Key, Message> = {
   "coach.photos": "Fotos",
   "coach.files": "Dateien hinzufügen",
   "coach.session": "Sitzung",
-  "coach.soon": "Bald",
-  "coach.imagesLater": "Fotos liest der Coach, sobald sein Modell Bilder versteht.",
+  "coach.filesTooLarge": "Das ist zu viel auf einmal. Lass ein paar Dateien oder Fotos weg.",
+  "coach.tooLarge":
+    "Der Coach konnte diese Nachricht nicht annehmen. Schick weniger Text oder weniger Anhänge.",
+  "coach.unavailable": "Auf diesem Server ist kein Coach eingerichtet.",
+  "coach.keyWrong":
+    "Dein KI-Endpunkt hat den Schlüssel abgelehnt. Prüf ihn in den Modell-Einstellungen.",
+  "coach.endpointWrong":
+    "Dein KI-Endpunkt kennt diese Adresse oder dieses Modell nicht. Prüf die Modell-Einstellungen.",
+  "coach.expired": "Diese Zieländerung liegt in der Vergangenheit. Frag den Coach nochmal.",
   "coach.fileUnreadable": "Nur Textdateien wie .txt, .md, .csv oder .json können gelesen werden.",
   "coach.removeFile": "{name} entfernen",
   "coach.model": "Modell wählen",
