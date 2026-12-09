@@ -504,7 +504,9 @@ function App() {
   const weatherStale = !!place && weatherDue(weather, now, place);
   useEffect(() => {
     if (!place) {
-      if (weatherCache.get()) weatherCache.set(null);
+      void store.ready.then(() => {
+        if (weatherCache.get() && !settingsOf(store.docs()).weatherLocation) weatherCache.set(null);
+      });
       return undefined;
     }
     if (!weatherStale) return undefined;
