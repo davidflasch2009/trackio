@@ -17,6 +17,7 @@ const db = openDatabaseAsync("trackio.db").then(async (conn) => {
 });
 
 let activeDraft: WorkoutDraft | null = null;
+let draftTouched = false;
 const draftListeners = new Set<() => void>();
 const notifyDraft = () => {
   for (const listener of draftListeners) listener();
@@ -29,7 +30,7 @@ void db.then(async (conn) => {
       "workoutDraft",
     );
     const parsed: unknown = row ? JSON.parse(row.json) : null;
-    if (isWorkoutDraft(parsed)) {
+    if (!draftTouched && isWorkoutDraft(parsed)) {
       activeDraft = parsed;
       notifyDraft();
     }
@@ -43,6 +44,7 @@ export const workoutDraft = {
     return () => void draftListeners.delete(listener);
   },
   set: (next: WorkoutDraft | null) => {
+    draftTouched = true;
     activeDraft = next;
     notifyDraft();
     void db.then((conn) =>

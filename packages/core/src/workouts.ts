@@ -1,4 +1,4 @@
-import { dayOf, shiftDay, type Data } from "./diary.ts";
+import { dayOf, parseAmount, shiftDay, type Data } from "./diary.ts";
 import {
   exerciseById,
   exerciseName,
@@ -326,6 +326,8 @@ export type WorkoutDraft = {
   templateId?: string;
   planId?: string;
   check?: WorkoutCheck;
+  metrics?: WorkoutMetrics;
+  source?: WorkoutSource;
   entries: DraftEntry[];
   rest?: RestTimer;
   defaultRestSec: number;
@@ -450,8 +452,7 @@ export const updateDraftEntry = (
     if (entry.uid !== uid) return entry;
     const next: DraftEntry = { ...entry };
     if ("note" in patch) {
-      const trimmed = patch.note?.trim();
-      if (trimmed) next.note = trimmed;
+      if (patch.note) next.note = patch.note;
       else delete next.note;
     }
     if ("uni" in patch) {
@@ -652,8 +653,92 @@ export const finishDraft = (
     ...(draft.planId ? { planId: draft.planId } : {}),
     ...(draft.notes?.trim() ? { notes: draft.notes.trim() } : {}),
     ...(draft.check ? { check: draft.check } : {}),
+    ...(draft.metrics ? { metrics: draft.metrics } : {}),
+    ...(draft.source ? { source: draft.source } : {}),
     entries,
   };
+};
+
+export type ActivityInput = {
+  sport: Sport;
+  name: string;
+  defaultName: string;
+  day: string;
+  durationMin: string;
+  distance: string;
+  elevation: string;
+  avgHr: string;
+  maxHr: string;
+  kcal: string;
+  cadence: string;
+  powerW: string;
+  laps: string;
+  poolLengthM: string;
+  notes: string;
+};
+
+const positive = (text: string) => {
+  const n = parseAmount(text);
+  return n && n > 0 ? n : undefined;
+};
+
+export const activityWorkout = (
+  existing: Workout | undefined,
+  input: ActivityInput,
+  today: string,
+  now: number,
+  imperial: boolean,
+): Workout | undefined => {
+  const meta = sportMeta(input.sport);
+  const durationSec = Math.round((positive(input.durationMin) ?? 0) * 60);
+  const distance = positive(input.distance);
+  const laps = meta.swimming ? positive(input.laps) : undefined;
+  const pool = laps ? positive(input.poolLengthM) : undefined;
+  const distanceM = distance
+    ? distance * (meta.swimming ? 1 : imperial ? 1609.344 : 1000)
+    : laps && pool
+      ? laps * pool
+      : undefined;
+  if (!durationSec && !distanceM) return undefined;
+
+  const metrics: WorkoutMetrics = { ...existing?.metrics };
+  const set = (key: Exclude<keyof WorkoutMetrics, "splits">, value: number | undefined) => {
+    if (value) metrics[key] = Math.round(value);
+    else delete metrics[key];
+  };
+  set("distanceM", distanceM);
+  set("elevationGainM", meta.elevation ? positive(input.elevation) : undefined);
+  set("avgHr", positive(input.avgHr));
+  set("maxHr", positive(input.maxHr));
+  set("kcal", positive(input.kcal));
+  set("avgCadence", meta.cadence ? positive(input.cadence) : undefined);
+  set("avgPowerW", meta.power ? positive(input.powerW) : undefined);
+  set("laps", laps);
+  set("poolLengthM", pool);
+
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(input.day.trim()) ? input.day.trim() : today;
+  const startedAt =
+    existing && existing.day === day
+      ? existing.startedAt
+      : day === today
+        ? now
+        : new Date(`${day}T12:00:00`).getTime();
+  const out: Workout = {
+    ...existing,
+    kind: "workout",
+    day,
+    sport: input.sport,
+    name: input.name.trim() || input.defaultName,
+    startedAt,
+    endedAt: startedAt + durationSec * 1000,
+    durationSec,
+    notes: input.notes.trim(),
+    metrics,
+  };
+  if (!durationSec) delete out.durationSec;
+  if (!out.notes) delete out.notes;
+  if (Object.keys(metrics).length === 0) delete out.metrics;
+  return out;
 };
 
 export const draftFromWorkout = (doc: Doc<Workout>, restSec = defaultRestSec): WorkoutDraft => ({
@@ -667,6 +752,8 @@ export const draftFromWorkout = (doc: Doc<Workout>, restSec = defaultRestSec): W
   ...(doc.data.planId ? { planId: doc.data.planId } : {}),
   ...(doc.data.notes ? { notes: doc.data.notes } : {}),
   ...(doc.data.check ? { check: doc.data.check } : {}),
+  ...(doc.data.metrics ? { metrics: doc.data.metrics } : {}),
+  ...(doc.data.source ? { source: doc.data.source } : {}),
   entries: (doc.data.entries ?? []).map((entry): DraftEntry => {
     const out: DraftEntry = {
       uid: newId(),

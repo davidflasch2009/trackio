@@ -19,6 +19,7 @@ export function createUndo<T>(store: Store<T>, ms = 5000) {
       void (data === undefined ? store.remove(doc) : store.put(data, doc.id));
       offer(() => void store.put(doc.data, doc.id));
     },
+    offer: (next: () => void) => offer(next),
     undo: () => {
       restore?.();
       offer(undefined);

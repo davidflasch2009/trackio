@@ -26,7 +26,22 @@ export type Training = {
   days?: (typeof trainingDays)[number];
   minutes?: (typeof sessionMinutes)[number];
   split?: (typeof splits)[number];
-} & { [K in (typeof trainingNotes)[number]]?: string };
+} & { [K in TrainingNote]?: string };
+export type TrainingNote = (typeof trainingNotes)[number];
+
+export const withTrainingNotes = (
+  training: Training,
+  typed: Partial<Record<TrainingNote, string | undefined>>,
+) => {
+  const next = { ...training };
+  for (const key of trainingNotes) {
+    if (!(key in typed)) continue;
+    const text = typed[key]?.trim();
+    if (text) next[key] = text;
+    else delete next[key];
+  }
+  return next;
+};
 
 export const targetDimension: { [K in (typeof targets)[number]]?: Dimension } = {
   kcal: "energy",

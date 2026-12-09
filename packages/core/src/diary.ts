@@ -225,6 +225,9 @@ export const parseAmount = (text: string) => {
   return text.trim() && Number.isFinite(value) && value >= 0 ? value : undefined;
 };
 
+export const numberText = (typed: string, shown: string) =>
+  parseAmount(typed) === parseAmount(shown) ? typed : shown;
+
 export const parseFood = (
   name: string,
   text: { [N in Nutrient]?: string },

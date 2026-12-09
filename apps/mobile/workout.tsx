@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
   ScrollView,
   Text,
@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
-import type { Data } from "@trackio/core/diary";
+import { numberText, parseAmount, type Data } from "@trackio/core/diary";
 import {
   allExercises,
   equipmentTypes,
@@ -35,6 +35,7 @@ import { colors, type palettes, type type as typeScale } from "@trackio/core/the
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
 import {
   activatePlan,
+  activityWorkout,
   activePlanOf,
   addDraftSet,
   adjustRestTimer,
@@ -85,7 +86,6 @@ import {
   type TemplateExercise,
   type Workout,
   type WorkoutDraft,
-  type WorkoutMetrics,
   type WorkoutPlan,
   type WorkoutPR,
   type WorkoutTemplate,
@@ -103,9 +103,11 @@ import {
   trainingDays,
   trainingFocuses,
   trainingNotes,
+  withTrainingNotes,
   trainingPlaces,
   type Profile,
   type Training,
+  type TrainingNote,
 } from "@trackio/core/goals";
 import {
   barbellPlates,
@@ -163,6 +165,7 @@ export type WorkoutPrimitives = {
     parse: (text: string) => string | undefined;
     c: MobilePalette;
     onChange: (value: string | undefined) => void;
+    onBlur?: () => void;
   }) => ReactNode;
   font: FontFn;
 };
@@ -182,15 +185,30 @@ const launchTemplate = (
 const launchRepeat = (doc: Doc<Workout>, docs: Doc<Data>[], language: Language) =>
   workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
 
-const parseOptionalNumber = (raw: string) => {
-  const cleaned = raw.replace(",", ".").trim();
-  if (!cleaned) return undefined;
-  const n = Number(cleaned);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-};
-
 const weightDisplay = (kg: number | undefined, units: Units) =>
   kg === undefined ? "" : String(Number(inUnit(units, "weight", kg).toFixed(2)));
+
+function NumberInput({
+  value,
+  onValue,
+  ...props
+}: Omit<ComponentProps<typeof TextInput>, "value" | "onChangeText"> & {
+  value: string;
+  onValue: (value: number | undefined) => void;
+}) {
+  const [typed, setTyped] = useState(value);
+  return (
+    <TextInput
+      keyboardType="decimal-pad"
+      {...props}
+      value={numberText(typed, value)}
+      onChangeText={(text) => {
+        setTyped(text);
+        onValue(parseAmount(text));
+      }}
+    />
+  );
+}
 
 export function WorkoutScreen({
   docs,
@@ -297,6 +315,7 @@ export function WorkoutScreen({
     const onDiscard = () => {
       setNotice("");
       workoutDraft.set(null);
+      undo.offer(() => workoutDraft.set(draft));
     };
 
     return (
@@ -1218,13 +1237,11 @@ function MobileDraftExerciseCard({
           </Tap>
 
           {showWeight ? (
-            <TextInput
-              keyboardType="decimal-pad"
+            <NumberInput
               value={weightDisplay(set.weightKg, units)}
               placeholder="0"
               placeholderTextColor={c.dim}
-              onChangeText={(text) => {
-                const val = parseOptionalNumber(text);
+              onValue={(val) => {
                 workoutDraft.update((d) =>
                   updateDraftSet(d, entry.uid, index, {
                     weightKg: val === undefined ? undefined : fromUnit(units, "weight", val),
@@ -1242,7 +1259,7 @@ function MobileDraftExerciseCard({
               onChangeText={(text) =>
                 workoutDraft.update((d) =>
                   updateDraftSet(d, entry.uid, index, {
-                    durationSec: parseOptionalNumber(text),
+                    durationSec: parseAmount(text),
                   }),
                 )
               }
@@ -1260,20 +1277,18 @@ function MobileDraftExerciseCard({
                 onChangeText={(text) =>
                   workoutDraft.update((d) =>
                     updateDraftSet(d, entry.uid, index, {
-                      durationSecR: parseOptionalNumber(text),
+                      durationSecR: parseAmount(text),
                     }),
                   )
                 }
                 style={[fieldStyle, { flex: 1 }]}
               />
             ) : (
-              <TextInput
-                keyboardType="decimal-pad"
+              <NumberInput
                 value={weightDisplay(set.weightKg, units)}
                 placeholder="–"
                 placeholderTextColor={c.dim}
-                onChangeText={(text) => {
-                  const val = parseOptionalNumber(text);
+                onValue={(val) => {
                   workoutDraft.update((d) =>
                     updateDraftSet(d, entry.uid, index, {
                       weightKg: val === undefined ? undefined : fromUnit(units, "weight", val),
@@ -1292,7 +1307,7 @@ function MobileDraftExerciseCard({
                 placeholderTextColor={c.dim}
                 onChangeText={(text) =>
                   workoutDraft.update((d) =>
-                    updateDraftSet(d, entry.uid, index, { reps: parseOptionalNumber(text) }),
+                    updateDraftSet(d, entry.uid, index, { reps: parseAmount(text) }),
                   )
                 }
                 style={[fieldStyle, { flex: 1 }]}
@@ -1304,7 +1319,7 @@ function MobileDraftExerciseCard({
                 placeholderTextColor={c.dim}
                 onChangeText={(text) =>
                   workoutDraft.update((d) =>
-                    updateDraftSet(d, entry.uid, index, { repsR: parseOptionalNumber(text) }),
+                    updateDraftSet(d, entry.uid, index, { repsR: parseAmount(text) }),
                   )
                 }
                 style={[fieldStyle, { flex: 1 }]}
@@ -1318,22 +1333,19 @@ function MobileDraftExerciseCard({
               placeholderTextColor={c.dim}
               onChangeText={(text) =>
                 workoutDraft.update((d) =>
-                  updateDraftSet(d, entry.uid, index, { reps: parseOptionalNumber(text) }),
+                  updateDraftSet(d, entry.uid, index, { reps: parseAmount(text) }),
                 )
               }
               style={[fieldStyle, { flex: 1 }]}
             />
           )}
 
-          <TextInput
-            keyboardType="decimal-pad"
+          <NumberInput
             value={set.rpe === undefined ? "" : String(set.rpe)}
             placeholder="–"
             placeholderTextColor={c.dim}
-            onChangeText={(text) =>
-              workoutDraft.update((d) =>
-                updateDraftSet(d, entry.uid, index, { rpe: parseOptionalNumber(text) }),
-              )
+            onValue={(rpe) =>
+              workoutDraft.update((d) => updateDraftSet(d, entry.uid, index, { rpe }))
             }
             style={[fieldStyle, { width: 44 }]}
           />
@@ -1791,6 +1803,13 @@ function MobileTrainingForm({
     onEdit();
     void store.put({ ...profile, training: next }, profileId);
   };
+  const [typed, setTyped] = useState<Partial<Record<TrainingNote, string | undefined>>>({});
+  const commit = () => {
+    if (Object.keys(typed).length === 0) return false;
+    setTyped({});
+    save(withTrainingNotes(training, typed));
+    return true;
+  };
   const put = <K extends keyof Training>(key: K, value: Training[K]) => {
     const { [key]: old, ...rest } = training;
     save(old === value || value === undefined ? rest : { ...rest, [key]: value });
@@ -1845,7 +1864,8 @@ function MobileTrainingForm({
             value={training[key]}
             parse={(text) => text.trim()}
             c={c}
-            onChange={(text) => put(key, text)}
+            onChange={(text) => setTyped((prev) => ({ ...prev, [key]: text }))}
+            onBlur={commit}
           />
         ))}
         <View style={{ alignItems: "flex-start", paddingTop: 8 }}>
@@ -1854,7 +1874,7 @@ function MobileTrainingForm({
             kind="primary"
             c={c}
             onPress={() => {
-              if (!profile.training) save({});
+              if (!commit() && !profile.training) save({});
               onDone();
             }}
           />
@@ -2990,7 +3010,7 @@ export function MobileTemplateForm({
                 keyboardType="number-pad"
                 value={String(item.sets)}
                 onChangeText={(text) => {
-                  const n = parseOptionalNumber(text);
+                  const n = parseAmount(text);
                   patch(item.uid, (cur) => ({ ...cur, sets: n ? Math.max(1, Math.round(n)) : 1 }));
                 }}
                 style={fieldStyle}
@@ -3014,7 +3034,7 @@ export function MobileTemplateForm({
                 placeholder="90"
                 placeholderTextColor={c.dim}
                 onChangeText={(text) => {
-                  const n = parseOptionalNumber(text);
+                  const n = parseAmount(text);
                   patch(item.uid, (cur) => {
                     const next = { ...cur };
                     if (n === undefined) delete next.restSec;
@@ -3283,21 +3303,34 @@ export function MobileActivityForm({
     existing?.data.metrics?.poolLengthM ? String(existing.data.metrics.poolLengthM) : "25",
   );
   const [notes, setNotes] = useState(existing?.data.notes ?? "");
+  const [openedAt] = useState(Date.now);
 
   const meta = sportMeta(sport);
-  const durMinNum = parseOptionalNumber(durationMin) ?? 0;
-  const durSec = Math.round(durMinNum * 60);
-  const distNum = parseOptionalNumber(distance);
-  const lapsNum = parseOptionalNumber(laps);
-  const poolNum = parseOptionalNumber(poolLengthM);
-  const distanceM =
-    distNum !== undefined && distNum > 0
-      ? Math.round(meta.swimming ? distNum : imperialDist ? distNum * 1609.344 : distNum * 1000)
-      : meta.swimming && lapsNum && poolNum
-        ? Math.round(lapsNum * poolNum)
-        : undefined;
-  const pace = derivedPace(sport, durSec, distanceM, units);
-  const canSave = durSec > 0 || (distanceM !== undefined && distanceM > 0);
+  const saved = activityWorkout(
+    existing?.data,
+    {
+      sport,
+      name,
+      defaultName: t(`sport.${sport}`),
+      day,
+      durationMin,
+      distance,
+      elevation,
+      avgHr,
+      maxHr,
+      kcal,
+      cadence,
+      powerW,
+      laps,
+      poolLengthM,
+      notes,
+    },
+    today,
+    openedAt,
+    imperialDist,
+  );
+  const pace = saved && derivedPace(sport, saved.durationSec ?? 0, saved.metrics?.distanceM, units);
+  const canSave = saved !== undefined;
   const inputStyle = [
     font("body"),
     {
@@ -3310,47 +3343,8 @@ export function MobileActivityForm({
   ];
 
   const onSave = async () => {
-    if (!canSave) return;
-    const metrics: WorkoutMetrics = {};
-    if (distanceM !== undefined && distanceM > 0) metrics.distanceM = distanceM;
-    const elevNum = parseOptionalNumber(elevation);
-    if (meta.elevation && elevNum && elevNum > 0) metrics.elevationGainM = Math.round(elevNum);
-    const avgHrNum = parseOptionalNumber(avgHr);
-    if (avgHrNum && avgHrNum > 0) metrics.avgHr = Math.round(avgHrNum);
-    const maxHrNum = parseOptionalNumber(maxHr);
-    if (maxHrNum && maxHrNum > 0) metrics.maxHr = Math.round(maxHrNum);
-    const kcalNum = parseOptionalNumber(kcal);
-    if (kcalNum && kcalNum > 0) metrics.kcal = Math.round(kcalNum);
-    const cadNum = parseOptionalNumber(cadence);
-    if (meta.cadence && cadNum && cadNum > 0) metrics.avgCadence = Math.round(cadNum);
-    const powNum = parseOptionalNumber(powerW);
-    if (meta.power && powNum && powNum > 0) metrics.avgPowerW = Math.round(powNum);
-    if (meta.swimming && lapsNum && lapsNum > 0) {
-      metrics.laps = Math.round(lapsNum);
-      if (poolNum && poolNum > 0) metrics.poolLengthM = Math.round(poolNum);
-    }
-
-    const cleanDay = /^\d{4}-\d{2}-\d{2}$/.test(day.trim()) ? day.trim() : today;
-    const startedAt =
-      existing && existing.data.day === cleanDay
-        ? existing.data.startedAt
-        : cleanDay === today
-          ? Date.now()
-          : new Date(`${cleanDay}T12:00:00`).getTime();
-    const endedAt = startedAt + durSec * 1000;
-    const data: Workout = {
-      kind: "workout",
-      day: cleanDay,
-      sport,
-      name: name.trim() || t(`sport.${sport}`),
-      startedAt,
-      endedAt,
-      ...(durSec > 0 ? { durationSec: durSec } : {}),
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-      ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
-      ...(existing?.data.source ? { source: existing.data.source } : {}),
-    };
-    await store.put(data, existing?.id);
+    if (!saved) return;
+    await store.put(saved, existing?.id);
     onDone();
   };
 
@@ -3835,9 +3829,9 @@ export function MobileWorkoutTools({
   const [elapsedSec, setElapsedSec] = useState(0);
 
   const hiitConfig = {
-    workSec: Math.max(5, Math.round(parseOptionalNumber(workSec) ?? 20)),
-    restSec: Math.max(0, Math.round(parseOptionalNumber(restSec) ?? 10)),
-    rounds: Math.max(1, Math.round(parseOptionalNumber(rounds) ?? 8)),
+    workSec: Math.max(5, Math.round(parseAmount(workSec) ?? 20)),
+    restSec: Math.max(0, Math.round(parseAmount(restSec) ?? 10)),
+    rounds: Math.max(1, Math.round(parseAmount(rounds) ?? 8)),
   };
   const hiitTotal = hiitTotalSec(hiitConfig);
   const hiitState = hiitStateAt(hiitConfig, elapsedSec);
@@ -3879,8 +3873,8 @@ export function MobileWorkoutTools({
   const [targetKgText, setTargetKgText] = useState("100");
   const [barKgText, setBarKgText] = useState(String(defaultBarKg));
   const plates = barbellPlates(
-    parseOptionalNumber(targetKgText) ?? 0,
-    parseOptionalNumber(barKgText) ?? defaultBarKg,
+    parseAmount(targetKgText) ?? 0,
+    parseAmount(barKgText) ?? defaultBarKg,
   );
   const expandedPlates = plates.perSide.flatMap((p) =>
     Array.from({ length: p.count }, (_, idx) => ({ kg: p.plateKg, key: `${p.plateKg}-${idx}` })),
@@ -3889,12 +3883,12 @@ export function MobileWorkoutTools({
   const [workKgText, setWorkKgText] = useState("100");
   const [warmupBarText, setWarmupBarText] = useState(String(defaultBarKg));
   const warmupList = warmupSets(
-    parseOptionalNumber(workKgText) ?? 0,
-    parseOptionalNumber(warmupBarText) ?? defaultBarKg,
+    parseAmount(workKgText) ?? 0,
+    parseAmount(warmupBarText) ?? defaultBarKg,
   );
 
   const [maxHrText, setMaxHrText] = useState(() => String(estimatedMaxHr(docs, today)));
-  const zones = heartZones(parseOptionalNumber(maxHrText) ?? estimatedMaxHr(docs, today));
+  const zones = heartZones(parseAmount(maxHrText) ?? estimatedMaxHr(docs, today));
 
   const inputStyle: TextStyle = {
     ...font("body"),

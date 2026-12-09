@@ -3897,6 +3897,7 @@ export function TextField({
   value,
   parse,
   onChange,
+  onBlur,
 }: {
   label: string;
   placeholder?: string;
@@ -3904,6 +3905,7 @@ export function TextField({
   value: string | undefined;
   parse: (text: string) => string | undefined;
   onChange: (value: string | undefined) => void;
+  onBlur?: () => void;
 }) {
   const [text, setText] = useState(value ?? "");
   const invalid = !!text.trim() && !parse(text);
@@ -3921,6 +3923,7 @@ export function TextField({
           const next = event.target.value.trim() ? parse(event.target.value) : undefined;
           if (next || !event.target.value.trim()) onChange(next);
         }}
+        onBlur={onBlur}
       />
     </label>
   );

@@ -7,6 +7,7 @@ import {
   profileId,
   week,
   weeklyKg,
+  withTrainingNotes,
   type Profile,
 } from "./goals.ts";
 import type { Doc } from "./store.ts";
@@ -93,4 +94,11 @@ test("a temporary goal change applies from its first to its last day, the latest
   expect(goalsOf(docs, "2026-12-10").goals.kcal).toBe(2400);
   expect(goalsOf(docs, "2026-12-11").goals.kcal).toBe(2000);
   expect(overridesFrom(docs, "2026-12-09").map(({ id }) => id)).toEqual(["o1"]);
+});
+
+test("withTrainingNotes sets typed notes, clears blank ones and keeps the rest", () => {
+  const training = { days: 3, injuries: "knee", avoid: "dips" } as const;
+  expect(
+    withTrainingNotes(training, { injuries: "knee", weakSpots: " calves ", avoid: " " }),
+  ).toEqual({ days: 3, injuries: "knee", weakSpots: "calves" });
 });
