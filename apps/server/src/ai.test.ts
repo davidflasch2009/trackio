@@ -54,6 +54,11 @@ test("aiConfigFromEnv reads AI_URL, optional AI_MODEL, and key from env, file, o
   });
 });
 
+const photo = (size: number) => ({
+  type: "image_url",
+  image_url: { url: `data:image/jpeg;base64,${"A".repeat(size)}` },
+});
+
 test("isChat accepts text and multimodal data-image parts, rejecting remote image URLs", () => {
   expect(isChat([{ role: "user", content: "hi" }])).toBe(true);
   expect(
@@ -75,10 +80,6 @@ test("isChat accepts text and multimodal data-image parts, rejecting remote imag
       },
     ]),
   ).toBe(false);
-  const photo = (size: number) => ({
-    type: "image_url",
-    image_url: { url: `data:image/jpeg;base64,${"A".repeat(size)}` },
-  });
   expect(isChat([{ role: "user", content: [photo(chatLimit.size - 100)] }])).toBe(true);
   expect(isChat([{ role: "user", content: [photo(chatLimit.size)] }])).toBe(false);
 });

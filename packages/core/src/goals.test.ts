@@ -104,7 +104,7 @@ test("withTrainingNotes sets typed notes, clears blank ones and keeps the rest",
   ).toEqual({ days: 3, injuries: "knee", weakSpots: "calves" });
 });
 
-test("a lasting goal change shows as chosen until a manual edit of that goal replaces it", async () => {
+test("a lasting goal change shows as the own goal until a manual edit of that goal replaces it", async () => {
   const store = createStore<Data>({
     load: async () => [],
     save: async () => {},
@@ -115,7 +115,7 @@ test("a lasting goal change shows as chosen until a manual edit of that goal rep
   await store.put({ kind: "override", target: "fat", value: 80, from: "2026-12-05" }, "o2");
   expect(goalsOf(store.docs(), "2026-12-04").goals.kcal).toBe(2000);
   const later = goalsOf(store.docs(), "2027-03-01");
-  expect([later.goals.kcal, later.chosen.kcal, later.chosen.fat]).toEqual([2400, 2400, 80]);
+  expect([later.goals.kcal, later.own.kcal, later.own.fat]).toEqual([2400, 2400, 80]);
   expect(overridesFrom(store.docs(), "2027-03-01").map(({ id }) => id)).toEqual(["o1", "o2"]);
   await setTarget(store, "kcal", 2100);
   expect(goalsOf(store.docs(), "2027-03-01").goals).toMatchObject({ kcal: 2100, fat: 80 });

@@ -26,7 +26,7 @@ export type Action =
       leftover?: number;
     }
   | { type: "water"; ml: number; day?: string }
-  | { type: "goal"; target: Target; value: number; until?: string }
+  | { type: "goal"; target: Target; value: number; until?: string | undefined }
   | ({ type: "workout" } & CoachWorkout)
   | { type: "plan"; name: string; workouts: CoachWorkout[]; schedule: (number | null)[] };
 export type CoachWorkout = { name: string; exercises: TemplateExercise[] };

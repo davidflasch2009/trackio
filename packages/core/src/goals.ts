@@ -149,14 +149,14 @@ export const goalsOf = (docs: Doc<Data>[], day: string) => {
   const personal = suggest(profile, latestWeight(docs, day)?.kg, day);
   const suggested = personal ?? fallback;
   const goals = { ...suggested };
-  const chosen = { ...profile.targets };
+  const own = { ...profile.targets };
   for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
   for (const { data } of overridesFrom(docs, day))
     if (data.from <= day) {
       goals[data.target] = data.value;
-      if (!data.until) chosen[data.target] = data.value;
+      if (!data.until) own[data.target] = data.value;
     }
-  return { profile, suggested, goals, chosen, personal: !!personal };
+  return { profile, suggested, goals, own, personal: !!personal };
 };
 
 export const kcalOn = (docs: Doc<Data>[], day: string) => ({

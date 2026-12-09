@@ -2,6 +2,7 @@ import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { getLocales } from "expo-localization";
 import {
   Accuracy,
@@ -17,10 +18,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { AccountError, errorKey, type Chat } from "@trackio/core/account";
+import { errorKey } from "@trackio/core/account";
 import {
   activeAi,
-  askOpenAi,
+  askWith,
   hostOf,
   normalizeCustomAi,
   type AiConfig,
@@ -30,6 +31,7 @@ import {
 import {
   actionText,
   actionVerb,
+  attach,
   createCoach,
   firstSession,
   messagesOf,
@@ -187,6 +189,7 @@ import {
   diets,
   goalsOf,
   overridesFrom,
+  setTarget,
   needsOnboarding,
   weeklyKg,
   patterns,
@@ -400,12 +403,7 @@ const language = pickLanguage(
   chosen === "auto" ? getLocales().map((locale) => locale.languageTag) : [chosen],
 );
 const t = translator(language);
-const askAi = (messages: Chat) => {
-  const cfg = aiConfig.get();
-  if (cfg.target === "custom" && cfg.custom) return askOpenAi(cfg.custom, messages);
-  if (configured) return configured.ask(messages);
-  return Promise.reject(new AccountError(404));
-};
+const askAi = askWith(aiConfig.get, configured);
 const coaching = createCoach(store, askAi, language, () => weatherCache.get());
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
@@ -2404,7 +2402,7 @@ function Goals({
   c: Palette;
   onWeight: () => void;
 }) {
-  const { profile, suggested, personal } = goalsOf(docs, day);
+  const { profile, suggested, own, personal } = goalsOf(docs, day);
   const put = (patch: Partial<Profile>) => void store.put({ ...profile, ...patch }, profileId);
   const heading = (key: Key) => (
     <Text style={[font("body"), { color: c.dim, marginTop: 32, marginBottom: 12 }]}>{t(key)}</Text>
@@ -2486,9 +2484,9 @@ function Goals({
             label={t(`goals.${key}`, targetDimension[key] && { unit: units[targetDimension[key]] })}
             units={units}
             dimension={targetDimension[key]}
-            value={profile.targets[key]}
+            value={own[key]}
             placeholder={suggested[key]}
-            onChange={(value) => put({ targets: { ...profile.targets, [key]: value } })}
+            onChange={(value) => void setTarget(store, key, value)}
             c={c}
           />
         ))}
@@ -3863,20 +3861,16 @@ function BloodImport({
     const asset = picked.assets[0];
     const mime = asset.mimeType ?? "";
     const isImage = mime.startsWith("image/") || /\.(png|jpe?g|webp|heic|gif)$/i.test(asset.name);
-    const file = new File(asset.uri);
     if (isImage) {
-      const b64 = await file.base64().catch(() => "");
-      if (!b64) {
+      const imageDataUrl = await shrinkPhoto(asset.uri).catch(() => "");
+      if (!imageDataUrl) {
         setError(t("blood.importNoValues"));
         return;
       }
-      const imageMime = mime.startsWith("image/") ? mime : "image/jpeg";
-      await extractFromInput({
-        imageDataUrl: `data:${imageMime};base64,${b64}`,
-        filename: asset.name,
-      });
+      await extractFromInput({ imageDataUrl, filename: asset.name });
       return;
     }
+    const file = new File(asset.uri);
     const bytes = await file.bytes().catch(() => new Uint8Array());
     await extractFromInput({ bytes, filename: asset.name });
   };
@@ -5305,6 +5299,52 @@ function Entries({
 
 let blsRows: BlsRow[] | undefined;
 
+const shrinkPhoto = async (uri: string) => {
+  const image = await ImageManipulator.manipulate(uri).renderAsync();
+  const scale = Math.min(1, 1024 / Math.max(image.width, image.height));
+  const sized =
+    scale < 1
+      ? await ImageManipulator.manipulate(image)
+          .resize({
+            width: Math.round(image.width * scale),
+            height: Math.round(image.height * scale),
+          })
+          .renderAsync()
+      : image;
+  const { base64 } = await sized.saveAsync({
+    base64: true,
+    compress: 0.8,
+    format: SaveFormat.JPEG,
+  });
+  if (!base64) throw new Error("no photo");
+  return `data:image/jpeg;base64,${base64}`;
+};
+
+function Shutter({
+  c,
+  onShot,
+  onCancel,
+}: {
+  c: Palette;
+  onShot: (photo: string | undefined) => void;
+  onCancel: () => void;
+}) {
+  const camera = useRef<CameraView>(null);
+  const shoot = async () => {
+    const picture = await camera.current?.takePictureAsync().catch(() => undefined);
+    onShot(picture && (await shrinkPhoto(picture.uri).catch(() => undefined)));
+  };
+  return (
+    <>
+      <CameraView ref={camera} style={{ height: 280, borderRadius: 12, overflow: "hidden" }} />
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <Button label={t("mealLog.photo")} c={c} onPress={() => void shoot()} />
+        <Button label={t("cancel")} kind="secondary" c={c} onPress={onCancel} />
+      </View>
+    </>
+  );
+}
+
 function DescribeMeal({
   sentence: initial,
   day,
@@ -5331,7 +5371,6 @@ function DescribeMeal({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
-  const camera = useRef<CameraView>(null);
   const run = async (refine: boolean) => {
     setBusy(true);
     setFailed(false);
@@ -5361,14 +5400,6 @@ function DescribeMeal({
       void store.put({ kind: "food", day, meal, food, grams, ...(note && { note }) });
     onLogged();
   };
-  const shoot = async () => {
-    const picture = await camera.current
-      ?.takePictureAsync({ quality: 0.3, base64: true })
-      .catch(() => undefined);
-    setShooting(false);
-    if (picture?.base64) setPhoto(`data:image/jpeg;base64,${picture.base64}`);
-    else setFailed(true);
-  };
   const caption = [font("caption"), { color: c.dim }];
   const cameraDenied = permission?.granted === false && !permission.canAskAgain;
   return (
@@ -5388,11 +5419,15 @@ function DescribeMeal({
       </View>
       {shooting ? (
         <View style={{ gap: 12 }}>
-          <CameraView ref={camera} style={{ height: 280, borderRadius: 12, overflow: "hidden" }} />
-          <View style={{ flexDirection: "row", gap: 12 }}>
-            <Button label={t("mealLog.photo")} c={c} onPress={() => void shoot()} />
-            <Button label={t("cancel")} kind="secondary" c={c} onPress={() => setShooting(false)} />
-          </View>
+          <Shutter
+            c={c}
+            onShot={(shot) => {
+              setShooting(false);
+              if (shot) setPhoto(shot);
+              else setFailed(true);
+            }}
+            onCancel={() => setShooting(false)}
+          />
         </View>
       ) : photo ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -6895,7 +6930,6 @@ const Option = ({
   label,
   hint,
   value,
-  badge,
   checked,
   first,
   c,
@@ -6905,7 +6939,6 @@ const Option = ({
   label: string;
   hint?: string;
   value?: string;
-  badge?: string;
   checked?: boolean;
   first?: boolean;
   c: Palette;
@@ -6928,27 +6961,7 @@ const Option = ({
   >
     {icon && <Icon c={onPress ? c.ink : c.dim} d={icon} />}
     <View style={{ flex: 1, gap: 2 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={[font("body"), { color: onPress ? c.ink : c.dim, flexShrink: 1 }]}>
-          {label}
-        </Text>
-        {badge && (
-          <Text
-            style={[
-              font("caption"),
-              {
-                color: c.dim,
-                borderRadius: 999,
-                paddingHorizontal: 8,
-                backgroundColor: c.line,
-                overflow: "hidden",
-              },
-            ]}
-          >
-            {badge}
-          </Text>
-        )}
-      </View>
+      <Text style={[font("body"), { color: onPress ? c.ink : c.dim }]}>{label}</Text>
       {hint && <Text style={[font("caption"), { color: c.dim }]}>{hint}</Text>}
     </View>
     {value && (
@@ -6961,7 +6974,6 @@ const Option = ({
   </Tap>
 );
 
-const binary = (text: string) => text.includes("\uFFFD") || text.includes("\0");
 const joined = (text: string, heard: string) =>
   [text.trim(), heard.trim()].filter(Boolean).join(" ");
 
@@ -7271,10 +7283,9 @@ function Coach({
   const named = sessions.find(({ id }) => id === session)?.title || t("coach.newSession");
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
-  const [sheet, setSheet] = useState<"add" | "model" | "sessions" | "session">();
-  const [notice, setNotice] = useState<
-    "coach.fileUnreadable" | "coach.dictationFailed" | "notes.saved"
-  >();
+  const [sheet, setSheet] = useState<"add" | "camera" | "model" | "sessions" | "session">();
+  const [notice, setNotice] = useState<Key>();
+  const [permission, requestPermission] = useCameraPermissions();
   const [heard, setHeard] = useState<string>();
   const [level, setLevel] = useState(-2);
   const messages = messagesOf(docs, session);
@@ -7310,22 +7321,35 @@ function Coach({
       volumeChangeEventOptions: { enabled: true, intervalMillis: 120 },
     });
   };
-  const addFiles = async () => {
-    const result = await getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
-    if (result.canceled) return;
-    const read = await Promise.all(
-      result.assets.map(async ({ uri, name }) => ({
-        name,
-        text: (await new File(uri).text().catch(() => "")).slice(0, 20_000),
-      })),
-    );
-    const readable = read.filter((file) => file.text.trim() && !binary(file.text));
-    setNotice(readable.length < read.length ? "coach.fileUnreadable" : undefined);
-    setFiles((before) => [
-      ...before.filter((file) => !readable.some(({ name }) => name === file.name)),
-      ...readable,
-    ]);
+  const add = (read: Attachment[]) => {
+    const added = attach(files, read);
+    setNotice(added.notice);
+    setFiles(added.files);
     setSheet(undefined);
+  };
+  const addFiles = async (photos: boolean) => {
+    const result = await getDocumentAsync({
+      multiple: true,
+      copyToCacheDirectory: true,
+      ...(photos && { type: "image/*" }),
+    });
+    if (result.canceled) return;
+    add(
+      await Promise.all(
+        result.assets.map(async ({ uri, name, mimeType }) =>
+          photos || mimeType?.startsWith("image/")
+            ? { name, text: "", image: await shrinkPhoto(uri).catch(() => "") }
+            : { name, text: await new File(uri).text().catch(() => "") },
+        ),
+      ),
+    );
+  };
+  const openCamera = async () => {
+    if (permission?.granted || (await requestPermission()).granted) setSheet("camera");
+    else {
+      setNotice("food.cameraDenied");
+      setSheet(undefined);
+    }
   };
 
   const heading = (
@@ -7696,20 +7720,20 @@ function Coach({
               first
               icon={coachIcons.camera}
               label={t("coach.camera")}
-              badge={t("coach.soon")}
               c={c}
+              onPress={() => void openCamera()}
             />
             <Option
               icon={coachIcons.photos}
               label={t("coach.photos")}
-              badge={t("coach.soon")}
               c={c}
+              onPress={() => void addFiles(true)}
             />
             <Option
               icon={coachIcons.file}
               label={t("coach.files")}
               c={c}
-              onPress={() => void addFiles()}
+              onPress={() => void addFiles(false)}
             />
           </Card>
           <Card c={c}>
@@ -7722,7 +7746,28 @@ function Coach({
               onPress={() => setSheet("sessions")}
             />
           </Card>
-          <Text style={[font("caption"), { color: c.dim }]}>{t("coach.imagesLater")}</Text>
+        </View>
+      </Sheet>
+      <Sheet
+        open={sheet === "camera"}
+        title={t("coach.camera")}
+        c={c}
+        onClose={() => setSheet(undefined)}
+      >
+        <View style={{ gap: 12 }}>
+          <Shutter
+            c={c}
+            onShot={(image) =>
+              add([
+                {
+                  name: `${t("coach.camera")} ${clock.format(new Date())}.jpg`,
+                  text: "",
+                  image: image ?? "",
+                },
+              ])
+            }
+            onCancel={() => setSheet(undefined)}
+          />
         </View>
       </Sheet>
       <Sheet
