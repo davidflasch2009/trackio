@@ -147,6 +147,11 @@ const distanceFormatters = (language: Language) =>
     new Intl.NumberFormat(language, { maximumFractionDigits: 2 }),
   ]);
 
+export const distanceUnit = (units: Units) =>
+  units.height === "in"
+    ? ({ long: "mi", longM: 1609.344, short: "ft", shortM: 0.3048 } as const)
+    : ({ long: "km", longM: 1000, short: "m", shortM: 1 } as const);
+
 export const formatDistance = (
   distanceM: number,
   units: Units,
@@ -155,13 +160,16 @@ export const formatDistance = (
 ) => {
   if (!Number.isFinite(distanceM) || distanceM <= 0) return "";
   const [meters, decimal] = distanceFormatters(language);
-  if (sport === "swimming" || (units.height !== "in" && distanceM < 1000)) {
+  const { long, longM } = distanceUnit(units);
+  if (sport === "swimming" || (long === "km" && distanceM < 1000)) {
     return `${meters.format(Math.round(distanceM))} m`;
   }
-  if (units.height === "in") {
-    return `${decimal.format(distanceM / 1609.344)} mi`;
-  }
-  return `${decimal.format(distanceM / 1000)} km`;
+  return `${decimal.format(distanceM / longM)} ${long}`;
+};
+
+export const formatElevation = (elevationM: number, units: Units, language: Language) => {
+  const { short, shortM } = distanceUnit(units);
+  return `${distanceFormatters(language)[0].format(Math.round(elevationM / shortM))} ${short}`;
 };
 
 export const derivedPace = (
@@ -173,12 +181,12 @@ export const derivedPace = (
   if (!distanceM || distanceM <= 0 || !durationSec || durationSec <= 0) return undefined;
   const mode = sportMeta(sport).paceMode;
   if (mode === "none") return undefined;
-  const imperialDist = units.height === "in";
+  const { long, longM } = distanceUnit(units);
   if (mode === "speed") {
     const kmh = distanceM / 1000 / (durationSec / 3600);
-    const val = imperialDist ? kmh / 1.609344 : kmh;
+    const val = distanceM / longM / (durationSec / 3600);
     return {
-      label: `${val.toFixed(1)} ${imperialDist ? "mph" : "km/h"}`,
+      label: `${val.toFixed(1)} ${long === "mi" ? "mph" : "km/h"}`,
       speedKmh: Math.round(kmh * 10) / 10,
     };
   }
@@ -191,9 +199,8 @@ export const derivedPace = (
     return { label: `${formatTimerClock(secPer500)} /500m` };
   }
   const paceSecPerKm = durationSec / (distanceM / 1000);
-  const shownSec = Math.round(imperialDist ? paceSecPerKm * 1.609344 : paceSecPerKm);
   return {
-    label: `${formatTimerClock(shownSec)} ${imperialDist ? "/mi" : "/km"}`,
+    label: `${formatTimerClock(Math.round(durationSec / (distanceM / longM)))} /${long}`,
     paceSecPerKm: Math.round(paceSecPerKm),
   };
 };

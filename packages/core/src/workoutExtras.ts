@@ -1,8 +1,9 @@
-import { shiftDay, type Data } from "./diary.ts";
+import { dayOf, shiftDay, type Data } from "./diary.ts";
 import type { MuscleGroup } from "./exercises.ts";
 import { goalsOf } from "./goals.ts";
 import type { Language } from "./i18n.ts";
 import type { Doc } from "./store.ts";
+import type { Units } from "./units.ts";
 import {
   weeklyMuscleSets,
   weeklyWorkoutSummary,
@@ -10,80 +11,55 @@ import {
   workoutsOf,
   workoutStats,
   isActivityWorkout,
+  type Workout,
   type WorkoutDraft,
   type WorkoutSet,
 } from "./workouts.ts";
 
 export const defaultBarKg = 20;
-export const standardPlatesKg = [25, 20, 15, 10, 5, 2.5, 1.25] as const;
 
-export type PlateBreakdown = {
-  barKg: number;
-  targetKg: number;
-  achievedKg: number;
-  diffKg: number;
-  perSide: { plateKg: number; count: number }[];
-};
+export const plateSets = {
+  kg: { bar: 20, step: 2.5, plates: [25, 20, 15, 10, 5, 2.5, 1.25], presets: [60, 80, 100, 120, 140] },
+  lb: { bar: 45, step: 5, plates: [45, 35, 25, 10, 5, 2.5], presets: [135, 185, 225, 275, 315] },
+} as const;
 
-export const barbellPlates = (
-  targetKg: number,
-  barKg = defaultBarKg,
-  available: readonly number[] = standardPlatesKg,
-): PlateBreakdown => {
-  const cleanBar = Math.max(0, Number.isFinite(barKg) ? barKg : defaultBarKg);
-  const cleanTarget = Math.max(0, Number.isFinite(targetKg) ? targetKg : 0);
-  if (cleanTarget <= cleanBar) {
-    return {
-      barKg: cleanBar,
-      targetKg: cleanTarget,
-      achievedKg: cleanBar,
-      diffKg: Math.round((cleanTarget - cleanBar) * 100) / 100,
-      perSide: [],
-    };
-  }
-  const sorted = [...available].filter((p) => p > 0).sort((a, b) => b - a);
-  let remaining = (cleanTarget - cleanBar) / 2;
-  const perSide: { plateKg: number; count: number }[] = [];
-  for (const plate of sorted) {
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export const barbellPlates = (target: number, bar: number, unit: Units["weight"]) => {
+  const cleanBar = Math.max(0, Number.isFinite(bar) ? bar : plateSets[unit].bar);
+  const cleanTarget = Math.max(0, Number.isFinite(target) ? target : 0);
+  let remaining = Math.max(0, (cleanTarget - cleanBar) / 2);
+  const perSide: { plate: number; count: number }[] = [];
+  for (const plate of plateSets[unit].plates) {
     const count = Math.floor((remaining + 1e-6) / plate);
     if (count > 0) {
-      perSide.push({ plateKg: plate, count });
+      perSide.push({ plate, count });
       remaining -= count * plate;
     }
   }
-  const loadedPerSide = perSide.reduce((sum, p) => sum + p.plateKg * p.count, 0);
-  const achievedKg = Math.round((cleanBar + loadedPerSide * 2) * 100) / 100;
-  return {
-    barKg: cleanBar,
-    targetKg: cleanTarget,
-    achievedKg,
-    diffKg: Math.round((cleanTarget - achievedKg) * 100) / 100,
-    perSide,
-  };
+  const achieved = round2(cleanBar + perSide.reduce((sum, p) => sum + p.plate * p.count, 0) * 2);
+  return { achieved, diff: round2(cleanTarget - achieved), perSide };
 };
 
-const roundToStep = (kg: number, step = 2.5) => Math.max(step, Math.round(kg / step) * step);
+const roundToStep = (weight: number, step: number) =>
+  Math.max(step, Math.round(weight / step) * step);
 
-export const warmupSets = (workWeightKg: number, barKg = defaultBarKg): WorkoutSet[] => {
-  if (!Number.isFinite(workWeightKg) || workWeightKg <= 0) return [];
-  const bar = Math.max(0, barKg);
-  if (workWeightKg <= bar) {
-    return [
-      { weightKg: Math.round(workWeightKg * 100) / 100, reps: 10, warmup: true, done: false },
-    ];
-  }
-  const candidates: { weightKg: number; reps: number }[] = [
-    { weightKg: bar > 0 ? bar : roundToStep(workWeightKg * 0.4), reps: 10 },
-    { weightKg: roundToStep(workWeightKg * 0.55), reps: 6 },
-    { weightKg: roundToStep(workWeightKg * 0.72), reps: 4 },
-    { weightKg: roundToStep(workWeightKg * 0.85), reps: 2 },
+export const warmupSets = (work: number, bar: number, step: number) => {
+  if (!Number.isFinite(work) || work <= 0) return [];
+  const cleanBar = Math.max(0, bar);
+  if (work <= cleanBar) return [{ weight: round2(work), reps: 10 }];
+  const candidates = [
+    { weight: cleanBar > 0 ? cleanBar : roundToStep(work * 0.4, step), reps: 10 },
+    { weight: roundToStep(work * 0.55, step), reps: 6 },
+    { weight: roundToStep(work * 0.72, step), reps: 4 },
+    { weight: roundToStep(work * 0.85, step), reps: 2 },
   ];
-  const out: WorkoutSet[] = [];
+  const out: typeof candidates = [];
   for (const item of candidates) {
-    if (item.weightKg >= workWeightKg) continue;
+    if (item.weight >= work) continue;
     const prev = out.at(-1);
-    if (prev && prev.weightKg !== undefined && item.weightKg <= prev.weightKg) continue;
-    out.push({ weightKg: item.weightKg, reps: item.reps, warmup: true, done: false });
+    if (prev && item.weight <= prev.weight) continue;
+    out.push(item);
   }
   return out;
 };
@@ -94,7 +70,9 @@ export const prependWarmupSets = (
   workWeightKg: number,
   barKg = defaultBarKg,
 ): WorkoutDraft => {
-  const generated = warmupSets(workWeightKg, barKg);
+  const generated: WorkoutSet[] = warmupSets(workWeightKg, barKg, plateSets.kg.step).map(
+    ({ weight, reps }) => ({ weightKg: weight, reps, warmup: true, done: false }),
+  );
   if (generated.length === 0) return draft;
   return {
     ...draft,
@@ -155,70 +133,73 @@ export type HiitConfig = {
   rounds: number;
 };
 
-export const hiitPresets: readonly {
-  id: string;
-  workSec: number;
-  restSec: number;
-  rounds: number;
-}[] = [
+export type HiitRun = { startedAt: number; pausedAt?: number };
+
+export const hiitPresets: readonly ({ id: string } & HiitConfig)[] = [
   { id: "tabata", workSec: 20, restSec: 10, rounds: 8 },
   { id: "30_30", workSec: 30, restSec: 30, rounds: 10 },
   { id: "4x4", workSec: 240, restSec: 180, rounds: 4 },
   { id: "emom", workSec: 45, restSec: 15, rounds: 10 },
 ];
 
-export const hiitTotalSec = ({ workSec, restSec, rounds }: HiitConfig) => {
-  const r = Math.max(1, Math.round(rounds));
-  const w = Math.max(1, Math.round(workSec));
-  const rest = Math.max(0, Math.round(restSec));
-  return r * w + Math.max(0, r - 1) * rest;
-};
+const cleanHiit = (config: HiitConfig): HiitConfig => ({
+  workSec: Math.max(1, Math.round(config.workSec) || 1),
+  restSec: Math.max(0, Math.round(config.restSec) || 0),
+  rounds: Math.max(1, Math.round(config.rounds) || 1),
+});
 
-export type HiitPhase = {
-  phase: "work" | "rest" | "done";
-  round: number;
-  rounds: number;
-  remainingSec: number;
-  totalSec: number;
-  elapsedSec: number;
-};
+const hiitTotal = ({ workSec, restSec, rounds }: HiitConfig) =>
+  rounds * workSec + (rounds - 1) * restSec;
 
-export const hiitStateAt = (config: HiitConfig, elapsedSec: number): HiitPhase => {
-  const rounds = Math.max(1, Math.round(config.rounds));
-  const workSec = Math.max(1, Math.round(config.workSec));
-  const restSec = Math.max(0, Math.round(config.restSec));
-  const totalSec = hiitTotalSec({ workSec, restSec, rounds });
-  const elapsed = Math.max(0, Math.floor(elapsedSec));
-  if (elapsed >= totalSec) {
-    return {
-      phase: "done",
-      round: rounds,
-      rounds,
-      remainingSec: 0,
-      totalSec,
-      elapsedSec: totalSec,
-    };
+const hiitElapsedSec = (run: HiitRun | undefined, now: number) =>
+  run ? Math.max(0, Math.floor(((run.pausedAt ?? now) - run.startedAt) / 1000)) : 0;
+
+export const hiitState = (config: HiitConfig, run: HiitRun | undefined, now: number) => {
+  const { workSec, restSec, rounds } = cleanHiit(config);
+  const totalSec = hiitTotal({ workSec, restSec, rounds });
+  const elapsedSec = Math.min(totalSec, hiitElapsedSec(run, now));
+  const base = { rounds, totalSec, elapsedSec, running: !!run && !run.pausedAt };
+  if (elapsedSec >= totalSec) {
+    return { ...base, phase: "done" as const, round: rounds, remainingSec: 0, running: false };
   }
   const cycle = workSec + restSec;
-  const roundIdx = Math.min(rounds - 1, Math.floor(elapsed / cycle));
-  const inCycle = elapsed - roundIdx * cycle;
-  if (inCycle < workSec) {
-    return {
-      phase: "work",
-      round: roundIdx + 1,
-      rounds,
-      remainingSec: workSec - inCycle,
-      totalSec,
-      elapsedSec: elapsed,
-    };
-  }
+  const roundIdx = Math.floor(elapsedSec / cycle);
+  const inCycle = elapsedSec - roundIdx * cycle;
+  return inCycle < workSec
+    ? { ...base, phase: "work" as const, round: roundIdx + 1, remainingSec: workSec - inCycle }
+    : { ...base, phase: "rest" as const, round: roundIdx + 1, remainingSec: cycle - inCycle };
+};
+
+export const toggleHiit = (
+  config: HiitConfig,
+  run: HiitRun | undefined,
+  now: number,
+): HiitRun | undefined => {
+  const state = hiitState(config, run, now);
+  if (!run || state.phase === "done") return { startedAt: now };
+  if (run.pausedAt === undefined) return { ...run, pausedAt: now };
+  return { startedAt: run.startedAt + now - run.pausedAt };
+};
+
+export const hiitWorkout = (
+  config: HiitConfig,
+  run: HiitRun | undefined,
+  now: number,
+  name: string,
+): Workout => {
+  const clean = cleanHiit(config);
+  const state = hiitState(clean, run, now);
+  const durationSec = state.elapsedSec || state.totalSec;
+  const startedAt = now - durationSec * 1000;
   return {
-    phase: "rest",
-    round: roundIdx + 1,
-    rounds,
-    remainingSec: cycle - inCycle,
-    totalSec,
-    elapsedSec: elapsed,
+    kind: "workout",
+    day: dayOf(new Date(startedAt)),
+    sport: "hiit",
+    name,
+    startedAt,
+    endedAt: now,
+    durationSec,
+    notes: `${clean.workSec}s / ${clean.restSec}s × ${clean.rounds}`,
   };
 };
 

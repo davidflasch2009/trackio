@@ -22,6 +22,7 @@ import {
   exercisePRs,
   finishDraft,
   formatDistance,
+  formatElevation,
   formatDuration,
   formatTimerClock,
   isActivityWorkout,
@@ -588,6 +589,10 @@ test("multi-sport pace/speed derivation, distance formatting and weekly sport an
   expect(formatDistance(5250, metric, "en", "running")).toBe("5.25 km");
   expect(formatDistance(1500, metric, "en", "swimming")).toBe("1,500 m");
   expect(formatDistance(5000, imperial, "en", "running")).toBe("3.11 mi");
+  expect(formatElevation(305, metric, "en")).toBe("305 m");
+  expect(formatElevation(305, imperial, "en")).toBe("1,001 ft");
+  expect(derivedPace("running", 1500, 5000, imperial)?.label).toBe("08:03 /mi");
+  expect(derivedPace("cycling", 3600, 28500, imperial)?.label).toBe("17.7 mph");
 
   expect(derivedPace("running", 1500, 5000, metric)).toEqual({
     label: "05:00 /km",
