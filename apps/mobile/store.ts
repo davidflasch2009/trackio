@@ -7,7 +7,7 @@ import { isWorkoutDraft, type WorkoutDraft } from "@trackio/core/workouts";
 import { isWeatherSnapshot, type WeatherSnapshot } from "@trackio/core/weather";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
-import { AppState } from "react-native";
+import { AppState, LayoutAnimation } from "react-native";
 
 const db = openDatabaseAsync("trackio.db").then(async (conn) => {
   await conn.execAsync(
@@ -128,7 +128,7 @@ export const weatherCache = {
   },
 };
 
-export const store = createStore<Data>({
+const local = createStore<Data>({
   load: async () => {
     const rows = await (await db).getAllAsync<{ json: string }>("SELECT json FROM docs");
     return rows.map((row): unknown => JSON.parse(row.json));
@@ -143,6 +143,20 @@ export const store = createStore<Data>({
     )),
   clear: async () => void (await (await db).runAsync("DELETE FROM docs")),
 });
+
+const animate = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+
+export const store = {
+  ...local,
+  put: (data: Data, id?: string) => {
+    if (!local.docs().some((doc) => doc.id === id)) animate();
+    return local.put(data, id);
+  },
+  remove: (doc: { id: string }) => {
+    animate();
+    return local.remove(doc);
+  },
+};
 
 export const undo = createUndo(store);
 

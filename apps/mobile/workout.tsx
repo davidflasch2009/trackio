@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  KeyboardAvoidingView,
   ScrollView,
   Text,
   TextInput,
@@ -10,6 +9,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import type { Data } from "@trackio/core/diary";
 import {
