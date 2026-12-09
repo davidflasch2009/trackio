@@ -2,7 +2,7 @@ import { AccountError, type Chat, type ChatMessage } from "./account.ts";
 import { chatLimit, CustomAiError } from "./ai.ts";
 import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
 import { leftoverOf } from "./leftovers.ts";
-import { profileId, profileOf, targetDimension, targets } from "./goals.ts";
+import { targetDimension, targets } from "./goals.ts";
 import { dayFormat, translator, weekdayKeys, type Key, type Language } from "./i18n.ts";
 import { mealName, settingsOf, type Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
