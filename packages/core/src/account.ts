@@ -124,11 +124,12 @@ export function createAccount<T>(
       await post("auth/sign-out", {}, token).catch(() => {});
       await end();
     },
-    aiAvailable: async () =>
-      (await request(`${server}/api/ai`, {}).catch(() => undefined))?.status === 204,
     aiInfo: async (): Promise<ServerAiInfo> => {
-      const res = await request(`${server}/api/ai`, {}).catch(() => undefined);
-      if (!res || (res.status !== 204 && res.status !== 200)) return { available: false };
+      const token = state.session?.token;
+      const res = await request(`${server}/api/ai`, {
+        headers: { ...(token && { authorization: `Bearer ${token}` }) },
+      }).catch(() => undefined);
+      if (res?.status !== 204) return { available: false };
       const model = res.headers.get("x-ai-model")?.trim() || undefined;
       const host = res.headers.get("x-ai-host")?.trim() || undefined;
       return { available: true, ...(model && { model }), ...(host && { host }) };

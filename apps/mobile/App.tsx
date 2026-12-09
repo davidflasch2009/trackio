@@ -402,8 +402,6 @@ const askAi = (messages: Chat) => {
   return Promise.reject(new AccountError(404));
 };
 const coaching = createCoach(store, askAi, language, () => weatherCache.get());
-const aiReady: Promise<ServerAiInfo> =
-  configured?.aiInfo() ?? Promise.resolve<ServerAiInfo>({ available: false });
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
@@ -581,7 +579,8 @@ function Day() {
   const lastCheckin = doneCheckins(docs).at(-1);
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
-  const [serverAi, setServerAi] = useState<ServerAiInfo>({ available: false });
+  const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>({ available: false });
+  const serverAi: ServerAiInfo = signedIn ? fetchedAi : { available: false };
   const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
   const currentAi = activeAi(aiSettings, serverAi);
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
@@ -620,7 +619,9 @@ function Day() {
   useEffect(() => {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
-  useEffect(() => void aiReady.then(setServerAi), []);
+  useEffect(() => {
+    if (signedIn) void configured?.aiInfo().then(setFetchedAi);
+  }, [signedIn]);
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
@@ -1421,7 +1422,13 @@ function Day() {
                 <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
               </Row>
             </View>
-            <AiSettings config={aiSettings} serverInfo={serverAi} c={c} onChange={aiConfig.set} />
+            <AiSettings
+              config={aiSettings}
+              serverInfo={serverAi}
+              signedIn={signedIn}
+              c={c}
+              onChange={aiConfig.set}
+            />
             <WeatherSettings
               location={settings.weatherLocation}
               weather={weather}
@@ -7001,11 +7008,13 @@ const aiTargets: AiTarget[] = ["server", "custom"];
 function AiSettings({
   config,
   serverInfo,
+  signedIn,
   c,
   onChange,
 }: {
   config: AiConfig;
   serverInfo: ServerAiInfo;
+  signedIn: boolean;
   c: Palette;
   onChange: (next: AiConfig) => void;
 }) {
@@ -7059,7 +7068,9 @@ function AiSettings({
         c={c}
       />
       {config.target === "server" && !serverInfo.available && (
-        <Text style={[font("caption"), { color: c.dim }]}>{t("ai.serverUnavailable")}</Text>
+        <Text style={[font("caption"), { color: c.dim }]}>
+          {t(configured && !signedIn ? "ai.serverSignIn" : "ai.serverUnavailable")}
+        </Text>
       )}
       {config.target === "custom" && (
         <View style={{ gap: 12 }}>

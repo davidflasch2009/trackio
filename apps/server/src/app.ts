@@ -81,7 +81,8 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
   await sql`update docs set doc = doc - 'data' where doc ? 'deleted' and doc ? 'data'`.execute(db);
   const auth = betterAuth(options);
   const sessionOf = (req: Request) => auth.api.getSession({ headers: withoutCookie(req.headers) });
-  const asked = new Map<string, number[]>();
+  const asked = new Map<string, number>();
+  let askedOn = "";
   const busy = new Set<string>();
 
   return new Hono()
@@ -117,8 +118,9 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       `.execute(db);
       return c.json(rows.rows.map((row) => row.food));
     })
-    .get("/api/ai", (c) => {
+    .get("/api/ai", async (c) => {
       if (!model) return c.body(null, 404);
+      if (!(await sessionOf(c.req.raw))) return c.body(null, 401);
       if (aiInfo?.model) c.header("x-ai-model", aiInfo.model);
       if (aiInfo?.host) c.header("x-ai-host", aiInfo.host);
       return c.body(null, 204);
@@ -132,16 +134,20 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
         typeof body === "object" && body !== null && "messages" in body && body.messages;
       if (!isChat(messages)) return c.body(null, 400);
       const user = session.user.id;
-      const now = Date.now();
-      const today = (asked.get(user) ?? []).filter((at) => at > now - 24 * 60 * 60_000);
-      if (busy.has(user) || busy.size >= aiAtOnce || today.length >= aiPerDay)
+      const today = new Date().toISOString().slice(0, 10);
+      if (today !== askedOn) {
+        asked.clear();
+        askedOn = today;
+      }
+      if (busy.has(user) || busy.size >= aiAtOnce || (asked.get(user) ?? 0) >= aiPerDay)
         return c.body(null, 429);
-      asked.set(user, [...today, now]);
       busy.add(user);
       const answer = await model(messages.map((m) => ({ role: m.role, content: m.content })))
         .catch(() => undefined)
         .finally(() => busy.delete(user));
-      return answer === undefined ? c.body(null, 502) : c.json({ content: answer });
+      if (answer === undefined) return c.body(null, 502);
+      asked.set(user, (asked.get(user) ?? 0) + 1);
+      return c.json({ content: answer });
     })
     .post("/api/products/:id", async (c) => {
       const session = await sessionOf(c.req.raw);

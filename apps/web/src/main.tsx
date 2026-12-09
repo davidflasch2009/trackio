@@ -344,8 +344,6 @@ const askAi = (messages: Chat) => {
   return Promise.reject(new AccountError(404));
 };
 const coaching = createCoach(store, askAi, language, () => weatherCache.get());
-const aiReady: Promise<ServerAiInfo> =
-  configured?.aiInfo() ?? Promise.resolve<ServerAiInfo>({ available: false });
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
@@ -492,7 +490,8 @@ function App() {
   const [mini, setMini] = useState(railStartsMini);
   const dated = tab === "diet" || tab === "health";
   const [onboarding, setOnboarding] = useState(false);
-  const [serverAi, setServerAi] = useState<ServerAiInfo>({ available: false });
+  const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>({ available: false });
+  const serverAi: ServerAiInfo = signedIn ? fetchedAi : { available: false };
   const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
   const currentAi = activeAi(aiSettings, serverAi);
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
@@ -602,7 +601,9 @@ function App() {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
   }, []);
 
-  useEffect(() => void aiReady.then(setServerAi), []);
+  useEffect(() => {
+    if (signedIn) void configured?.aiInfo().then(setFetchedAi);
+  }, [signedIn]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1273,7 +1274,12 @@ function App() {
               </span>
             </button>
             <div className="max-w-2xl">
-              <AiSettings config={aiSettings} serverInfo={serverAi} onChange={aiConfig.set} />
+              <AiSettings
+                config={aiSettings}
+                serverInfo={serverAi}
+                signedIn={signedIn}
+                onChange={aiConfig.set}
+              />
               <WeatherSettings
                 location={settings.weatherLocation}
                 weather={weather}
@@ -5627,10 +5633,12 @@ const aiTargets: AiTarget[] = ["server", "custom"];
 function AiSettings({
   config,
   serverInfo,
+  signedIn,
   onChange,
 }: {
   config: AiConfig;
   serverInfo: ServerAiInfo;
+  signedIn: boolean;
   onChange: (next: AiConfig) => void;
 }) {
   const [url, setUrl] = useState(config.custom?.url ?? "");
@@ -5674,7 +5682,9 @@ function AiSettings({
         onPick={(target) => onChange({ ...config, target })}
       />
       {config.target === "server" && !serverInfo.available && (
-        <p className="text-caption text-dim">{t("ai.serverUnavailable")}</p>
+        <p className="text-caption text-dim">
+          {t(configured && !signedIn ? "ai.serverSignIn" : "ai.serverUnavailable")}
+        </p>
       )}
       {config.target === "custom" && (
         <form
