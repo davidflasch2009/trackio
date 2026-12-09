@@ -39,6 +39,18 @@
           "microphonePermission": "Trackio listens while you dictate to the coach.",
           "speechRecognitionPermission": "Trackio turns what you say into text for the coach."
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#000000"
+          }
+        }
       ]
     ]
   }
