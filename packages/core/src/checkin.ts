@@ -63,7 +63,7 @@ export const followUpsFor = (docs: Doc<Data>[], day: string): FollowUp[] => {
   const inWeek = (d: string) => d > from && d <= day;
   const prev = doneCheckins(docs)
     .reverse()
-    .find((c) => c.day < day);
+    .find((c) => c.day < day && c.day >= shiftDay(day, -14));
 
   const picked: FollowUp[] = [];
 

@@ -2,11 +2,13 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import {
   burnedKcal,
+  energyRing,
   formatSleepHours,
   healthId,
   healthOn,
   illnessAdviceText,
   illnessState,
+  sickDayGoals,
   sleepSummary,
   sleepTip,
   sleepTipText,
@@ -180,4 +182,39 @@ test("illnessState detects sick days with fluid loss or fever and sets post-infe
   expect(illnessState([healthDoc("2026-11-25", { status: "cold" })], "2026-12-07").phase).toBe(
     "none",
   );
+
+  const pastFever = healthDoc("2026-11-25", { status: "cold", feverC: 39 });
+  const longAgo = [pastFever, healthDoc("2026-11-26", { status: "cold" })];
+  expect(
+    illnessState([...longAgo, healthDoc("2026-12-07", { status: "cold" })], "2026-12-07"),
+  ).toMatchObject({ phase: "sick", episodeDays: 1, hadFever: false, recoveryDaysTotal: 3 });
+  const episode = [
+    healthDoc("2026-12-03", { status: "cold" }),
+    healthDoc("2026-12-04", { status: "cold" }),
+    healthDoc("2026-12-05", { status: "cold" }),
+  ];
+  expect(illnessState(episode, "2026-12-05")).toMatchObject({
+    episodeDays: 3,
+    recoveryDaysTotal: 7,
+  });
+  expect(illnessState(episode, "2026-12-12")).toMatchObject({
+    phase: "recovery",
+    recoveryDaysLeft: 1,
+  });
+  expect(illnessState(episode, "2026-12-13").phase).toBe("none");
+  expect(illnessState(episode.slice(1), "2026-12-08").phase).toBe("recovery");
+  expect(illnessState(episode.slice(1), "2026-12-09").phase).toBe("none");
+});
+
+test("sick days raise the water goal and show eaten energy instead of the deficit", () => {
+  const goals = { kcal: 2000, waterMl: 2500 };
+  const sick = illnessState([healthDoc("2026-12-07", { status: "cold" })], "2026-12-07");
+  const fluidLoss = illnessState([healthDoc("2026-12-07", { diarrhea: 2 })], "2026-12-07");
+  const well = illnessState([], "2026-12-07");
+  expect(sickDayGoals(goals, sick)).toEqual({ kcal: 2000, waterMl: 3000 });
+  expect(sickDayGoals(goals, fluidLoss).waterMl).toBe(3500);
+  expect(sickDayGoals(goals, well)).toBe(goals);
+  expect(energyRing(2000, 2500, sick)).toEqual({ value: 1, kcal: 2500, label: "sick.ringLabel" });
+  expect(energyRing(2000, 2500, well)).toEqual({ value: 1.25, kcal: 500, label: "home.over" });
+  expect(energyRing(2000, 500, well)).toEqual({ value: 0.25, kcal: 1500, label: "home.left" });
 });

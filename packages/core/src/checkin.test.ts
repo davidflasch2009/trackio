@@ -147,6 +147,13 @@ test("followUpsFor picks stress/mood follow-up from the previous done check-in",
       day,
     ),
   ).toEqual([]);
+  const stressedOn = (d: string) =>
+    followUpsFor(
+      [entry("c1", { kind: "checkin", day: d, status: "done", scales: { stress: 9 }, plan: {} })],
+      day,
+    );
+  expect(stressedOn("2026-11-22")).toEqual(["stress"]);
+  expect(stressedOn("2026-11-21")).toEqual([]);
 });
 
 test("followUpsFor picks digestion follow-up on weight jumps or digestion trouble", () => {
