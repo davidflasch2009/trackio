@@ -29,8 +29,10 @@ const keys: Record<number, Key> = {
 };
 
 export class AccountError extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`account request failed with ${status}`);
+    this.status = status;
   }
 }
 
