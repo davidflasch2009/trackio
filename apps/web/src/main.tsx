@@ -49,17 +49,16 @@ import {
   cookedFactorOf,
   cookedPresets,
   discardLeftover,
+  eatLeftover,
   inferCookedPreset,
-  leftoverKcal,
+  leftoverOf,
   noteMentionsCooked,
   openLeftovers,
   parseShareFromNote,
   portionShares,
   splitBatch,
-  takeLeftover,
   toBaseGrams,
-  type CookedPresetId,
-  type Leftover,
+  type OpenLeftover,
   type PortionShareId,
 } from "@trackio/core/leftovers";
 import {
@@ -550,24 +549,8 @@ function App() {
   const suppReminders =
     day === today ? supplementReminders(docs, day, now.getTime(), reminderAt) : undefined;
   const leftovers = openLeftovers(docs, day);
-  const eatLeftover = (doc: Doc<Leftover>, fraction: number) => {
-    const { eatenGrams, next } = takeLeftover(
-      doc.data,
-      fraction >= 1 ? doc.data.remainingGrams : Math.round(doc.data.remainingGrams * fraction),
-    );
-    if (eatenGrams <= 0) return;
-    void store.put(next, doc.id);
-    const targetMeal = doc.data.meal ?? mealsOn(settings, foods)[0] ?? "lunch";
-    void store.put({
-      kind: "food",
-      day,
-      meal: targetMeal,
-      food: doc.data.food,
-      grams: eatenGrams,
-      ...(doc.data.note ? { note: doc.data.note } : {}),
-      leftoverId: doc.id,
-    });
-  };
+  const eat = (item: OpenLeftover, share: 1 | 0.5) =>
+    undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
@@ -937,7 +920,8 @@ function App() {
                 <div className="mx-4 mt-6 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-8">
                   <p className="text-caption text-dim">{t("leftover.title")}</p>
                   <div className="mt-3 flex flex-col gap-3">
-                    {leftovers.map((doc) => {
+                    {leftovers.map((item) => {
+                      const { doc } = item;
                       const d = amountDimension(doc.data.food);
                       return (
                         <div
@@ -948,10 +932,20 @@ function App() {
                             <div className="min-w-0 flex-1">
                               <p className="truncate font-semibold">{doc.data.food.name}</p>
                               <p className="text-caption text-dim">
-                                {t("leftover.remaining", {
-                                  amount: unitText(language, units, d, doc.data.remainingGrams),
-                                  kcal: unitText(language, units, "energy", leftoverKcal(doc.data)),
-                                })}
+                                {t(
+                                  item.cookedGrams
+                                    ? "leftover.remainingCooked"
+                                    : "leftover.remaining",
+                                  {
+                                    amount: unitText(
+                                      language,
+                                      units,
+                                      d,
+                                      item.cookedGrams ?? item.grams,
+                                    ),
+                                    kcal: unitText(language, units, "energy", item.kcal),
+                                  },
+                                )}
                               </p>
                               {doc.data.note && (
                                 <p className="truncate text-caption text-dim">{doc.data.note}</p>
@@ -970,15 +964,15 @@ function App() {
                             <button
                               type="button"
                               className="rounded-full bg-ink px-3.5 py-1.5 text-caption font-semibold text-bg"
-                              onClick={() => eatLeftover(doc, 1)}
+                              onClick={() => eat(item, 1)}
                             >
                               {t("leftover.eatAll")}
                             </button>
-                            {doc.data.remainingGrams >= 20 && (
+                            {item.canHalve && (
                               <button
                                 type="button"
                                 className="rounded-full bg-surface px-3 py-1.5 text-caption font-medium"
-                                onClick={() => eatLeftover(doc, 0.5)}
+                                onClick={() => eat(item, 0.5)}
                               >
                                 {t("leftover.eatHalf")}
                               </button>
@@ -1722,9 +1716,10 @@ function App() {
                 day={open.entry?.data.day ?? day}
                 grams={open.entry?.data.grams}
                 note={open.entry?.data.note}
+                editing={!!open.entry}
                 onSave={(grams, meal, on, extra) => {
                   const { food, entry } = open;
-                  const trimmed = extra?.note?.trim();
+                  const trimmed = extra.note.trim();
                   const nextEntry = {
                     kind: "food" as const,
                     ...entry?.data,
@@ -1735,22 +1730,8 @@ function App() {
                     note: trimmed || undefined,
                   };
                   void store.put(nextEntry, entry?.id);
-                  if (!entry && extra?.leftoverGrams && extra.leftoverGrams > 0) {
-                    void store.put(
-                      {
-                        kind: "leftover",
-                        food,
-                        totalGrams: extra.totalGrams ?? grams + extra.leftoverGrams,
-                        remainingGrams: extra.leftoverGrams,
-                        cookedFactor: extra.cookedFactor,
-                        createdDay: on,
-                        meal,
-                        note: trimmed || undefined,
-                        status: "open",
-                      },
-                      `leftover:${newId()}`,
-                    );
-                  }
+                  if (!entry && extra.leftoverGrams > 0)
+                    void store.put(leftoverOf(nextEntry, extra.leftoverGrams, extra.cookedFactor));
                   close();
                 }}
                 onAskCoach={
@@ -4677,6 +4658,7 @@ function Amount({
   day: initialDay,
   grams,
   note: initialNote,
+  editing,
   onSave,
   onAskCoach,
   onEdit,
@@ -4689,16 +4671,12 @@ function Amount({
   day: string;
   grams: number | undefined;
   note?: string | undefined;
+  editing: boolean;
   onSave: (
     grams: number,
     meal: string,
     day: string,
-    extra?: {
-      note?: string | undefined;
-      leftoverGrams?: number | undefined;
-      cookedFactor?: number | undefined;
-      totalGrams?: number | undefined;
-    },
+    extra: { note: string; leftoverGrams: number; cookedFactor: number | undefined },
   ) => void;
   onAskCoach?: ((prompt: string) => void) | undefined;
   onEdit: (() => void) | undefined;
@@ -4713,29 +4691,28 @@ function Amount({
   const [note, setNote] = useState(initialNote ?? "");
   const [weightMode, setWeightMode] = useState<"raw" | "cooked">("raw");
   const [manualMode, setManualMode] = useState(false);
-  const [cookedPreset, setCookedPreset] = useState<CookedPresetId>(() =>
-    inferCookedPreset(food.name, initialNote),
-  );
+  const [cookedPreset, setCookedPreset] = useState(() => inferCookedPreset(food.name, initialNote));
   const [shareId, setShareId] = useState<PortionShareId>("all");
   const [manualShare, setManualShare] = useState(false);
   const meals = [...new Set([...settings.meals.filter((m) => !m.removed).map((m) => m.id), meal])];
   const value = parseAmount(text);
   const enteredGrams = fromUnit(units, d, value ?? 0);
-  const cooked = !onDelete && d === "mass" && weightMode === "cooked";
-  const factor = cookedFactorOf(cookedPreset);
-  const baseGrams = cooked ? toBaseGrams(enteredGrams, true, factor) : enteredGrams;
+  const cooked = d === "mass" && weightMode === "cooked";
+  const factor = cooked ? cookedFactorOf(cookedPreset) : undefined;
+  const baseGrams = toBaseGrams(enteredGrams, factor);
   const shareValue = portionShares.find((s) => s.id === shareId)?.share ?? 1;
-  const split = !onDelete
-    ? splitBatch(baseGrams, shareValue)
-    : { eatenGrams: baseGrams, remainingGrams: 0 };
+  const split = editing
+    ? { eatenGrams: baseGrams, remainingGrams: 0 }
+    : splitBatch(baseGrams, shareValue);
   const n = nutrientsOf(food, split.eatenGrams);
   const handleNoteChange = (nextNote: string) => {
     setNote(nextNote);
-    if (!onDelete && d === "mass") {
+    if (d === "mass") {
       if (!manualMode) setWeightMode(noteMentionsCooked(nextNote) ? "cooked" : "raw");
-      if (noteMentionsCooked(nextNote)) setCookedPreset(inferCookedPreset(food.name, nextNote));
+      if (noteMentionsCooked(nextNote))
+        setCookedPreset((preset) => inferCookedPreset(food.name, nextNote) ?? preset);
     }
-    if (!onDelete && !manualShare) {
+    if (!editing && !manualShare) {
       setShareId(parseShareFromNote(nextNote) ?? "all");
     }
   };
@@ -4747,9 +4724,8 @@ function Amount({
         if (value && split.eatenGrams > 0) {
           onSave(split.eatenGrams, meal, day, {
             note,
-            leftoverGrams: split.remainingGrams || undefined,
-            cookedFactor: cooked ? factor : undefined,
-            totalGrams: split.remainingGrams > 0 ? baseGrams : undefined,
+            leftoverGrams: split.remainingGrams,
+            cookedFactor: factor,
           });
         }
       }}
@@ -4815,7 +4791,7 @@ function Amount({
           onChange={(event) => handleNoteChange(event.target.value)}
         />
       </label>
-      {!onDelete && d === "mass" && (
+      {d === "mass" && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-col gap-1 text-caption text-dim">
             {t("leftover.weightMode")}
@@ -4849,7 +4825,7 @@ function Amount({
                   </button>
                 ))}
               </div>
-              {enteredGrams > 0 && (
+              {!!factor && enteredGrams > 0 && (
                 <p className="text-caption text-dim">
                   {t("leftover.converted", {
                     cooked: unitText(language, units, d, enteredGrams),
@@ -4861,7 +4837,7 @@ function Amount({
           )}
         </div>
       )}
-      {!onDelete && (
+      {!editing && (
         <div className="flex flex-col gap-1 text-caption text-dim">
           {t("leftover.share")}
           <Segmented
@@ -4899,7 +4875,7 @@ function Amount({
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
         <button className={primary} disabled={!value}>
-          {t(onDelete ? "food.save" : "food.add")}
+          {t(editing ? "food.save" : "food.add")}
         </button>
         {onAskCoach && note.trim() && value && (
           <button
@@ -6665,7 +6641,7 @@ function UndoBar() {
     >
       {pending > 0 && (
         <p className="pointer-events-auto flex items-center justify-between gap-4 rounded-full bg-ink py-1.5 pr-1.5 pl-5 text-bg shadow-lg">
-          {t("undo.removed")}
+          {t(undo.label())}
           <button className="rounded-full px-4 py-2 font-semibold" onClick={undo.undo}>
             {t("undo.undo")}
           </button>

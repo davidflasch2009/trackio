@@ -43,4 +43,12 @@ test("undo restores a removed or changed doc until the next change or 5 s pass, 
   expect(undo.pending()).toBe(0);
   undo.undo();
   expect(store.docs().map((d) => d.data)).toEqual(["coffee"]);
+
+  undo.add("juice");
+  expect(undo.label()).toBe("undo.logged");
+  expect(store.docs().map((d) => d.data)).toEqual(["coffee", "juice"]);
+  undo.undo();
+  expect(store.docs().map((d) => d.data)).toEqual(["coffee"]);
+  undo.change(store.docs()[0]!);
+  expect(undo.label()).toBe("undo.removed");
 });

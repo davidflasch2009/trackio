@@ -1,5 +1,6 @@
 import { AccountError, type Chat } from "./account.ts";
 import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
+import { leftoverOf } from "./leftovers.ts";
 import { profileId, profileOf, targetDimension, targets } from "./goals.ts";
 import { dayFormat, translator, weekdayKeys, type Key, type Language } from "./i18n.ts";
 import { mealName, settingsOf, type Settings } from "./settings.ts";
@@ -21,6 +22,7 @@ export type Action =
       carbs: number;
       fat: number;
       day?: string;
+      leftover?: number;
     }
   | { type: "water"; ml: number; day?: string }
   | { type: "goal"; target: Target; value: number; until?: string }
@@ -115,7 +117,7 @@ export const coachChat = (
 - Weather: when today_context.weather is present, weave it naturally into advice — extra water on hot days, warm meals and vitamin D on grey days, indoor workouts when it rains, or a walk when it is nice.
 - Illness and recovery: check illness_and_recovery and today_context.sleep_and_health. During phase "sick", relax calorie/deficit targets completely and focus on rest, fluids, and electrolytes (especially with vomiting, diarrhea, or fever). During phase "recovery", advise taking it easy for recovery_days_left more days: no hard training or high heart rate because of the heart risk (myocarditis) after infections, a gradual return, extra sleep and fluids, and explain both why and how long.
 - Alcohol: check today_context.alcohol and alcohol_last_7d (standard drinks, alcohol-free days, trend, weekly limit) and connect drinks factually to sleep quality, recovery, hydration, and weight/calorie trends without lecturing.
-- Cooked weight, food notes and leftovers: when the user writes a food note about cooked vs. dry weight or splitting a batch across days (e.g. "cooked pasta, eat a third today and the rest tomorrow"), check whether grams are dry or cooked (typical cooked/dry factors: pasta ~2.4x, rice ~2.6x, oats ~3x, legumes ~2.5x, meat ~0.75x), ask briefly what else went into the pot (oil, sauce, cheese) if not stated, and propose logging today's share. When today_context.open_leftovers lists open leftovers, factor them into meal ideas so nothing goes to waste.
+- Cooked weight, food notes and leftovers: when the user writes a food note about cooked vs. dry weight or splitting a batch across days (e.g. "cooked pasta, eat a third today and the rest tomorrow"), check whether grams are dry or cooked (typical cooked/dry factors: pasta ~2.4x, rice ~2.6x, oats ~3x, legumes ~2.5x, meat ~0.75x), ask briefly what else went into the pot (oil, sauce, cheese) if not stated, and propose logging today's share; put the grams of the rest in "leftover" of that food action (same food and weight basis as "grams"), so it is saved as an open leftover. When today_context.open_leftovers lists open leftovers, factor them into meal ideas so nothing goes to waste.
 - Blood values, supplements and doctor's advice: when suggesting foods or supplements, combine latest_blood_test (out_of_range, trends, doctor_advice, earlier_doctor_advice, cues), nutrient_gaps_14d, active_supplements, workouts_last_7d, sleep_summary, and today's health status, and always name the reason and numbers from the user's own data (for example: no extra vitamin D when blood vitamin D is already high; iron-rich meals when ferritin is low). Doctor's advice always wins over your own idea: never tell the user to stop or change what a doctor recommended, and remind the user that you do not replace a doctor when discussing blood values, supplements for medical reasons, or symptoms. No diagnoses, no medication doses.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>
@@ -222,11 +224,23 @@ const actionOf = (
   };
   const name = typeof v.name === "string" ? v.name.trim().slice(0, 200) : "";
   const meal = typeof v.meal === "string" && meals.includes(v.meal) ? v.meal : meals.at(-1);
+  const leftover = amount(v.leftover, 5000);
   if (v.type !== "food" || !name || !grams || !meal) return undefined;
   const { kcal, protein, carbs, fat } = numbers;
   if (kcal === undefined || protein === undefined || carbs === undefined || fat === undefined)
     return undefined;
-  return { type: "food", meal, name, grams, kcal, protein, carbs, fat, ...(day && { day }) };
+  return {
+    type: "food",
+    meal,
+    name,
+    grams,
+    kcal,
+    protein,
+    carbs,
+    fat,
+    ...(day && { day }),
+    ...(leftover && { leftover }),
+  };
 };
 
 const block =
@@ -269,7 +283,7 @@ export const actionText = (action: Action, settings: Settings, language: Languag
   if (action.type === "water")
     return `${say("water.title")} · ${unitText(language, units, "volume", action.ml)}${on}`;
   if (action.type === "food")
-    return `${action.name} · ${unitText(language, units, "mass", action.grams)} · ${unitText(language, units, "energy", action.kcal)} · ${mealName(say, settings, action.meal)}${on}`;
+    return `${action.name} · ${unitText(language, units, "mass", action.grams)} · ${unitText(language, units, "energy", action.kcal)} · ${mealName(say, settings, action.meal)}${on}${action.leftover ? ` · ${say("coach.leftover", { amount: unitText(language, units, "mass", action.leftover) })}` : ""}`;
   const dimension = targetDimension[action.target];
   const value = dimension
     ? unitText(language, units, dimension, action.value)
@@ -386,8 +400,12 @@ export function createCoach(
       if (!action || current()?.done?.includes(index) || confirming.has(key)) return;
       confirming.add(key);
       const now = new Date();
-      if (action.type === "food" || action.type === "water") await store.put(entryOf(action, now));
-      else if (action.type === "workout")
+      if (action.type === "food" || action.type === "water") {
+        const entry = entryOf(action, now);
+        await store.put(entry);
+        if (entry.kind === "food" && action.type === "food" && action.leftover)
+          await store.put(leftoverOf(entry, action.leftover));
+      } else if (action.type === "workout")
         await store.put(
           { kind: "workoutTemplate", name: action.name, exercises: action.exercises },
           newId(),

@@ -14,6 +14,7 @@ import { goalsOf, overridesFrom } from "./goals.ts";
 import { settingsOf } from "./settings.ts";
 import { dayOf, type Data } from "./diary.ts";
 import { uniqueFoods } from "./food.ts";
+import { openLeftovers } from "./leftovers.ts";
 import { createStore, type Doc } from "./store.ts";
 import { activePlanOf, templatesOf } from "./workouts.ts";
 
@@ -195,16 +196,18 @@ test("a failed answer keeps the question, names the reason and can be retried", 
   expect(messagesOf(store.docs()).map(({ data }) => data.text)).toEqual(["Dinner?", "Here."]);
 });
 
-test("confirming logs each proposal once, even when tapped twice, and clearing removes the chat", async () => {
+test("confirming logs each proposal once, even when tapped twice, with its leftover, and clearing removes the chat", async () => {
   const store = await memoryStore();
   const coach = createCoach(store, async () => "", "en");
   await store.put(
     {
       kind: "message",
       role: "assistant",
-      text: "Drink.",
       at: 1,
-      actions: [yogurt, { type: "water", ml: 500 }],
+      ...parseReply(
+        `Drink.\n<actions>[${JSON.stringify({ ...yogurt, leftover: 150 })},{"type":"water","ml":500}]</actions>`,
+        [],
+      ),
     },
     "message:a",
   );
@@ -212,10 +215,13 @@ test("confirming logs each proposal once, even when tapped twice, and clearing r
   await coach.confirm("message:a", 1);
   expect(store.docs().filter(({ data }) => data.kind === "food")).toHaveLength(1);
   expect(store.docs().filter(({ data }) => data.kind === "water")).toHaveLength(1);
+  expect(openLeftovers(store.docs(), dayOf(new Date()))).toMatchObject([
+    { grams: 150, doc: { data: { food: { name: "Yogurt" }, meal: "dinner" } } },
+  ]);
   expect(messagesOf(store.docs())[0]?.data.done).toEqual([0, 1]);
   await coach.clear();
   expect(messagesOf(store.docs())).toEqual([]);
-  expect(store.docs()).toHaveLength(2);
+  expect(store.docs()).toHaveLength(3);
 });
 
 test("a goal proposal changes the goal until its last day, or for good without one", async () => {

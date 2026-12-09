@@ -55,7 +55,7 @@ export type Entry =
       food: Food;
       grams: number;
       note?: string | undefined;
-      leftoverId?: string | undefined;
+      leftover?: string | undefined;
     }
   | {
       day: string;
