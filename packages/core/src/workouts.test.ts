@@ -13,7 +13,6 @@ import {
   adjustRestTimer,
   clearRestTimer,
   derivedPace,
-  detectWorkoutPRs,
   draftFromWorkout,
   e1rm,
   estimateTemplateMinutes,
@@ -26,6 +25,7 @@ import {
   formatDuration,
   formatTimerClock,
   isActivityWorkout,
+  isWorkSet,
   isWorkoutDraft,
   loggedActivitySports,
   nextScheduledWorkout,
@@ -365,12 +365,22 @@ test("weekly plans activate cleanly and compute next scheduled workout across da
   await activatePlan(store, store.docs(), "plan_2");
   expect(activePlanOf(store.docs())?.id).toBe("plan_2");
   expect(nextScheduledWorkout(store.docs(), "2026-12-07")?.inDays).toBe(1);
+
+  // Switching the active plan off leaves no active plan
+  await store.put({ kind: "workoutPlan", name: "Upper/Lower", schedule: [] }, "plan_2");
+  expect(activePlanOf(store.docs())).toBeUndefined();
+  expect(nextScheduledWorkout(store.docs(), "2026-12-07")).toBeUndefined();
 });
 
 test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
   expect(e1rm(100, 1)).toBe(100);
   expect(e1rm(80, 10)).toBe(106.7);
   expect(e1rm(0, 10)).toBe(0);
+  expect(isWorkSet({ weightKg: 80, reps: 8, done: true })).toBe(true);
+  expect(isWorkSet({ durationSec: 60, done: true })).toBe(true);
+  expect(isWorkSet({ weightKg: 80, reps: 8, warmup: true, done: true })).toBe(false);
+  expect(isWorkSet({ weightKg: 120, reps: 0, done: true })).toBe(false);
+  expect(isWorkSet({ weightKg: 80, reps: 8, done: false })).toBe(false);
 
   const t1 = new Date("2026-11-30T10:00:00").getTime();
   const t2 = new Date("2026-12-04T10:00:00").getTime();
@@ -390,6 +400,7 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
           exerciseName: "Bench Press",
           sets: [
             { weightKg: 100, reps: 5, warmup: true, done: true },
+            { weightKg: 120, reps: 0, done: true },
             { weightKg: 80, reps: 8, done: true },
             { weightKg: 80, reps: 8, done: true },
           ],
@@ -436,7 +447,7 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
 
   // First workout establishes baseline (no false PRs)
   expect(workoutPRs(docs, "w1")).toEqual([]);
-  // Warmup set (100 kg) must be ignored in all-time PRs
+  // Warmup set (100 kg) and the set without reps (120 kg) must be ignored in all-time PRs
   const prs = exercisePRs(docs, "ex_bankdruecken");
   expect(prs.bestWeightKg).toMatchObject({ value: 85, reps: 10, workoutId: "w3" });
   expect(prs.bestE1rmKg).toMatchObject({ value: 113.3, weightKg: 85, reps: 10, workoutId: "w3" });
@@ -446,13 +457,7 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
   expect(workoutPRs(docs, "w2").map((p) => p.kind)).toEqual(["e1rm", "weight", "volume"]);
   expect(workoutPRs(docs, "w3").map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
 
-  // Live detectWorkoutPRs before saving matches stored workoutPRs
-  const live = detectWorkoutPRs(docs.slice(0, 2), workoutsOf(docs)[0]!.data);
-  expect(live.map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
-  for (const w of workoutsOf(docs)) {
-    expect(workoutPRs(docs, w.id)).toEqual(detectWorkoutPRs(docs, w.data, w.id));
-  }
-  // Same-timestamp workouts do not count against each other
+  // Same-timestamp workouts do not count against each other; history agrees
   const sameTimeDocs = [
     ...docs,
     doc("w3_tie", {
@@ -471,8 +476,10 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
       ],
     }),
   ];
-  for (const w of workoutsOf(sameTimeDocs)) {
-    expect(workoutPRs(sameTimeDocs, w.id)).toEqual(detectWorkoutPRs(sameTimeDocs, w.data, w.id));
+  expect(workoutPRs(sameTimeDocs, "w3").map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
+  expect(workoutPRs(sameTimeDocs, "w3_tie").map((p) => p.kind)).toEqual(["e1rm", "reps"]);
+  for (const session of exerciseHistory(sameTimeDocs, "ex_bankdruecken")) {
+    expect(session.prs).toEqual(workoutPRs(sameTimeDocs, session.workoutId).map((p) => p.kind));
   }
 
   const hist = exerciseHistory(docs, "ex_bankdruecken");

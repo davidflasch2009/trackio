@@ -400,8 +400,12 @@ const clonePrefill = (source: WorkoutSet, keepWarmup = true): WorkoutSet =>
     done: false,
   });
 
+const didWork = (set: WorkoutSet) =>
+  set.done && Boolean(set.reps || set.repsR || set.durationSec || set.durationSecR || set.distKm);
+
+export const isWorkSet = (set: WorkoutSet) => didWork(set) && !set.warmup;
+
 export const hasSetData = (set: WorkoutSet) =>
-  set.done ||
   (set.weightKg !== undefined && set.weightKg > 0) ||
   (set.reps !== undefined && set.reps > 0) ||
   (set.repsR !== undefined && set.repsR > 0) ||
@@ -833,16 +837,11 @@ export const workoutStats = (
   let volumeKg = 0;
   for (const entry of entries) {
     for (const set of entry.sets) {
-      if (
-        !set.done ||
-        !(set.reps || set.repsR || set.durationSec || set.durationSecR || set.distKm)
-      )
-        continue;
+      if (!didWork(set)) continue;
       sets++;
-      if (!set.warmup) {
-        workingSets++;
-        volumeKg += setVolumeKg(set);
-      }
+      if (set.warmup) continue;
+      workingSets++;
+      volumeKg += setVolumeKg(set);
     }
   }
   const durationSec =
@@ -992,8 +991,7 @@ export const plansOf = (docs: Doc<Data>[]) =>
     .filter((doc): doc is Doc<WorkoutPlan> => doc.data.kind === "workoutPlan")
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
-export const activePlanOf = (docs: Doc<Data>[]) =>
-  plansOf(docs).find(({ data }) => data.active) ?? plansOf(docs)[0];
+export const activePlanOf = (docs: Doc<Data>[]) => plansOf(docs).find(({ data }) => data.active);
 
 export const activatePlan = async (store: Store<Data>, docs: Doc<Data>[], planId: string) => {
   const plans = plansOf(docs);
@@ -1003,12 +1001,8 @@ export const activatePlan = async (store: Store<Data>, docs: Doc<Data>[], planId
         return [store.put({ ...doc.data, active: true }, doc.id)];
       }
       if (doc.id !== planId && doc.data.active) {
-        const next: WorkoutPlan = {
-          kind: "workoutPlan",
-          name: doc.data.name,
-          schedule: doc.data.schedule,
-        };
-        return [store.put(next, doc.id)];
+        const { active: _, ...rest } = doc.data;
+        return [store.put(rest, doc.id)];
       }
       return [];
     }),
@@ -1041,7 +1035,7 @@ export const suggestProgression = (
   if (!range) return undefined;
   const [lo, hi] = range;
   const working = lastExerciseSets(docs, exercise.id).filter(
-    (s) => s.done && !s.warmup && (s.weightKg ?? 0) > 0 && effectiveReps(s) > 0,
+    (s) => isWorkSet(s) && (s.weightKg ?? 0) > 0 && effectiveReps(s) > 0,
   );
   if (working.length === 0) return undefined;
 
@@ -1219,7 +1213,7 @@ const entryPerformance = (entry: WorkoutEntry) => {
   let workingSets = 0;
 
   for (const set of entry.sets) {
-    if (!set.done || set.warmup) continue;
+    if (!isWorkSet(set)) continue;
     workingSets++;
     const w = set.weightKg ?? 0;
     const r = effectiveReps(set);
@@ -1254,17 +1248,9 @@ const entryPerformance = (entry: WorkoutEntry) => {
   };
 };
 
-export const exercisePRs = (
-  docs: Doc<Data>[],
-  exerciseId: string,
-  beforeStartedAt?: number,
-  excludeWorkoutId?: string,
-): ExercisePRs => {
+export const exercisePRs = (docs: Doc<Data>[], exerciseId: string): ExercisePRs => {
   const out: ExercisePRs = {};
-  const ordered = workoutsOf(docs).reverse();
-  for (const doc of ordered) {
-    if (excludeWorkoutId && doc.id === excludeWorkoutId) continue;
-    if (beforeStartedAt !== undefined && doc.data.startedAt >= beforeStartedAt) continue;
+  for (const doc of workoutsOf(docs).reverse()) {
     for (const entry of doc.data.entries ?? []) {
       if (entry.exerciseId !== exerciseId) continue;
       const p = entryPerformance(entry);
@@ -1304,74 +1290,28 @@ export const exercisePRs = (
         };
       }
       if (p.volumeKg > (out.bestVolumeKg?.value ?? 0)) {
-        out.bestVolumeKg = {
-          value: p.volumeKg,
-          day: doc.data.day,
-          workoutId: doc.id,
-        };
+        out.bestVolumeKg = { value: p.volumeKg, day: doc.data.day, workoutId: doc.id };
       }
     }
   }
   return out;
 };
 
-export const detectWorkoutPRs = (
-  docs: Doc<Data>[],
-  workout: Workout,
-  excludeWorkoutId?: string,
-): WorkoutPR[] => {
-  const prs: WorkoutPR[] = [];
-  const seen = new Set<string>();
+const combinedEntries = (workout: Workout) => {
+  const byId = new Map<string, WorkoutEntry>();
   for (const entry of workout.entries ?? []) {
-    if (seen.has(entry.exerciseId)) continue;
-    seen.add(entry.exerciseId);
-    const sameEntries = (workout.entries ?? []).filter((e) => e.exerciseId === entry.exerciseId);
-    const combined: WorkoutEntry =
-      sameEntries.length === 1 ? entry : { ...entry, sets: sameEntries.flatMap((e) => e.sets) };
-    const p = entryPerformance(combined);
-    const prev = exercisePRs(docs, entry.exerciseId, workout.startedAt, excludeWorkoutId);
-
-    if (prev.bestE1rmKg && p.bestE1rmKg > prev.bestE1rmKg.value) {
-      prs.push({
-        exerciseId: entry.exerciseId,
-        exerciseName: entry.exerciseName,
-        kind: "e1rm",
-        value: p.bestE1rmKg,
-        previous: prev.bestE1rmKg.value,
-      });
-    }
-    if (prev.bestWeightKg && p.bestWeightKg > prev.bestWeightKg.value) {
-      prs.push({
-        exerciseId: entry.exerciseId,
-        exerciseName: entry.exerciseName,
-        kind: "weight",
-        value: p.bestWeightKg,
-        previous: prev.bestWeightKg.value,
-      });
-    }
-    if (prev.bestReps && p.bestReps > prev.bestReps.value) {
-      prs.push({
-        exerciseId: entry.exerciseId,
-        exerciseName: entry.exerciseName,
-        kind: "reps",
-        value: p.bestReps,
-        previous: prev.bestReps.value,
-      });
-    }
-    if (prev.bestVolumeKg && p.volumeKg > prev.bestVolumeKg.value) {
-      prs.push({
-        exerciseId: entry.exerciseId,
-        exerciseName: entry.exerciseName,
-        kind: "volume",
-        value: p.volumeKg,
-        previous: prev.bestVolumeKg.value,
-      });
-    }
+    const cur = byId.get(entry.exerciseId);
+    byId.set(entry.exerciseId, cur ? { ...cur, sets: [...cur.sets, ...entry.sets] } : entry);
   }
-  return prs;
+  return [...byId.values()];
 };
 
-type RunningBest = { e1rm: number; weight: number; reps: number; volume: number };
+const prKeys = [
+  ["e1rm", "bestE1rmKg"],
+  ["weight", "bestWeightKg"],
+  ["reps", "bestReps"],
+  ["volume", "volumeKg"],
+] as const;
 
 const prCache = new WeakMap<Doc<Data>[], { length: number; byId: Map<string, WorkoutPR[]> }>();
 
@@ -1379,80 +1319,44 @@ const workoutPRMap = (docs: Doc<Data>[]): Map<string, WorkoutPR[]> => {
   const hit = prCache.get(docs);
   if (hit && hit.length === docs.length) return hit.byId;
   const byId = new Map<string, WorkoutPR[]>();
-  const bests = new Map<string, RunningBest>();
+  const bests = new Map<string, Record<PRKind, number>>();
   const ordered = workoutsOf(docs).reverse();
 
-  for (let i = 0; i < ordered.length;) {
-    const startedAt = ordered[i]!.data.startedAt;
+  for (let i = 0; i < ordered.length; ) {
     let j = i + 1;
-    while (j < ordered.length && ordered[j]!.data.startedAt === startedAt) j++;
-
-    for (let k = i; k < j; k++) {
-      const doc = ordered[k]!;
-      const prs: WorkoutPR[] = [];
-      const seen = new Set<string>();
-      const entries = doc.data.entries ?? [];
-      for (const entry of entries) {
-        if (seen.has(entry.exerciseId)) continue;
-        seen.add(entry.exerciseId);
-        const prev = bests.get(entry.exerciseId);
-        if (!prev) continue;
-        const same = entries.filter((e) => e.exerciseId === entry.exerciseId);
-        const combined: WorkoutEntry =
-          same.length === 1 ? entry : { ...entry, sets: same.flatMap((e) => e.sets) };
-        const p = entryPerformance(combined);
-        if (prev.e1rm > 0 && p.bestE1rmKg > prev.e1rm) {
-          prs.push({
-            exerciseId: entry.exerciseId,
-            exerciseName: entry.exerciseName,
-            kind: "e1rm",
-            value: p.bestE1rmKg,
-            previous: prev.e1rm,
-          });
-        }
-        if (prev.weight > 0 && p.bestWeightKg > prev.weight) {
-          prs.push({
-            exerciseId: entry.exerciseId,
-            exerciseName: entry.exerciseName,
-            kind: "weight",
-            value: p.bestWeightKg,
-            previous: prev.weight,
-          });
-        }
-        if (prev.reps > 0 && p.bestReps > prev.reps) {
-          prs.push({
-            exerciseId: entry.exerciseId,
-            exerciseName: entry.exerciseName,
-            kind: "reps",
-            value: p.bestReps,
-            previous: prev.reps,
-          });
-        }
-        if (prev.volume > 0 && p.volumeKg > prev.volume) {
-          prs.push({
-            exerciseId: entry.exerciseId,
-            exerciseName: entry.exerciseName,
-            kind: "volume",
-            value: p.volumeKg,
-            previous: prev.volume,
-          });
-        }
-      }
-      byId.set(doc.id, prs);
+    while (j < ordered.length && ordered[j]!.data.startedAt === ordered[i]!.data.startedAt) j++;
+    const group = ordered.slice(i, j).map((doc) => ({
+      id: doc.id,
+      entries: combinedEntries(doc.data).map((entry) => ({ entry, p: entryPerformance(entry) })),
+    }));
+    for (const { id, entries } of group) {
+      byId.set(
+        id,
+        entries.flatMap(({ entry, p }) => {
+          const prev = bests.get(entry.exerciseId);
+          return prKeys.flatMap(([kind, key]) =>
+            prev && prev[kind] > 0 && p[key] > prev[kind]
+              ? [
+                  {
+                    exerciseId: entry.exerciseId,
+                    exerciseName: entry.exerciseName,
+                    kind,
+                    value: p[key],
+                    previous: prev[kind],
+                  },
+                ]
+              : [],
+          );
+        }),
+      );
     }
-
-    for (let k = i; k < j; k++) {
-      for (const entry of ordered[k]!.data.entries ?? []) {
-        const p = entryPerformance(entry);
+    for (const { entries } of group) {
+      for (const { entry, p } of entries) {
         const cur = bests.get(entry.exerciseId) ?? { e1rm: 0, weight: 0, reps: 0, volume: 0 };
-        if (p.bestE1rmKg > cur.e1rm) cur.e1rm = p.bestE1rmKg;
-        if (p.bestWeightKg > cur.weight) cur.weight = p.bestWeightKg;
-        if (p.bestReps > cur.reps) cur.reps = p.bestReps;
-        if (p.volumeKg > cur.volume) cur.volume = p.volumeKg;
+        for (const [kind, key] of prKeys) cur[kind] = Math.max(cur[kind], p[key]);
         bests.set(entry.exerciseId, cur);
       }
     }
-
     i = j;
   }
 
@@ -1463,47 +1367,31 @@ const workoutPRMap = (docs: Doc<Data>[]): Map<string, WorkoutPR[]> => {
 export const workoutPRs = (docs: Doc<Data>[], workoutId: string): WorkoutPR[] =>
   workoutPRMap(docs).get(workoutId) ?? [];
 
-export const exerciseHistory = (docs: Doc<Data>[], exerciseId: string): ExerciseSession[] => {
-  const ordered = workoutsOf(docs).reverse();
-  const sessions: ExerciseSession[] = [];
-  let maxE1rm = 0;
-  let maxWeight = 0;
-  let maxReps = 0;
-  let maxVolume = 0;
-
-  for (const doc of ordered) {
-    const matched = (doc.data.entries ?? []).filter((e) => e.exerciseId === exerciseId);
-    if (matched.length === 0) continue;
-    const combined: WorkoutEntry =
-      matched.length === 1 ? matched[0]! : { ...matched[0]!, sets: matched.flatMap((e) => e.sets) };
-    const p = entryPerformance(combined);
-    const prs: PRKind[] = [];
-    if (maxE1rm > 0 && p.bestE1rmKg > maxE1rm) prs.push("e1rm");
-    if (maxWeight > 0 && p.bestWeightKg > maxWeight) prs.push("weight");
-    if (maxReps > 0 && p.bestReps > maxReps) prs.push("reps");
-    if (maxVolume > 0 && p.volumeKg > maxVolume) prs.push("volume");
-
-    if (p.bestE1rmKg > maxE1rm) maxE1rm = p.bestE1rmKg;
-    if (p.bestWeightKg > maxWeight) maxWeight = p.bestWeightKg;
-    if (p.bestReps > maxReps) maxReps = p.bestReps;
-    if (p.volumeKg > maxVolume) maxVolume = p.volumeKg;
-
-    sessions.push({
-      workoutId: doc.id,
-      workoutName: doc.data.name,
-      day: doc.data.day,
-      startedAt: doc.data.startedAt,
-      bestE1rmKg: p.bestE1rmKg,
-      bestWeightKg: p.bestWeightKg,
-      bestReps: p.bestReps,
-      volumeKg: p.volumeKg,
-      workingSets: p.workingSets,
-      sets: combined.sets,
-      prs,
+export const exerciseHistory = (docs: Doc<Data>[], exerciseId: string): ExerciseSession[] =>
+  workoutsOf(docs)
+    .reverse()
+    .flatMap((doc) => {
+      const entry = combinedEntries(doc.data).find((e) => e.exerciseId === exerciseId);
+      if (!entry) return [];
+      const p = entryPerformance(entry);
+      return [
+        {
+          workoutId: doc.id,
+          workoutName: doc.data.name,
+          day: doc.data.day,
+          startedAt: doc.data.startedAt,
+          bestE1rmKg: p.bestE1rmKg,
+          bestWeightKg: p.bestWeightKg,
+          bestReps: p.bestReps,
+          volumeKg: p.volumeKg,
+          workingSets: p.workingSets,
+          sets: entry.sets,
+          prs: workoutPRs(docs, doc.id)
+            .filter((pr) => pr.exerciseId === exerciseId)
+            .map((pr) => pr.kind),
+        },
+      ];
     });
-  }
-  return sessions;
-};
 
 export const exerciseChart = (
   sessions: ExerciseSession[],
@@ -1629,7 +1517,7 @@ export const weeklyMuscleSets = (
   for (const { data } of workoutsOf(docs)) {
     if (data.day < from || data.day > today) continue;
     for (const entry of data.entries ?? []) {
-      const working = entry.sets.filter((s) => s.done && !s.warmup).length;
+      const working = entry.sets.filter(isWorkSet).length;
       if (working === 0) continue;
       const ex = exerciseById(docs, entry.exerciseId, language);
       for (const muscle of ex?.muscles ?? []) {

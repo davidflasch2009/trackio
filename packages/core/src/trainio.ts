@@ -4,7 +4,6 @@ import {
   exerciseById,
   exerciseCategories,
   exerciseUnits,
-  isSeedExercise,
   muscleGroups,
   type Equipment,
   type Exercise,
@@ -182,31 +181,38 @@ export function parseTrainioBackup(
   };
 
   // 1. Exercises (custom exercises + note overrides on seed exercises)
-  const customExUnits = new Map<string, ExerciseUnit>();
+  const exUnits = new Map<string, ExerciseUnit>();
   for (const raw of asArray(data.exercises)) {
     const id = asString(raw.id);
     if (!id) continue;
     const note = asString(raw.note ?? raw.defaultNote);
-    const seed = isSeedExercise(id);
-    const isCustom = Boolean(raw.isCustom) || !seed;
-    const unit = mapUnit(raw.unit ?? raw.type);
-    customExUnits.set(id, unit);
-
-    if (!isCustom && !note) continue;
-
+    const seed = exerciseById([], id, "en");
+    if (seed && !note) continue;
+    const unit = seed?.unit ?? mapUnit(raw.unit ?? raw.type);
+    exUnits.set(id, unit);
     const name = asString(raw.name);
-    if (isCustom && !name) continue;
+    if (!seed && !name) continue;
 
-    const exData: Exercise = {
-      kind: "exercise",
-      name: seed ? "" : name,
-      category: mapCategory(raw.category ?? raw.cat),
-      muscles: mapMuscles(raw.muscles),
-      equipment: mapEquipment(raw.equipment ?? raw.eq),
-      unit,
-      ...(raw.uni || raw.unilateral ? { unilateral: true as const } : {}),
-      ...(note ? { note } : {}),
-    };
+    const exData: Exercise = seed
+      ? {
+          kind: "exercise",
+          name: "",
+          category: seed.category,
+          muscles: [],
+          equipment: seed.equipment,
+          unit,
+          note,
+        }
+      : {
+          kind: "exercise",
+          name,
+          category: mapCategory(raw.category ?? raw.cat),
+          muscles: mapMuscles(raw.muscles),
+          equipment: mapEquipment(raw.equipment ?? raw.eq),
+          unit,
+          ...(raw.uni || raw.unilateral ? { unilateral: true as const } : {}),
+          ...(note ? { note } : {}),
+        };
     const updatedAt = toMillis(raw.updatedAt ?? raw.createdAt, fallbackTs);
     docs.push({ id, updatedAt, data: exData });
     counts.exercises++;
@@ -319,7 +325,7 @@ export function parseTrainioBackup(
           : 0;
 
     const allCardio = entries.every((e) => {
-      const unit = customExUnits.get(e.exerciseId) ?? exerciseById([], e.exerciseId, "en")?.unit;
+      const unit = exUnits.get(e.exerciseId) ?? exerciseById([], e.exerciseId, "en")?.unit;
       return unit === "cardio";
     });
     const rawTplId = asString(raw.templateId);

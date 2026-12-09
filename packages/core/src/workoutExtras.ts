@@ -7,6 +7,7 @@ import type { Units } from "./units.ts";
 import {
   weeklyMuscleSets,
   weeklyWorkoutSummary,
+  isWorkSet,
   workoutPRs,
   workoutsOf,
   workoutStats,
@@ -251,7 +252,7 @@ export const workoutScore = (docs: Doc<Data>[], workoutId: string): SessionScore
   // Effort / completion quality (0..30)
   const rpes = (doc.data.entries ?? [])
     .flatMap((e) => e.sets)
-    .filter((s) => s.done && !s.warmup && s.rpe !== undefined)
+    .filter((s) => isWorkSet(s) && s.rpe !== undefined)
     .map((s) => s.rpe!);
   let effort = 22;
   if (rpes.length > 0) {
