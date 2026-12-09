@@ -260,7 +260,7 @@ test("the ai route passes signed-in chats to the model and tells clients whether
   );
   const me = await device(await signUp("g@example.com"), undefined, smart);
   const token = me.session()?.token;
-  expect(await me.account.aiAvailable()).toBe(true);
+  expect((await smart.request("http://localhost/api/ai")).status).toBe(401);
   expect(await me.account.aiInfo()).toEqual({
     available: true,
     model: "gemma-4-e4b",
@@ -289,27 +289,27 @@ test("the ai route passes signed-in chats to the model and tells clients whether
   expect(
     (await ask({ messages: [{ role: "user", content: "x".repeat(100_001) }] }, token)).status,
   ).toBe(400);
-  expect(await (await device()).account.aiAvailable()).toBe(false);
   expect(await (await device()).account.aiInfo()).toEqual({ available: false });
   expect((await post("ai", { messages: [question] }, token)).status).toBe(404);
   await me.account.logOut();
 });
 
-test("the ai route lets each user ask one question at a time, 50 a day, and 3 users at once", async () => {
+test("the ai route lets each user ask one question at a time, 50 answers a day, and 3 users at once", async () => {
   const gate = Promise.withResolvers<void>();
   const threeBusy = Promise.withResolvers<void>();
   let started = 0;
-  const slow = await createApp(db, async () => {
+  const slow = await createApp(db, async (messages) => {
+    if (messages[0]?.content === "fail") throw new Error("model down");
     if (++started === 3) threeBusy.resolve();
     await gate.promise;
     return "ok";
   });
-  const ask = async (token?: string | null) =>
+  const ask = async (token?: string | null, content = "Lunch?") =>
     (
       await slow.request("http://localhost/api/ai", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ messages: [{ role: "user", content: "Lunch?" }] }),
+        body: JSON.stringify({ messages: [{ role: "user", content }] }),
       })
     ).status;
   const asks = async (token: string | null | undefined, n: number): Promise<number[]> =>
@@ -321,8 +321,9 @@ test("the ai route lets each user ask one question at a time, 50 a day, and 3 us
   expect(await ask(d)).toBe(429);
   gate.resolve();
   expect(await first).toEqual([200, 200, 200]);
+  expect(await ask(d, "fail")).toBe(502);
   expect(await asks(a, 50)).toEqual([...Array.from({ length: 49 }, () => 200), 429]);
-  expect(await ask(d)).toBe(200);
+  expect(await asks(d, 51)).toEqual([...Array.from({ length: 50 }, () => 200), 429]);
 });
 
 test("any signed-in user edits a shared product; the owner gets the change, the latest edit wins", async () => {
