@@ -93,6 +93,7 @@ export function createAccount<T>(
     const res = await post(`auth/${path}`, { email, password, name: "" });
     const session = { email, token: res.headers.get("set-auth-token") ?? "" };
     if (path === "sign-in/email")
+      /* eslint-disable no-await-in-loop */
       for (let since = 0; ;) {
         const got: Stored<T>[] = await (
           await post("sync", { since, docs: [] }, session.token)
@@ -101,6 +102,7 @@ export function createAccount<T>(
         if (got.length < page) break;
         since = Math.max(...got.map((doc) => doc.seq ?? 0));
       }
+    /* eslint-enable no-await-in-loop */
     await begin(session);
   };
 
