@@ -2,16 +2,15 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   cookedFactorOf,
   discardLeftover,
+  eatLeftover,
   inferCookedPreset,
-  leftoverKcal,
+  leftoverOf,
   noteMentionsCooked,
   openLeftovers,
   parseShareFromNote,
   splitBatch,
-  takeLeftover,
   toBaseGrams,
   toCookedGrams,
-  type Leftover,
 } from "./leftovers.ts";
 import type { Data, Food } from "./diary.ts";
 import type { Doc } from "./store.ts";
@@ -31,9 +30,9 @@ describe("leftovers", () => {
   it("converts cooked weight to dry/base grams and splits batches", () => {
     const factor = cookedFactorOf("pasta");
     expect(factor).toBe(2.4);
-    expect(toBaseGrams(360, true, factor)).toBe(150);
-    expect(toBaseGrams(150, false, factor)).toBe(150);
-    expect(toCookedGrams(150, factor)).toBe(360);
+    expect(toBaseGrams(360, factor)).toBe(150);
+    expect(toBaseGrams(150, undefined)).toBe(150);
+    expect(toCookedGrams(150, 2.4)).toBe(360);
 
     expect(splitBatch(150, 1 / 3)).toEqual({ eatenGrams: 50, remainingGrams: 100 });
     expect(splitBatch(150, 1 / 2)).toEqual({ eatenGrams: 75, remainingGrams: 75 });
@@ -44,6 +43,7 @@ describe("leftovers", () => {
     expect(inferCookedPreset("Spaghetti", "")).toBe("pasta");
     expect(inferCookedPreset("Basmati Reis", "")).toBe("rice");
     expect(inferCookedPreset("Hähnchenbrust", "")).toBe("meat");
+    expect(inferCookedPreset("Tomato soup", "")).toBeUndefined();
 
     expect(noteMentionsCooked("cooked pasta, eat a third today and the rest tomorrow")).toBe(true);
     expect(noteMentionsCooked("dry pasta weighed before cooking")).toBe(false);
@@ -54,42 +54,44 @@ describe("leftovers", () => {
     );
     expect(parseShareFromNote("Hälfte heute, Rest morgen")).toBe("half");
     expect(parseShareFromNote("eat 1/4 now")).toBe("quarter");
+    expect(parseShareFromNote("übrig für später")).toBe("half");
+    expect(parseShareFromNote("Hälfte")).toBe("half");
+    expect(parseShareFromNote("halbes Glas Öl, nichts übrig")).toBe("half");
+    expect(parseShareFromNote("überbacken")).toBeUndefined();
     expect(parseShareFromNote("with olive oil and parmesan")).toBeUndefined();
   });
 
-  it("tracks open leftovers across days, partial portions, completion and discard", () => {
-    const open: Leftover = {
-      kind: "leftover",
-      food: pasta,
-      totalGrams: 150,
-      remainingGrams: 100,
-      cookedFactor: 2.4,
-      createdDay: "2026-04-10",
+  it("derives what is left from the entries eaten from a leftover, so deleting one gives grams back", () => {
+    const dinner = {
+      kind: "food" as const,
+      day: "2026-04-10",
       meal: "dinner",
+      food: pasta,
+      grams: 50,
       note: "cooked pasta, rest tomorrow",
-      status: "open",
     };
+    const open = leftoverOf(dinner, 100, 2.4);
     const docs: Doc<Data>[] = [
       doc("leftover:1", open, 10),
       doc("leftover:future", { ...open, createdDay: "2026-04-12" }, 20),
-      doc("leftover:done", { ...open, status: "done", remainingGrams: 0 }, 30),
+      doc("leftover:gone", discardLeftover(open), 30),
     ];
 
-    expect(openLeftovers(docs, "2026-04-11").map((d) => d.id)).toEqual(["leftover:1"]);
-    expect(leftoverKcal(open)).toBe(360);
+    const [item] = openLeftovers(docs, "2026-04-11");
+    expect(item).toMatchObject({ grams: 100, cookedGrams: 240, kcal: 360, canHalve: true });
+    expect(openLeftovers(docs, "2026-04-11")).toHaveLength(1);
 
-    const half = takeLeftover(open, 50);
-    expect(half.eatenGrams).toBe(50);
-    expect(half.next.remainingGrams).toBe(50);
-    expect(half.next.status).toBe("open");
+    const half = eatLeftover(item!, 0.5, "2026-04-11", ["breakfast"]);
+    expect(half).toMatchObject({ meal: "dinner", grams: 50, leftover: "leftover:1" });
+    docs.push(doc("food:1", half));
+    expect(openLeftovers(docs, "2026-04-11")[0]).toMatchObject({ grams: 50, canHalve: true });
 
-    const rest = takeLeftover(half.next, 50);
-    expect(rest.eatenGrams).toBe(50);
-    expect(rest.next.remainingGrams).toBe(0);
-    expect(rest.next.status).toBe("done");
+    docs.push(
+      doc("food:2", eatLeftover(openLeftovers(docs, "2026-04-11")[0]!, 1, "2026-04-11", [])),
+    );
+    expect(openLeftovers(docs, "2026-04-11")).toEqual([]);
 
-    const discarded = discardLeftover(open);
-    expect(discarded.status).toBe("discarded");
-    expect(discarded.remainingGrams).toBe(0);
+    docs.pop();
+    expect(openLeftovers(docs, "2026-04-11")[0]?.grams).toBe(50);
   });
 });

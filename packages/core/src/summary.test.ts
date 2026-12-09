@@ -145,7 +145,6 @@ const extras = [
   doc("leftover1", {
     kind: "leftover",
     food: { name: "Pasta", per100g: { kcal: 360, protein: 12, carbs: 72, fat: 2 } },
-    totalGrams: 150,
     remainingGrams: 100,
     cookedFactor: 2.4,
     createdDay: "2026-12-03",
@@ -276,6 +275,7 @@ test("summary carries digestion, sleep and health, supplements, the latest blood
       {
         name: "Pasta",
         remaining_grams: 100,
+        remaining_cooked_grams: 240,
         calories_remaining_kcal: 360,
         created_day: "2026-12-03",
         note: "cooked pasta, rest tomorrow",

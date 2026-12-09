@@ -11,7 +11,7 @@ import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
 import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import { healthOn, illnessState, ratings, sleepSummary, sleepTip, sleptHours } from "./health.ts";
-import { leftoverKcal, openLeftovers } from "./leftovers.ts";
+import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
@@ -297,19 +297,21 @@ export const summary = (
         },
       }),
       ...(leftovers.length > 0 && {
-        open_leftovers: leftovers.map(({ data }) => {
+        open_leftovers: leftovers.map(({ doc: { data }, grams, cookedGrams, kcal }) => {
           const item: {
             name: string;
             remaining_grams: number;
+            remaining_cooked_grams?: number;
             calories_remaining_kcal: number;
             created_day: string;
             note?: string;
           } = {
             name: data.food.name,
-            remaining_grams: round(data.remainingGrams),
-            calories_remaining_kcal: leftoverKcal(data),
+            remaining_grams: grams,
+            calories_remaining_kcal: kcal,
             created_day: data.createdDay,
           };
+          if (cookedGrams) item.remaining_cooked_grams = cookedGrams;
           if (data.note) item.note = data.note;
           return item;
         }),
