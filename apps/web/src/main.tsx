@@ -224,11 +224,13 @@ import { importJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
+  deviceLocation,
   fetchWeather,
-  isWeatherFresh,
   searchCities,
   weatherCue,
+  placeName,
   weatherCueText,
+  weatherDue,
   weatherSummaryLine,
   type WeatherLocation,
   type WeatherSnapshot,
@@ -498,15 +500,16 @@ function App() {
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
   const todayWeather = day === today && weather?.day === today ? weather : undefined;
   const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
+  const place = settings.weatherLocation;
+  const weatherStale = !!place && weatherDue(weather, now, place);
   useEffect(() => {
-    const loc = settings.weatherLocation;
-    if (!loc) {
+    if (!place) {
       if (weatherCache.get()) weatherCache.set(null);
       return undefined;
     }
-    if (isWeatherFresh(weatherCache.get(), loc, today)) return undefined;
+    if (!weatherStale) return undefined;
     let active = true;
-    void fetchWeather(loc, today)
+    void fetchWeather(place, today)
       .then((snap) => {
         if (active && snap) weatherCache.set(snap);
       })
@@ -514,7 +517,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [settings.weatherLocation, today]);
+  }, [place, weatherStale, today]);
   const touch = useRef({ x: 0, y: 0 });
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
@@ -1107,7 +1110,7 @@ function App() {
             {todayWeather && (
               <div className="mx-4 mt-4 max-w-2xl rounded-2xl border border-line p-4 wide:mx-16">
                 <p className="text-caption text-dim">
-                  {t("weather.title")} · {todayWeather.location}
+                  {t("weather.title")} · {placeName(t, todayWeather.location)}
                 </p>
                 <p className="mt-1 font-medium">{weatherSummaryLine(t, todayWeather)}</p>
                 {todayWeatherCue && (
@@ -5749,11 +5752,7 @@ function WeatherSettings({
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setBusy(false);
-        onPick({
-          name: t("weather.currentLocation"),
-          lat: Math.round(coords.latitude * 100) / 100,
-          lon: Math.round(coords.longitude * 100) / 100,
-        });
+        onPick(deviceLocation(coords.latitude, coords.longitude));
       },
       () => setBusy(false),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 },
@@ -5764,7 +5763,7 @@ function WeatherSettings({
       <h3 className="text-dim">{t("weather.title")}</h3>
       <p className="text-caption text-dim">{t("weather.hint")}</p>
       <div className="rounded-2xl border border-line p-4">
-        <p className="font-medium">{location ? location.name : t("weather.none")}</p>
+        <p className="font-medium">{location ? placeName(t, location.name) : t("weather.none")}</p>
         {location && weather && (
           <p className="mt-1 text-caption text-dim">{weatherSummaryLine(t, weather)}</p>
         )}

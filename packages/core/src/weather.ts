@@ -1,21 +1,16 @@
+import { dayOf } from "./diary.ts";
 import type { Language, translator } from "./i18n.ts";
 
 type Translate = ReturnType<typeof translator>;
 
 export type WeatherLocation = {
-  name: string;
+  name?: string | undefined;
   lat: number;
   lon: number;
 };
 
-export type WeatherCondition =
-  | "clear"
-  | "partlyCloudy"
-  | "cloudy"
-  | "fog"
-  | "rain"
-  | "snow"
-  | "storm";
+const conditions = ["clear", "partlyCloudy", "cloudy", "fog", "rain", "snow", "storm"] as const;
+export type WeatherCondition = (typeof conditions)[number];
 
 export type WeatherTomorrow = {
   highC: number;
@@ -27,7 +22,7 @@ export type WeatherTomorrow = {
 export type WeatherSnapshot = {
   day: string;
   fetchedAt: number;
-  location: string;
+  location?: string | undefined;
   lat: number;
   lon: number;
   tempC: number;
@@ -42,7 +37,7 @@ export type WeatherSnapshot = {
 
 export type WeatherCueKind = "hotHydrate" | "rainIndoor" | "greyWarm" | "niceWalk";
 
-export const weatherTtlMs = 30 * 60 * 1000;
+const weatherTtlMs = 30 * 60 * 1000;
 
 export const weatherConditionOf = (code: number): WeatherCondition => {
   if (code === 0) return "clear";
@@ -60,44 +55,42 @@ const num = (value: unknown) =>
 const arrNum = (value: unknown, index: number) =>
   Array.isArray(value) ? num(value[index]) : undefined;
 
-export const isWeatherLocation = (value: unknown): value is WeatherLocation => {
-  if (typeof value !== "object" || value === null) return false;
-  const v: Record<string, unknown> = { ...value };
-  return (
-    typeof v.name === "string" &&
-    v.name.trim().length > 0 &&
-    num(v.lat) !== undefined &&
-    num(v.lon) !== undefined
-  );
-};
-
 export const isWeatherSnapshot = (value: unknown): value is WeatherSnapshot => {
   if (typeof value !== "object" || value === null) return false;
   const v: Record<string, unknown> = { ...value };
   return (
     typeof v.day === "string" &&
-    typeof v.location === "string" &&
+    (v.location === undefined || typeof v.location === "string") &&
     num(v.fetchedAt) !== undefined &&
     num(v.lat) !== undefined &&
     num(v.lon) !== undefined &&
     num(v.tempC) !== undefined &&
     num(v.highC) !== undefined &&
     num(v.lowC) !== undefined &&
-    typeof v.condition === "string"
+    conditions.some((c) => c === v.condition)
   );
 };
 
-export const isWeatherFresh = (
+export const weatherDue = (
   snapshot: WeatherSnapshot | null | undefined,
+  now: Date,
   location: WeatherLocation,
-  day: string,
-  now = Date.now(),
 ) =>
-  !!snapshot &&
-  snapshot.day === day &&
-  Math.abs(snapshot.lat - location.lat) < 0.02 &&
-  Math.abs(snapshot.lon - location.lon) < 0.02 &&
-  now - snapshot.fetchedAt < weatherTtlMs;
+  !snapshot ||
+  snapshot.day !== dayOf(now) ||
+  Math.abs(snapshot.lat - location.lat) >= 0.02 ||
+  Math.abs(snapshot.lon - location.lon) >= 0.02 ||
+  now.getTime() - snapshot.fetchedAt >= weatherTtlMs;
+
+const coarse = (deg: number) => Math.round(deg * 100) / 100;
+
+export const deviceLocation = (lat: number, lon: number): WeatherLocation => ({
+  lat: coarse(lat),
+  lon: coarse(lon),
+});
+
+export const placeName = (t: Translate, name: string | undefined) =>
+  name ?? t("weather.currentLocation");
 
 export const parseGeocoding = (json: unknown): WeatherLocation[] => {
   if (typeof json !== "object" || json === null || !("results" in json)) return [];
@@ -118,7 +111,7 @@ export const parseGeocoding = (json: unknown): WeatherLocation[] => {
     const name = parts.join(", ");
     if (seen.has(name)) continue;
     seen.add(name);
-    out.push({ name, lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
+    out.push({ name, lat: coarse(lat), lon: coarse(lon) });
   }
   return out;
 };
@@ -164,7 +157,7 @@ export const parseForecast = (
   return {
     day,
     fetchedAt: now,
-    location: location.name,
+    ...(location.name && { location: location.name }),
     lat: location.lat,
     lon: location.lon,
     tempC: Math.round(tempC * 10) / 10,
@@ -222,8 +215,9 @@ export const fetchWeather = async (
   day: string,
   now = Date.now(),
   fetcher: typeof fetch = fetch,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): Promise<WeatherSnapshot | undefined> => {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&forecast_days=2&timezone=auto`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&forecast_days=2&timezone=${encodeURIComponent(timeZone)}`;
   const res = await fetcher(url);
   if (!res.ok) return undefined;
   return parseForecast(await res.json(), location, day, now);

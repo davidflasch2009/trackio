@@ -27,6 +27,15 @@
       "expo-sharing",
       "expo-notifications",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Trackio uses your rough location to fetch the local weather.",
+          "locationFullAccuracyPermission": false,
+          "isIosReducedAccuracyByDefault": true,
+          "motionUsagePermission": false
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Trackio scans barcodes to look up food.",

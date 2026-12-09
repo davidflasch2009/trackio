@@ -1,14 +1,16 @@
 import { expect, test } from "vite-plus/test";
 import { translator } from "./i18n.ts";
 import {
+  deviceLocation,
   fetchWeather,
-  isWeatherFresh,
+  isWeatherSnapshot,
   parseForecast,
   parseGeocoding,
   searchCities,
   weatherConditionOf,
   weatherCue,
   weatherCueText,
+  weatherDue,
   weatherSummaryLine,
   type WeatherSnapshot,
 } from "./weather.ts";
@@ -51,23 +53,20 @@ test("parseGeocoding extracts deduplicated locations and ignores malformed entri
   expect(parseGeocoding(null)).toEqual([]);
 });
 
+const forecast = {
+  current: { temperature_2m: 9.4, weather_code: 61 },
+  daily: {
+    weather_code: [61, 0],
+    temperature_2m_max: [11.2, 16.5],
+    temperature_2m_min: [5.1, 7.3],
+    precipitation_sum: [6.4, 0],
+    precipitation_probability_max: [80, 10],
+  },
+};
+
 test("parseForecast parses Open-Meteo current + 2-day forecast and weatherCue picks the right advice", () => {
   const loc = { name: "Vienna, Austria", lat: 48.21, lon: 16.37 };
-  const snap = parseForecast(
-    {
-      current: { temperature_2m: 9.4, weather_code: 61 },
-      daily: {
-        weather_code: [61, 0],
-        temperature_2m_max: [11.2, 16.5],
-        temperature_2m_min: [5.1, 7.3],
-        precipitation_sum: [6.4, 0],
-        precipitation_probability_max: [80, 10],
-      },
-    },
-    loc,
-    "2026-12-07",
-    1000,
-  );
+  const snap = parseForecast(forecast, loc, "2026-12-07", 1000);
   expect(snap).toEqual({
     day: "2026-12-07",
     fetchedAt: 1000,
@@ -92,13 +91,32 @@ test("parseForecast parses Open-Meteo current + 2-day forecast and weatherCue pi
   expect(weatherCue({ ...base, tempC: 30, highC: 32, condition: "clear" })).toBe("hotHydrate");
   expect(weatherCue({ ...base, tempC: 8, highC: 10, condition: "cloudy" })).toBe("greyWarm");
   expect(weatherCue({ ...base, tempC: 19, highC: 22, condition: "clear" })).toBe("niceWalk");
-  expect(isWeatherFresh(snap, loc, "2026-12-07", 2000)).toBe(true);
-  expect(isWeatherFresh(snap, loc, "2026-12-08", 2000)).toBe(false);
-  expect(isWeatherFresh(snap, { ...loc, lat: 50 }, "2026-12-07", 2000)).toBe(false);
+  expect(
+    parseForecast(forecast, deviceLocation(48.2149, 16.3712), "2026-12-07", 1000),
+  ).not.toHaveProperty("location");
+  expect(isWeatherSnapshot(snap)).toBe(true);
+  expect(isWeatherSnapshot({ ...snap, condition: "hail" })).toBe(false);
+  expect(isWeatherSnapshot({ ...snap, location: undefined })).toBe(true);
 });
 
-const okFetch: typeof fetch = async (input) =>
-  new Response(
+const at = (h: number, m: number, d = 7) => new Date(2026, 11, d, h, m);
+
+test("weatherDue fetches on a new device day, a moved location or after 30 min", () => {
+  const loc = { name: "Vienna, Austria", lat: 48.21, lon: 16.37 };
+  const fetchedAt = at(10, 0).getTime();
+  const snap = { ...parseForecast(forecast, loc, "2026-12-07", fetchedAt)! };
+  expect(weatherDue(null, at(10, 0), loc)).toBe(true);
+  expect(weatherDue(snap, at(10, 29), loc)).toBe(false);
+  expect(weatherDue(snap, at(10, 30), loc)).toBe(true);
+  expect(weatherDue(snap, at(0, 1, 8), loc)).toBe(true);
+  expect(weatherDue(snap, at(10, 1), { ...loc, lat: 50 })).toBe(true);
+  expect(weatherDue(snap, at(10, 1), deviceLocation(48.2149, 16.3712))).toBe(false);
+});
+
+const urls: string[] = [];
+const okFetch: typeof fetch = async (input) => {
+  if (typeof input === "string") urls.push(input);
+  return new Response(
     JSON.stringify(
       typeof input === "string" && input.includes("geocoding")
         ? { results: [{ name: "Berlin", country: "Germany", latitude: 52.52, longitude: 13.4 }] }
@@ -115,14 +133,16 @@ const okFetch: typeof fetch = async (input) =>
     ),
     { status: 200 },
   );
+};
 
 const failFetch: typeof fetch = async () => new Response("", { status: 500 });
 
 test("searchCities and fetchWeather handle Open-Meteo responses and failures cleanly", async () => {
   const cities = await searchCities("Berlin", "en", okFetch);
   expect(cities).toEqual([{ name: "Berlin, Germany", lat: 52.52, lon: 13.4 }]);
-  const weather = await fetchWeather(cities[0]!, "2026-12-07", 5000, okFetch);
+  const weather = await fetchWeather(cities[0]!, "2026-12-07", 5000, okFetch, "Europe/Vienna");
   expect(weather?.condition).toBe("clear");
+  expect(urls.at(-1)).toContain("timezone=Europe%2FVienna");
   expect(await searchCities("a", "en", okFetch)).toEqual([]);
   expect(await fetchWeather(cities[0]!, "2026-12-07", 5000, failFetch)).toBeUndefined();
 });
