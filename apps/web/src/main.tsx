@@ -550,7 +550,7 @@ function App() {
   const supplements = dueSupplements(docs, day);
   const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
   const suppReminders =
-    day === today ? supplementReminders(docs, day, clockOf(now), reminderAt) : undefined;
+    day === today ? supplementReminders(docs, day, now.getTime(), reminderAt) : undefined;
   const leftovers = openLeftovers(docs, day);
   const eatLeftover = (doc: Doc<Leftover>, fraction: number) => {
     const { eatenGrams, next } = takeLeftover(
@@ -846,14 +846,14 @@ function App() {
                   <p className="mt-1">{illnessAdvice}</p>
                 </button>
               )}
-              {suppReminders && suppReminders.due.length > 0 && (
+              {suppReminders && suppReminders.length > 0 && (
                 <div className="mx-4 mt-6 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-8">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="text-caption text-dim">
                       {t("supp.dueTitle")}
-                      {suppReminders.due.some((r) => r.reason === "meal")
+                      {suppReminders.some((r) => r.reason === "meal")
                         ? ` · ${t("supp.dueMeal")}`
-                        : suppReminders.due.some((r) => r.reason === "evening")
+                        : suppReminders.some((r) => r.reason === "evening")
                           ? ` · ${t("supp.dueEvening")}`
                           : ""}
                     </p>
@@ -866,7 +866,7 @@ function App() {
                     </button>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {suppReminders.due.map(({ id, data }) => (
+                    {suppReminders.map(({ id, data }) => (
                       <button
                         key={id}
                         type="button"

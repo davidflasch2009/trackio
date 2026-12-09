@@ -262,6 +262,7 @@ import {
   periodOn,
   resume,
   stockLeft,
+  supplementNotices,
   supplementReminders,
   supplementsOf,
   timings,
@@ -657,7 +658,7 @@ function Day() {
   const supplements = dueSupplements(docs, day);
   const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
   const suppReminders =
-    day === today ? supplementReminders(docs, day, clockOf(now), reminderAt) : undefined;
+    day === today ? supplementReminders(docs, day, now.getTime(), reminderAt) : undefined;
   const leftovers = openLeftovers(docs, day);
   const eatLeftover = (doc: Doc<Leftover>, fraction: number) => {
     const { eatenGrams, next } = takeLeftover(
@@ -677,25 +678,12 @@ function Day() {
       leftoverId: doc.id,
     });
   };
-  const todayReminders = supplementReminders(docs, today, clockOf(now), reminderAt);
-  const mealDueKey = todayReminders.due
-    .filter((r) => r.reason === "meal")
-    .map((r) => r.data.name)
-    .join("\n");
-  const openSuppKey = dueSupplements(docs, today)
-    .filter((s) => !s.taken)
-    .map((s) => s.data.name)
-    .join("\n");
   useEffect(() => {
-    void syncSupplementNotifications({
-      day: today,
-      mealDueNames: mealDueKey ? mealDueKey.split("\n") : [],
-      openNames: openSuppKey ? openSuppKey.split("\n") : [],
-      reminderAt,
-      mealTitle: t("supp.notifMealTitle"),
-      eveningTitle: t("supp.notifEveningTitle"),
+    void syncSupplementNotifications(supplementNotices(docs, today, reminderAt, Date.now()), {
+      meal: t("supp.notifMealTitle"),
+      evening: t("supp.notifEveningTitle"),
     });
-  }, [today, mealDueKey, openSuppKey, reminderAt]);
+  }, [docs, today, reminderAt]);
   const slept = health.sleepHours ?? sleptHours(health);
   const healthLine = [
     slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
@@ -913,7 +901,7 @@ function Day() {
                 <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
               </Tap>
             )}
-            {suppReminders && suppReminders.due.length > 0 && (
+            {suppReminders && suppReminders.length > 0 && (
               <View
                 style={{
                   padding: 16,
@@ -933,9 +921,9 @@ function Day() {
                 >
                   <Text style={[font("caption"), dim, { flex: 1 }]}>
                     {t("supp.dueTitle")}
-                    {suppReminders.due.some((r) => r.reason === "meal")
+                    {suppReminders.some((r) => r.reason === "meal")
                       ? ` · ${t("supp.dueMeal")}`
-                      : suppReminders.due.some((r) => r.reason === "evening")
+                      : suppReminders.some((r) => r.reason === "evening")
                         ? ` · ${t("supp.dueEvening")}`
                         : ""}
                   </Text>
@@ -946,7 +934,7 @@ function Day() {
                   </Tap>
                 </View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {suppReminders.due.map(({ id, data }) => (
+                  {suppReminders.map(({ id, data }) => (
                     <Tap
                       key={id}
                       accessibilityLabel={t("supp.take", { name: data.name })}
