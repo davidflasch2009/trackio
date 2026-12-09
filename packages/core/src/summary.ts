@@ -1,4 +1,4 @@
-import { alcoholSummary, drinksOn, withDrinks } from "./alcohol.ts";
+import { alcoholSummary } from "./alcohol.ts";
 import {
   bloodCueText,
   bloodSummary,
@@ -9,7 +9,7 @@ import {
 } from "./blood.ts";
 import { checkinsOf, followUps } from "./checkin.ts";
 import { bowelsOn, onDay, shiftDay, total, waterMl, type Data } from "./diary.ts";
-import { goalsOf, overridesFrom, targetKg } from "./goals.ts";
+import { eatenOn, goalsOf, overridesFrom, targetKg } from "./goals.ts";
 import {
   healthOn,
   illnessState,
@@ -133,8 +133,7 @@ export const summary = (
   const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
   const foods = onDay(docs, day, "food");
-  const todayDrinks = drinksOn(docs, day);
-  const eaten = withDrinks(total(foods), todayDrinks);
+  const eaten = eatenOn(docs, day);
   const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
   const leftovers = openLeftovers(docs, day);
   const latest = latestWeight(docs, day);

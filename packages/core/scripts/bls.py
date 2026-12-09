@@ -1,5 +1,5 @@
 # Turns BLS_4_0_Daten_2025_DE.xlsx from https://blsdb.de/assets/uploads/BLS_4_0_2025_DE.zip into src/bls.json,
-# one column per nutrient in the order and unit of src/nutrients.ts:
+# one column per nutrient with a bls code, in the order and unit of src/nutrients.ts:
 # nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.openpyxl])' -c python3 scripts/bls.py BLS_4_0_Daten_2025_DE.xlsx > src/bls.json
 import json, os, re, sys, openpyxl
 

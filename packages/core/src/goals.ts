@@ -1,8 +1,9 @@
-import { drinkKcalOn } from "./alcohol.ts";
+import { drinkKcal, drinksOn, withDrinks } from "./alcohol.ts";
 import { onDay, total, weekOf, type Data } from "./diary.ts";
 import type { Doc, Store } from "./store.ts";
 import type { Dimension } from "./units.ts";
-import { latestWeight } from "./weight.ts";
+import { fromSupplements, withSupplements } from "./supplements.ts";
+import { weighIns } from "./weight.ts";
 
 export const sexes = ["female", "male"] as const;
 export const activities = ["low", "light", "medium", "high"] as const;
@@ -144,29 +145,48 @@ export const setTarget = (
   ]);
 };
 
-export const goalsOf = (docs: Doc<Data>[], day: string) => {
+const goalsBy = (docs: Doc<Data>[]) => {
   const profile = profileOf(docs);
-  const personal = suggest(profile, latestWeight(docs, day)?.kg, day);
-  const suggested = personal ?? fallback;
-  const goals = { ...suggested };
-  const own = { ...profile.targets };
-  for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
-  for (const { data } of overridesFrom(docs, day))
-    if (data.from <= day) {
-      goals[data.target] = data.value;
-      if (!data.until) own[data.target] = data.value;
-    }
-  return { profile, suggested, goals, own, personal: !!personal };
+  const ins = weighIns(docs).reverse();
+  const overrides = overridesFrom(docs, "");
+  return (day: string) => {
+    const personal = suggest(profile, ins.find((w) => w.day <= day)?.kg, day);
+    const suggested = personal ?? fallback;
+    const goals = { ...suggested };
+    const own = { ...profile.targets };
+    for (const key of targets) goals[key] = profile.targets[key] ?? goals[key];
+    for (const { data } of overrides)
+      if (data.from <= day && (!data.until || data.until >= day)) {
+        goals[data.target] = data.value;
+        if (!data.until) own[data.target] = data.value;
+      }
+    return { profile, suggested, goals, own, personal: !!personal };
+  };
 };
 
-export const kcalOn = (docs: Doc<Data>[], day: string) => ({
-  day,
-  kcal: total(onDay(docs, day, "food")).kcal + drinkKcalOn(docs, day),
-  goal: goalsOf(docs, day).goals.kcal,
-});
+export const goalsOf = (docs: Doc<Data>[], day: string) => goalsBy(docs)(day);
+
+export const eatenOn = (docs: Doc<Data>[], day: string) =>
+  withDrinks(
+    withSupplements(total(onDay(docs, day, "food")), fromSupplements(docs, day)),
+    drinksOn(docs, day),
+  );
+
+export const kcalOn = (docs: Doc<Data>[], days: string[]) => {
+  const kcal = new Map(days.map((day) => [day, 0]));
+  for (const { data } of docs) {
+    const sum = "day" in data ? kcal.get(data.day) : undefined;
+    if (sum === undefined) continue;
+    if (data.kind === "food") kcal.set(data.day, sum + (data.food.per100g.kcal * data.grams) / 100);
+    if (data.kind === "drink")
+      kcal.set(data.day, sum + drinkKcal(data.volumeMl, data.abv, data.drinkType));
+  }
+  const goalOn = goalsBy(docs);
+  return days.map((day) => ({ day, kcal: kcal.get(day) ?? 0, goal: goalOn(day).goals.kcal }));
+};
 
 export const week = (docs: Doc<Data>[], day: string) => {
-  const days = weekOf(day).map((d) => kcalOn(docs, d));
+  const days = kcalOn(docs, weekOf(day));
   const eaten = days.filter((d) => d.kcal > 0);
   const average = eaten.length ? eaten.reduce((sum, d) => sum + d.kcal, 0) / eaten.length : 0;
   return { days, average };

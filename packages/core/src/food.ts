@@ -4,8 +4,10 @@ import { all, main, nutrients, type Nutrient, type Nutrients } from "./nutrients
 
 export type BlsRow = [string, string, string, ...(number | null)[]];
 
+const bls = all.filter((n) => "bls" in nutrients[n]);
+
 const isRow = (row: (string | number | null)[]): row is BlsRow =>
-  row.length === 3 + all.length &&
+  row.length === 3 + bls.length &&
   row.every((value, i) =>
     i < 3 ? typeof value === "string" : value === null || typeof value === "number",
   );
@@ -51,7 +53,7 @@ export const searchBls = (rows: BlsRow[], query: string, language: Language, lim
       const food: Food = {
         name: row[column],
         per100g: per100g((n) => {
-          const value = row[3 + all.indexOf(n)];
+          const value = row[3 + bls.indexOf(n)];
           return typeof value === "number" ? value : undefined;
         }),
         source: `bls:${row[0]}`,
@@ -98,7 +100,8 @@ export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | un
   const n = record(record(record(body).product).nutriments);
   const kcal = Number(n["energy-kcal_100g"] ?? Number(n["energy-kj_100g"]) / 4.184);
   const value = (nutrient: Nutrient) => {
-    const raw = n[`${nutrients[nutrient].off}_100g`];
+    const info = nutrients[nutrient];
+    const raw = "off" in info ? n[`${info.off}_100g`] : undefined;
     if (nutrient === "kcal") return kcal;
     return typeof raw === "number" || (typeof raw === "string" && raw)
       ? Number(raw) * fromGrams[nutrients[nutrient].unit]

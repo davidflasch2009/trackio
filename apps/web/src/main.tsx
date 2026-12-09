@@ -9,7 +9,6 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  clockOf,
   clockOn,
   pickDay,
   timeOn,
@@ -29,9 +28,7 @@ import {
   parseClock,
   parseFood,
   shareFood,
-  frequentFoods,
-  recentFoods,
-  usualGrams,
+  foodLog,
   shiftDay,
   shiftMonth,
   timeline,
@@ -73,6 +70,7 @@ import {
   needsOnboarding,
   weeklyKg,
   patterns,
+  eatenOn,
   kcalOn,
   profileId,
   profileOf,
@@ -124,14 +122,12 @@ import {
   type SleepTip,
 } from "@trackio/core/health";
 import {
-  alcoholGrams,
   alcoholSummary,
-  drinkKcal,
+  defaultDrink,
+  drinkInfo,
   drinkPresets,
   drinksOn,
   drinkTypes,
-  standardDrinks,
-  withDrinks,
   type DrinkType,
 } from "@trackio/core/alcohol";
 import {
@@ -154,7 +150,6 @@ import {
   defaultReminderAt,
   dueSupplements,
   forms,
-  fromSupplements,
   intakeId,
   intakesOf,
   isForm,
@@ -167,7 +162,6 @@ import {
   supplementReminders,
   supplementsOf,
   timings,
-  withSupplements,
   type Ingredient,
   type Supplement,
 } from "@trackio/core/supplements";
@@ -520,8 +514,8 @@ function App() {
   const entries = onDay(docs, day, "water");
   const water = waterMl(entries);
   const foods = onDay(docs, day, "food");
-  const todayDrinks = drinksOn(docs, day);
-  const eaten = withDrinks(withSupplements(total(foods), fromSupplements(docs, day)), todayDrinks);
+  const eaten = eatenOn(docs, day);
+  const planned = day > today;
   const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
@@ -751,7 +745,7 @@ function App() {
                 <div className="flex items-center justify-between gap-2 wide:justify-center wide:gap-12">
                   {(
                     [
-                      ["home.eaten", eaten.kcal],
+                      [planned ? "home.planned" : "home.eaten", eaten.kcal],
                       ["home.burned", burned],
                     ] as const
                   ).map(([key, kcal], i) => (
@@ -986,6 +980,7 @@ function App() {
                           {inMeal(meal).length
                             ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
                             : "–"}
+                          {planned && inMeal(meal).length > 0 && ` · ${t("home.planned")}`}
                         </span>
                         <span className="text-dim">
                           <Icon d="M9 6l6 6-6 6" size={16} />
@@ -1428,6 +1423,7 @@ function App() {
               settings={settings}
               meal={panel.details}
               onMeal={(details) => setPanel({ details })}
+              onAdd={() => setPanel({ meal: panel.details, step: "add" })}
             />
           </Sheet>
         )}
@@ -1456,6 +1452,7 @@ function App() {
             <Alcohol
               docs={docs}
               day={day}
+              today={today}
               units={units}
               weeklyLimit={settings.weeklyDrinkLimit}
               onLimit={(weeklyDrinkLimit) => save({ weeklyDrinkLimit })}
@@ -1569,6 +1566,7 @@ function App() {
               <Entries
                 docs={inMeal(open.meal)}
                 units={units}
+                planned={planned}
                 onPick={(entry) =>
                   setPanel({
                     meal: entry.data.meal,
@@ -2361,24 +2359,25 @@ const decimal = (value: number) => value.toLocaleString(language, { maximumFract
 function Alcohol({
   docs,
   day,
+  today,
   units,
   weeklyLimit,
   onLimit,
 }: {
   docs: Doc<Data>[];
   day: string;
+  today: string;
   units: Units;
   weeklyLimit?: number | undefined;
   onLimit: (value: number | undefined) => void;
 }) {
   const [drinkType, setDrinkType] = useState<DrinkType>("beer");
-  const [volume, setVolume] = useState<number | undefined>(500);
-  const [abv, setAbv] = useState<number | undefined>(5);
+  const [volume, setVolume] = useState<number | undefined>(defaultDrink("beer").volumeMl);
+  const [abv, setAbv] = useState<number | undefined>(defaultDrink("beer").abv);
   const info = alcoholSummary(docs, day, weeklyLimit);
-  const todayList = drinksOn(docs, day);
-  const previewGrams = Math.round(alcoholGrams(volume ?? 0, abv ?? 0) * 10) / 10;
-  const previewDrinks = Math.round(standardDrinks(previewGrams) * 10) / 10;
-  const previewKcal = drinkKcal(volume ?? 0, abv ?? 0, drinkType);
+  const list = drinksOn(docs, day);
+  const preview = drinkInfo(volume ?? 0, abv ?? 0, drinkType);
+  const dayLabel = day === today ? t("day.today") : weekday(day);
 
   const log = (drinkKind: DrinkType, name: string, volumeMl: number, abvPct: number) => {
     if (volumeMl <= 0) return;
@@ -2386,7 +2385,7 @@ function Alcohol({
       {
         kind: "drink",
         day,
-        time: clockOf(new Date()),
+        ...timeOn(day, new Date()),
         drinkType: drinkKind,
         name,
         volumeMl,
@@ -2410,7 +2409,7 @@ function Alcohol({
       )}
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl border border-line p-4">
-          <p className="text-caption text-dim">{t("alcohol.today")}</p>
+          <p className="text-caption text-dim">{dayLabel}</p>
           <p className="mt-1 text-title font-semibold">
             {t("alcohol.drinks", { count: decimal(info.today.standardDrinks) })}
           </p>
@@ -2461,34 +2460,31 @@ function Alcohol({
           label={(kind) => t(`alcohol.type.${kind}`)}
           onPick={(kind) => {
             setDrinkType(kind);
-            if (kind === "beer") {
-              setVolume(500);
-              setAbv(5);
-            } else if (kind === "wine") {
-              setVolume(200);
-              setAbv(12.5);
-            } else if (kind === "spirits") {
-              setVolume(40);
-              setAbv(40);
-            } else {
-              setVolume(250);
-              setAbv(10);
-            }
+            setVolume(defaultDrink(kind).volumeMl);
+            setAbv(defaultDrink(kind).abv);
           }}
         />
         <div className="grid grid-cols-2 gap-3">
           <NumberField
-            label={t("alcohol.volume")}
+            key={`volume-${drinkType}`}
+            label={t("alcohol.volume", { unit: units.volume })}
             units={units}
+            dimension="volume"
             value={volume}
             onChange={setVolume}
           />
-          <NumberField label={t("alcohol.abv")} units={units} value={abv} onChange={setAbv} />
+          <NumberField
+            key={`abv-${drinkType}`}
+            label={t("alcohol.abv")}
+            units={units}
+            value={abv}
+            onChange={setAbv}
+          />
         </div>
         <p className="text-caption text-dim">
-          {t("alcohol.grams", { grams: decimal(previewGrams) })} ·{" "}
-          {t("alcohol.drinks", { count: decimal(previewDrinks) })} ·{" "}
-          {unitText(language, units, "energy", previewKcal)}
+          {t("alcohol.grams", { grams: decimal(preview.grams) })} ·{" "}
+          {t("alcohol.drinks", { count: decimal(preview.standardDrinks) })} ·{" "}
+          {unitText(language, units, "energy", preview.kcal)}
         </p>
         <button
           type="button"
@@ -2501,12 +2497,15 @@ function Alcohol({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-dim">{t("alcohol.today")}</h3>
-        {todayList.length ? (
+        <h3 className="text-dim">{dayLabel}</h3>
+        {list.length ? (
           <ul>
-            {todayList.map((doc) => {
-              const g = Math.round(alcoholGrams(doc.data.volumeMl, doc.data.abv) * 10) / 10;
-              const kcal = drinkKcal(doc.data.volumeMl, doc.data.abv, doc.data.drinkType);
+            {list.map((doc) => {
+              const { grams, kcal } = drinkInfo(
+                doc.data.volumeMl,
+                doc.data.abv,
+                doc.data.drinkType,
+              );
               return (
                 <li key={doc.id} className="flex items-center gap-3 border-b border-line py-3">
                   <div className="min-w-0 flex-1">
@@ -2517,8 +2516,8 @@ function Alcohol({
                       )}
                     </p>
                     <p className="text-caption text-dim">
-                      {doc.data.volumeMl} ml · {decimal(doc.data.abv)}% ·{" "}
-                      {t("alcohol.grams", { grams: decimal(g) })} ·{" "}
+                      {unitText(language, units, "volume", doc.data.volumeMl)} ·{" "}
+                      {decimal(doc.data.abv)}% · {t("alcohol.grams", { grams: decimal(grams) })} ·{" "}
                       {unitText(language, units, "energy", kcal)}
                     </p>
                   </div>
@@ -2535,7 +2534,7 @@ function Alcohol({
             })}
           </ul>
         ) : (
-          <p className="text-dim">{t("alcohol.noneToday")}</p>
+          <p className="text-dim">{t("alcohol.none")}</p>
         )}
       </section>
 
@@ -3857,14 +3856,16 @@ export function TextField({
 function Entries({
   docs,
   units,
+  planned,
   onPick,
 }: {
   docs: EntryDoc<"food">[];
   units: Units;
+  planned: boolean;
   onPick: (entry: EntryDoc<"food">) => void;
 }) {
   return (
-    <ul>
+    <ul className={planned ? "opacity-60" : undefined}>
       {docs.map((doc) => (
         <li key={doc.id}>
           <button
@@ -3980,6 +3981,14 @@ const plus =
 
 let blsRows: BlsRow[] | undefined;
 
+const useBls = () => {
+  const [rows, setRows] = useState(blsRows);
+  useEffect(() => {
+    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
+  }, [rows]);
+  return rows;
+};
+
 function AddFood({
   docs,
   units,
@@ -4004,15 +4013,13 @@ function AddFood({
   onDone: () => void;
 }) {
   const [query, setQuery] = useState(initial);
-  const [rows, setRows] = useState(blsRows);
+  const rows = useBls();
   const [off, setOff] = useState<{ query: string; hits?: (Food | OffHit)[] }>();
   const [picked, setPicked] = useState<{ source: string; failed?: true }>();
   const [list, setList] = useState<(typeof lists)[number]>("food.frequent");
   const [added, setAdded] = useState<string[]>([]);
   const q = query.trim();
-  useEffect(() => {
-    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
-  }, [rows]);
+  const log = foodLog(docs);
   useEffect(() => {
     const timer =
       q.length >= offMinLength &&
@@ -4028,7 +4035,7 @@ function AddFood({
   }, [q]);
   const searching = q.length >= offMinLength && off?.query !== q;
   const offHits = off?.query === q ? off.hits : [];
-  const recent = recentFoods(docs, q);
+  const recent = log.recent(q);
   const found = uniqueFoods<Food | OffHit>([
     ...recent,
     ...recipeFoods(docs, q),
@@ -4046,9 +4053,9 @@ function AddFood({
         [
           undefined,
           list === "food.frequent"
-            ? frequentFoods(docs)
+            ? log.frequent
             : list === "food.recentTitle"
-              ? recentFoods(docs)
+              ? log.recent()
               : recipeFoods(docs, ""),
         ],
       ];
@@ -4058,7 +4065,7 @@ function AddFood({
     setPicked({ source: item.source });
     offFood(item).then((food) => (food ? onPick(food, query) : failed()), failed);
   };
-  const usual = (food: Food) => usualGrams(docs, food) ?? food.serving ?? 100;
+  const usual = (food: Food) => log.usual(food) ?? food.serving ?? 100;
   const quick = (food: Food) => {
     void store.put({ kind: "food", day, meal, food, grams: usual(food) });
     setAdded((keys) => [...keys, foodKey(food)]);
@@ -4361,14 +4368,22 @@ function DescribeMeal({
                   </small>
                   <input
                     className="w-20 rounded-xl bg-surface px-3 py-2 text-right outline-accent"
-                    inputMode="numeric"
-                    aria-label={t("food.amount", { unit: "g" })}
-                    value={item.grams || ""}
+                    inputMode="decimal"
+                    aria-label={t("food.amount", { unit: units[amountDimension(item.food)] })}
+                    defaultValue={
+                      item.grams ? unitInput(units, amountDimension(item.food), item.grams) : ""
+                    }
                     onChange={(event) =>
-                      editItem(item.id, { grams: Math.max(0, Number(event.target.value) || 0) })
+                      editItem(item.id, {
+                        grams: fromUnit(
+                          units,
+                          amountDimension(item.food),
+                          parseAmount(event.target.value) ?? 0,
+                        ),
+                      })
                     }
                   />
-                  <span className="w-10 text-dim">g</span>
+                  <span className="w-10 text-dim">{units[amountDimension(item.food)]}</span>
                 </span>
               </li>
             ))}
@@ -4400,17 +4415,14 @@ function RecipeForm({
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [rows, setRows] = useState(blsRows);
+  const rows = useBls();
   const recipe = doc.data;
   const put = (patch: Partial<Recipe>) => void store.put({ ...recipe, ...patch }, doc.id);
   const q = query.trim();
-  useEffect(() => {
-    if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
-  }, [rows]);
   const found = q
     ? uniqueFoods([
         ...recipeFoods(docs, q),
-        ...recentFoods(docs, q),
+        ...foodLog(docs).recent(q),
         ...(rows ? searchBls(rows, q, language, 10) : []),
       ])
         .filter((food) => food.source !== `recipe:${doc.id}`)
@@ -4928,6 +4940,7 @@ function DayDetails({
   settings,
   meal,
   onMeal,
+  onAdd,
 }: {
   foods: EntryDoc<"food">[];
   eaten: Nutrients;
@@ -4935,6 +4948,7 @@ function DayDetails({
   settings: Settings;
   meal: string;
   onMeal: (meal: string) => void;
+  onAdd: () => void;
 }) {
   const { units } = settings;
   const split = macroSplit(eaten);
@@ -4999,6 +5013,11 @@ function DayDetails({
       {heading("details.facts")}
       <NutritionFacts values={eaten} units={units} />
       <p className="mt-6 text-caption text-dim">{t("nutrients.reference")}</p>
+      <div className="sticky bottom-4 mt-6 flex justify-center">
+        <button className={`${primary} shadow-lg`} onClick={onAdd}>
+          + {t("meal.add", { meal: mealName(t, settings, meal) })}
+        </button>
+      </div>
     </div>
   );
 }
@@ -6750,25 +6769,23 @@ function Calendar({
             {short(d)}
           </span>
         ))}
-        {grid
-          .map((d) => kcalOn(docs, d))
-          .map(({ day: d, kcal, goal }) => (
-            <button
-              key={d}
-              className={`flex flex-col items-center gap-1 py-1 disabled:opacity-30 ${d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"}`}
-              aria-current={d === day ? "date" : undefined}
-              onClick={() => onPick(d)}
-            >
-              <Ring size={40} stroke={3} value={kcal / goal}>
-                <span
-                  className={`grid size-7 place-items-center rounded-full ${d === day ? "bg-accent font-semibold text-white" : ""}`}
-                >
-                  {Number(d.slice(8))}
-                </span>
-              </Ring>
-              <Today on={d === today} />
-            </button>
-          ))}
+        {kcalOn(docs, grid).map(({ day: d, kcal, goal }) => (
+          <button
+            key={d}
+            className={`flex flex-col items-center gap-1 py-1 disabled:opacity-30 ${d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"}`}
+            aria-current={d === day ? "date" : undefined}
+            onClick={() => onPick(d)}
+          >
+            <Ring size={40} stroke={3} value={kcal / goal}>
+              <span
+                className={`grid size-7 place-items-center rounded-full ${d === day ? "bg-accent font-semibold text-white" : ""}`}
+              >
+                {Number(d.slice(8))}
+              </span>
+            </Ring>
+            <Today on={d === today} />
+          </button>
+        ))}
       </div>
     </>
   );

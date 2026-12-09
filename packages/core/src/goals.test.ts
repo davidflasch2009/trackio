@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import {
+  eatenOn,
   goalsOf,
   needsOnboarding,
   overridesFrom,
@@ -64,12 +65,59 @@ test("week shows each day's kcal against its goal and averages the days with foo
   const bread = { name: "Bread", per100g: { kcal: 250, protein: 0, carbs: 0, fat: 0 } };
   const eat = (day: string, grams: number) =>
     doc(`food:${day}`, { day, kind: "food", meal: "lunch", food: bread, grams });
-  const docs = [eat("2026-11-30", 400), eat("2026-12-01", 1200), eat("2026-12-07", 100)];
+  const beer = doc("drink:1", {
+    kind: "drink",
+    day: "2026-12-02",
+    drinkType: "beer",
+    name: "Beer",
+    volumeMl: 500,
+    abv: 5,
+  });
+  const docs = [eat("2026-11-30", 400), eat("2026-12-01", 1200), eat("2026-12-07", 100), beer];
   const { days, average } = week(docs, "2026-12-03");
-  expect(days.map((d) => d.kcal)).toEqual([1000, 3000, 0, 0, 0, 0, 0]);
+  expect(days.map((d) => d.kcal)).toEqual([1000, 3000, 208, 0, 0, 0, 0]);
   expect(days[0]).toEqual({ day: "2026-11-30", kcal: 1000, goal: 2000 });
-  expect(average).toBe(2000);
+  expect(average).toBe((1000 + 3000 + 208) / 3);
   expect(week([], "2026-12-03").average).toBe(0);
+});
+
+test("eatenOn adds the day's drinks and supplement intakes to its food", () => {
+  const supplement = doc("supp", {
+    kind: "supplement",
+    name: "D3",
+    dose: 1,
+    form: "drop",
+    timing: "any",
+    every: 1,
+    ingredients: [{ name: "Vitamin D", amount: 20, unit: "µg", nutrient: "vitaminD" }],
+    periods: [{ from: "2026-12-01" }],
+  });
+  const docs = [
+    supplement,
+    doc("intake", { kind: "intake", day: "2026-12-02", supplement: "supp", doses: 2, at: 1 }),
+    doc("food", {
+      day: "2026-12-02",
+      kind: "food",
+      meal: "lunch",
+      food: { name: "Bread", per100g: { kcal: 250, protein: 8, carbs: 50, fat: 2 } },
+      grams: 100,
+    }),
+    doc("drink", {
+      kind: "drink",
+      day: "2026-12-02",
+      drinkType: "spirits",
+      name: "Shot",
+      volumeMl: 40,
+      abv: 40,
+    }),
+  ];
+  expect(eatenOn(docs, "2026-12-02")).toMatchObject({
+    kcal: 250 + 88,
+    carbs: 50,
+    vitaminD: 40,
+    water: 24,
+  });
+  expect(eatenOn(docs, "2026-12-03")).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
 });
 
 test("needsOnboarding only on a device without any data", () => {
