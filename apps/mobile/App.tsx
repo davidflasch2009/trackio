@@ -102,9 +102,6 @@ import {
   Appearance,
   Easing,
   Image,
-  Keyboard,
-  KeyboardAvoidingView,
-  LayoutAnimation,
   Modal,
   PanResponder,
   Platform,
@@ -130,9 +127,11 @@ import {
   type EdgeInsets,
 } from "react-native-safe-area-context";
 import {
+  KeyboardAvoidingView,
   KeyboardChatScrollView,
   KeyboardProvider,
   KeyboardStickyView,
+  useKeyboardState,
 } from "react-native-keyboard-controller";
 import { Tabs } from "react-native-screens";
 import { FormSheet } from "react-native-screens/experimental";
@@ -528,27 +527,6 @@ const servingExamples = [
   "serving.fat",
 ] as const;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-
-function useTyping() {
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const shown = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => setTyping(true),
-    );
-    const hidden = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => setTyping(false),
-    );
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return typing;
-}
-
 export default function App() {
   return (
     <KeyboardProvider>
@@ -611,12 +589,12 @@ function Day() {
     : typeof panel === "string"
       ? panel
       : "step" in panel
-        ? `meal:${panel.step}`
-        : `${Object.keys(panel)[0]}:`;
+        ? `meal:${panel.step}:${panel.meal}`
+        : (Object.entries(panel)[0]?.join(":") ?? "");
   const offer = useSyncExternalStore(undo.subscribe, undo.pending);
   const [undoAt, setUndoAt] = useState({ offer, view });
   if (offer !== undoAt.offer) setUndoAt({ offer, view });
-  const typing = useTyping();
+  const typing = useKeyboardState((state) => state.isVisible);
 
   useEffect(() => {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
@@ -717,14 +695,6 @@ function Day() {
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
-
-  useEffect(() => {
-    let count = store.docs().length;
-    return store.subscribe(() => {
-      if (store.docs().length !== count) animateLayout();
-      count = store.docs().length;
-    });
-  }, []);
 
   const [swipe] = useState(() =>
     PanResponder.create({
@@ -2642,44 +2612,53 @@ function Segmented<T>({
   cols?: number;
   name?: string;
 }) {
+  const rows = Array.from({ length: Math.ceil(options.length / cols) }, (_, r) =>
+    Array.from({ length: cols }, (_c, j) => r * cols + j),
+  );
   return (
     <View
       accessibilityLabel={name}
       style={{
-        flexDirection: "row",
-        flexWrap: "wrap",
         borderRadius: cols < options.length ? 24 : 999,
         backgroundColor: c.surface,
         padding: 4,
       }}
     >
-      {options.map((option) => (
-        <Tap
-          key={label(option)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: value === option }}
-          onPress={() => onPick(option)}
-          style={{
-            ...(cols < options.length ? { width: `${100 / cols}%` } : { flex: 1 }),
-            minHeight: 44,
-            justifyContent: "center",
-            alignItems: cols === 1 ? "flex-start" : "center",
-            paddingHorizontal: cols === 1 ? 16 : 4,
-            paddingVertical: 8,
-            borderRadius: 999,
-            backgroundColor: value === option ? c.bg : undefined,
-          }}
-        >
-          <Text
-            key={String(value === option)}
-            style={[
-              font("body"),
-              value === option ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
-            ]}
-          >
-            {label(option)}
-          </Text>
-        </Tap>
+      {rows.map((row) => (
+        <View key={row[0]} style={{ flexDirection: "row" }}>
+          {row.map((i) => {
+            if (i >= options.length) return <View key={i} style={{ flex: 1 }} />;
+            const option = options[i];
+            const selected = value === option;
+            return (
+              <Tap
+                key={i}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => onPick(option)}
+                style={{
+                  flex: 1,
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingHorizontal: cols === 1 ? 16 : 4,
+                  paddingVertical: 8,
+                  borderRadius: 999,
+                  backgroundColor: selected ? c.bg : undefined,
+                }}
+              >
+                <Text
+                  style={[
+                    font("body"),
+                    { textAlign: cols === 1 ? "left" : "center" },
+                    selected ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
+                  ]}
+                >
+                  {label(option)}
+                </Text>
+              </Tap>
+            );
+          })}
+        </View>
       ))}
     </View>
   );
@@ -2883,19 +2862,22 @@ const Button = ({
 }) => {
   const [tint, color] = buttons[kind](c);
   return (
-    <GlassTap
+    <Tap
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      c={c}
-      tint={tint}
-      outer={{ alignSelf: "flex-start" }}
-      style={{ borderRadius: 999, paddingHorizontal: 24, paddingVertical: 12 }}
+      style={{
+        alignSelf: "flex-start",
+        borderRadius: 999,
+        paddingHorizontal: 24,
+        paddingVertical: 12,
+        backgroundColor: tint ?? c.surface,
+      }}
     >
       <Text style={[font("body"), { fontWeight: "600", color, opacity: disabled ? 0.5 : 1 }]}>
         {label}
       </Text>
-    </GlassTap>
+    </Tap>
   );
 };
 
@@ -3133,23 +3115,22 @@ const Chip = ({
   c: Palette;
   onPress: () => void;
 }) => (
-  <GlassTap
+  <Tap
     accessibilityRole="switch"
     accessibilityState={{ checked: pressed }}
     onPress={onPress}
-    c={c}
-    tint={pressed ? c.accent : undefined}
     style={{
       minHeight: 44,
       justifyContent: "center",
       borderRadius: 999,
       paddingHorizontal: 16,
+      backgroundColor: pressed ? c.accent : c.surface,
     }}
   >
     <Text style={[font("body"), pressed ? { color: "#fff", fontWeight: "600" } : { color: c.ink }]}>
       {label}
     </Text>
-  </GlassTap>
+  </Tap>
 );
 
 function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
@@ -5570,7 +5551,7 @@ function AddFood({
   const [scanning, setScanning] = useState(false);
   const [list, setList] = useState<(typeof lists)[number]>("food.frequent");
   const [added, setAdded] = useState<string[]>([]);
-  const typing = useTyping();
+  const typing = useKeyboardState((state) => state.isVisible);
   const q = query.trim();
   useEffect(() => {
     if (!rows) void loadBls().then((loaded) => setRows((blsRows = loaded)));
@@ -8788,7 +8769,7 @@ const GlassTap = ({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) => (
-  <Pressable {...props} style={(state) => [squeeze(state), outer]}>
+  <Pressable accessibilityRole="button" {...props} style={(state) => [squeeze(state), outer]}>
     <Glass c={c} isInteractive tintColor={tint} style={style}>
       {children}
     </Glass>
@@ -8824,7 +8805,6 @@ const Round = ({
 
 const Prominent = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
   <GlassTap
-    accessibilityRole="button"
     onPress={onPress}
     c={c}
     tint={c.accent}
