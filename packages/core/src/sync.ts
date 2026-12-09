@@ -24,12 +24,14 @@ export function startSync<T>(
       .then(async () => {
         queued = undefined;
         if (stopped) return;
+        /* eslint-disable no-await-in-loop */
         for (;;) {
           const docs = store.pending().slice(0, batch);
           const got = await send({ since: store.cursor(), docs });
           await store.merge(got);
           if (stopped || (got.length < page && docs.length < batch)) break;
         }
+        /* eslint-enable no-await-in-loop */
         report();
       })
       .catch(report));

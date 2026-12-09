@@ -12,6 +12,7 @@ export default defineConfig({
   staged: {
     "*": ["vp fmt --no-error-on-unmatched-pattern", "vp lint --no-error-on-unmatched-pattern"],
   },
+  test: { include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}"] },
   fmt: { ignorePatterns, sortPackageJson: {} },
   lint: {
     ignorePatterns,

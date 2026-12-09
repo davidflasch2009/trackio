@@ -12,6 +12,7 @@ import {
   type ExerciseUnit,
   type MuscleGroup,
 } from "./exercises.ts";
+import { translator, type Language } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { weightId } from "./weight.ts";
 import {
@@ -161,12 +162,14 @@ export const isTrainioBackupText = (text: string): boolean => {
 
 export function parseTrainioBackup(
   text: string,
+  language: Language,
   options: { includeWeight?: boolean; now?: number } = {},
 ): { docs: Stored<Data>[]; counts: TrainioImportCounts } {
   const parsed: unknown = JSON.parse(text);
   if (!isTrainioBackup(parsed)) throw new Error("not a trainio backup");
 
   const { data } = parsed;
+  const t = translator(language);
   const fallbackTs = toMillis(parsed.exportedAt, options.now ?? Date.now());
   const docs: Stored<Data>[] = [];
   const counts: TrainioImportCounts = {
@@ -237,7 +240,7 @@ export function parseTrainioBackup(
     tplIdMap.set(rawId, docId);
     const tplData: WorkoutTemplate = {
       kind: "workoutTemplate",
-      name: name || "Workout",
+      name: name || t("tab.workout"),
       exercises,
     };
     docs.push({
@@ -267,7 +270,7 @@ export function parseTrainioBackup(
     planIdMap.set(rawId, docId);
     const planData: WorkoutPlan = {
       kind: "workoutPlan",
-      name: name || "Plan",
+      name: name || t("workout.plan"),
       schedule,
       ...(activePlanRawId && activePlanRawId === rawId ? { active: true as const } : {}),
     };
@@ -327,7 +330,7 @@ export function parseTrainioBackup(
       kind: "workout",
       day: toDay(raw.date, startedAt),
       sport: allCardio ? "cardio" : "strength",
-      name: asString(raw.name) || asString(raw.planDayName) || "Workout",
+      name: asString(raw.name) || asString(raw.planDayName) || t("tab.workout"),
       startedAt,
       ...(endedAt !== undefined ? { endedAt } : {}),
       ...(durationSec > 0 ? { durationSec } : {}),
@@ -376,9 +379,10 @@ export function parseTrainioBackup(
 export async function importTrainioBackup(
   store: Store<Data>,
   text: string,
+  language: Language,
   options: { includeWeight?: boolean } = {},
 ): Promise<TrainioImportCounts> {
-  const { docs } = parseTrainioBackup(text, options);
+  const { docs } = parseTrainioBackup(text, language, options);
   const existingAll = store.all();
   const knownUpdatedAt = new Map(existingAll.map((doc) => [doc.id, doc.updatedAt]));
   const knownExternalWorkouts = new Set<string>();

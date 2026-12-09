@@ -6494,7 +6494,7 @@ function Backup({ onExport }: { onExport: () => void }) {
     try {
       const text = await file.text();
       if (isTrainioBackupText(text)) {
-        const res = await importTrainioBackup(store, text);
+        const res = await importTrainioBackup(store, text, language);
         setNote({
           text:
             res.total > 0

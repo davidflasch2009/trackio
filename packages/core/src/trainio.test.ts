@@ -128,7 +128,7 @@ test("imports Trainio and legacy GymLog JSON backups idempotently", async () => 
   // Pre-existing Trackio weigh-in on 2026-12-06 must NOT be overwritten
   await store.put({ kind: "weight", day: "2026-12-06", kg: 79.0 }, "weight:2026-12-06");
 
-  const first = await importTrainioBackup(store, sampleTrainio);
+  const first = await importTrainioBackup(store, sampleTrainio, "en");
   expect(first).toEqual({
     total: 6,
     exercises: 2,
@@ -178,14 +178,14 @@ test("imports Trainio and legacy GymLog JSON backups idempotently", async () => 
   ]);
 
   // Re-importing the exact same backup is 100% idempotent (0 new docs)
-  const second = await importTrainioBackup(store, sampleTrainio);
+  const second = await importTrainioBackup(store, sampleTrainio, "en");
   expect(second.total).toBe(0);
   expect(workoutsOf(store.docs())).toHaveLength(1);
   expect(plansOf(store.docs())).toHaveLength(1);
 
   // Legacy GymLog app header is accepted too
   const gymlog = sampleTrainio.replace('"Trainio"', '"GymLog"');
-  expect(parseTrainioBackup(gymlog, { includeWeight: false }).counts).toMatchObject({
+  expect(parseTrainioBackup(gymlog, "en", { includeWeight: false }).counts).toMatchObject({
     workouts: 1,
     weights: 0,
   });
@@ -203,7 +203,7 @@ test("Trainio import does not hijack an existing active Trackio plan", async () 
     "plan_existing",
   );
 
-  await importTrainioBackup(store, sampleTrainio);
+  await importTrainioBackup(store, sampleTrainio, "en");
   expect(activePlanOf(store.docs())?.id).toBe("plan_existing");
   expect(plansOf(store.docs())).toHaveLength(2);
 });

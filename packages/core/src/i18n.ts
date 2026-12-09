@@ -16,9 +16,6 @@ const en = {
   "home.over": "{unit} over",
   "month.previous": "Previous month",
   "month.next": "Next month",
-  "kcal.left": "{unit} left of {goal}",
-  "kcal.over": "{unit} over {goal}",
-  "kcal.goal": "{unit} goal",
   "macro.protein": "Protein",
   "macro.carbs": "Carbs",
   "macro.fat": "Fat",
@@ -888,6 +885,10 @@ const en = {
   "workout.nextUp": "Next workout",
   "workout.startNow": "Start",
   "workout.estMin": "~{min} min",
+  "workout.min": "{min} min",
+  "workout.restLess": "−15 s",
+  "workout.restMore": "+15 s",
+  "workout.planNameHint": "Push / Pull / Legs",
   "workout.progUp": "Try {weight} × {reps}",
   "workout.progReps": "Target: {reps} reps @ {weight}",
   "workout.edit": "Edit workout",
@@ -1117,6 +1118,16 @@ const en = {
 
 export type Key = keyof typeof en;
 
+export const weekdayKeys = [
+  "weekday.0",
+  "weekday.1",
+  "weekday.2",
+  "weekday.3",
+  "weekday.4",
+  "weekday.5",
+  "weekday.6",
+] as const;
+
 const de: Record<Key, Message> = {
   close: "Schließen",
   autosave: "Jede Änderung wird sofort gespeichert.",
@@ -1132,9 +1143,6 @@ const de: Record<Key, Message> = {
   "home.over": "{unit} zu viel",
   "month.previous": "Voriger Monat",
   "month.next": "Nächster Monat",
-  "kcal.left": "{unit} übrig von {goal}",
-  "kcal.over": "{unit} über {goal}",
-  "kcal.goal": "{unit} Ziel",
   "macro.protein": "Eiweiß",
   "macro.carbs": "Kohlenhydrate",
   "macro.fat": "Fett",
@@ -2018,6 +2026,10 @@ const de: Record<Key, Message> = {
   "workout.nextUp": "Nächstes Training",
   "workout.startNow": "Starten",
   "workout.estMin": "~{min} min",
+  "workout.min": "{min} min",
+  "workout.restLess": "−15 s",
+  "workout.restMore": "+15 s",
+  "workout.planNameHint": "Push / Pull / Beine",
   "workout.progUp": "Vorschlag: {weight} × {reps}",
   "workout.progReps": "Ziel: {reps} Wdh. bei {weight}",
   "workout.edit": "Workout bearbeiten",
