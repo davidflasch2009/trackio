@@ -684,6 +684,7 @@ const en = {
   "coach.create": "Create",
   "coach.created": "Created",
   "coach.workoutsCount": { one: "{count} workout", other: "{count} workouts" },
+  "coach.notFound": "Not found: {names}",
   "coach.signIn": "Log in to your account to use the coach.",
   "coach.busy": "The coach is busy or you reached today's limit. Try again later.",
   "coach.down": "The coach is not reachable right now. Try again later.",
@@ -1829,6 +1830,7 @@ const de: Record<Key, Message> = {
   "coach.create": "Anlegen",
   "coach.created": "Angelegt",
   "coach.workoutsCount": { one: "{count} Workout", other: "{count} Workouts" },
+  "coach.notFound": "Nicht gefunden: {names}",
   "coach.signIn": "Melde dich bei deinem Konto an, um den Coach zu nutzen.",
   "coach.busy":
     "Der Coach ist beschäftigt oder dein Tageslimit ist erreicht. Versuch es später nochmal.",

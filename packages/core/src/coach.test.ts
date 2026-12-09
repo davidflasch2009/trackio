@@ -309,7 +309,7 @@ test("workout and plan proposals find exercises by name and create templates and
   );
   const bench = { exerciseId: "ex_bankdruecken", sets: 3, reps: "6-8" };
   expect(reply.actions).toEqual([
-    { type: "workout", name: "Push", exercises: [bench] },
+    { type: "workout", name: "Push", exercises: [bench], missing: ["Moon walk"] },
     {
       type: "plan",
       name: "Upper/Lower",
@@ -320,6 +320,9 @@ test("workout and plan proposals find exercises by name and create templates and
       schedule: [0, 1, null, 0, null, null, null],
     },
   ]);
+  expect(actionText(reply.actions![0]!, settingsOf([]), "en")).toBe(
+    "Push · 1 exercise · Not found: Moon walk",
+  );
   expect(actionText(reply.actions![1]!, settingsOf([]), "en")).toBe(
     "Upper/Lower · 2 workouts · Mon, Tue, Thu",
   );
