@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import { exerciseById } from "./exercises.ts";
 import { createStore, type Doc } from "./store.ts";
-import { imperial, metric } from "./units.ts";
+import { imperial, metric, type Units } from "./units.ts";
 import {
   activatePlan,
   activityWorkout,
@@ -671,12 +671,12 @@ const blankActivity: ActivityInput = {
   notes: "",
 };
 
-test.each<[string, Partial<ActivityInput>, boolean, Partial<Workout> | undefined]>([
-  ["nothing to save", {}, false, undefined],
+test.each<[string, Partial<ActivityInput>, Units, Partial<Workout> | undefined]>([
+  ["nothing to save", {}, metric, undefined],
   [
     "km and minutes",
     { durationMin: "30", distance: "5,2", avgHr: "150.4", notes: " easy " },
-    false,
+    metric,
     {
       name: "Run",
       durationSec: 1800,
@@ -684,29 +684,29 @@ test.each<[string, Partial<ActivityInput>, boolean, Partial<Workout> | undefined
       metrics: { distanceM: 5200, avgHr: 150 },
     },
   ],
-  ["miles", { distance: "1" }, true, { metrics: { distanceM: 1609 } }],
+  ["miles", { distance: "1" }, imperial, { metrics: { distanceM: 1609 } }],
+  [
+    "feet",
+    { distance: "1", elevation: "1000" },
+    imperial,
+    { metrics: { distanceM: 1609, elevationGainM: 305 } },
+  ],
   [
     "swim laps",
     { sport: "swimming", laps: "40", poolLengthM: "25", cadence: "80" },
-    false,
+    metric,
     { metrics: { distanceM: 1000, laps: 40, poolLengthM: 25 } },
   ],
-  ["swim meters", { sport: "swimming", distance: "750" }, false, { metrics: { distanceM: 750 } }],
+  ["swim meters", { sport: "swimming", distance: "750" }, metric, { metrics: { distanceM: 750 } }],
   [
     "bad day falls back to today",
     { day: "07.12.", durationMin: "10" },
-    false,
+    metric,
     { day: "2026-12-09" },
   ],
-])("activityWorkout: %s", (_, input, imperialDist, expected) => {
+])("activityWorkout: %s", (_, input, units, expected) => {
   const now = new Date("2026-12-09T10:00:00").getTime();
-  const out = activityWorkout(
-    undefined,
-    { ...blankActivity, ...input },
-    "2026-12-09",
-    now,
-    imperialDist,
-  );
+  const out = activityWorkout(undefined, { ...blankActivity, ...input }, "2026-12-09", now, units);
   if (!expected) expect(out).toBeUndefined();
   else expect(out).toMatchObject(expected);
 });
@@ -731,7 +731,7 @@ test("activityWorkout keeps the fields the form does not show", () => {
     { ...blankActivity, name: "Long run", day: "2026-12-01", durationMin: "61", distance: "12" },
     "2026-12-09",
     99,
-    false,
+    metric,
   );
   expect(out).toEqual({
     ...existing,

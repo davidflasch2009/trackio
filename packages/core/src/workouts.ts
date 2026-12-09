@@ -694,15 +694,16 @@ export const activityWorkout = (
   input: ActivityInput,
   today: string,
   now: number,
-  imperial: boolean,
+  units: Units,
 ): Workout | undefined => {
   const meta = sportMeta(input.sport);
+  const { longM, shortM } = distanceUnit(units);
   const durationSec = Math.round((positive(input.durationMin) ?? 0) * 60);
   const distance = positive(input.distance);
   const laps = meta.swimming ? positive(input.laps) : undefined;
   const pool = laps ? positive(input.poolLengthM) : undefined;
   const distanceM = distance
-    ? distance * (meta.swimming ? 1 : imperial ? 1609.344 : 1000)
+    ? distance * (meta.swimming ? 1 : longM)
     : laps && pool
       ? laps * pool
       : undefined;
@@ -714,7 +715,7 @@ export const activityWorkout = (
     else delete metrics[key];
   };
   set("distanceM", distanceM);
-  set("elevationGainM", meta.elevation ? positive(input.elevation) : undefined);
+  set("elevationGainM", meta.elevation ? (positive(input.elevation) ?? 0) * shortM : undefined);
   set("avgHr", positive(input.avgHr));
   set("maxHr", positive(input.maxHr));
   set("kcal", positive(input.kcal));

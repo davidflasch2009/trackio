@@ -61,15 +61,29 @@ test("HIIT timer phases, HR zones and muscle set ratings", () => {
     totalSec: 230,
     running: false,
   });
-  expect(hiitState(tabata, run, at(20))).toMatchObject({ phase: "rest", round: 1, remainingSec: 10 });
+  expect(hiitState(tabata, run, at(20))).toMatchObject({
+    phase: "rest",
+    round: 1,
+    remainingSec: 10,
+  });
   expect(hiitState(tabata, run, at(30))).toMatchObject({ phase: "work", round: 2, running: true });
-  expect(hiitState(tabata, run, at(999))).toMatchObject({ phase: "done", round: 8, running: false });
-  expect(hiitState({ workSec: 0, restSec: -3, rounds: Number.NaN }, undefined, t0).totalSec).toBe(1);
+  expect(hiitState(tabata, run, at(999))).toMatchObject({
+    phase: "done",
+    round: 8,
+    running: false,
+  });
+  expect(hiitState({ workSec: 0, restSec: -3, rounds: Number.NaN }, undefined, t0).totalSec).toBe(
+    1,
+  );
 
   const paused = toggleHiit(tabata, run, at(25));
   expect(hiitState(tabata, paused, at(500))).toMatchObject({ elapsedSec: 25, running: false });
   const resumed = toggleHiit(tabata, paused, at(500));
-  expect(hiitState(tabata, resumed, at(505))).toMatchObject({ elapsedSec: 30, phase: "work", round: 2 });
+  expect(hiitState(tabata, resumed, at(505))).toMatchObject({
+    elapsedSec: 30,
+    phase: "work",
+    round: 2,
+  });
   expect(toggleHiit(tabata, run, at(999))).toEqual({ startedAt: at(999) });
 
   const now = new Date("2026-12-07T10:00:00").getTime();

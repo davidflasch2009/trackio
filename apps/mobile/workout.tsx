@@ -50,6 +50,8 @@ import {
   exercisePRs,
   finishDraft,
   formatDistance,
+  formatElevation,
+  distanceUnit,
   formatDuration,
   formatTimerClock,
   isActivityWorkout,
@@ -115,8 +117,12 @@ import {
   estimatedMaxHr,
   heartZones,
   hiitPresets,
-  hiitStateAt,
-  hiitTotalSec,
+  hiitState,
+  hiitWorkout,
+  plateSets,
+  toggleHiit,
+  type HiitConfig,
+  type HiitRun,
   muscleSetMap,
   muscleZone,
   prependWarmupSets,
@@ -2057,7 +2063,7 @@ export function MobileWorkoutDetail({
             <View style={{ minWidth: "42%" }}>
               <Text style={[font("caption"), { color: c.dim }]}>{t("workout.elevation")}</Text>
               <Text style={[font("heading"), { fontWeight: "700", color: c.ink }]}>
-                {String(Math.round(workout.metrics.elevationGainM))} m
+                {formatElevation(workout.metrics.elevationGainM, units, language)}
               </Text>
             </View>
           )}
@@ -3259,7 +3265,7 @@ export function MobileActivityForm({
 }) {
   const { Tap, Button, Chip, font } = ui;
   const existing = id ? workoutsOf(docs).find((w) => w.id === id) : undefined;
-  const imperialDist = units.height === "in";
+  const dist = distanceUnit(units);
   const [sport, setSport] = useState<Sport>(existing?.data.sport ?? initialSport ?? "running");
   const [showAllSports, setShowAllSports] = useState(
     () => !popularSports.includes(existing?.data.sport ?? initialSport ?? "running"),
@@ -3274,11 +3280,11 @@ export function MobileActivityForm({
     const m = existing?.data.metrics?.distanceM;
     if (!m) return "";
     if ((existing?.data.sport ?? initialSport) === "swimming") return String(Math.round(m));
-    return String(Number((imperialDist ? m / 1609.344 : m / 1000).toFixed(2)));
+    return String(Number((m / dist.longM).toFixed(2)));
   });
   const [elevation, setElevation] = useState(() =>
     existing?.data.metrics?.elevationGainM
-      ? String(Math.round(existing.data.metrics.elevationGainM))
+      ? String(Math.round(existing.data.metrics.elevationGainM / dist.shortM))
       : "",
   );
   const [avgHr, setAvgHr] = useState(() =>
@@ -3327,7 +3333,7 @@ export function MobileActivityForm({
     },
     today,
     openedAt,
-    imperialDist,
+    units,
   );
   const pace = saved && derivedPace(sport, saved.durationSec ?? 0, saved.metrics?.distanceM, units);
   const canSave = saved !== undefined;
@@ -3443,7 +3449,7 @@ export function MobileActivityForm({
             <Text style={[font("caption"), { color: c.dim }]}>
               {meta.swimming
                 ? t("workout.distanceM")
-                : imperialDist
+                : dist.long === "mi"
                   ? t("workout.distanceMi")
                   : t("workout.distanceKm")}
             </Text>
@@ -3544,7 +3550,9 @@ export function MobileActivityForm({
         </View>
         {meta.elevation && (
           <View style={{ flex: 1, gap: 6 }}>
-            <Text style={[font("caption"), { color: c.dim }]}>{t("workout.elevationM")}</Text>
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t("workout.elevationGain", { unit: dist.short })}
+            </Text>
             <TextInput
               value={elevation}
               onChangeText={setElevation}
@@ -3782,23 +3790,26 @@ const hiitPresetKeys: Record<string, Key> = {
   emom: "workout.hiitPreset.emom",
 };
 
-const plateHeightPx = (kg: number) =>
-  kg >= 25 ? 64 : kg >= 20 ? 58 : kg >= 15 ? 50 : kg >= 10 ? 44 : kg >= 5 ? 36 : 28;
+const plateHeightPx = (share: number) =>
+  share >= 1
+    ? 64
+    : share >= 0.8
+      ? 58
+      : share >= 0.6
+        ? 50
+        : share >= 0.4
+          ? 44
+          : share >= 0.2
+            ? 36
+            : 28;
 
-const saveHiitSession = (today: string, name: string, durationSec: number, notes: string) => {
-  const endedAt = Date.now();
-  const data: Workout = {
-    kind: "workout",
-    day: today,
-    sport: "hiit",
-    name,
-    startedAt: endedAt - durationSec * 1000,
-    endedAt,
-    durationSec,
-    notes,
-  };
-  return store.put(data);
+const tapHiit = (config: HiitConfig, run: HiitRun | undefined) => {
+  const now = Date.now();
+  return { run: toggleHiit(config, run, now), now };
 };
+
+const saveHiit = (config: HiitConfig, run: HiitRun | undefined, name: string) =>
+  store.put(hiitWorkout(config, run, Date.now(), name));
 
 export function MobileWorkoutTools({
   docs,
@@ -3825,66 +3836,56 @@ export function MobileWorkoutTools({
   const [workSec, setWorkSec] = useState("20");
   const [restSec, setRestSec] = useState("10");
   const [rounds, setRounds] = useState("8");
-  const [running, setRunning] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [clock, setClock] = useState<{ run?: HiitRun | undefined; now: number }>(() => ({
+    now: Date.now(),
+  }));
 
   const hiitConfig = {
-    workSec: Math.max(5, Math.round(parseAmount(workSec) ?? 20)),
-    restSec: Math.max(0, Math.round(parseAmount(restSec) ?? 10)),
-    rounds: Math.max(1, Math.round(parseAmount(rounds) ?? 8)),
+    workSec: parseAmount(workSec) ?? 20,
+    restSec: parseAmount(restSec) ?? 10,
+    rounds: parseAmount(rounds) ?? 8,
   };
-  const hiitTotal = hiitTotalSec(hiitConfig);
-  const hiitState = hiitStateAt(hiitConfig, elapsedSec);
+  const hiit = hiitState(hiitConfig, clock.run, clock.now);
 
   useEffect(() => {
-    if (!running) return undefined;
-    const id = setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        if (next >= hiitTotal) {
-          setRunning(false);
-          return hiitTotal;
-        }
-        return next;
-      });
-    }, 1000);
+    if (!hiit.running) return undefined;
+    const id = setInterval(() => setClock((prev) => ({ ...prev, now: Date.now() })), 250);
     return () => clearInterval(id);
-  }, [running, hiitTotal]);
+  }, [hiit.running]);
+
+  const resetHiit = () => setClock((prev) => ({ now: prev.now }));
 
   const applyPreset = (p: (typeof hiitPresets)[number]) => {
-    setRunning(false);
-    setElapsedSec(0);
+    resetHiit();
     setWorkSec(String(p.workSec));
     setRestSec(String(p.restSec));
     setRounds(String(p.rounds));
   };
 
-  const saveHiitWorkout = async () => {
-    const durationSec = elapsedSec > 0 ? elapsedSec : hiitTotal;
-    await saveHiitSession(
-      today,
-      t("sport.hiit"),
-      durationSec,
-      `${hiitConfig.workSec}s / ${hiitConfig.restSec}s × ${hiitConfig.rounds}`,
-    );
+  const saveHiitWorkout = () => {
+    void saveHiit(hiitConfig, clock.run, t("sport.hiit"));
     onDone();
   };
 
-  const [targetKgText, setTargetKgText] = useState("100");
-  const [barKgText, setBarKgText] = useState(String(defaultBarKg));
+  const plateSet = plateSets[units.weight];
+  const [targetText, setTargetText] = useState(String(plateSet.presets[2]));
+  const [barText, setBarText] = useState(String(plateSet.bar));
   const plates = barbellPlates(
-    parseAmount(targetKgText) ?? 0,
-    parseAmount(barKgText) ?? defaultBarKg,
+    parseAmount(targetText) ?? 0,
+    parseAmount(barText) ?? plateSet.bar,
+    units.weight,
   );
   const expandedPlates = plates.perSide.flatMap((p) =>
-    Array.from({ length: p.count }, (_, idx) => ({ kg: p.plateKg, key: `${p.plateKg}-${idx}` })),
+    Array.from({ length: p.count }, (_, idx) => ({ plate: p.plate, key: `${p.plate}-${idx}` })),
   );
+  const weightLabel = (n: number) => `${n.toLocaleString(language)} ${units.weight}`;
 
-  const [workKgText, setWorkKgText] = useState("100");
-  const [warmupBarText, setWarmupBarText] = useState(String(defaultBarKg));
+  const [workText, setWorkText] = useState(String(plateSet.presets[2]));
+  const [warmupBarText, setWarmupBarText] = useState(String(plateSet.bar));
   const warmupList = warmupSets(
-    parseAmount(workKgText) ?? 0,
-    parseAmount(warmupBarText) ?? defaultBarKg,
+    parseAmount(workText) ?? 0,
+    parseAmount(warmupBarText) ?? plateSet.bar,
+    plateSet.step,
   );
 
   const [maxHrText, setMaxHrText] = useState(() => String(estimatedMaxHr(docs, today)));
@@ -3941,7 +3942,7 @@ export function MobileWorkoutTools({
             >
               <View
                 style={{
-                  backgroundColor: hiitState.phase === "work" ? `${c.accent}1f` : c.bg,
+                  backgroundColor: hiit.phase === "work" ? `${c.accent}1f` : c.bg,
                   borderRadius: 10,
                   paddingHorizontal: 10,
                   paddingVertical: 3,
@@ -3951,20 +3952,20 @@ export function MobileWorkoutTools({
                   style={[
                     font("caption"),
                     {
-                      color: hiitState.phase === "work" ? c.accent : c.ink,
+                      color: hiit.phase === "work" ? c.accent : c.ink,
                       fontWeight: "700",
                     },
                   ]}
                 >
-                  {hiitState.phase === "work"
+                  {hiit.phase === "work"
                     ? t("workout.hiitWork")
-                    : hiitState.phase === "rest"
+                    : hiit.phase === "rest"
                       ? t("workout.hiitRest")
                       : t("workout.hiitDone")}
                 </Text>
               </View>
               <Text style={[font("caption"), { color: c.dim }]}>
-                {t("workout.hiitRounds")}: {String(hiitState.round)} / {String(hiitState.rounds)}
+                {t("workout.hiitRounds")}: {String(hiit.round)} / {String(hiit.rounds)}
               </Text>
             </View>
 
@@ -3979,7 +3980,7 @@ export function MobileWorkoutTools({
                 },
               ]}
             >
-              {formatTimerClock(hiitState.remainingSec)}
+              {formatTimerClock(hiit.remainingSec)}
             </Text>
 
             <View style={{ height: 8, borderRadius: 4, backgroundColor: c.bg, overflow: "hidden" }}>
@@ -3988,7 +3989,7 @@ export function MobileWorkoutTools({
                   height: "100%",
                   borderRadius: 4,
                   backgroundColor: c.accent,
-                  width: `${Math.round((hiitState.elapsedSec / Math.max(1, hiitTotal)) * 100)}%`,
+                  width: `${Math.round((hiit.elapsedSec / hiit.totalSec) * 100)}%`,
                 }}
               />
             </View>
@@ -3996,28 +3997,13 @@ export function MobileWorkoutTools({
             <View style={{ flexDirection: "row", gap: 8 }}>
               <View style={{ flex: 1 }}>
                 <Button
-                  label={running ? t("workout.hiitPause") : t("workout.hiitStart")}
+                  label={hiit.running ? t("workout.hiitPause") : t("workout.hiitStart")}
                   kind="primary"
                   c={c}
-                  onPress={() => {
-                    if (hiitState.phase === "done") {
-                      setElapsedSec(0);
-                      setRunning(true);
-                    } else {
-                      setRunning((r) => !r);
-                    }
-                  }}
+                  onPress={() => setClock(tapHiit(hiitConfig, clock.run))}
                 />
               </View>
-              <Button
-                label={t("workout.hiitReset")}
-                kind="secondary"
-                c={c}
-                onPress={() => {
-                  setRunning(false);
-                  setElapsedSec(0);
-                }}
-              />
+              <Button label={t("workout.hiitReset")} kind="secondary" c={c} onPress={resetHiit} />
             </View>
           </View>
 
@@ -4027,8 +4013,7 @@ export function MobileWorkoutTools({
               <TextInput
                 value={workSec}
                 onChangeText={(v) => {
-                  setRunning(false);
-                  setElapsedSec(0);
+                  resetHiit();
                   setWorkSec(v);
                 }}
                 keyboardType="number-pad"
@@ -4040,8 +4025,7 @@ export function MobileWorkoutTools({
               <TextInput
                 value={restSec}
                 onChangeText={(v) => {
-                  setRunning(false);
-                  setElapsedSec(0);
+                  resetHiit();
                   setRestSec(v);
                 }}
                 keyboardType="number-pad"
@@ -4053,8 +4037,7 @@ export function MobileWorkoutTools({
               <TextInput
                 value={rounds}
                 onChangeText={(v) => {
-                  setRunning(false);
-                  setElapsedSec(0);
+                  resetHiit();
                   setRounds(v);
                 }}
                 keyboardType="number-pad"
@@ -4064,10 +4047,10 @@ export function MobileWorkoutTools({
           </View>
 
           <Button
-            label={`${t("workout.hiitLog")} (${formatDuration(elapsedSec > 0 ? elapsedSec : hiitTotal)})`}
+            label={`${t("workout.hiitLog")} (${formatDuration(hiit.elapsedSec || hiit.totalSec)})`}
             kind="secondary"
             c={c}
-            onPress={() => void saveHiitWorkout()}
+            onPress={saveHiitWorkout}
           />
         </View>
       )}
@@ -4076,19 +4059,23 @@ export function MobileWorkoutTools({
         <View style={{ gap: 14 }}>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.targetWeight")}</Text>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("workout.targetWeight", { unit: units.weight })}
+              </Text>
               <TextInput
-                value={targetKgText}
-                onChangeText={setTargetKgText}
+                value={targetText}
+                onChangeText={setTargetText}
                 keyboardType="decimal-pad"
                 style={inputStyle}
               />
             </View>
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.barWeight")}</Text>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("workout.barWeight", { unit: units.weight })}
+              </Text>
               <TextInput
-                value={barKgText}
-                onChangeText={setBarKgText}
+                value={barText}
+                onChangeText={setBarText}
                 keyboardType="decimal-pad"
                 style={inputStyle}
               />
@@ -4096,13 +4083,13 @@ export function MobileWorkoutTools({
           </View>
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {[60, 80, 100, 120, 140].map((w) => (
+            {plateSet.presets.map((w) => (
               <Chip
                 key={w}
-                label={`${String(w)} kg`}
-                pressed={Number(targetKgText) === w}
+                label={weightLabel(w)}
+                pressed={parseAmount(targetText) === w}
                 c={c}
-                onPress={() => setTargetKgText(String(w))}
+                onPress={() => setTargetText(String(w))}
               />
             ))}
           </View>
@@ -4131,7 +4118,7 @@ export function MobileWorkoutTools({
                   key={`l-${p.key}`}
                   style={{
                     width: 10,
-                    height: plateHeightPx(p.kg),
+                    height: plateHeightPx(p.plate / plateSet.plates[0]),
                     borderRadius: 2,
                     backgroundColor: c.accent,
                   }}
@@ -4143,7 +4130,7 @@ export function MobileWorkoutTools({
                   key={`r-${p.key}`}
                   style={{
                     width: 10,
-                    height: plateHeightPx(p.kg),
+                    height: plateHeightPx(p.plate / plateSet.plates[0]),
                     borderRadius: 2,
                     backgroundColor: c.accent,
                   }}
@@ -4164,7 +4151,7 @@ export function MobileWorkoutTools({
               <Text style={[font("caption"), { color: c.dim }]}>{t("workout.perSide")}</Text>
               <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
                 {t("workout.achievedWeight", {
-                  weight: unitText(language, units, "weight", plates.achievedKg),
+                  weight: weightLabel(plates.achieved),
                 })}
               </Text>
             </View>
@@ -4175,7 +4162,7 @@ export function MobileWorkoutTools({
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {plates.perSide.map((p) => (
                   <View
-                    key={p.plateKg}
+                    key={p.plate}
                     style={{
                       backgroundColor: c.bg,
                       borderRadius: 14,
@@ -4184,7 +4171,7 @@ export function MobileWorkoutTools({
                     }}
                   >
                     <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
-                      {String(p.count)} × {String(p.plateKg)} kg
+                      {String(p.count)} × {weightLabel(p.plate)}
                     </Text>
                   </View>
                 ))}
@@ -4198,16 +4185,20 @@ export function MobileWorkoutTools({
         <View style={{ gap: 14 }}>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.workWeight")}</Text>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("workout.workWeight", { unit: units.weight })}
+              </Text>
               <TextInput
-                value={workKgText}
-                onChangeText={setWorkKgText}
+                value={workText}
+                onChangeText={setWorkText}
                 keyboardType="decimal-pad"
                 style={inputStyle}
               />
             </View>
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[font("caption"), { color: c.dim }]}>{t("workout.barWeight")}</Text>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("workout.barWeight", { unit: units.weight })}
+              </Text>
               <TextInput
                 value={warmupBarText}
                 onChangeText={setWarmupBarText}
@@ -4220,7 +4211,7 @@ export function MobileWorkoutTools({
           <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: 14 }}>
             {warmupList.map((set, idx) => (
               <View
-                key={`${set.weightKg ?? 0}-${set.reps ?? 0}`}
+                key={`${set.weight}-${set.reps}`}
                 style={{
                   flexDirection: "row",
                   justifyContent: "space-between",
@@ -4233,8 +4224,7 @@ export function MobileWorkoutTools({
                   {t("workout.warmup")} {String(idx + 1)}
                 </Text>
                 <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
-                  {unitText(language, units, "weight", set.weightKg ?? 0)} × {String(set.reps ?? 0)}{" "}
-                  {t("workout.reps")}
+                  {weightLabel(set.weight)} × {String(set.reps)} {t("workout.reps")}
                 </Text>
               </View>
             ))}
