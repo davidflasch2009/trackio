@@ -5225,6 +5225,7 @@ function TextField({
   parse,
   c,
   onChange,
+  onBlur,
 }: {
   label: string;
   placeholder?: string;
@@ -5233,6 +5234,7 @@ function TextField({
   parse: (text: string) => string | undefined;
   c: Palette;
   onChange: (value: string | undefined) => void;
+  onBlur?: () => void;
 }) {
   const [text, setText] = useState((time ? hhmm(value) : value) ?? "");
   const invalid = !!text.trim() && !parse(text);
@@ -5250,6 +5252,7 @@ function TextField({
           const parsed = next.trim() ? parse(next) : undefined;
           if (parsed || !next.trim()) onChange(parsed);
         }}
+        {...(onBlur ? { onBlur } : {})}
         style={[fieldStyle(c), { color: invalid ? colors.danger : c.ink }]}
       />
     </View>

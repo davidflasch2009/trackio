@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { Data } from "@trackio/core/diary";
+import { useEffect, useState, type ComponentProps } from "react";
+import { numberText, parseAmount, type Data } from "@trackio/core/diary";
 import {
   allExercises,
   equipmentTypes,
@@ -23,6 +23,7 @@ import { importTrainioBackup } from "@trackio/core/trainio";
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
 import {
   activatePlan,
+  activityWorkout,
   activePlanOf,
   addDraftSet,
   adjustRestTimer,
@@ -73,7 +74,6 @@ import {
   type TemplateExercise,
   type Workout,
   type WorkoutDraft,
-  type WorkoutMetrics,
   type WorkoutPlan,
   type WorkoutPR,
   type WorkoutTemplate,
@@ -91,9 +91,11 @@ import {
   trainingDays,
   trainingFocuses,
   trainingNotes,
+  withTrainingNotes,
   trainingPlaces,
   type Profile,
   type Training,
+  type TrainingNote,
 } from "@trackio/core/goals";
 import {
   barbellPlates,
@@ -130,15 +132,31 @@ const launchTemplate = (
 const launchRepeat = (doc: Doc<Workout>, docs: Doc<Data>[], language: Language) =>
   workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
 
-const parseOptionalNumber = (raw: string) => {
-  const cleaned = raw.replace(",", ".").trim();
-  if (!cleaned) return undefined;
-  const n = Number(cleaned);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-};
-
 const weightDisplay = (kg: number | undefined, units: Units) =>
   kg === undefined ? "" : String(Number(inUnit(units, "weight", kg).toFixed(2)));
+
+function NumberInput({
+  value,
+  onValue,
+  ...props
+}: Omit<ComponentProps<"input">, "value" | "onChange"> & {
+  value: string;
+  onValue: (value: number | undefined) => void;
+}) {
+  const [typed, setTyped] = useState(value);
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      {...props}
+      value={numberText(typed, value)}
+      onChange={(e) => {
+        setTyped(e.target.value);
+        onValue(parseAmount(e.target.value));
+      }}
+    />
+  );
+}
 
 export function WorkoutView({
   docs,
@@ -248,6 +266,7 @@ export function WorkoutView({
     const onDiscard = () => {
       setNotice("");
       workoutDraft.set(null);
+      undo.offer(() => workoutDraft.set(draft));
     };
 
     return (
@@ -827,6 +846,13 @@ function TrainingForm({
     onEdit();
     void store.put({ ...profile, training: next }, profileId);
   };
+  const [typed, setTyped] = useState<Partial<Record<TrainingNote, string | undefined>>>({});
+  const commit = () => {
+    if (Object.keys(typed).length === 0) return false;
+    setTyped({});
+    save(withTrainingNotes(training, typed));
+    return true;
+  };
   const put = <K extends keyof Training>(key: K, value: Training[K]) => {
     const { [key]: old, ...rest } = training;
     save(old === value || value === undefined ? rest : { ...rest, [key]: value });
@@ -868,14 +894,15 @@ function TrainingForm({
             label={t(`training.${key}`)}
             value={training[key]}
             parse={(text) => text.trim()}
-            onChange={(text) => put(key, text)}
+            onChange={(text) => setTyped((prev) => ({ ...prev, [key]: text }))}
+            onBlur={commit}
           />
         ))}
       </div>
       <button
         type="button"
         onClick={() => {
-          if (!profile.training) save({});
+          if (!commit() && !profile.training) save({});
           onDone();
         }}
         className="min-h-11 rounded-full bg-ink px-6 font-semibold text-bg"
@@ -998,14 +1025,11 @@ function DraftExerciseCard({
             </button>
 
             {showWeight ? (
-              <input
-                type="text"
-                inputMode="decimal"
+              <NumberInput
                 aria-label={`${t("workout.weight")} ${index + 1}`}
                 value={weightDisplay(set.weightKg, units)}
                 placeholder="0"
-                onChange={(e) => {
-                  const val = parseOptionalNumber(e.target.value);
+                onValue={(val) => {
                   workoutDraft.update((d) =>
                     updateDraftSet(d, entry.uid, index, {
                       weightKg: val === undefined ? undefined : fromUnit(units, "weight", val),
@@ -1024,7 +1048,7 @@ function DraftExerciseCard({
                 onChange={(e) =>
                   workoutDraft.update((d) =>
                     updateDraftSet(d, entry.uid, index, {
-                      durationSec: parseOptionalNumber(e.target.value),
+                      durationSec: parseAmount(e.target.value),
                     }),
                   )
                 }
@@ -1043,21 +1067,18 @@ function DraftExerciseCard({
                   onChange={(e) =>
                     workoutDraft.update((d) =>
                       updateDraftSet(d, entry.uid, index, {
-                        durationSecR: parseOptionalNumber(e.target.value),
+                        durationSecR: parseAmount(e.target.value),
                       }),
                     )
                   }
                   className="min-h-10 w-full rounded-xl bg-bg px-2.5 text-center text-body outline-none"
                 />
               ) : (
-                <input
-                  type="text"
-                  inputMode="decimal"
+                <NumberInput
                   aria-label={`${t("workout.weight")} ${index + 1}`}
                   value={weightDisplay(set.weightKg, units)}
                   placeholder="–"
-                  onChange={(e) => {
-                    const val = parseOptionalNumber(e.target.value);
+                  onValue={(val) => {
                     workoutDraft.update((d) =>
                       updateDraftSet(d, entry.uid, index, {
                         weightKg: val === undefined ? undefined : fromUnit(units, "weight", val),
@@ -1078,7 +1099,7 @@ function DraftExerciseCard({
                   onChange={(e) =>
                     workoutDraft.update((d) =>
                       updateDraftSet(d, entry.uid, index, {
-                        reps: parseOptionalNumber(e.target.value),
+                        reps: parseAmount(e.target.value),
                       }),
                     )
                   }
@@ -1093,7 +1114,7 @@ function DraftExerciseCard({
                   onChange={(e) =>
                     workoutDraft.update((d) =>
                       updateDraftSet(d, entry.uid, index, {
-                        repsR: parseOptionalNumber(e.target.value),
+                        repsR: parseAmount(e.target.value),
                       }),
                     )
                   }
@@ -1110,7 +1131,7 @@ function DraftExerciseCard({
                 onChange={(e) =>
                   workoutDraft.update((d) =>
                     updateDraftSet(d, entry.uid, index, {
-                      reps: parseOptionalNumber(e.target.value),
+                      reps: parseAmount(e.target.value),
                     }),
                   )
                 }
@@ -1118,18 +1139,12 @@ function DraftExerciseCard({
               />
             )}
 
-            <input
-              type="text"
-              inputMode="decimal"
+            <NumberInput
               aria-label={`${t("workout.rpe")} ${index + 1}`}
-              value={set.rpe ?? ""}
+              value={String(set.rpe ?? "")}
               placeholder="–"
-              onChange={(e) =>
-                workoutDraft.update((d) =>
-                  updateDraftSet(d, entry.uid, index, {
-                    rpe: parseOptionalNumber(e.target.value),
-                  }),
-                )
+              onValue={(rpe) =>
+                workoutDraft.update((d) => updateDraftSet(d, entry.uid, index, { rpe }))
               }
               className="min-h-10 w-full rounded-xl bg-bg px-1.5 text-center text-caption outline-none"
             />
@@ -2381,7 +2396,7 @@ export function TemplateForm({
                   inputMode="numeric"
                   value={item.sets}
                   onChange={(e) => {
-                    const n = parseOptionalNumber(e.target.value);
+                    const n = parseAmount(e.target.value);
                     patch(item.uid, (cur) => ({
                       ...cur,
                       sets: n ? Math.max(1, Math.round(n)) : 1,
@@ -2410,7 +2425,7 @@ export function TemplateForm({
                   value={item.restSec ?? ""}
                   placeholder="90"
                   onChange={(e) => {
-                    const n = parseOptionalNumber(e.target.value);
+                    const n = parseAmount(e.target.value);
                     patch(item.uid, (cur) => {
                       const next = { ...cur };
                       if (n === undefined) delete next.restSec;
@@ -2635,63 +2650,38 @@ export function ActivityForm({
     existing?.data.metrics?.poolLengthM ? String(existing.data.metrics.poolLengthM) : "25",
   );
   const [notes, setNotes] = useState(existing?.data.notes ?? "");
+  const [openedAt] = useState(Date.now);
 
   const meta = sportMeta(sport);
-  const durMinNum = parseOptionalNumber(durationMin) ?? 0;
-  const durSec = Math.round(durMinNum * 60);
-  const distNum = parseOptionalNumber(distance);
-  const lapsNum = parseOptionalNumber(laps);
-  const poolNum = parseOptionalNumber(poolLengthM);
-  const distanceM =
-    distNum !== undefined && distNum > 0
-      ? Math.round(meta.swimming ? distNum : imperialDist ? distNum * 1609.344 : distNum * 1000)
-      : meta.swimming && lapsNum && poolNum
-        ? Math.round(lapsNum * poolNum)
-        : undefined;
-  const pace = derivedPace(sport, durSec, distanceM, units);
-  const canSave = durSec > 0 || (distanceM !== undefined && distanceM > 0);
+  const saved = activityWorkout(
+    existing?.data,
+    {
+      sport,
+      name,
+      defaultName: t(`sport.${sport}`),
+      day,
+      durationMin,
+      distance,
+      elevation,
+      avgHr,
+      maxHr,
+      kcal,
+      cadence,
+      powerW,
+      laps,
+      poolLengthM,
+      notes,
+    },
+    today,
+    openedAt,
+    imperialDist,
+  );
+  const pace = saved && derivedPace(sport, saved.durationSec ?? 0, saved.metrics?.distanceM, units);
+  const canSave = saved !== undefined;
 
   const onSave = async () => {
-    if (!canSave) return;
-    const metrics: WorkoutMetrics = {};
-    if (distanceM !== undefined && distanceM > 0) metrics.distanceM = distanceM;
-    const elevNum = parseOptionalNumber(elevation);
-    if (meta.elevation && elevNum && elevNum > 0) metrics.elevationGainM = Math.round(elevNum);
-    const avgHrNum = parseOptionalNumber(avgHr);
-    if (avgHrNum && avgHrNum > 0) metrics.avgHr = Math.round(avgHrNum);
-    const maxHrNum = parseOptionalNumber(maxHr);
-    if (maxHrNum && maxHrNum > 0) metrics.maxHr = Math.round(maxHrNum);
-    const kcalNum = parseOptionalNumber(kcal);
-    if (kcalNum && kcalNum > 0) metrics.kcal = Math.round(kcalNum);
-    const cadNum = parseOptionalNumber(cadence);
-    if (meta.cadence && cadNum && cadNum > 0) metrics.avgCadence = Math.round(cadNum);
-    const powNum = parseOptionalNumber(powerW);
-    if (meta.power && powNum && powNum > 0) metrics.avgPowerW = Math.round(powNum);
-    if (meta.swimming && lapsNum && lapsNum > 0) {
-      metrics.laps = Math.round(lapsNum);
-      if (poolNum && poolNum > 0) metrics.poolLengthM = Math.round(poolNum);
-    }
-
-    const startedAt =
-      existing && existing.data.day === day
-        ? existing.data.startedAt
-        : day === today
-          ? Date.now()
-          : new Date(`${day}T12:00:00`).getTime();
-    const endedAt = startedAt + durSec * 1000;
-    const data: Workout = {
-      kind: "workout",
-      day,
-      sport,
-      name: name.trim() || t(`sport.${sport}`),
-      startedAt,
-      endedAt,
-      ...(durSec > 0 ? { durationSec: durSec } : {}),
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-      ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
-      ...(existing?.data.source ? { source: existing.data.source } : {}),
-    };
-    await store.put(data, existing?.id);
+    if (!saved) return;
+    await store.put(saved, existing?.id);
     onDone();
   };
 
@@ -3169,9 +3159,9 @@ export function WorkoutTools({
   const [elapsedSec, setElapsedSec] = useState(0);
 
   const hiitConfig = {
-    workSec: Math.max(5, Math.round(parseOptionalNumber(workSec) ?? 20)),
-    restSec: Math.max(0, Math.round(parseOptionalNumber(restSec) ?? 10)),
-    rounds: Math.max(1, Math.round(parseOptionalNumber(rounds) ?? 8)),
+    workSec: Math.max(5, Math.round(parseAmount(workSec) ?? 20)),
+    restSec: Math.max(0, Math.round(parseAmount(restSec) ?? 10)),
+    rounds: Math.max(1, Math.round(parseAmount(rounds) ?? 8)),
   };
   const hiitTotal = hiitTotalSec(hiitConfig);
   const hiitState = hiitStateAt(hiitConfig, elapsedSec);
@@ -3213,8 +3203,8 @@ export function WorkoutTools({
   // Plate calculator state
   const [targetKgText, setTargetKgText] = useState("100");
   const [barKgText, setBarKgText] = useState(String(defaultBarKg));
-  const targetKg = parseOptionalNumber(targetKgText) ?? 0;
-  const barKg = parseOptionalNumber(barKgText) ?? defaultBarKg;
+  const targetKg = parseAmount(targetKgText) ?? 0;
+  const barKg = parseAmount(barKgText) ?? defaultBarKg;
   const plates = barbellPlates(targetKg, barKg);
   const expandedPlates = plates.perSide.flatMap((p) =>
     Array.from({ length: p.count }, (_, idx) => ({ kg: p.plateKg, key: `${p.plateKg}-${idx}` })),
@@ -3224,13 +3214,13 @@ export function WorkoutTools({
   const [workKgText, setWorkKgText] = useState("100");
   const [warmupBarText, setWarmupBarText] = useState(String(defaultBarKg));
   const warmupList = warmupSets(
-    parseOptionalNumber(workKgText) ?? 0,
-    parseOptionalNumber(warmupBarText) ?? defaultBarKg,
+    parseAmount(workKgText) ?? 0,
+    parseAmount(warmupBarText) ?? defaultBarKg,
   );
 
   // HR zones state
   const [maxHrText, setMaxHrText] = useState(() => String(estimatedMaxHr(docs, today)));
-  const maxHrVal = parseOptionalNumber(maxHrText) ?? estimatedMaxHr(docs, today);
+  const maxHrVal = parseAmount(maxHrText) ?? estimatedMaxHr(docs, today);
   const zones = heartZones(maxHrVal);
 
   return (
