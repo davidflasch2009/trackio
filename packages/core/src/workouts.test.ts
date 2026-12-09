@@ -5,6 +5,8 @@ import { createStore, type Doc } from "./store.ts";
 import { imperial, metric } from "./units.ts";
 import {
   activatePlan,
+  activityWorkout,
+  type ActivityInput,
   activePlanOf,
   addDraftExercise,
   addDraftSet,
@@ -47,6 +49,7 @@ import {
   workoutPRs,
   workoutsOf,
   workoutStats,
+  type Workout,
 } from "./workouts.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
@@ -643,4 +646,92 @@ test("multi-sport pace/speed derivation, distance formatting and weekly sport an
   const runWeeks = sportWeeklySeries(docs, "running", "2026-12-07", 4);
   expect(runWeeks[2]).toMatchObject({ weekStart: "2026-11-30", sessions: 1, distanceM: 5000 });
   expect(runWeeks[3]).toMatchObject({ weekStart: "2026-12-07", sessions: 1, distanceM: 10000 });
+});
+
+const blankActivity: ActivityInput = {
+  sport: "running",
+  name: "",
+  defaultName: "Run",
+  day: "2026-12-07",
+  durationMin: "",
+  distance: "",
+  elevation: "",
+  avgHr: "",
+  maxHr: "",
+  kcal: "",
+  cadence: "",
+  powerW: "",
+  laps: "",
+  poolLengthM: "25",
+  notes: "",
+};
+
+test.each<[string, Partial<ActivityInput>, boolean, Partial<Workout> | undefined]>([
+  ["nothing to save", {}, false, undefined],
+  [
+    "km and minutes",
+    { durationMin: "30", distance: "5,2", avgHr: "150.4", notes: " easy " },
+    false,
+    {
+      name: "Run",
+      durationSec: 1800,
+      notes: "easy",
+      metrics: { distanceM: 5200, avgHr: 150 },
+    },
+  ],
+  ["miles", { distance: "1" }, true, { metrics: { distanceM: 1609 } }],
+  [
+    "swim laps",
+    { sport: "swimming", laps: "40", poolLengthM: "25", cadence: "80" },
+    false,
+    { metrics: { distanceM: 1000, laps: 40, poolLengthM: 25 } },
+  ],
+  ["swim meters", { sport: "swimming", distance: "750" }, false, { metrics: { distanceM: 750 } }],
+  [
+    "bad day falls back to today",
+    { day: "07.12.", durationMin: "10" },
+    false,
+    { day: "2026-12-09" },
+  ],
+])("activityWorkout: %s", (_, input, imperialDist, expected) => {
+  const now = new Date("2026-12-09T10:00:00").getTime();
+  const out = activityWorkout(
+    undefined,
+    { ...blankActivity, ...input },
+    "2026-12-09",
+    now,
+    imperialDist,
+  );
+  if (!expected) expect(out).toBeUndefined();
+  else expect(out).toMatchObject(expected);
+});
+
+test("activityWorkout keeps the fields the form does not show", () => {
+  const existing: Workout = {
+    kind: "workout",
+    day: "2026-12-01",
+    sport: "running",
+    name: "Long run",
+    startedAt: 1,
+    endedAt: 2,
+    durationSec: 3600,
+    templateId: "t1",
+    planId: "p1",
+    check: { effort: 6 },
+    source: { app: "strava", externalId: "s1" },
+    metrics: { distanceM: 12000, elevationGainM: 80, splits: [{ durationSec: 300 }] },
+  };
+  const out = activityWorkout(
+    existing,
+    { ...blankActivity, name: "Long run", day: "2026-12-01", durationMin: "61", distance: "12" },
+    "2026-12-09",
+    99,
+    false,
+  );
+  expect(out).toEqual({
+    ...existing,
+    endedAt: 1 + 3_660_000,
+    durationSec: 3660,
+    metrics: { distanceM: 12000, splits: [{ durationSec: 300 }] },
+  });
 });

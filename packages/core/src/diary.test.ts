@@ -9,6 +9,7 @@ import {
   dayTitle,
   monthGrid,
   onDay,
+  numberText,
   parseAmount,
   parseClock,
   foodInput,
@@ -227,6 +228,14 @@ test("parseAmount reads a decimal comma or point and rejects blanks and negative
   expect(parseAmount("")).toBeUndefined();
   expect(parseAmount("-1")).toBeUndefined();
   expect(parseAmount("abc")).toBeUndefined();
+});
+
+test("numberText keeps what is typed while it means the stored number", () => {
+  expect(numberText("62.", "62")).toBe("62.");
+  expect(numberText("8,", "8")).toBe("8,");
+  expect(numberText("", "")).toBe("");
+  expect(numberText("62", "70")).toBe("70");
+  expect(numberText("", "70")).toBe("70");
 });
 
 test("parseFood needs a name, reads blank macros as 0, leaves blank extras out, energy in the chosen unit and rejects text that is no amount", () => {
