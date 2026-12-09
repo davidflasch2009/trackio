@@ -20,6 +20,7 @@ import {
   glassMl,
   lastWaterMl,
   dayOf,
+  dayTitle,
   foodInput,
   monthGrid,
   nutrientsOf,
@@ -634,7 +635,7 @@ function App() {
   const dayHeader = (
     <header className="px-4 pt-4 wide:px-16 wide:pt-16">
       <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">
-        {day === today ? t("day.today") : weekday(day)}
+        {dayTitle(language, day, today)}
       </h1>
       <div className="mt-1 flex items-center gap-2">
         <button
