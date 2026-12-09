@@ -5,9 +5,10 @@ import {
   barbellPlates,
   estimatedMaxHr,
   heartZones,
-  hiitStateAt,
-  hiitTotalSec,
+  hiitState,
+  hiitWorkout,
   muscleZone,
+  toggleHiit,
   prependWarmupSets,
   trainingScore,
   warmupSets,
@@ -18,26 +19,27 @@ import { exerciseById } from "./exercises.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 
-test("barbell plate calculator and warmup generator produce clean loads", () => {
-  const plates = barbellPlates(100, 20);
-  expect(plates.achievedKg).toBe(100);
-  expect(plates.diffKg).toBe(0);
+test("barbell plate calculator and warmup generator work in the user's unit", () => {
+  const plates = barbellPlates(100, 20, "kg");
+  expect(plates.achieved).toBe(100);
+  expect(plates.diff).toBe(0);
   expect(plates.perSide).toEqual([
-    { plateKg: 25, count: 1 },
-    { plateKg: 15, count: 1 },
+    { plate: 25, count: 1 },
+    { plate: 15, count: 1 },
   ]);
+  expect(barbellPlates(63, 20, "kg")).toMatchObject({ achieved: 62.5, diff: 0.5 });
+  expect(barbellPlates(225, 45, "lb")).toMatchObject({
+    achieved: 225,
+    perSide: [{ plate: 45, count: 2 }],
+  });
 
-  const odd = barbellPlates(63, 20);
-  expect(odd.achievedKg).toBe(62.5);
-  expect(odd.diffKg).toBe(0.5);
-
-  const warmups = warmupSets(100, 20);
-  expect(warmups.map((s) => [s.weightKg, s.reps, s.warmup])).toEqual([
-    [20, 10, true],
-    [55, 6, true],
-    [72.5, 4, true],
-    [85, 2, true],
+  expect(warmupSets(100, 20, 2.5).map((s) => [s.weight, s.reps])).toEqual([
+    [20, 10],
+    [55, 6],
+    [72.5, 4],
+    [85, 2],
   ]);
+  expect(warmupSets(225, 45, 5).map((s) => s.weight)).toEqual([45, 125, 160, 190]);
 
   // Prepending warmups onto a live draft replaces existing warmups without duplicating
   const bench = exerciseById([], "ex_bankdruecken", "en")!;
@@ -50,11 +52,53 @@ test("barbell plate calculator and warmup generator produce clean loads", () => 
 
 test("HIIT timer phases, HR zones and muscle set ratings", () => {
   const tabata = { workSec: 20, restSec: 10, rounds: 8 };
-  expect(hiitTotalSec(tabata)).toBe(230);
-  expect(hiitStateAt(tabata, 0)).toMatchObject({ phase: "work", round: 1, remainingSec: 20 });
-  expect(hiitStateAt(tabata, 20)).toMatchObject({ phase: "rest", round: 1, remainingSec: 10 });
-  expect(hiitStateAt(tabata, 30)).toMatchObject({ phase: "work", round: 2, remainingSec: 20 });
-  expect(hiitStateAt(tabata, 230)).toMatchObject({ phase: "done", round: 8, remainingSec: 0 });
+  const t0 = 1_000_000;
+  const at = (sec: number) => t0 + sec * 1000;
+  const run = { startedAt: t0 };
+  expect(hiitState(tabata, undefined, t0)).toMatchObject({
+    phase: "work",
+    remainingSec: 20,
+    totalSec: 230,
+    running: false,
+  });
+  expect(hiitState(tabata, run, at(20))).toMatchObject({
+    phase: "rest",
+    round: 1,
+    remainingSec: 10,
+  });
+  expect(hiitState(tabata, run, at(30))).toMatchObject({ phase: "work", round: 2, running: true });
+  expect(hiitState(tabata, run, at(999))).toMatchObject({
+    phase: "done",
+    round: 8,
+    running: false,
+  });
+  expect(hiitState({ workSec: 0, restSec: -3, rounds: Number.NaN }, undefined, t0).totalSec).toBe(
+    1,
+  );
+
+  const paused = toggleHiit(tabata, run, at(25));
+  expect(hiitState(tabata, paused, at(500))).toMatchObject({ elapsedSec: 25, running: false });
+  const resumed = toggleHiit(tabata, paused, at(500));
+  expect(hiitState(tabata, resumed, at(505))).toMatchObject({
+    elapsedSec: 30,
+    phase: "work",
+    round: 2,
+  });
+  expect(toggleHiit(tabata, run, at(999))).toEqual({ startedAt: at(999) });
+
+  const now = new Date("2026-12-07T10:00:00").getTime();
+  expect(hiitWorkout(tabata, paused, now, "HIIT")).toMatchObject({
+    sport: "hiit",
+    day: "2026-12-07",
+    durationSec: 25,
+    startedAt: now - 25_000,
+    endedAt: now,
+    notes: "20s / 10s × 8",
+  });
+  expect(hiitWorkout({ workSec: 2, restSec: 0, rounds: 0 }, undefined, now, "HIIT")).toMatchObject({
+    durationSec: 2,
+    notes: "2s / 0s × 1",
+  });
 
   const profileDocs = [
     doc("profile", { kind: "profile", aim: "keep", activity: "medium", born: 1996, targets: {} }),

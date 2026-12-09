@@ -38,6 +38,8 @@ import {
   exercisePRs,
   finishDraft,
   formatDistance,
+  formatElevation,
+  distanceUnit,
   formatDuration,
   formatTimerClock,
   isActivityWorkout,
@@ -103,8 +105,12 @@ import {
   estimatedMaxHr,
   heartZones,
   hiitPresets,
-  hiitStateAt,
-  hiitTotalSec,
+  hiitState,
+  hiitWorkout,
+  plateSets,
+  toggleHiit,
+  type HiitConfig,
+  type HiitRun,
   muscleSetMap,
   muscleZone,
   prependWarmupSets,
@@ -1645,7 +1651,7 @@ export function WorkoutDetail({
             <div>
               <p className="text-caption text-dim">{t("workout.elevation")}</p>
               <p className="text-heading font-bold">
-                {Math.round(workout.metrics.elevationGainM)} m
+                {formatElevation(workout.metrics.elevationGainM, units, language)}
               </p>
             </div>
           )}
@@ -2606,7 +2612,7 @@ export function ActivityForm({
   onDone: () => void;
 }) {
   const existing = id ? workoutsOf(docs).find((w) => w.id === id) : undefined;
-  const imperialDist = units.height === "in";
+  const dist = distanceUnit(units);
   const [sport, setSport] = useState<Sport>(existing?.data.sport ?? initialSport ?? "running");
   const [showAllSports, setShowAllSports] = useState(
     () => !popularSports.includes(existing?.data.sport ?? initialSport ?? "running"),
@@ -2621,11 +2627,11 @@ export function ActivityForm({
     const m = existing?.data.metrics?.distanceM;
     if (!m) return "";
     if ((existing?.data.sport ?? initialSport) === "swimming") return String(Math.round(m));
-    return String(Number((imperialDist ? m / 1609.344 : m / 1000).toFixed(2)));
+    return String(Number((m / dist.longM).toFixed(2)));
   });
   const [elevation, setElevation] = useState(() =>
     existing?.data.metrics?.elevationGainM
-      ? String(Math.round(existing.data.metrics.elevationGainM))
+      ? String(Math.round(existing.data.metrics.elevationGainM / dist.shortM))
       : "",
   );
   const [avgHr, setAvgHr] = useState(() =>
@@ -2674,7 +2680,7 @@ export function ActivityForm({
     },
     today,
     openedAt,
-    imperialDist,
+    units,
   );
   const pace = saved && derivedPace(sport, saved.durationSec ?? 0, saved.metrics?.distanceM, units);
   const canSave = saved !== undefined;
@@ -2785,7 +2791,7 @@ export function ActivityForm({
             <label className="mb-1.5 block text-caption text-dim">
               {meta.swimming
                 ? t("workout.distanceM")
-                : imperialDist
+                : dist.long === "mi"
                   ? t("workout.distanceMi")
                   : t("workout.distanceKm")}
             </label>
@@ -2877,14 +2883,16 @@ export function ActivityForm({
         </div>
         {meta.elevation && (
           <div>
-            <label className="mb-1.5 block text-caption text-dim">{t("workout.elevationM")}</label>
+            <label className="mb-1.5 block text-caption text-dim">
+              {t("workout.elevationGain", { unit: dist.short })}
+            </label>
             <input
               type="text"
               inputMode="numeric"
               value={elevation}
               onChange={(e) => setElevation(e.target.value)}
               placeholder="120"
-              aria-label={t("workout.elevationM")}
+              aria-label={t("workout.elevationGain", { unit: dist.short })}
               className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none placeholder:text-dim"
             />
           </div>
@@ -3116,23 +3124,15 @@ const hiitPresetKeys: Record<string, Key> = {
   emom: "workout.hiitPreset.emom",
 };
 
-const plateHeightPct = (kg: number) =>
-  kg >= 25 ? 92 : kg >= 20 ? 84 : kg >= 15 ? 74 : kg >= 10 ? 64 : kg >= 5 ? 52 : 42;
+const plateHeightPct = (share: number) => Math.round(42 + 50 * share);
 
-const saveHiitSession = (today: string, name: string, durationSec: number, notes: string) => {
-  const endedAt = Date.now();
-  const data: Workout = {
-    kind: "workout",
-    day: today,
-    sport: "hiit",
-    name,
-    startedAt: endedAt - durationSec * 1000,
-    endedAt,
-    durationSec,
-    notes,
-  };
-  return store.put(data);
+const tapHiit = (config: HiitConfig, run: HiitRun | undefined) => {
+  const now = Date.now();
+  return { run: toggleHiit(config, run, now), now };
 };
+
+const saveHiit = (config: HiitConfig, run: HiitRun | undefined, name: string) =>
+  store.put(hiitWorkout(config, run, Date.now(), name));
 
 export function WorkoutTools({
   docs,
@@ -3151,71 +3151,59 @@ export function WorkoutTools({
 }) {
   const [tool, setTool] = useState<ToolTab>("hiit");
 
-  // HIIT state
   const [workSec, setWorkSec] = useState("20");
   const [restSec, setRestSec] = useState("10");
   const [rounds, setRounds] = useState("8");
-  const [running, setRunning] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [clock, setClock] = useState<{ run?: HiitRun | undefined; now: number }>(() => ({
+    now: Date.now(),
+  }));
 
   const hiitConfig = {
-    workSec: Math.max(5, Math.round(parseAmount(workSec) ?? 20)),
-    restSec: Math.max(0, Math.round(parseAmount(restSec) ?? 10)),
-    rounds: Math.max(1, Math.round(parseAmount(rounds) ?? 8)),
+    workSec: parseAmount(workSec) ?? 20,
+    restSec: parseAmount(restSec) ?? 10,
+    rounds: parseAmount(rounds) ?? 8,
   };
-  const hiitTotal = hiitTotalSec(hiitConfig);
-  const hiitState = hiitStateAt(hiitConfig, elapsedSec);
+  const hiit = hiitState(hiitConfig, clock.run, clock.now);
 
   useEffect(() => {
-    if (!running) return undefined;
-    const id = setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        if (next >= hiitTotal) {
-          setRunning(false);
-          return hiitTotal;
-        }
-        return next;
-      });
-    }, 1000);
+    if (!hiit.running) return undefined;
+    const id = setInterval(() => setClock((prev) => ({ ...prev, now: Date.now() })), 250);
     return () => clearInterval(id);
-  }, [running, hiitTotal]);
+  }, [hiit.running]);
+
+  const resetHiit = () => setClock((prev) => ({ now: prev.now }));
 
   const applyPreset = (p: (typeof hiitPresets)[number]) => {
-    setRunning(false);
-    setElapsedSec(0);
+    resetHiit();
     setWorkSec(String(p.workSec));
     setRestSec(String(p.restSec));
     setRounds(String(p.rounds));
   };
 
-  const saveHiitWorkout = async () => {
-    const durationSec = elapsedSec > 0 ? elapsedSec : hiitTotal;
-    await saveHiitSession(
-      today,
-      t("sport.hiit"),
-      durationSec,
-      `${hiitConfig.workSec}s / ${hiitConfig.restSec}s × ${hiitConfig.rounds}`,
-    );
+  const saveHiitWorkout = () => {
+    void saveHiit(hiitConfig, clock.run, t("sport.hiit"));
     onDone();
   };
 
-  // Plate calculator state
-  const [targetKgText, setTargetKgText] = useState("100");
-  const [barKgText, setBarKgText] = useState(String(defaultBarKg));
-  const targetKg = parseAmount(targetKgText) ?? 0;
-  const barKg = parseAmount(barKgText) ?? defaultBarKg;
-  const plates = barbellPlates(targetKg, barKg);
-  const expandedPlates = plates.perSide.flatMap((p) =>
-    Array.from({ length: p.count }, (_, idx) => ({ kg: p.plateKg, key: `${p.plateKg}-${idx}` })),
+  const plateSet = plateSets[units.weight];
+  const [targetText, setTargetText] = useState(String(plateSet.presets[2]));
+  const [barText, setBarText] = useState(String(plateSet.bar));
+  const plates = barbellPlates(
+    parseAmount(targetText) ?? 0,
+    parseAmount(barText) ?? plateSet.bar,
+    units.weight,
   );
+  const expandedPlates = plates.perSide.flatMap((p) =>
+    Array.from({ length: p.count }, (_, idx) => ({ plate: p.plate, key: `${p.plate}-${idx}` })),
+  );
+  const weightLabel = (n: number) => `${n.toLocaleString(language)} ${units.weight}`;
 
-  // Warmup state
-  const [workKgText, setWorkKgText] = useState("100");
-  const [warmupBarText, setWarmupBarText] = useState(String(defaultBarKg));
+  const [workText, setWorkText] = useState(String(plateSet.presets[2]));
+  const [warmupBarText, setWarmupBarText] = useState(String(plateSet.bar));
   const warmupList = warmupSets(
-    parseAmount(workKgText) ?? 0,
-    parseAmount(warmupBarText) ?? defaultBarKg,
+    parseAmount(workText) ?? 0,
+    parseAmount(warmupBarText) ?? plateSet.bar,
+    plateSet.step,
   );
 
   // HR zones state
@@ -3258,55 +3246,45 @@ export function WorkoutTools({
             <div className="flex items-center justify-between text-caption">
               <span
                 className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                  hiitState.phase === "work"
+                  hiit.phase === "work"
                     ? "bg-accent/15 text-accent"
-                    : hiitState.phase === "rest"
+                    : hiit.phase === "rest"
                       ? "bg-bg text-ink"
                       : "bg-bg text-dim"
                 }`}
               >
-                {hiitState.phase === "work"
+                {hiit.phase === "work"
                   ? t("workout.hiitWork")
-                  : hiitState.phase === "rest"
+                  : hiit.phase === "rest"
                     ? t("workout.hiitRest")
                     : t("workout.hiitDone")}
               </span>
               <span className="text-dim">
-                {t("workout.hiitRounds")}: {hiitState.round} / {hiitState.rounds}
+                {t("workout.hiitRounds")}: {hiit.round} / {hiit.rounds}
               </span>
             </div>
             <p className="text-hero font-bold tabular-nums">
-              {formatTimerClock(hiitState.remainingSec)}
+              {formatTimerClock(hiit.remainingSec)}
             </p>
             <div className="h-2 overflow-hidden rounded-full bg-bg">
               <div
                 className="h-full rounded-full bg-accent transition-all"
                 style={{
-                  width: `${Math.round((hiitState.elapsedSec / Math.max(1, hiitTotal)) * 100)}%`,
+                  width: `${Math.round((hiit.elapsedSec / hiit.totalSec) * 100)}%`,
                 }}
               />
             </div>
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => {
-                  if (hiitState.phase === "done") {
-                    setElapsedSec(0);
-                    setRunning(true);
-                  } else {
-                    setRunning((r) => !r);
-                  }
-                }}
+                onClick={() => setClock(tapHiit(hiitConfig, clock.run))}
                 className="min-h-11 flex-1 rounded-full bg-accent px-4 text-body font-semibold text-white"
               >
-                {running ? t("workout.hiitPause") : t("workout.hiitStart")}
+                {hiit.running ? t("workout.hiitPause") : t("workout.hiitStart")}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRunning(false);
-                  setElapsedSec(0);
-                }}
+                onClick={resetHiit}
                 className="min-h-11 rounded-full bg-bg px-4 text-body font-medium text-ink"
               >
                 {t("workout.hiitReset")}
@@ -3322,8 +3300,7 @@ export function WorkoutTools({
                 inputMode="numeric"
                 value={workSec}
                 onChange={(e) => {
-                  setRunning(false);
-                  setElapsedSec(0);
+                  resetHiit();
                   setWorkSec(e.target.value);
                 }}
                 aria-label={t("workout.hiitWorkSec")}
@@ -3337,8 +3314,7 @@ export function WorkoutTools({
                 inputMode="numeric"
                 value={restSec}
                 onChange={(e) => {
-                  setRunning(false);
-                  setElapsedSec(0);
+                  resetHiit();
                   setRestSec(e.target.value);
                 }}
                 aria-label={t("workout.hiitRestSec")}
@@ -3352,8 +3328,7 @@ export function WorkoutTools({
                 inputMode="numeric"
                 value={rounds}
                 onChange={(e) => {
-                  setRunning(false);
-                  setElapsedSec(0);
+                  resetHiit();
                   setRounds(e.target.value);
                 }}
                 aria-label={t("workout.hiitRounds")}
@@ -3364,10 +3339,10 @@ export function WorkoutTools({
 
           <button
             type="button"
-            onClick={() => void saveHiitWorkout()}
+            onClick={saveHiitWorkout}
             className="min-h-12 w-full rounded-full bg-surface text-body font-semibold text-accent"
           >
-            {t("workout.hiitLog")} ({formatDuration(elapsedSec > 0 ? elapsedSec : hiitTotal)})
+            {t("workout.hiitLog")} ({formatDuration(hiit.elapsedSec || hiit.totalSec)})
           </button>
         </div>
       )}
@@ -3377,39 +3352,41 @@ export function WorkoutTools({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-caption text-dim">
-                {t("workout.targetWeight")}
+                {t("workout.targetWeight", { unit: units.weight })}
               </label>
               <input
                 type="text"
                 inputMode="decimal"
-                value={targetKgText}
-                onChange={(e) => setTargetKgText(e.target.value)}
-                aria-label={t("workout.targetWeight")}
+                value={targetText}
+                onChange={(e) => setTargetText(e.target.value)}
+                aria-label={t("workout.targetWeight", { unit: units.weight })}
                 className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-caption text-dim">{t("workout.barWeight")}</label>
+              <label className="mb-1.5 block text-caption text-dim">
+                {t("workout.barWeight", { unit: units.weight })}
+              </label>
               <input
                 type="text"
                 inputMode="decimal"
-                value={barKgText}
-                onChange={(e) => setBarKgText(e.target.value)}
-                aria-label={t("workout.barWeight")}
+                value={barText}
+                onChange={(e) => setBarText(e.target.value)}
+                aria-label={t("workout.barWeight", { unit: units.weight })}
                 className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
               />
             </div>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {[60, 80, 100, 120, 140].map((w) => (
+            {plateSet.presets.map((w) => (
               <button
                 key={w}
                 type="button"
-                onClick={() => setTargetKgText(String(w))}
+                onClick={() => setTargetText(String(w))}
                 className="min-h-8 rounded-full bg-surface px-3 text-caption font-medium text-ink"
               >
-                {w} kg
+                {weightLabel(w)}
               </button>
             ))}
           </div>
@@ -3421,8 +3398,8 @@ export function WorkoutTools({
                 <div
                   key={`l-${p.key}`}
                   className="w-3 rounded-sm bg-accent"
-                  style={{ height: `${plateHeightPct(p.kg)}%` }}
-                  title={`${p.kg} kg`}
+                  style={{ height: `${plateHeightPct(p.plate / plateSet.plates[0])}%` }}
+                  title={weightLabel(p.plate)}
                 />
               ))}
               <div className="h-2.5 w-20 bg-dim/40" />
@@ -3430,8 +3407,8 @@ export function WorkoutTools({
                 <div
                   key={`r-${p.key}`}
                   className="w-3 rounded-sm bg-accent"
-                  style={{ height: `${plateHeightPct(p.kg)}%` }}
-                  title={`${p.kg} kg`}
+                  style={{ height: `${plateHeightPct(p.plate / plateSet.plates[0])}%` }}
+                  title={weightLabel(p.plate)}
                 />
               ))}
               <div className="h-2.5 w-6 rounded-r-full bg-line" />
@@ -3441,7 +3418,7 @@ export function WorkoutTools({
               <span className="text-dim">{t("workout.perSide")}</span>
               <span className="font-semibold text-ink">
                 {t("workout.achievedWeight", {
-                  weight: unitText(language, units, "weight", plates.achievedKg),
+                  weight: weightLabel(plates.achieved),
                 })}
               </span>
             </div>
@@ -3452,10 +3429,10 @@ export function WorkoutTools({
               <div className="flex flex-wrap gap-2">
                 {plates.perSide.map((p) => (
                   <span
-                    key={p.plateKg}
+                    key={p.plate}
                     className="rounded-full bg-bg px-3 py-1 text-caption font-semibold text-ink"
                   >
-                    {p.count} × {p.plateKg} kg
+                    {p.count} × {weightLabel(p.plate)}
                   </span>
                 ))}
               </div>
@@ -3469,25 +3446,27 @@ export function WorkoutTools({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-caption text-dim">
-                {t("workout.workWeight")}
+                {t("workout.workWeight", { unit: units.weight })}
               </label>
               <input
                 type="text"
                 inputMode="decimal"
-                value={workKgText}
-                onChange={(e) => setWorkKgText(e.target.value)}
-                aria-label={t("workout.workWeight")}
+                value={workText}
+                onChange={(e) => setWorkText(e.target.value)}
+                aria-label={t("workout.workWeight", { unit: units.weight })}
                 className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-caption text-dim">{t("workout.barWeight")}</label>
+              <label className="mb-1.5 block text-caption text-dim">
+                {t("workout.barWeight", { unit: units.weight })}
+              </label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={warmupBarText}
                 onChange={(e) => setWarmupBarText(e.target.value)}
-                aria-label={t("workout.barWeight")}
+                aria-label={t("workout.barWeight", { unit: units.weight })}
                 className="min-h-11 w-full rounded-xl bg-surface px-3.5 text-body outline-none"
               />
             </div>
@@ -3496,15 +3475,14 @@ export function WorkoutTools({
           <section className="divide-y divide-line rounded-2xl bg-surface px-4">
             {warmupList.map((set, idx) => (
               <div
-                key={`${set.weightKg ?? 0}-${set.reps ?? 0}`}
+                key={`${set.weight}-${set.reps}`}
                 className="flex items-center justify-between py-3"
               >
                 <span className="text-caption text-dim">
                   {t("workout.warmup")} {idx + 1}
                 </span>
                 <span className="text-body font-semibold text-ink">
-                  {unitText(language, units, "weight", set.weightKg ?? 0)} × {set.reps ?? 0}{" "}
-                  {t("workout.reps")}
+                  {weightLabel(set.weight)} × {set.reps} {t("workout.reps")}
                 </span>
               </div>
             ))}
