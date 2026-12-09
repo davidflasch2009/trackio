@@ -11,9 +11,13 @@ const factors = {
   in: [2.54, 1],
   kg: [1, 1],
   lb: [0.45359237, 1],
+  "°C": [1, 1],
+  "°F": [5 / 9, 1],
 } as const;
 
-export const dimensions = ["mass", "volume", "energy", "height", "weight"] as const;
+const offsets: { [U in keyof typeof factors]?: number } = { "°F": 32 };
+
+export const dimensions = ["mass", "volume", "energy", "height", "weight", "temperature"] as const;
 export type Dimension = (typeof dimensions)[number];
 
 export const unitChoices = {
@@ -22,25 +26,36 @@ export const unitChoices = {
   energy: ["kcal", "kJ"],
   height: ["cm", "in"],
   weight: ["kg", "lb"],
+  temperature: ["°C", "°F"],
 } as const satisfies Record<Dimension, readonly (keyof typeof factors)[]>;
 
 export type Units = { [D in Dimension]: (typeof unitChoices)[D][number] };
 
-export const metric: Units = { mass: "g", volume: "l", energy: "kcal", height: "cm", weight: "kg" };
+export const metric: Units = {
+  mass: "g",
+  volume: "l",
+  energy: "kcal",
+  height: "cm",
+  weight: "kg",
+  temperature: "°C",
+};
 export const imperial: Units = {
   mass: "oz",
   volume: "fl oz",
   energy: "kcal",
   height: "in",
   weight: "lb",
+  temperature: "°F",
 };
 
 export const systemOf = (units: Units) =>
   [metric, imperial].find((system) => dimensions.every((d) => system[d] === units[d]));
 
-export const inUnit = (units: Units, d: Dimension, base: number) => base / factors[units[d]][0];
+export const inUnit = (units: Units, d: Dimension, base: number) =>
+  base / factors[units[d]][0] + (offsets[units[d]] ?? 0);
 
-export const fromUnit = (units: Units, d: Dimension, value: number) => value * factors[units[d]][0];
+export const fromUnit = (units: Units, d: Dimension, value: number) =>
+  (value - (offsets[units[d]] ?? 0)) * factors[units[d]][0];
 
 export const unitNumber = (
   language: Language,
