@@ -1631,7 +1631,7 @@ function Day() {
                 return { text: t("data.failed"), failed: true as const };
               }
               try {
-                const res = await importTrainioBackup(store, text);
+                const res = await importTrainioBackup(store, text, language);
                 return {
                   text:
                     res.total > 0
@@ -8117,7 +8117,7 @@ function Backup({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
     }
     try {
       if (isTrainioBackupText(text)) {
-        const res = await importTrainioBackup(store, text);
+        const res = await importTrainioBackup(store, text, language);
         setNote({
           text:
             res.total > 0

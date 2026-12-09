@@ -14,7 +14,7 @@ test("translator fills in numbers in the language's format and picks the plural 
     vi.unstubAllGlobals();
   });
   const de = translator("de");
-  expect(de("kcal.left", { unit: "kJ", goal: 1250 })).toBe("kJ übrig von 1.250");
+  expect(de("nutrients.chosen", { count: 3, total: 1250 })).toBe("3 von 1.250 ausgewählt");
   expect(de("water.entries", { count: 1 })).toBe("1 Glas");
   expect(de("water.entries", { count: 3 })).toBe("3 Gläser");
   expect(translator("en")("water.entries", { count: 0 })).toBe("0 glasses");

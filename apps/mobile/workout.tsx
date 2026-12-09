@@ -29,7 +29,7 @@ import {
   type MuscleGroup,
   type ResolvedExercise,
 } from "@trackio/core/exercises";
-import { dayFormat, type Key, type Language } from "@trackio/core/i18n";
+import { dayFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
 import { colors, type palettes, type type as typeScale } from "@trackio/core/theme";
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
@@ -172,16 +172,6 @@ const oneDecimalFmt: Partial<Record<Language, Intl.NumberFormat>> = {};
 const oneDecimalOf = (language: Language) =>
   (oneDecimalFmt[language] ??= new Intl.NumberFormat(language, { maximumFractionDigits: 1 }));
 
-const weekdayKeys = [
-  "weekday.0",
-  "weekday.1",
-  "weekday.2",
-  "weekday.3",
-  "weekday.4",
-  "weekday.5",
-  "weekday.6",
-] as const;
-
 const launchTemplate = (
   tpl: Doc<WorkoutTemplate>,
   docs: Doc<Data>[],
@@ -286,7 +276,7 @@ export function WorkoutScreen({
     const restSec = editing ? 0 : restRemainingSec(draft.rest, now);
 
     const onFinish = () => {
-      const saved = finishDraft(draft, Date.now());
+      const saved = finishDraft(draft, Date.now(), language);
       if (!saved) {
         setNotice(t("workout.emptyDraft"));
         return;
@@ -396,7 +386,9 @@ export function WorkoutScreen({
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>-15s</Text>
+                  <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                    {t("workout.restLess")}
+                  </Text>
                 </Tap>
                 <Tap
                   onPress={() => workoutDraft.update((d) => adjustRestTimer(d, 15, Date.now()))}
@@ -408,7 +400,9 @@ export function WorkoutScreen({
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>+15s</Text>
+                  <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                    {t("workout.restMore")}
+                  </Text>
                 </Tap>
                 <Tap
                   onPress={() => workoutDraft.update(clearRestTimer)}
@@ -872,7 +866,9 @@ export function WorkoutScreen({
                   numberOfLines={1}
                   style={[font("title"), { fontWeight: "700", color: c.ink }]}
                 >
-                  {week.workingSets > 0 ? week.workingSets : `${String(week.durationMin)} min`}
+                  {week.workingSets > 0
+                    ? week.workingSets
+                    : t("workout.min", { min: week.durationMin })}
                 </Text>
                 <Text style={[font("caption"), { color: c.dim }]}>
                   {week.workingSets > 0
@@ -1840,7 +1836,7 @@ function MobileTrainingForm({
         {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
         {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
         {row("days", trainingDays, String, 7)}
-        {row("minutes", sessionMinutes, (x) => `${String(x)} min`)}
+        {row("minutes", sessionMinutes, (x) => t("workout.min", { min: x }))}
         {row("split", splits, (x) => t(`split.${x}`), 2)}
         {trainingNotes.map((key) => (
           <TextField
@@ -3111,7 +3107,7 @@ export function MobilePlanForm({
         <TextInput
           value={name}
           onChangeText={setName}
-          placeholder="Push / Pull / Legs"
+          placeholder={t("workout.planNameHint")}
           placeholderTextColor={c.dim}
           style={[
             font("body"),

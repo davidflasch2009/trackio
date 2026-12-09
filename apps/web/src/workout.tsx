@@ -17,7 +17,7 @@ import {
   type MuscleGroup,
   type ResolvedExercise,
 } from "@trackio/core/exercises";
-import { dayFormat, type Key, type Language } from "@trackio/core/i18n";
+import { dayFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
 import { importTrainioBackup } from "@trackio/core/trainio";
 import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
@@ -115,16 +115,6 @@ import { Segmented, TextField } from "./main.tsx";
 
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
 
-const weekdayKeys = [
-  "weekday.0",
-  "weekday.1",
-  "weekday.2",
-  "weekday.3",
-  "weekday.4",
-  "weekday.5",
-  "weekday.6",
-] as const;
-
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
 const oneDecimalFmt: Partial<Record<Language, Intl.NumberFormat>> = {};
 const oneDecimalOf = (language: Language) =>
@@ -197,7 +187,7 @@ export function WorkoutView({
 
   const onImportTrainio = async (file: File) => {
     try {
-      const res = await importTrainioBackup(store, await file.text());
+      const res = await importTrainioBackup(store, await file.text(), language);
       setImportNote({
         text:
           res.total > 0
@@ -237,7 +227,7 @@ export function WorkoutView({
     const restSec = editing ? 0 : restRemainingSec(draft.rest, now);
 
     const onFinish = () => {
-      const saved = finishDraft(draft, Date.now());
+      const saved = finishDraft(draft, Date.now(), language);
       if (!saved) {
         setNotice(t("workout.emptyDraft"));
         return;
@@ -312,14 +302,14 @@ export function WorkoutView({
                 onClick={() => workoutDraft.update((d) => adjustRestTimer(d, -15, Date.now()))}
                 className="min-h-10 rounded-full bg-bg px-3 text-caption font-medium"
               >
-                -15s
+                {t("workout.restLess")}
               </button>
               <button
                 type="button"
                 onClick={() => workoutDraft.update((d) => adjustRestTimer(d, 15, Date.now()))}
                 className="min-h-10 rounded-full bg-bg px-3 text-caption font-medium"
               >
-                +15s
+                {t("workout.restMore")}
               </button>
               <button
                 type="button"
@@ -690,7 +680,9 @@ export function WorkoutView({
             </div>
             <div className="min-w-0">
               <p className="truncate text-title font-bold">
-                {week.workingSets > 0 ? week.workingSets : `${week.durationMin} min`}
+                {week.workingSets > 0
+                  ? week.workingSets
+                  : t("workout.min", { min: week.durationMin })}
               </p>
               <p className="text-caption text-dim">
                 {week.workingSets > 0
@@ -868,7 +860,7 @@ function TrainingForm({
         {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
         {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
         {row("days", trainingDays, String, 7)}
-        {row("minutes", sessionMinutes, (x) => `${x} min`)}
+        {row("minutes", sessionMinutes, (x) => t("workout.min", { min: x }))}
         {row("split", splits, (x) => t(`split.${x}`), 2)}
         {trainingNotes.map((key) => (
           <TextField
@@ -2509,7 +2501,7 @@ export function PlanForm({
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Push / Pull / Legs"
+          placeholder={t("workout.planNameHint")}
           className="min-h-11 w-full rounded-xl bg-surface px-4 text-body outline-none placeholder:text-dim"
         />
       </div>

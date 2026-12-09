@@ -5,7 +5,7 @@ import {
   type MuscleGroup,
   type ResolvedExercise,
 } from "./exercises.ts";
-import type { Language } from "./i18n.ts";
+import { translator, type Language } from "./i18n.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { inUnit, type Units } from "./units.ts";
 
@@ -338,10 +338,10 @@ export const workoutsOf = (docs: Doc<Data>[]) =>
     .filter((doc): doc is Doc<Workout> => doc.data.kind === "workout")
     .sort((a, b) => b.data.startedAt - a.data.startedAt);
 
-export const workoutsOn = (docs: Doc<Data>[], day: string) =>
+const workoutsOn = (docs: Doc<Data>[], day: string) =>
   workoutsOf(docs).filter(({ data }) => data.day === day);
 
-export const lastExerciseSets = (docs: Doc<Data>[], exerciseId: string): WorkoutSet[] => {
+const lastExerciseSets = (docs: Doc<Data>[], exerciseId: string): WorkoutSet[] => {
   for (const { data } of workoutsOf(docs)) {
     const entry = data.entries?.find((item) => item.exerciseId === exerciseId);
     if (entry && entry.sets.length > 0) return entry.sets;
@@ -605,7 +605,11 @@ export const clearRestTimer = (draft: WorkoutDraft): WorkoutDraft => {
   return out;
 };
 
-export const finishDraft = (draft: WorkoutDraft, now: number): Workout | undefined => {
+export const finishDraft = (
+  draft: WorkoutDraft,
+  now: number,
+  language: Language,
+): Workout | undefined => {
   const entries: WorkoutEntry[] = draft.entries
     .map((entry) => {
       const sets = entry.sets.filter(hasSetData).map((set) => {
@@ -640,7 +644,7 @@ export const finishDraft = (draft: WorkoutDraft, now: number): Workout | undefin
     kind: "workout",
     day: dayOf(new Date(draft.startedAt)),
     sport: draft.sport,
-    name: draft.name.trim() || "Workout",
+    name: draft.name.trim() || translator(language)("tab.workout"),
     startedAt: draft.startedAt,
     endedAt,
     durationSec,
@@ -723,8 +727,7 @@ export const isWorkoutDraft = (value: unknown): value is WorkoutDraft => {
   );
 };
 
-export const setVolumeKg = (set: WorkoutSet) =>
-  ((set.reps ?? 0) + (set.repsR ?? 0)) * (set.weightKg ?? 0);
+const setVolumeKg = (set: WorkoutSet) => ((set.reps ?? 0) + (set.repsR ?? 0)) * (set.weightKg ?? 0);
 
 export const workoutStats = (
   workout: Pick<Workout, "entries" | "startedAt" | "endedAt" | "durationSec">,
@@ -889,9 +892,6 @@ export const templatesOf = (docs: Doc<Data>[]) =>
     .filter((doc): doc is Doc<WorkoutTemplate> => doc.data.kind === "workoutTemplate")
     .sort((a, b) => a.data.name.localeCompare(b.data.name));
 
-export const templateById = (docs: Doc<Data>[], id: string | null | undefined) =>
-  id ? templatesOf(docs).find((doc) => doc.id === id) : undefined;
-
 export const plansOf = (docs: Doc<Data>[]) =>
   docs
     .filter((doc): doc is Doc<WorkoutPlan> => doc.data.kind === "workoutPlan")
@@ -920,7 +920,7 @@ export const activatePlan = async (store: Store<Data>, docs: Doc<Data>[], planId
   );
 };
 
-export const parseRepRange = (reps?: string): [number, number] | undefined => {
+const parseRepRange = (reps?: string): [number, number] | undefined => {
   if (!reps) return undefined;
   const nums = reps
     .match(/\d+/g)
@@ -1055,7 +1055,7 @@ export const nextScheduledWorkout = (docs: Doc<Data>[], today: string) => {
     const tplId = plan.data.schedule[dow];
     if (!tplId) continue;
     if (offset === 0 && doneToday.has(tplId)) continue;
-    const template = templateById(docs, tplId);
+    const template = templatesOf(docs).find((doc) => doc.id === tplId);
     if (template) return { plan, template, dow, inDays: offset };
   }
   return undefined;

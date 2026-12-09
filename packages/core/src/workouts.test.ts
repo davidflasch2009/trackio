@@ -24,10 +24,8 @@ import {
   formatTimerClock,
   isActivityWorkout,
   isWorkoutDraft,
-  lastExerciseSets,
   loggedActivitySports,
   nextScheduledWorkout,
-  parseRepRange,
   removeDraftExercise,
   removeDraftSet,
   repeatWorkout,
@@ -48,7 +46,6 @@ import {
   weeklyWorkoutSummary,
   workoutPRs,
   workoutsOf,
-  workoutsOn,
   workoutStats,
 } from "./workouts.ts";
 
@@ -61,7 +58,7 @@ test("live draft tracks exercises, sets, unilateral values, rest timer and finis
 
   let draft = startDraft("Upper A", t0, "strength", 90);
   expect(isWorkoutDraft(draft)).toBe(true);
-  expect(finishDraft(draft, t0 + 60_000)).toBeUndefined();
+  expect(finishDraft(draft, t0 + 60_000, "en")).toBeUndefined();
 
   draft = addDraftExercise(draft, bench, [], "u1");
   expect(draft.entries).toHaveLength(1);
@@ -93,7 +90,7 @@ test("live draft tracks exercises, sets, unilateral values, rest timer and finis
   draft = updateDraftSet(draft, "u2", 0, { weightKg: 20, reps: 10 });
   draft = toggleDraftSetDone(draft, "u2", 0, t0 + 300_000);
 
-  const saved = finishDraft(draft, t0 + 2_700_000)!;
+  const saved = finishDraft(draft, t0 + 2_700_000, "en")!;
   expect(saved.kind).toBe("workout");
   expect(saved.sport).toBe("strength");
   expect(saved.day).toBe("2026-12-07");
@@ -106,7 +103,7 @@ test("live draft tracks exercises, sets, unilateral values, rest timer and finis
   // Unchecked sets with entered values are also marked done on finish
   let quick = addDraftExercise(startDraft("Quick", t0), bench, [], "q1");
   quick = updateDraftSet(quick, "q1", 0, { weightKg: 60, reps: 10 });
-  const quickSaved = finishDraft(quick, t0 + 600_000)!;
+  const quickSaved = finishDraft(quick, t0 + 600_000, "en")!;
   expect(workoutStats(quickSaved)).toMatchObject({ sets: 1, workingSets: 1, volumeKg: 600 });
 
   const stats = workoutStats(saved);
@@ -157,7 +154,6 @@ test("adding an exercise prefills sets from the most recent logged workout", () 
     }),
   ];
 
-  expect(lastExerciseSets(docs, "ex_bankdruecken")).toHaveLength(2);
   const draft = addDraftExercise(startDraft("Push", 3000), bench, docs, "u1");
   expect(draft.entries[0]?.sets).toEqual([
     { weightKg: 82.5, reps: 6, done: false },
@@ -210,7 +206,6 @@ test("history queries, weekly summary and multi-sport docs work together", () =>
   ];
 
   expect(workoutsOf(docs).map((d) => d.id)).toEqual(["w3", "w2", "w1"]);
-  expect(workoutsOn(docs, "2026-12-07").map((d) => d.id)).toEqual(["w3"]);
 
   const week = weeklyWorkoutSummary(docs, "2026-12-07");
   expect(week.sessions).toBe(2);
@@ -224,10 +219,6 @@ test("history queries, weekly summary and multi-sport docs work together", () =>
 });
 
 test("templates, double progression suggestions and per-exercise rest timer work together", () => {
-  expect(parseRepRange("8-12")).toEqual([8, 12]);
-  expect(parseRepRange("5")).toEqual([5, 5]);
-  expect(parseRepRange("")).toBeUndefined();
-
   const bench = exerciseById([], "ex_bankdruecken", "en")!;
   const tpl = doc("tpl1", {
     kind: "workoutTemplate",
@@ -556,7 +547,7 @@ test("editing preserves original workout timing and repeating prefills a fresh l
   editDraft = updateDraftSet(editDraft, editDraft.entries[0]!.uid, 1, { weightKg: 82.5, reps: 9 });
 
   // Saving days later preserves original day, startedAt, endedAt and durationSec
-  const updated = finishDraft(editDraft, startedAt + 7 * 86_400_000)!;
+  const updated = finishDraft(editDraft, startedAt + 7 * 86_400_000, "en")!;
   expect(updated.day).toBe("2026-12-01");
   expect(updated.startedAt).toBe(startedAt);
   expect(updated.endedAt).toBe(endedAt);

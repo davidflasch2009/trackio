@@ -1,7 +1,7 @@
 import { AccountError, type Chat } from "./account.ts";
 import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
 import { profileId, profileOf, targetDimension, targets } from "./goals.ts";
-import { dayFormat, translator, type Key, type Language } from "./i18n.ts";
+import { dayFormat, translator, weekdayKeys, type Key, type Language } from "./i18n.ts";
 import { mealName, settingsOf, type Settings } from "./settings.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { summary } from "./summary.ts";
@@ -260,9 +260,8 @@ export const actionText = (action: Action, settings: Settings, language: Languag
   if (action.type === "workout")
     return `${action.name} · ${say("workout.exercisesCount", { count: action.exercises.length })}`;
   if (action.type === "plan") {
-    const weekday = dayFormat(language, { weekday: "short" });
     const days = action.schedule.flatMap((at, i) =>
-      at === null ? [] : [weekday(shiftDay("2026-11-30", i))],
+      at === null ? [] : [say(weekdayKeys[i] ?? "weekday.0")],
     );
     return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}`;
   }

@@ -163,9 +163,6 @@ const fromCustom = (id: string, doc: Exercise): ResolvedExercise => ({
   aliases: doc.aliases ?? [],
 });
 
-export const exerciseDocsOf = (docs: Doc<Data>[]) =>
-  docs.filter((doc): doc is Doc<Exercise> => doc.data.kind === "exercise");
-
 export const exerciseCount = (docs: Doc<Data>[]) =>
   seedExerciseRows.length + cacheOf(docs).customCount;
 
