@@ -4,6 +4,11 @@ import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { getLocales } from "expo-localization";
 import {
+  Accuracy,
+  getCurrentPositionAsync,
+  requestForegroundPermissionsAsync,
+} from "expo-location";
+import {
   createContext,
   useContext,
   useEffect,
@@ -75,11 +80,13 @@ import {
 } from "@trackio/core/mealEstimate";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
+  deviceLocation,
   fetchWeather,
-  isWeatherFresh,
   searchCities,
   weatherCue,
+  placeName,
   weatherCueText,
+  weatherDue,
   weatherSummaryLine,
   type WeatherLocation,
   type WeatherSnapshot,
@@ -566,15 +573,18 @@ function Day() {
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
   const todayWeather = day === today && weather?.day === today ? weather : undefined;
   const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
+  const place = settings.weatherLocation;
+  const weatherStale = !!place && weatherDue(weather, now, place);
   useEffect(() => {
-    const loc = settings.weatherLocation;
-    if (!loc) {
-      if (weatherCache.get()) weatherCache.set(null);
+    if (!place) {
+      void store.ready.then(() => {
+        if (weatherCache.get() && !settingsOf(store.docs()).weatherLocation) weatherCache.set(null);
+      });
       return undefined;
     }
-    if (isWeatherFresh(weatherCache.get(), loc, today)) return undefined;
+    if (!weatherStale) return undefined;
     let active = true;
-    void fetchWeather(loc, today)
+    void fetchWeather(place, today)
       .then((snap) => {
         if (active && snap) weatherCache.set(snap);
       })
@@ -582,7 +592,7 @@ function Day() {
     return () => {
       active = false;
     };
-  }, [settings.weatherLocation, today]);
+  }, [place, weatherStale, today]);
   const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
   const view = !panel
     ? nav.tab
@@ -643,7 +653,7 @@ function Day() {
   const eat = (item: OpenLeftover, share: 1 | 0.5) =>
     undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
   useEffect(() => {
-    void syncSupplementNotifications(supplementNotices(docs, today, reminderAt, Date.now()), {
+    void syncSupplementNotifications((at) => supplementNotices(docs, today, reminderAt, at), {
       meal: t("supp.notifMealTitle"),
       evening: t("supp.notifEveningTitle"),
     });
@@ -1249,7 +1259,7 @@ function Day() {
                 }}
               >
                 <Text style={[font("caption"), dim]}>
-                  {t("weather.title")} · {todayWeather.location}
+                  {t("weather.title")} · {placeName(t, todayWeather.location)}
                 </Text>
                 <Text style={[font("body"), ink, { fontWeight: "500" }]}>
                   {weatherSummaryLine(t, todayWeather)}
@@ -7127,6 +7137,16 @@ function WeatherSettings({
       setBusy(false);
     }
   };
+  const locate = async () => {
+    setBusy(true);
+    try {
+      if (!(await requestForegroundPermissionsAsync()).granted) return;
+      const { coords } = await getCurrentPositionAsync({ accuracy: Accuracy.Lowest });
+      onPick(deviceLocation(coords.latitude, coords.longitude));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <View style={{ gap: 12, marginTop: 32 }}>
       <Text style={[font("body"), { color: c.dim }]}>{t("weather.title")}</Text>
@@ -7141,7 +7161,7 @@ function WeatherSettings({
         }}
       >
         <Text style={[font("body"), { color: c.ink, fontWeight: "500" }]}>
-          {location ? location.name : t("weather.none")}
+          {location ? placeName(t, location.name) : t("weather.none")}
         </Text>
         {location && weather ? (
           <Text style={[font("caption"), { color: c.dim }]}>{weatherSummaryLine(t, weather)}</Text>
@@ -7170,6 +7190,13 @@ function WeatherSettings({
           disabled={busy || query.trim().length < 2}
           c={c}
           onPress={() => void search()}
+        />
+        <Button
+          label={t("weather.useLocation")}
+          kind="secondary"
+          disabled={busy}
+          c={c}
+          onPress={() => void locate().catch(() => {})}
         />
         {location && (
           <Button

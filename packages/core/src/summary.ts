@@ -272,7 +272,7 @@ export const summary = (
       }),
       ...(todayWeather && {
         weather: {
-          location: todayWeather.location,
+          ...(todayWeather.location && { location: todayWeather.location }),
           condition: todayWeather.condition,
           temp_c: round(todayWeather.tempC, 1),
           high_c: round(todayWeather.highC, 1),
