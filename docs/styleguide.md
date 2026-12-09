@@ -15,15 +15,15 @@ When in doubt, it is content. Glass on glass only for a control inside a glass s
 
 All in `apps/mobile/App.tsx`. Use them instead of styling glass by hand.
 
-| Component   | Use                                                                                                                                                                                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Glass`     | The material. `GlassView` when `liquid`, otherwise a `View` with `solid` (default `surface`) or `tintColor`. Pass `c` for the scheme.                                                                                                               |
-| `GlassTap`  | Every floating button: a pressable glass shape with an optional `tint`. `Round`, `Prominent` and `Plus` are built on it.                                                                                                                            |
-| `Round`     | 44 pt glass circle with one icon: close, back, a single floating tool.                                                                                                                                                                              |
-| `Prominent` | Accent-tinted glass capsule, white label: the one primary action that floats at the bottom of a screen. At most one per screen.                                                                                                                     |
-| `Sheet`     | Bottom sheet like the Claude app: grey grabber, close (or back) left, centred title; drag the header down to close. Lists in it sit in `surface` cards with radius 16. With `full`: full screen, glass back button, large title, optional `action`. |
-| `EdgeFade`  | Fades content out under the status bar wherever content scrolls under it.                                                                                                                                                                           |
-| `Tap`       | Pressable content: dims to 0.55 when pressed. Never wrap glass in `Tap`. `Button` and `Chip` are built on it.                                                                                                                                       |
+| Component   | Use                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Glass`     | The material. `GlassView` when `liquid`, otherwise a `View` with `solid` (default `surface`) or `tintColor`. Pass `c` for the scheme.                                                                                                                                                                                                    |
+| `GlassTap`  | Every floating button: a pressable glass shape with an optional `tint`. `Round`, `Prominent` and `Plus` are built on it.                                                                                                                                                                                                                 |
+| `Round`     | 44 pt glass circle with one icon: close, back, a single floating tool.                                                                                                                                                                                                                                                                   |
+| `Prominent` | Accent-tinted glass capsule, white label: the one primary action that floats at the bottom of a screen. At most one per screen.                                                                                                                                                                                                          |
+| `Sheet`     | The system sheet (`FormSheet`), as tall as its content: system grabber and drag to close, close (or back) left, centred title. It never scrolls; content taller than the screen opens as a page instead. Lists in it sit in `surface` cards with radius 16. With `full`: full screen, glass back button, large title, optional `action`. |
+| `EdgeFade`  | Fades content out under the status bar wherever content scrolls under it.                                                                                                                                                                                                                                                                |
+| `Tap`       | Pressable content: dims to 0.55 when pressed. Never wrap glass in `Tap`. `Button` and `Chip` are built on it.                                                                                                                                                                                                                            |
 
 Press feedback on glass is `isInteractive` alone: the system glass swells and lights up under the finger. `squeeze` (scale 0.94) only shrinks the solid fallback. Never opacity: a glass view with opacity below 1 loses its effect.
 
@@ -57,6 +57,6 @@ Motion answers an action: sheets slide, layout changes ease (`animateLayout`), r
 
 ## Platforms
 
-- **iOS 26+:** Liquid Glass via `expo-glass-effect` (works in Expo Go).
+- **iOS 26+:** Liquid Glass via `expo-glass-effect`.
 - **Android, older iOS:** same layout, solid fallback.
 - **Web:** keeps its own Tailwind look; the two-layer rule still applies (floating controls over scrolling content), without glass.
