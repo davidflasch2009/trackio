@@ -4001,7 +4001,7 @@ function BloodImport({
                   </Text>
                 ) : null}
                 <Tap
-                  accessibilityLabel={t("blood.remove", { name: markerName(language, r.marker) })}
+                  accessibilityLabel={t("blood.remove", { marker: markerName(language, r.marker) })}
                   onPress={() => removeResult(idx)}
                   style={{
                     width: 32,

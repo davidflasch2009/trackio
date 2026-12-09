@@ -2804,7 +2804,7 @@ function BloodImport({
                   </div>
                   <button
                     type="button"
-                    aria-label={t("blood.remove", { name: markerName(language, r.marker) })}
+                    aria-label={t("blood.remove", { marker: markerName(language, r.marker) })}
                     className="grid size-8 place-items-center rounded-full text-dim"
                     onClick={() => removeResult(idx)}
                   >
