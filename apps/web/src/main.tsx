@@ -219,7 +219,7 @@ import {
   sessionsOf,
   type Attachment,
 } from "@trackio/core/coach";
-import { notesOn, spans, untilOf } from "@trackio/core/notes";
+import { notesOf, spans, untilOf } from "@trackio/core/notes";
 import { importJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -5900,7 +5900,9 @@ function Coach({
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [open, setOpen] = useState<"sessions" | "model">();
-  const [notice, setNotice] = useState<"coach.fileUnreadable" | "coach.dictationFailed">();
+  const [notice, setNotice] = useState<
+    "coach.fileUnreadable" | "coach.dictationFailed" | "notes.saved"
+  >();
   const [listening, setListening] = useState<Recognition>();
   const messages = messagesOf(docs, session);
   const canSend = !state.pending && (!!text.trim() || files.length > 0);
@@ -6237,6 +6239,21 @@ function Coach({
               )}
             </div>
             <span className="flex-1" />
+            {text.trim() && (
+              <button
+                type="button"
+                className="grid size-9 place-items-center rounded-full"
+                aria-label={t("notes.save")}
+                title={t("notes.save")}
+                onClick={() => {
+                  void store.put({ kind: "note", text: text.trim() }, `note:${newId()}`);
+                  setText("");
+                  setNotice("notes.saved");
+                }}
+              >
+                <Icon d="M6 4h12v16l-6-4-6 4Z" size={18} />
+              </button>
+            )}
             {Speech && (
               <button
                 type="button"
@@ -6293,18 +6310,23 @@ function Notes({ docs, day }: { docs: Doc<Data>[]; day: string }) {
     <>
       <h3 className="mt-8 mb-1 text-dim">{t("notes.title")}</h3>
       <p className="mb-3 text-caption text-dim">{t("notes.hint")}</p>
-      {notesOn(docs, day).map(({ id, data }) => (
+      {notesOf(docs).map(({ id, data }) => (
         <div key={id} className="flex items-center gap-2 py-1">
           <div className="min-w-0 flex-1">
             <input
               className={field}
               aria-label={t("notes.title")}
               defaultValue={data.text}
-              onChange={(event) => void store.put({ ...data, text: event.target.value }, id)}
+              onBlur={(event) => {
+                const next = event.target.value.trim();
+                if (next === data.text) return;
+                if (next) void store.put({ ...data, text: next }, id);
+                else undo.change({ id, data });
+              }}
             />
             {data.until && (
               <p className="mt-1 text-caption text-dim">
-                {t("notes.until", { date: date(data.until) })}
+                {t(data.until < day ? "notes.ended" : "notes.until", { date: date(data.until) })}
               </p>
             )}
           </div>
