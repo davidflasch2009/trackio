@@ -1322,7 +1322,7 @@ const workoutPRMap = (docs: Doc<Data>[]): Map<string, WorkoutPR[]> => {
   const bests = new Map<string, Record<PRKind, number>>();
   const ordered = workoutsOf(docs).reverse();
 
-  for (let i = 0; i < ordered.length; ) {
+  for (let i = 0; i < ordered.length;) {
     let j = i + 1;
     while (j < ordered.length && ordered[j]!.data.startedAt === ordered[i]!.data.startedAt) j++;
     const group = ordered.slice(i, j).map((doc) => ({
