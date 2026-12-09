@@ -30,7 +30,6 @@ import {
   clearRestTimer,
   defaultRestSec,
   derivedPace,
-  detectWorkoutPRs,
   draftFromWorkout,
   estimateTemplateMinutes,
   exerciseChart,
@@ -197,11 +196,8 @@ export function WorkoutView({
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
-  const [prBanner, setPrBanner] = useState<{
-    workoutId: string;
-    name: string;
-    prs: WorkoutPR[];
-  } | null>(null);
+  const [prBanner, setPrBanner] = useState<{ workoutId: string; name: string } | null>(null);
+  const bannerPrs = prBanner ? workoutPRs(docs, prBanner.workoutId) : [];
   const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
   const [checkId, setCheckId] = useState<string>();
   const [editingTraining, setEditingTraining] = useState(false);
@@ -261,9 +257,8 @@ export function WorkoutView({
         void store.put(saved, draft.editingId);
       } else {
         const id = newId();
-        const prs = detectWorkoutPRs(docs, saved);
         void store.put(saved, id);
-        if (prs.length > 0) setPrBanner({ workoutId: id, name: saved.name, prs });
+        setPrBanner({ workoutId: id, name: saved.name });
         setCheckId(id);
       }
       workoutDraft.set(null);
@@ -420,7 +415,7 @@ export function WorkoutView({
         </button>
       </div>
 
-      {prBanner && (
+      {prBanner && bannerPrs.length > 0 && (
         <section className="flex items-start justify-between gap-3 rounded-2xl bg-accent/15 p-4 ring-1 ring-accent">
           <button
             type="button"
@@ -431,10 +426,10 @@ export function WorkoutView({
             className="min-w-0 flex-1 text-left"
           >
             <p className="font-semibold text-accent">
-              {t("workout.prBanner", { count: prBanner.prs.length, name: prBanner.name })}
+              {t("workout.prBanner", { count: bannerPrs.length, name: prBanner.name })}
             </p>
             <p className="mt-0.5 truncate text-caption text-ink">
-              {[...new Set(prBanner.prs.map((p) => p.exerciseName))].join(" · ")}
+              {[...new Set(bannerPrs.map((p) => p.exerciseName))].join(" · ")}
             </p>
           </button>
           <button
@@ -1369,7 +1364,7 @@ export function ExerciseForm({
       muscles: muscles.length ? muscles : ["chest" as const],
       equipment,
       unit,
-      ...(unilateral ? { unilateral: true } : {}),
+      unilateral,
       ...(note.trim() ? { note: note.trim() } : {}),
     };
     const targetId = id ?? newId();
@@ -1377,10 +1372,9 @@ export function ExerciseForm({
     onDone(exerciseById(store.docs(), targetId, language));
   };
 
+  const saved = id ? docs.find((d) => d.id === id) : undefined;
   const onDelete = () => {
-    if (!id || seed) return;
-    const doc = docs.find((d) => d.id === id);
-    if (doc) undo.change(doc);
+    if (saved) undo.change(saved);
     onDone();
   };
 
@@ -1491,13 +1485,13 @@ export function ExerciseForm({
         />
       </div>
 
-      {id && !seed && (
+      {saved && (
         <button
           type="button"
           onClick={onDelete}
           className="min-h-11 w-full rounded-full bg-surface text-body font-medium text-danger"
         >
-          {t("exercise.delete")}
+          {t(seed ? "exercise.reset" : "exercise.delete")}
         </button>
       )}
 
