@@ -95,6 +95,7 @@ import {
   type GlassViewProps,
 } from "expo-glass-effect";
 import { shareAsync } from "expo-sharing";
+import { hide as hideSplash, preventAutoHideAsync } from "expo-splash-screen";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import {
   Animated,
@@ -326,7 +327,6 @@ import {
   mealsOn,
   moveMeal,
   patchMeal,
-  schemeOf,
   settingsId,
   settingsOf,
   shownExtras,
@@ -416,6 +416,7 @@ const macros = ["protein", "carbs", "fat"] as const;
 const themes: Theme[] = ["auto", "light", "dark"];
 let shownTheme = themes.find((x) => x === SecureStore.getItem("theme")) ?? "auto";
 Appearance.setColorScheme(shownTheme);
+void preventAutoHideAsync();
 const followTheme = () => {
   const next = settingsOf(store.docs()).theme;
   if (next === shownTheme) return;
@@ -423,10 +424,12 @@ const followTheme = () => {
   Appearance.setColorScheme(next);
   SecureStore.setItem("theme", next);
 };
-void store.ready.then(() => {
-  followTheme();
-  store.subscribe(followTheme);
-});
+void store.ready
+  .then(() => {
+    followTheme();
+    store.subscribe(followTheme);
+  })
+  .finally(hideSplash);
 const minuteOf = () => Math.floor(Date.now() / 60_000);
 const subscribeClock = (onTick: () => void) => {
   const timer = setInterval(onTick, 15_000);
@@ -567,7 +570,7 @@ function Day() {
   );
   const settings = settingsOf(docs);
   const { units } = settings;
-  const scheme = schemeOf(settings.theme, useColorScheme() === "dark");
+  const scheme: Palette["scheme"] = useColorScheme() === "dark" ? "dark" : "light";
   const c = { ...palettes[scheme], accent: settings.accent, scheme };
   const insets = useSafeAreaInsets();
   const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
