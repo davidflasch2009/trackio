@@ -192,33 +192,36 @@ export const nutrientsOf = (food: Food, grams: number) => addUp([[food.per100g, 
 export const total = (docs: EntryDoc<"food">[]) =>
   addUp(docs.map(({ data }) => [data.food.per100g, data.grams]));
 
-const logged = (docs: Doc<Data>[]) =>
-  [...docs]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .flatMap(({ data }) => (data.kind === "food" ? [data] : []));
+const shownFoods = 50;
 
-export const recentFoods = (docs: Doc<Data>[], query = "") => {
-  const needle = query.trim().toLowerCase();
-  return uniqueFoods(
-    logged(docs)
-      .map(({ food }) => food)
-      .filter(
-        (food) => food.name.toLowerCase().includes(needle) || food.source?.split(":")[1] === needle,
-      ),
-  );
-};
-
-export const frequentFoods = (docs: Doc<Data>[]) => {
+export const foodLog = (docs: Doc<Data>[]) => {
+  const entries = docs
+    .flatMap((doc) => (doc.data.kind === "food" ? [{ ...doc.data, at: doc.updatedAt }] : []))
+    .sort((a, b) => b.at - a.at);
+  const usual = new Map<string, number>();
   const count = new Map<string, number>();
-  for (const { food } of logged(docs))
-    count.set(foodKey(food), (count.get(foodKey(food)) ?? 0) + 1);
-  return recentFoods(docs).sort(
-    (a, b) => (count.get(foodKey(b)) ?? 0) - (count.get(foodKey(a)) ?? 0),
-  );
+  for (const { food, grams } of entries) {
+    const key = foodKey(food);
+    if (!usual.has(key)) usual.set(key, grams);
+    count.set(key, (count.get(key) ?? 0) + 1);
+  }
+  const recent = uniqueFoods(entries.map(({ food }) => food));
+  return {
+    usual: (food: Food) => usual.get(foodKey(food)),
+    recent: (query = "") => {
+      const needle = query.trim().toLowerCase();
+      return recent
+        .filter(
+          (food) =>
+            food.name.toLowerCase().includes(needle) || food.source?.split(":")[1] === needle,
+        )
+        .slice(0, shownFoods);
+    },
+    frequent: [...recent]
+      .sort((a, b) => (count.get(foodKey(b)) ?? 0) - (count.get(foodKey(a)) ?? 0))
+      .slice(0, shownFoods),
+  };
 };
-
-export const usualGrams = (docs: Doc<Data>[], food: Food) =>
-  logged(docs).find((entry) => foodKey(entry.food) === foodKey(food))?.grams;
 
 export const parseAmount = (text: string) => {
   const value = Number(text.trim().replace(",", "."));

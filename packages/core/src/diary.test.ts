@@ -17,9 +17,7 @@ import {
   lastWaterMl,
   parseFood,
   pickDay,
-  recentFoods,
-  frequentFoods,
-  usualGrams,
+  foodLog,
   shiftDay,
   shiftMonth,
   timeline,
@@ -196,29 +194,41 @@ test("onDay picks one kind of entry on one day; lastWaterMl is the latest drink;
   expect(total([])).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
 });
 
-test("frequentFoods puts the most logged food first; usualGrams is the amount logged last", () => {
-  expect(frequentFoods(docs)).toEqual([oats, milk]);
+test("foodLog puts the most logged food first and shows at most 50; usual is the amount logged last", () => {
+  expect(foodLog(docs).frequent).toEqual([oats, milk]);
   const more = [
     ...docs,
     doc("m1", 7, { day: "2026-12-03", kind: "food", meal: "lunch", food: milk, grams: 300 }),
     doc("m2", 8, { day: "2026-12-03", kind: "food", meal: "dinner", food: milk, grams: 150 }),
   ];
-  expect(frequentFoods(more)).toEqual([milk, oats]);
-  expect(usualGrams(more, milk)).toBe(150);
-  expect(usualGrams(more, { ...oats, name: "OATS" })).toBe(80);
-  expect(usualGrams(more, { ...milk, name: "Rice" })).toBeUndefined();
+  const log = foodLog(more);
+  expect(log.frequent).toEqual([milk, oats]);
+  expect(log.usual(milk)).toBe(150);
+  expect(log.usual({ ...oats, name: "OATS" })).toBe(80);
+  expect(log.usual({ ...milk, name: "Rice" })).toBeUndefined();
+  const many = Array.from({ length: 60 }, (_, i) =>
+    doc(`n${i}`, 10 + i, {
+      day: "2026-12-04",
+      kind: "food",
+      meal: "lunch",
+      food: { ...milk, name: `Food ${i}` },
+      grams: 1,
+    }),
+  );
+  expect(foodLog(many).frequent).toHaveLength(50);
+  expect(foodLog(many).recent()).toHaveLength(50);
 });
 
-test("recentFoods lists each logged food once, last logged first, filtered by name", () => {
-  expect(recentFoods(docs)).toEqual([oats, milk]);
-  expect(recentFoods(docs, " MIL")).toEqual([milk]);
+test("foodLog.recent lists each logged food once, last logged first, filtered by name", () => {
+  expect(foodLog(docs).recent()).toEqual([oats, milk]);
+  expect(foodLog(docs).recent(" MIL")).toEqual([milk]);
   const branded = { ...oats, source: "off:1" };
   const more = [
     ...docs,
     doc("f", 6, { day: "2026-12-02", kind: "food", meal: "lunch", food: branded, grams: 1 }),
   ];
-  expect(recentFoods(more)).toEqual([branded, oats, milk]);
-  expect(recentFoods(more, "1")).toEqual([branded]);
+  expect(foodLog(more).recent()).toEqual([branded, oats, milk]);
+  expect(foodLog(more).recent("1")).toEqual([branded]);
 });
 
 test("parseAmount reads a decimal comma or point and rejects blanks and negatives", () => {

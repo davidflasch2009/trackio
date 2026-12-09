@@ -6,15 +6,19 @@ export const nutrients = {
   carbs: { unit: "g", bls: "CHO", off: "carbohydrates" },
   fat: { unit: "g", bls: "FAT", off: "fat" },
   sugar: { unit: "g", bls: "SUGAR", off: "sugars" },
+  addedSugar: { unit: "g", off: "added-sugars" },
   fiber: { unit: "g", bls: "FIBT", off: "fiber" },
   saturatedFat: { unit: "g", bls: "FASAT", off: "saturated-fat" },
   monounsaturatedFat: { unit: "g", bls: "FAMS", off: "monounsaturated-fat" },
   polyunsaturatedFat: { unit: "g", bls: "FAPU", off: "polyunsaturated-fat" },
+  transFat: { unit: "g", off: "trans-fat" },
   omega3: { unit: "g", bls: "FAPUN3", off: "omega-3-fat" },
   omega6: { unit: "g", bls: "FAPUN6", off: "omega-6-fat" },
   cholesterol: { unit: "mg", bls: "CHORL", off: "cholesterol" },
   salt: { unit: "g", bls: "NACL", off: "salt" },
   sodium: { unit: "mg", bls: "NA", off: "sodium" },
+  water: { unit: "g", bls: "WATER" },
+  alcohol: { unit: "g", bls: "ALC" },
   potassium: { unit: "mg", bls: "K", off: "potassium" },
   calcium: { unit: "mg", bls: "CA", off: "calcium" },
   magnesium: { unit: "mg", bls: "MG", off: "magnesium" },
@@ -53,15 +57,19 @@ export const all = [...main, ...extras];
 
 export const references: Record<Extra, number> = {
   sugar: 50,
+  addedSugar: 50,
   fiber: 30,
   saturatedFat: 20,
   monounsaturatedFat: 25,
   polyunsaturatedFat: 17,
+  transFat: 2,
   omega3: 1.6,
   omega6: 9,
   cholesterol: 300,
   salt: 6,
   sodium: 2400,
+  water: 2000,
+  alcohol: 12,
   potassium: 2000,
   calcium: 800,
   magnesium: 375,
@@ -87,9 +95,12 @@ export const references: Record<Extra, number> = {
 };
 
 export const nutrientGroups = [
-  ["carbs", ["fiber", "sugar"]],
-  ["fat", ["saturatedFat", "monounsaturatedFat", "polyunsaturatedFat", "omega3", "omega6"]],
-  ["other", ["cholesterol", "salt", "sodium"]],
+  ["carbs", ["fiber", "sugar", "addedSugar"]],
+  [
+    "fat",
+    ["saturatedFat", "monounsaturatedFat", "polyunsaturatedFat", "transFat", "omega3", "omega6"],
+  ],
+  ["other", ["cholesterol", "sodium", "salt", "water", "alcohol"]],
   [
     "vitamins",
     [
@@ -124,7 +135,16 @@ export const nutrientGroups = [
   ],
 ] as const satisfies readonly (readonly [string, readonly Extra[]])[];
 
-export const limits: Nutrient[] = ["sugar", "saturatedFat", "cholesterol", "salt", "sodium"];
+export const limits: Nutrient[] = [
+  "sugar",
+  "addedSugar",
+  "saturatedFat",
+  "transFat",
+  "cholesterol",
+  "salt",
+  "sodium",
+  "alcohol",
+];
 
 export const shareOf = (n: Nutrient, value: number | undefined, goals: Record<Main, number>) => {
   const target = isExtra(n) ? references[n] : goals[n];

@@ -59,21 +59,28 @@ export const drinksOf = (docs: Doc<Data>[]) =>
 export const drinksOn = (docs: Doc<Data>[], day: string) =>
   drinksOf(docs).filter(({ data }) => data.day === day);
 
-export const drinkKcalOn = (docs: Doc<Data>[], day: string) =>
-  drinksOn(docs, day).reduce(
-    (sum, { data }) => sum + drinkKcal(data.volumeMl, data.abv, data.drinkType),
-    0,
-  );
+export const defaultDrink = (drinkType: DrinkType) =>
+  drinkPresets.find((preset) => preset.drinkType === drinkType) ?? drinkPresets[0];
+
+export const drinkInfo = (volumeMl: number, abv: number, drinkType: DrinkType) => {
+  const grams = alcoholGrams(volumeMl, abv);
+  return {
+    grams: round1(grams),
+    standardDrinks: round1(standardDrinks(grams)),
+    kcal: drinkKcal(volumeMl, abv, drinkType),
+  };
+};
 
 export const withDrinks = (eaten: Nutrients, drinks: Doc<Drink>[]): Nutrients => {
   if (drinks.length === 0) return eaten;
-  let kcal = eaten.kcal;
-  let carbs = eaten.carbs;
+  const out = { ...eaten };
   for (const { data } of drinks) {
-    kcal += drinkKcal(data.volumeMl, data.abv, data.drinkType);
-    carbs += drinkCarbs(data.volumeMl, data.drinkType);
+    out.kcal += drinkKcal(data.volumeMl, data.abv, data.drinkType);
+    out.carbs += drinkCarbs(data.volumeMl, data.drinkType);
+    out.alcohol = (out.alcohol ?? 0) + alcoholGrams(data.volumeMl, data.abv);
+    out.water = (out.water ?? 0) + Math.max(0, data.volumeMl) * (1 - Math.max(0, data.abv) / 100);
   }
-  return { ...eaten, kcal, carbs };
+  return out;
 };
 
 export type AlcoholPeriod = {
@@ -124,8 +131,15 @@ export const alcoholSummary = (
   const today = sumPeriod(todayList);
   const weekBase = sumPeriod(weekList);
   const prevWeek = sumPeriod(prevList);
-  const drinkingDays = new Set(weekList.map(({ data }) => data.day)).size;
-  const week = { ...weekBase, alcoholFreeDays: 7 - drinkingDays };
+  const drinking = new Set(weekList.map(({ data }) => data.day));
+  const first = docs.reduce(
+    (min, { data }) => ("day" in data && data.day < min ? data.day : min),
+    day,
+  );
+  const alcoholFreeDays = Array.from({ length: 7 }, (_, i) => shiftDay(day, -i)).filter(
+    (d) => d >= first && !drinking.has(d),
+  ).length;
+  const week = { ...weekBase, alcoholFreeDays };
 
   const diff = week.grams - prevWeek.grams;
   const trend =
