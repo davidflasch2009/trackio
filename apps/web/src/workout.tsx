@@ -3124,18 +3124,7 @@ const hiitPresetKeys: Record<string, Key> = {
   emom: "workout.hiitPreset.emom",
 };
 
-const plateHeightPct = (share: number) =>
-  share >= 1
-    ? 92
-    : share >= 0.8
-      ? 84
-      : share >= 0.6
-        ? 74
-        : share >= 0.4
-          ? 64
-          : share >= 0.2
-            ? 52
-            : 42;
+const plateHeightPct = (share: number) => Math.round(42 + 50 * share);
 
 const tapHiit = (config: HiitConfig, run: HiitRun | undefined) => {
   const now = Date.now();
