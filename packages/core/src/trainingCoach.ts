@@ -7,6 +7,8 @@ import type { Language, translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { weekTrend } from "./weight.ts";
 import {
+  e1rm,
+  isWorkSet,
   nextScheduledWorkout,
   sportCatalog,
   workoutsOf,
@@ -55,9 +57,6 @@ export type TrainingAnalysis = {
     | undefined;
 };
 
-const e1rmOf = (weightKg: number, reps: number) =>
-  reps <= 1 ? weightKg : weightKg * (1 + Math.min(reps, 15) / 30);
-
 const detectStalledExercises = (docs: Doc<Data>[], day: string): string[] => {
   const from = shiftDay(day, -27);
   const recent = workoutsOf(docs)
@@ -69,10 +68,10 @@ const detectStalledExercises = (docs: Doc<Data>[], day: string): string[] => {
     for (const entry of data.entries ?? []) {
       let best = 0;
       for (const s of entry.sets) {
-        if (!s.done || s.warmup) continue;
+        if (!isWorkSet(s)) continue;
         const score =
           s.weightKg && s.weightKg > 0 && s.reps && s.reps > 0
-            ? e1rmOf(s.weightKg, s.reps)
+            ? e1rm(s.weightKg, s.reps)
             : (s.reps ?? 0);
         if (score > best) best = score;
       }

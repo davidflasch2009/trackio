@@ -43,6 +43,8 @@ const sampleTrainio = JSON.stringify({
         unit: "kg",
         note: "Belt above 100 kg",
       },
+      // Seed exercise with only a note -> override keeps every seed field
+      { id: "ex_schwimmen", note: "Pool" },
       // Custom exercise -> imported with full metadata
       {
         id: "custom_landmine",
@@ -130,8 +132,8 @@ test("imports Trainio and legacy GymLog JSON backups idempotently", async () => 
 
   const first = await importTrainioBackup(store, sampleTrainio, "en");
   expect(first).toEqual({
-    total: 6,
-    exercises: 2,
+    total: 7,
+    exercises: 3,
     templates: 1,
     plans: 1,
     workouts: 1,
@@ -142,6 +144,10 @@ test("imports Trainio and legacy GymLog JSON backups idempotently", async () => 
   const squat = exerciseById(store.docs(), "ex_kniebeuge", "en")!;
   expect(squat.name).toBe("Squat");
   expect(squat.note).toBe("Belt above 100 kg");
+  expect(exerciseById(store.docs(), "ex_schwimmen", "en")).toEqual({
+    ...exerciseById([], "ex_schwimmen", "en"),
+    note: "Pool",
+  });
 
   // Custom exercise imported cleanly
   const landmine = exerciseById(store.docs(), "custom_landmine", "en")!;

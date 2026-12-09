@@ -42,7 +42,6 @@ import {
   clearRestTimer,
   defaultRestSec,
   derivedPace,
-  detectWorkoutPRs,
   draftFromWorkout,
   estimateTemplateMinutes,
   exerciseChart,
@@ -261,11 +260,8 @@ export function WorkoutScreen({
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
   const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
-  const [prBanner, setPrBanner] = useState<{
-    workoutId: string;
-    name: string;
-    prs: WorkoutPR[];
-  } | null>(null);
+  const [prBanner, setPrBanner] = useState<{ workoutId: string; name: string } | null>(null);
+  const bannerPrs = prBanner ? workoutPRs(docs, prBanner.workoutId) : [];
   const [checkId, setCheckId] = useState<string>();
   const [editingTraining, setEditingTraining] = useState(false);
   const profile = profileOf(docs);
@@ -310,9 +306,8 @@ export function WorkoutScreen({
         void store.put(saved, draft.editingId);
       } else {
         const id = newId();
-        const prs = detectWorkoutPRs(docs, saved);
         void store.put(saved, id);
-        if (prs.length > 0) setPrBanner({ workoutId: id, name: saved.name, prs });
+        setPrBanner({ workoutId: id, name: saved.name });
         setCheckId(id);
       }
       workoutDraft.set(null);
@@ -572,7 +567,7 @@ export function WorkoutScreen({
           </View>
         ))}
 
-        {prBanner && (
+        {prBanner && bannerPrs.length > 0 && (
           <View
             style={{
               backgroundColor: `${c.accent}1f`,
@@ -593,10 +588,10 @@ export function WorkoutScreen({
               style={{ flex: 1, gap: 2 }}
             >
               <Text style={[font("body"), { fontWeight: "600", color: c.accent }]}>
-                {t("workout.prBanner", { count: prBanner.prs.length, name: prBanner.name })}
+                {t("workout.prBanner", { count: bannerPrs.length, name: prBanner.name })}
               </Text>
               <Text numberOfLines={1} style={[font("caption"), { color: c.ink }]}>
-                {[...new Set(prBanner.prs.map((p) => p.exerciseName))].join(" · ")}
+                {[...new Set(bannerPrs.map((p) => p.exerciseName))].join(" · ")}
               </Text>
             </Tap>
             <Tap
@@ -1641,7 +1636,7 @@ export function MobileExerciseForm({
       muscles: muscles.length ? muscles : ["chest" as const],
       equipment,
       unit,
-      ...(unilateral ? { unilateral: true } : {}),
+      unilateral,
       ...(note.trim() ? { note: note.trim() } : {}),
     };
     const targetId = id ?? newId();
@@ -1649,10 +1644,9 @@ export function MobileExerciseForm({
     onDone(exerciseById(store.docs(), targetId, language));
   };
 
+  const saved = id ? docs.find((d) => d.id === id) : undefined;
   const onDelete = () => {
-    if (!id || seed) return;
-    const doc = docs.find((d) => d.id === id);
-    if (doc) undo.change(doc);
+    if (saved) undo.change(saved);
     onDone();
   };
 
@@ -1769,8 +1763,13 @@ export function MobileExerciseForm({
         />
       </View>
 
-      {!!id && !seed && (
-        <Button label={t("exercise.delete")} kind="danger" c={c} onPress={onDelete} />
+      {saved && (
+        <Button
+          label={t(seed ? "exercise.reset" : "exercise.delete")}
+          kind="danger"
+          c={c}
+          onPress={onDelete}
+        />
       )}
 
       <Button

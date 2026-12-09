@@ -28,7 +28,7 @@ export type Action =
   | { type: "goal"; target: Target; value: number; until?: string }
   | ({ type: "workout" } & CoachWorkout)
   | { type: "plan"; name: string; workouts: CoachWorkout[]; schedule: (number | null)[] };
-export type CoachWorkout = { name: string; exercises: TemplateExercise[] };
+export type CoachWorkout = { name: string; exercises: TemplateExercise[]; missing?: string[] };
 export type Message = {
   kind: "message";
   role: "user" | "assistant";
@@ -163,17 +163,21 @@ const workoutOf = (value: unknown, exercises: ResolvedExercise[]): CoachWorkout 
   if (typeof value !== "object" || value === null) return undefined;
   const v: Record<string, unknown> = { ...value };
   const name = nameOf(v.name, 80);
+  const missing: string[] = [];
   const list = (Array.isArray(v.exercises) ? v.exercises : []).flatMap((item: unknown) => {
     if (typeof item !== "object" || item === null) return [];
     const e: Record<string, unknown> = { ...item };
-    const found = searchExercises(exercises, nameOf(e.name, 80), undefined, 1)[0];
+    const exerciseName = nameOf(e.name, 80);
     const sets = Math.round(amount(e.sets, 10) ?? 0);
+    if (!exerciseName || sets <= 0) return [];
+    const found = searchExercises(exercises, exerciseName, undefined, 1)[0];
+    if (!found) missing.push(exerciseName);
     const reps = nameOf(typeof e.reps === "number" ? String(e.reps) : e.reps, 12);
-    return found && nameOf(e.name, 80) && sets > 0
-      ? [{ exerciseId: found.id, sets, ...(reps && { reps }) }]
-      : [];
+    return found ? [{ exerciseId: found.id, sets, ...(reps && { reps }) }] : [];
   });
-  return name && list.length > 0 ? { name, exercises: list } : undefined;
+  return name && list.length > 0
+    ? { name, exercises: list, ...(missing.length > 0 && { missing }) }
+    : undefined;
 };
 
 const actionOf = (
@@ -271,13 +275,17 @@ export const actionText = (action: Action, settings: Settings, language: Languag
   const say = translator(language);
   const { units } = settings;
   const date = dayFormat(language, { day: "numeric", month: "long" });
+  const missing = (workouts: CoachWorkout[]) => {
+    const names = [...new Set(workouts.flatMap((w) => w.missing ?? []))];
+    return names.length > 0 ? ` · ${say("coach.notFound", { names: names.join(", ") })}` : "";
+  };
   if (action.type === "workout")
-    return `${action.name} · ${say("workout.exercisesCount", { count: action.exercises.length })}`;
+    return `${action.name} · ${say("workout.exercisesCount", { count: action.exercises.length })}${missing([action])}`;
   if (action.type === "plan") {
     const days = action.schedule.flatMap((at, i) =>
       at === null ? [] : [say(weekdayKeys[i] ?? "weekday.0")],
     );
-    return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}`;
+    return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}${missing(action.workouts)}`;
   }
   const on = action.type !== "goal" && action.day ? ` · ${date(action.day)}` : "";
   if (action.type === "water")
