@@ -326,6 +326,8 @@ export type WorkoutDraft = {
   templateId?: string;
   planId?: string;
   check?: WorkoutCheck;
+  metrics?: WorkoutMetrics;
+  source?: WorkoutSource;
   entries: DraftEntry[];
   rest?: RestTimer;
   defaultRestSec: number;
@@ -450,8 +452,7 @@ export const updateDraftEntry = (
     if (entry.uid !== uid) return entry;
     const next: DraftEntry = { ...entry };
     if ("note" in patch) {
-      const trimmed = patch.note?.trim();
-      if (trimmed) next.note = trimmed;
+      if (patch.note) next.note = patch.note;
       else delete next.note;
     }
     if ("uni" in patch) {
@@ -652,6 +653,8 @@ export const finishDraft = (
     ...(draft.planId ? { planId: draft.planId } : {}),
     ...(draft.notes?.trim() ? { notes: draft.notes.trim() } : {}),
     ...(draft.check ? { check: draft.check } : {}),
+    ...(draft.metrics ? { metrics: draft.metrics } : {}),
+    ...(draft.source ? { source: draft.source } : {}),
     entries,
   };
 };
@@ -667,6 +670,8 @@ export const draftFromWorkout = (doc: Doc<Workout>, restSec = defaultRestSec): W
   ...(doc.data.planId ? { planId: doc.data.planId } : {}),
   ...(doc.data.notes ? { notes: doc.data.notes } : {}),
   ...(doc.data.check ? { check: doc.data.check } : {}),
+  ...(doc.data.metrics ? { metrics: doc.data.metrics } : {}),
+  ...(doc.data.source ? { source: doc.data.source } : {}),
   entries: (doc.data.entries ?? []).map((entry): DraftEntry => {
     const out: DraftEntry = {
       uid: newId(),

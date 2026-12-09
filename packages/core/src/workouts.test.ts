@@ -86,7 +86,8 @@ test("live draft tracks exercises, sets, unilateral values, rest timer and finis
 
   draft = addDraftExercise(draft, splitSquat, [], "u2");
   expect(draft.entries[1]?.uni).toBe(true);
-  draft = updateDraftEntry(draft, "u2", { note: "Slow eccentric" });
+  draft = updateDraftEntry(draft, "u2", { note: "Slow eccentric " });
+  expect(draft.entries[1]?.note).toBe("Slow eccentric ");
   draft = updateDraftSet(draft, "u2", 0, { weightKg: 20, reps: 10 });
   draft = toggleDraftSetDone(draft, "u2", 0, t0 + 300_000);
 
@@ -524,7 +525,11 @@ test("editing preserves original workout timing and repeating prefills a fresh l
     endedAt,
     durationSec: 2520,
     notes: "Felt strong",
+    templateId: "t1",
+    planId: "p1",
     check: { effort: 7, joints: "none" },
+    metrics: { kcal: 300, avgHr: 120 },
+    source: { app: "trainio", externalId: "x1" },
     entries: [
       {
         exerciseId: "ex_bankdruecken",
@@ -552,7 +557,13 @@ test("editing preserves original workout timing and repeating prefills a fresh l
   expect(updated.startedAt).toBe(startedAt);
   expect(updated.endedAt).toBe(endedAt);
   expect(updated.durationSec).toBe(2520);
-  expect(updated.check).toEqual({ effort: 7, joints: "none" });
+  expect(updated).toMatchObject({
+    templateId: "t1",
+    planId: "p1",
+    check: { effort: 7, joints: "none" },
+    metrics: { kcal: 300, avgHr: 120 },
+    source: { app: "trainio", externalId: "x1" },
+  });
   expect(updated.entries?.[0]?.sets[1]).toMatchObject({ weightKg: 82.5, reps: 9, done: true });
 
   // Repeat starts a fresh live draft with latest sets unchecked
