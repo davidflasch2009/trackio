@@ -8418,19 +8418,20 @@ function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const free = useSyncExternalStore(watchPresentations, () => presentations === 0);
   const [presented, setPresented] = useState(false);
   const shown = open && (presented || free);
   const [kept, setKept] = useState(children);
   if (open && kept !== children) setKept(children);
   const content = open ? children : kept;
-  const [measured, setMeasured] = useState(false);
+  const [measured, setMeasured] = useState(0);
   const [filled, setFilled] = useState(false);
   if (!open && !presented && (measured || filled)) {
-    setMeasured(false);
+    setMeasured(0);
     setFilled(false);
   }
+  const page = full || measured > height - insets.top - 16;
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
@@ -8442,14 +8443,13 @@ function Sheet({
       style={[
         font("caption"),
         { color: c.dim, marginTop: -16, marginBottom: 24 },
-        full ? undefined : { textAlign: "center" },
+        page ? undefined : { textAlign: "center" },
       ]}
     >
       {t("autosave")}
     </Text>
   );
-  // The native form sheet opens empty on Android (#327), so Android shows every sheet as a page.
-  if (full || Platform.OS === "android")
+  if (page)
     return (
       <Modal
         visible={shown}
@@ -8495,22 +8495,21 @@ function Sheet({
   const stepBack = back && onBack;
   return (
     <FormSheet
-      isOpen={shown && measured}
+      isOpen={shown && measured > 0}
       onWillAppear={appeared}
       onDidDisappear={gone}
       detents="fitToContents"
-      prefersGrabberVisible
+      // On Android the fitted height leaves out the Material grabber, and the sheet colour follows the system theme.
+      {...(Platform.OS === "ios"
+        ? { prefersGrabberVisible: true }
+        : { nativeContainerStyle: { backgroundColor: c.bg } })}
       onNativeDismiss={onClose}
     >
       {filled ? (
         <>
           <View
-            onLayout={() => setMeasured(true)}
-            style={{
-              paddingHorizontal: 24,
-              paddingTop: 24,
-              paddingBottom: 24,
-            }}
+            onLayout={(e) => setMeasured(e.nativeEvent.layout.height)}
+            style={{ width, padding: 24 }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
               <Round
@@ -8533,13 +8532,7 @@ function Sheet({
               <View style={{ width: 44 }} />
             </View>
             {note}
-            <ScrollView
-              style={{ maxHeight: height - insets.top - insets.bottom - 160 }}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-            >
-              {content}
-            </ScrollView>
+            {content}
           </View>
           <UndoBar c={c} />
         </>
