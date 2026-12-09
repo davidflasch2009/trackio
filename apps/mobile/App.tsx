@@ -669,7 +669,7 @@ function Day() {
     });
   };
   useEffect(() => {
-    void syncSupplementNotifications(supplementNotices(docs, today, reminderAt, Date.now()), {
+    void syncSupplementNotifications((at) => supplementNotices(docs, today, reminderAt, at), {
       meal: t("supp.notifMealTitle"),
       evening: t("supp.notifEveningTitle"),
     });

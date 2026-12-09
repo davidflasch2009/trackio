@@ -43,9 +43,9 @@ const ensurePermission = async (n: typeof ExpoNotifications) => {
 let syncing = Promise.resolve();
 
 export const syncSupplementNotifications = (
-  next: Notice[],
+  notices: (now: number) => Notice[],
   titles: { [K in Notice["kind"]]: string },
-) => (syncing = syncing.then(() => sync(next, titles)));
+) => (syncing = syncing.then(() => sync(notices(Date.now()), titles)));
 
 const sync = async (next: Notice[], titles: { [K in Notice["kind"]]: string }) => {
   const n = await load();
