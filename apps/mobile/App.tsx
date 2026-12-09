@@ -31,7 +31,7 @@ import {
   sessionsOf,
   type Attachment,
 } from "@trackio/core/coach";
-import { notesOn, spans, untilOf } from "@trackio/core/notes";
+import { notesOf, spans, untilOf } from "@trackio/core/notes";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import {
@@ -6900,6 +6900,7 @@ const coachIcons = {
   plus: "M12 5v14M5 12h14",
   mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM19 11a7 7 0 0 1-14 0M12 18v3",
   stop: "M7 7h10v10H7Z",
+  note: "M6 4h12v16l-6-4-6 4Z",
   send: "M12 19V5M5 12l7-7 7 7",
   close: "M6 6l12 12M18 6 6 18",
   camera:
@@ -7282,7 +7283,9 @@ function Coach({
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [sheet, setSheet] = useState<"add" | "model" | "sessions" | "session">();
-  const [notice, setNotice] = useState<"coach.fileUnreadable" | "coach.dictationFailed">();
+  const [notice, setNotice] = useState<
+    "coach.fileUnreadable" | "coach.dictationFailed" | "notes.saved"
+  >();
   const [heard, setHeard] = useState<string>();
   const [level, setLevel] = useState(-2);
   const messages = messagesOf(docs, session);
@@ -7612,6 +7615,24 @@ function Coach({
                   </Text>
                 </Tap>
                 <View style={{ flex: 1 }} />
+                {text.trim() ? (
+                  <Tap
+                    accessibilityLabel={t("notes.save")}
+                    onPress={() => {
+                      void store.put({ kind: "note", text: text.trim() }, `note:${newId()}`);
+                      setText("");
+                      setNotice("notes.saved");
+                    }}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Icon c={c.ink} d={coachIcons.note} />
+                  </Tap>
+                ) : null}
                 <Tap
                   accessibilityLabel={t("coach.dictate")}
                   onPress={() => void dictate()}
@@ -7847,18 +7868,23 @@ function Notes({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette })
         <Text style={[font("body"), { color: c.dim }]}>{t("notes.title")}</Text>
         <Text style={[font("caption"), { color: c.dim }]}>{t("notes.hint")}</Text>
       </View>
-      {notesOn(docs, day).map(({ id, data }) => (
+      {notesOf(docs).map(({ id, data }) => (
         <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <View style={{ flex: 1, gap: 4 }}>
             <TextInput
               accessibilityLabel={t("notes.title")}
               defaultValue={data.text}
-              onChangeText={(next) => void store.put({ ...data, text: next }, id)}
+              onEndEditing={({ nativeEvent }) => {
+                const next = nativeEvent.text.trim();
+                if (next === data.text) return;
+                if (next) void store.put({ ...data, text: next }, id);
+                else undo.change({ id, data });
+              }}
               style={fieldStyle(c)}
             />
             {data.until && (
               <Text style={[font("caption"), { color: c.dim }]}>
-                {t("notes.until", { date: date(data.until) })}
+                {t(data.until < day ? "notes.ended" : "notes.until", { date: date(data.until) })}
               </Text>
             )}
           </View>
