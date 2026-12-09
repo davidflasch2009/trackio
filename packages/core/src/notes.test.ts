@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { notesOn, untilOf } from "./notes.ts";
+import { notesOf, notesOn, untilOf } from "./notes.ts";
 import type { Doc } from "./store.ts";
 
 const note = (id: string, text: string, until?: string, updatedAt = 1): Doc<Data> => ({
@@ -17,6 +17,7 @@ test("a note counts until its last day, a note without one for good", () => {
   ];
   expect(notesOn(docs, "2026-12-05").map(({ id }) => id)).toEqual(["a", "b"]);
   expect(notesOn(docs, "2026-12-07").map(({ id }) => id)).toEqual(["a"]);
+  expect(notesOf(docs).map(({ id }) => id)).toEqual(["a", "c", "b"]);
 });
 
 test("a note for today or this week ends today or on Sunday", () => {
