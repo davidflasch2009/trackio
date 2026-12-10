@@ -33,6 +33,7 @@ import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import * as Haptics from "expo-haptics";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import {
   Accuracy,
@@ -2162,6 +2163,7 @@ function Sheets({
                 note: trimmed || undefined,
               };
               void store.put(nextEntry, entry?.id);
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               if (!entry && extra.leftoverGrams > 0)
                 void store.put(leftoverOf(nextEntry, extra.leftoverGrams, extra.cookedFactor));
               setPanel(open.back ?? null);
@@ -5449,6 +5451,7 @@ function AddFood({
   const usual = (food: Food) => log.usual(food) ?? food.serving ?? 100;
   const quick = (food: Food) => {
     void store.put({ kind: "food", day, meal, food, grams: usual(food) });
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setAdded((keys) => [...keys, foodKey(food)]);
   };
   const detail = (item: OffHit) =>
