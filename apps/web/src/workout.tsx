@@ -17,10 +17,10 @@ import {
   type MuscleGroup,
   type ResolvedExercise,
 } from "@trackio/core/exercises";
-import { dayFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
+import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
 import { importTrainioBackup } from "@trackio/core/trainio";
-import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
+import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
 import {
   activatePlan,
   activityWorkout,
@@ -59,6 +59,9 @@ import {
   templatesOf,
   toggleDraftSetDone,
   trainedExercises,
+  trainedExerciseIds,
+  toggled,
+  withCheck,
   updateDraftEntry,
   updateDraftSet,
   weekdayMon,
@@ -112,6 +115,9 @@ import {
   type HiitRun,
   muscleSetMap,
   muscleZone,
+  muscleZoneOpacity,
+  plateHeight,
+  zoneMinutes,
   prependWarmupSets,
   trainingScore,
   warmupSets,
@@ -123,22 +129,6 @@ import { Segmented, TextField } from "./main.tsx";
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
 
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
-const oneDecimalFmt: Partial<Record<Language, Intl.NumberFormat>> = {};
-const oneDecimalOf = (language: Language) =>
-  (oneDecimalFmt[language] ??= new Intl.NumberFormat(language, { maximumFractionDigits: 1 }));
-
-const launchTemplate = (
-  tpl: Doc<WorkoutTemplate>,
-  docs: Doc<Data>[],
-  language: Language,
-  planId?: string,
-) => workoutDraft.set(startDraftFromTemplate(tpl, docs, language, Date.now(), planId));
-
-const launchRepeat = (doc: Doc<Workout>, docs: Doc<Data>[], language: Language) =>
-  workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
-
-const weightDisplay = (kg: number | undefined, units: Units) =>
-  kg === undefined ? "" : String(Number(inUnit(units, "weight", kg).toFixed(2)));
 
 function NumberInput({
   value,
@@ -201,6 +191,7 @@ export function WorkoutView({
   const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
   const [checkId, setCheckId] = useState<string>();
   const [editingTraining, setEditingTraining] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(20);
   const profile = profileOf(docs);
   const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
@@ -443,19 +434,7 @@ export function WorkoutView({
         </section>
       )}
 
-      {checkDoc && (
-        <section className="space-y-4 rounded-2xl p-4 ring-1 ring-line">
-          <h2 className="text-heading font-semibold">{t("workout.check")}</h2>
-          <WorkoutCheckForm doc={checkDoc} t={t} />
-          <button
-            type="button"
-            onClick={() => setCheckId(undefined)}
-            className="min-h-11 rounded-full bg-ink px-6 font-semibold text-bg"
-          >
-            {t(checkDoc.data.check ? "checkin.done" : "checkin.skip")}
-          </button>
-        </section>
-      )}
+      {checkDoc && <CheckCard doc={checkDoc} t={t} onDone={() => setCheckId(undefined)} />}
 
       {nudges.length > 0 && (
         <div className="space-y-3">
@@ -488,7 +467,17 @@ export function WorkoutView({
             </div>
             <button
               type="button"
-              onClick={() => launchTemplate(nextUp.template, docs, language, nextUp.plan.id)}
+              onClick={() =>
+                workoutDraft.set(
+                  startDraftFromTemplate(
+                    nextUp.template,
+                    docs,
+                    language,
+                    Date.now(),
+                    nextUp.plan.id,
+                  ),
+                )
+              }
               className="min-h-11 shrink-0 rounded-full bg-accent px-5 text-body font-semibold text-white"
             >
               {t("workout.startNow")}
@@ -582,7 +571,9 @@ export function WorkoutView({
                     type="button"
                     onClick={() =>
                       tpl
-                        ? launchTemplate(tpl, docs, language, activePlan.id)
+                        ? workoutDraft.set(
+                            startDraftFromTemplate(tpl, docs, language, Date.now(), activePlan.id),
+                          )
                         : onEditPlan(activePlan.id)
                     }
                     className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-xl px-1 py-1.5 text-center ${isToday ? "bg-accent/15 ring-1 ring-accent" : "bg-bg"}`}
@@ -667,7 +658,11 @@ export function WorkoutView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => launchTemplate(tpl, docs, language, activePlan?.id)}
+                    onClick={() =>
+                      workoutDraft.set(
+                        startDraftFromTemplate(tpl, docs, language, Date.now(), activePlan?.id),
+                      )
+                    }
                     className="min-h-10 shrink-0 rounded-full bg-bg px-4 text-caption font-semibold text-accent"
                   >
                     {t("workout.startNow")}
@@ -736,7 +731,7 @@ export function WorkoutView({
           <p className="text-body text-dim">{t("workout.historyEmpty")}</p>
         ) : (
           <ul className="divide-y divide-line">
-            {history.map(({ id, data }) => {
+            {history.slice(0, historyLimit).map(({ id, data }) => {
               const stats = workoutStats(data);
               const prs = workoutPRs(docs, id);
               const pace = derivedPace(
@@ -794,6 +789,15 @@ export function WorkoutView({
               );
             })}
           </ul>
+        )}
+        {history.length > historyLimit && (
+          <button
+            type="button"
+            onClick={() => setHistoryLimit((n) => n + 20)}
+            className="mt-2 min-h-11 w-full rounded-full bg-surface text-body font-medium text-ink"
+          >
+            {t("exercise.showMore", { count: history.length - historyLimit })}
+          </button>
         )}
       </section>
 
@@ -854,10 +858,8 @@ function TrainingForm({
     save(withTrainingNotes(training, typed));
     return true;
   };
-  const put = <K extends keyof Training>(key: K, value: Training[K]) => {
-    const { [key]: old, ...rest } = training;
-    save(old === value || value === undefined ? rest : { ...rest, [key]: value });
-  };
+  const put = <K extends keyof Training>(key: K, value: Training[K]) =>
+    save(toggled(training, key, value));
   const row = <K extends "experience" | "focus" | "place" | "days" | "minutes" | "split">(
     key: K,
     options: readonly NonNullable<Training[K]>[],
@@ -1028,7 +1030,7 @@ function DraftExerciseCard({
             {showWeight ? (
               <NumberInput
                 aria-label={`${t("workout.weight")} ${index + 1}`}
-                value={weightDisplay(set.weightKg, units)}
+                value={set.weightKg === undefined ? "" : unitInput(units, "weight", set.weightKg)}
                 placeholder="0"
                 onValue={(val) => {
                   workoutDraft.update((d) =>
@@ -1077,7 +1079,7 @@ function DraftExerciseCard({
               ) : (
                 <NumberInput
                   aria-label={`${t("workout.weight")} ${index + 1}`}
-                  value={weightDisplay(set.weightKg, units)}
+                  value={set.weightKg === undefined ? "" : unitInput(units, "weight", set.weightKg)}
                   placeholder="–"
                   onValue={(val) => {
                     workoutDraft.update((d) =>
@@ -1235,10 +1237,7 @@ export function ExerciseLibrary({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const all = allExercises(docs, language);
-  const trainedIds =
-    mode === "browse" && onProgress
-      ? new Set(trainedExercises(docs, language).map((item) => item.exerciseId))
-      : undefined;
+  const trainedIds = mode === "browse" && onProgress ? trainedExerciseIds(docs) : undefined;
   const items = searchExercises(
     all,
     query,
@@ -1507,14 +1506,26 @@ export function ExerciseForm({
   );
 }
 
+function CheckCard({ doc, t, onDone }: { doc: Doc<Workout>; t: Say; onDone: () => void }) {
+  return (
+    <section className="space-y-4 rounded-2xl p-4 ring-1 ring-line">
+      <h2 className="text-heading font-semibold">{t("workout.check")}</h2>
+      <WorkoutCheckForm doc={doc} t={t} />
+      <button
+        type="button"
+        onClick={onDone}
+        className="min-h-11 rounded-full bg-ink px-6 font-semibold text-bg"
+      >
+        {t(doc.data.check ? "checkin.done" : "checkin.skip")}
+      </button>
+    </section>
+  );
+}
+
 function WorkoutCheckForm({ doc, t }: { doc: Doc<Workout>; t: Say }) {
   const check = doc.data.check ?? {};
-  const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) => {
-    const { [key]: old, ...rest } = check;
-    const next: WorkoutCheck = old === value ? rest : { ...rest, [key]: value };
-    const { check: _, ...data } = doc.data;
-    void store.put(Object.keys(next).length > 0 ? { ...data, check: next } : data, doc.id);
-  };
+  const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) =>
+    void store.put(withCheck(doc.data, key, value), doc.id);
   const scale = (key: "effort" | "pump" | "focus") => (
     <div>
       <p className="mb-1.5 text-body">{t(`workout.check.${key}`)}</p>
@@ -1531,7 +1542,7 @@ function WorkoutCheckForm({ doc, t }: { doc: Doc<Workout>; t: Say }) {
   return (
     <div className="flex flex-col gap-4">
       {scale("effort")}
-      {scale("pump")}
+      {!isActivityWorkout(doc.data) && scale("pump")}
       <div>
         <p className="mb-1.5 text-body">{t("workout.check.joints")}</p>
         <Segmented
@@ -1575,6 +1586,8 @@ export function WorkoutDetail({
   const activity = isActivityWorkout(workout);
   const pace = derivedPace(workout.sport, stats.durationSec, workout.metrics?.distanceM, units);
   const prs = workoutPRs(docs, doc.id);
+  const splitsOf = (workout.metrics?.splits ?? []).map((split, i) => ({ split, n: i + 1 }));
+  const zoneMin = zoneMinutes(workout, estimatedMaxHr(docs, workout.day));
   const prsByExercise = new Map<string, WorkoutPR[]>();
   for (const pr of prs) {
     const list = prsByExercise.get(pr.exerciseId) ?? [];
@@ -1691,6 +1704,66 @@ export function WorkoutDetail({
         </section>
       )}
 
+      {splitsOf.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.splits")}
+          </h3>
+          <ol className="divide-y divide-line rounded-2xl bg-surface px-4 text-caption">
+            {splitsOf.map(({ split, n }) => {
+              const splitPace = derivedPace(
+                workout.sport,
+                split.durationSec,
+                split.distanceM,
+                units,
+              );
+              return (
+                <li key={n} className="flex items-center gap-3 py-2 tabular-nums">
+                  <span className="w-6 text-dim">{n}</span>
+                  <span className="flex-1 text-ink">
+                    {split.distanceM
+                      ? formatDistance(split.distanceM, units, language, workout.sport)
+                      : formatTimerClock(split.durationSec)}
+                  </span>
+                  <span className="font-medium text-ink">
+                    {splitPace?.label ?? formatTimerClock(split.durationSec)}
+                  </span>
+                  {split.avgHr ? (
+                    <span className="w-16 text-right text-dim">{Math.round(split.avgHr)} bpm</span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+
+      {zoneMin.some((z) => z.min > 0) && (
+        <section className="space-y-2">
+          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+            {t("workout.timeInZone")}
+          </h3>
+          <ul className="space-y-1.5 rounded-2xl bg-surface p-4 text-caption">
+            {zoneMin.map(({ zone, min }) => (
+              <li key={zone} className="flex items-center gap-3">
+                <span className="w-36 shrink-0 text-dim">{t(`workout.hrZone.${zone}`)}</span>
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-bg">
+                  <span
+                    className="block h-full rounded-full bg-accent"
+                    style={{
+                      width: `${Math.round((min / Math.max(...zoneMin.map((z) => z.min))) * 100)}%`,
+                    }}
+                  />
+                </span>
+                <span className="w-14 text-right font-medium text-ink tabular-nums">
+                  {t("workout.min", { min })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="space-y-3">
         {(workout.entries ?? []).map((entry, idx) => {
           const entryPrs = prsByExercise.get(entry.exerciseId) ?? [];
@@ -1754,14 +1827,12 @@ export function WorkoutDetail({
         })}
       </div>
 
-      {!activity && (
-        <section className="space-y-4">
-          <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
-            {t("workout.check")}
-          </h3>
-          <WorkoutCheckForm doc={doc} t={t} />
-        </section>
-      )}
+      <section className="space-y-4">
+        <h3 className="text-caption font-medium tracking-[0.02em] text-dim uppercase">
+          {t("workout.check")}
+        </h3>
+        <WorkoutCheckForm doc={doc} t={t} />
+      </section>
 
       <div className="space-y-2.5">
         <div className="flex flex-wrap gap-2">
@@ -1770,7 +1841,7 @@ export function WorkoutDetail({
             onClick={() => {
               if (activity) onRepeatActivity(workout.sport, workout.name);
               else {
-                launchRepeat(doc, docs, language);
+                workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
                 onClose();
               }
             }}
@@ -2102,7 +2173,7 @@ export function ExerciseProgress({
   const activeMetric = !hasWeight && metric !== "reps" ? "reps" : metric;
   const chartData = exerciseChart(sessions, activeMetric, units);
   const formatDay = dayFormat(language, { day: "numeric", month: "short", year: "numeric" });
-  const fmt = oneDecimalOf(language);
+  const fmt = numberFormat(language, { maximumFractionDigits: 1 });
 
   return (
     <div className="space-y-6">
@@ -2679,11 +2750,22 @@ export function ActivityForm({
   const pace = saved && derivedPace(sport, saved.durationSec ?? 0, saved.metrics?.distanceM, units);
   const canSave = saved !== undefined;
 
+  const [checkId, setCheckId] = useState<string>();
+  const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
+
   const onSave = async () => {
     if (!saved) return;
-    await store.put(saved, existing?.id);
-    onDone();
+    if (existing) {
+      await store.put(saved, existing.id);
+      onDone();
+      return;
+    }
+    const savedId = newId();
+    await store.put(saved, savedId);
+    setCheckId(savedId);
   };
+
+  if (checkDoc) return <CheckCard doc={checkDoc} t={t} onDone={onDone} />;
 
   return (
     <div className="space-y-5">
@@ -2954,14 +3036,12 @@ export function ActivityForm({
   );
 }
 
-const zoneOpacity = (zone: ReturnType<typeof muscleZone>) =>
-  zone === "optimal" ? 0.95 : zone === "good" ? 0.65 : zone === "low" ? 0.35 : 0.9;
-
 const muscleFill = (sets: number) => {
   const zone = muscleZone(sets);
-  if (zone === "none") return { fill: "var(--line)", fillOpacity: 0.75 };
-  if (zone === "high") return { fill: "var(--danger)", fillOpacity: 0.85 };
-  return { fill: "var(--accent)", fillOpacity: zoneOpacity(zone) };
+  return {
+    fill: zone === "none" ? "var(--line)" : zone === "high" ? "var(--danger)" : "var(--accent)",
+    fillOpacity: muscleZoneOpacity[zone],
+  };
 };
 
 function WebBodyMap({ counts, t }: { counts: Partial<Record<MuscleGroup, number>>; t: Say }) {
@@ -2981,7 +3061,7 @@ function WebBodyMap({ counts, t }: { counts: Partial<Record<MuscleGroup, number>
                 className="inline-block size-2 rounded-full"
                 style={{
                   background: z === "high" ? "var(--danger)" : "var(--accent)",
-                  opacity: zoneOpacity(z),
+                  opacity: muscleZoneOpacity[z],
                 }}
               />
               {t(`workout.zone.${z}`)}
@@ -3117,8 +3197,6 @@ const hiitPresetKeys: Record<string, Key> = {
   "4x4": "workout.hiitPreset.4x4",
   emom: "workout.hiitPreset.emom",
 };
-
-const plateHeightPct = (share: number) => Math.round(42 + 50 * share);
 
 const tapHiit = (config: HiitConfig, run: HiitRun | undefined) => {
   const now = Date.now();
@@ -3392,7 +3470,9 @@ export function WorkoutTools({
                 <div
                   key={`l-${p.key}`}
                   className="w-3 rounded-sm bg-accent"
-                  style={{ height: `${plateHeightPct(p.plate / plateSet.plates[0])}%` }}
+                  style={{
+                    height: `${Math.round(92 * plateHeight(p.plate, plateSet.plates[0]))}%`,
+                  }}
                   title={weightLabel(p.plate)}
                 />
               ))}
@@ -3401,7 +3481,9 @@ export function WorkoutTools({
                 <div
                   key={`r-${p.key}`}
                   className="w-3 rounded-sm bg-accent"
-                  style={{ height: `${plateHeightPct(p.plate / plateSet.plates[0])}%` }}
+                  style={{
+                    height: `${Math.round(92 * plateHeight(p.plate, plateSet.plates[0]))}%`,
+                  }}
                   title={weightLabel(p.plate)}
                 />
               ))}

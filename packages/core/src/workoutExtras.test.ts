@@ -303,5 +303,5 @@ test.each<[string, Workout["metrics"], number[]]>([
     durationSec: 1800,
     ...(metrics ? { metrics } : {}),
   };
-  expect(zoneMinutes(run, 200)).toEqual(minutes);
+  expect(zoneMinutes(run, 200).map((z) => z.min)).toEqual(minutes);
 });

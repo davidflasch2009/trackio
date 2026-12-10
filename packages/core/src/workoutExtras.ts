@@ -100,6 +100,16 @@ export const muscleZone = (sets: number): MuscleZone => {
   return "high";
 };
 
+export const muscleZoneOpacity: Record<MuscleZone, number> = {
+  none: 0.75,
+  low: 0.35,
+  good: 0.65,
+  optimal: 0.95,
+  high: 0.85,
+};
+
+export const plateHeight = (plate: number, largest: number) => 0.45 + (0.55 * plate) / largest;
+
 export type HeartZone = {
   zone: 1 | 2 | 3 | 4 | 5;
   minPct: number;
@@ -134,19 +144,18 @@ export const heartZones = (maxHr: number): HeartZone[] => {
 };
 
 export const zoneMinutes = (workout: Workout, maxHr: number) => {
-  const out = [0, 0, 0, 0, 0];
+  const zones = heartZones(maxHr);
+  const sec = zones.map(() => 0);
   const { splits, avgHr } = workout.metrics ?? {};
   const parts = splits?.some((split) => split.avgHr)
     ? splits
     : [{ avgHr, durationSec: workoutStats(workout).durationSec }];
-  for (const part of parts) {
-    if (!part.avgHr || !part.durationSec) continue;
-    const zone = heartZones(maxHr)
-      .reverse()
-      .find((z) => part.avgHr! >= z.minBpm);
-    if (zone) out[zone.zone - 1]! += part.durationSec / 60;
+  for (const { avgHr: hr, durationSec } of parts) {
+    if (!hr || !durationSec) continue;
+    const reached = zones.filter((z) => hr >= z.minBpm).length;
+    if (reached > 0) sec[reached - 1]! += durationSec;
   }
-  return out.map(Math.round);
+  return zones.map((z, i) => ({ zone: z.zone, min: Math.round(sec[i]! / 60) }));
 };
 
 export type HiitConfig = {
