@@ -1,9 +1,39 @@
+import {
+  dayView,
+  healthLine,
+  mealTitle,
+  panelDocs,
+  tabs,
+  type MealPanel,
+  type Panel,
+  type Tab,
+} from "@trackio/core/day";
+import {
+  Button,
+  Chip,
+  chosen,
+  fieldStyle,
+  font,
+  Glass,
+  GlassTap,
+  hhmm,
+  Icon,
+  language,
+  Line,
+  Prominent,
+  Round,
+  Row,
+  Segmented,
+  t,
+  Tap,
+  TextField,
+  type Palette,
+} from "./ui";
 import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { getLocales } from "expo-localization";
 import {
   Accuracy,
   getCurrentPositionAsync,
@@ -11,8 +41,10 @@ import {
 } from "expo-location";
 import {
   createContext,
+  memo,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -59,7 +91,6 @@ import {
   inferCookedPreset,
   leftoverOf,
   noteMentionsCooked,
-  openLeftovers,
   parseShareFromNote,
   portionShares,
   splitBatch,
@@ -95,12 +126,6 @@ import {
 } from "@trackio/core/weather";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
-import {
-  GlassView,
-  isGlassEffectAPIAvailable,
-  isLiquidGlassAvailable,
-  type GlassViewProps,
-} from "expo-glass-effect";
 import { shareAsync } from "expo-sharing";
 import { hide as hideSplash, preventAutoHideAsync } from "expo-splash-screen";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
@@ -112,8 +137,8 @@ import {
   Image,
   Modal,
   PanResponder,
+  type PanResponderInstance,
   Platform,
-  Pressable,
   ScrollView,
   Share,
   Text,
@@ -121,12 +146,7 @@ import {
   View,
   useColorScheme,
   useWindowDimensions,
-  type PressableProps,
-  type PressableStateCallbackType,
   type ScrollViewInstance,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
 } from "react-native";
 import {
   SafeAreaConsumer,
@@ -143,7 +163,7 @@ import {
 } from "react-native-keyboard-controller";
 import { Tabs } from "react-native-screens";
 import { FormSheet } from "react-native-screens/experimental";
-import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import {
   clockOn,
   pickDay,
@@ -171,7 +191,6 @@ import {
   total,
   urineAmounts,
   urineColors,
-  waterMl,
   type Bristol,
   type Data,
   type EntryDoc,
@@ -191,14 +210,12 @@ import {
   weeklyKg,
   patterns,
   kcalOn,
-  eatenOn,
   profileId,
   profileOf,
   sexes,
   targetDimension,
   targetKg,
   targets,
-  week,
   type Profile,
 } from "@trackio/core/goals";
 import {
@@ -216,9 +233,6 @@ import {
   healthId,
   healthOn,
   illnessAdviceText,
-  dayHealth,
-  energyRing,
-  sickDayGoals,
   ratings,
   sleepSummary,
   sleepTipText,
@@ -226,7 +240,6 @@ import {
   statuses,
   type Health,
   type SleepTip,
-  burnedKcal,
 } from "@trackio/core/health";
 import {
   defaultDrink,
@@ -242,7 +255,6 @@ import {
   bloodSummary,
   bloodTests,
   bloodTrendText,
-  dueBloodCheck,
   findMarkers,
   flagOf,
   history,
@@ -254,7 +266,6 @@ import {
   type Result,
 } from "@trackio/core/blood";
 import {
-  defaultReminderAt,
   dueSupplements,
   forms,
   intakeId,
@@ -266,8 +277,8 @@ import {
   periodOn,
   resume,
   stockLeft,
+  defaultReminderAt,
   supplementNotices,
-  supplementReminders,
   supplementsOf,
   timings,
   type Ingredient,
@@ -279,10 +290,8 @@ import {
   checkinId,
   checkinOn,
   doneCheckins,
-  dueDay,
   followUpQuestions,
   followUps,
-  pendingCheckin,
   plans,
   scaleHistory,
   scales,
@@ -303,15 +312,7 @@ import {
   type BlsRow,
   type OffHit,
 } from "@trackio/core/food";
-import {
-  clockFormat,
-  dayFormat,
-  languages,
-  pickLanguage,
-  translator,
-  type Key,
-  type Language,
-} from "@trackio/core/i18n";
+import { dayFormat, languages, type Key } from "@trackio/core/i18n";
 import {
   extras,
   limits,
@@ -368,7 +369,7 @@ import {
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
-import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
+import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
 import {
   account as configured,
   aiConfig,
@@ -392,12 +393,6 @@ import {
   WorkoutScreen,
 } from "./workout";
 
-const chosen: Language | "auto" =
-  languages.find((l) => l === SecureStore.getItem("language")) ?? "auto";
-const language = pickLanguage(
-  chosen === "auto" ? getLocales().map((locale) => locale.languageTag) : [chosen],
-);
-const t = translator(language);
 const askAi = askWith(aiConfig.get, configured);
 const coaching = createCoach(store, askAi, language, () => weatherCache.get());
 const weekday = dayFormat(language, { weekday: "long" });
@@ -405,7 +400,6 @@ const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
 const monthName = dayFormat(language, { month: "long", year: "numeric" });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: "short" });
-const hhmm = clockFormat(language);
 const stamp = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
 const macros = ["protein", "carbs", "fat"] as const;
@@ -437,83 +431,14 @@ const subscribeClock = (onTick: () => void) => {
 };
 const noSubscribe = () => () => {};
 const edgeToEdge = { statusBarTranslucent: true, navigationBarTranslucent: true };
-const font = (name: keyof typeof type): TextStyle => ({
-  fontSize: type[name][0],
-  lineHeight: type[name][1],
-});
 
-type Panel =
-  | "calendar"
-  | "urine"
-  | "profile"
-  | "weight"
-  | "water"
-  | "digestion"
-  | "nutrients"
-  | { details: string }
-  | "health"
-  | "alcohol"
-  | "blood"
-  | "bloodImport"
-  | { blood: string; draft?: BloodTest }
-  | { marker: MarkerId; test: string }
-  | "supplements"
-  | { supplement: string; draft?: Supplement }
-  | "checkin"
-  | "checkinHistory"
-  | "exerciseLibrary"
-  | "exercisePicker"
-  | "workoutProgress"
-  | "workoutTools"
-  | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
-  | {
-      exerciseProgress: string;
-      back: "workoutProgress" | "exerciseLibrary" | { workout: string };
-    }
-  | { workout: string }
-  | { activity?: string | undefined; sport?: Sport | undefined; name?: string | undefined }
-  | { template?: string | undefined }
-  | { plan?: string | undefined }
-  | null
-  | MealPanel;
-
-type MealPanel = { meal: string; back?: MealPanel } & (
-  | { step: "list" }
-  | { step: "add"; query?: string }
-  | { step: "new"; name: string }
-  | { step: "describe"; sentence: string }
-  | { step: "recipe"; id: string; draft?: Recipe }
-  | { step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> }
-);
-type Palette = (typeof palettes)["light"] & { accent: string; scheme: "light" | "dark" };
-
-const liquid = Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
-const Tap = ({ style, ...props }: PressableProps & { style?: StyleProp<ViewStyle> }) => (
-  <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: 0.55 }]} />
-);
-const squeeze = ({ pressed }: PressableStateCallbackType) =>
-  !liquid && pressed && { transform: [{ scale: 0.94 }] };
-const gearIcon =
-  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z";
-const chatIcon =
-  "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
-const tabs = [
-  [
-    "diet",
-    "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5",
-    "fork.knife",
-    "fork.knife",
-  ],
-  [
-    "health",
-    "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z",
-    "heart",
-    "heart.fill",
-  ],
-  ["coach", chatIcon, "ellipsis.bubble", "ellipsis.bubble.fill"],
-  ["workout", "M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11", "dumbbell", "dumbbell.fill"],
-  ["settings", gearIcon, "gearshape", "gearshape.fill"],
-] as const;
+const symbols = {
+  diet: ["fork.knife", "fork.knife"],
+  health: ["heart", "heart.fill"],
+  coach: ["ellipsis.bubble", "ellipsis.bubble.fill"],
+  workout: ["dumbbell", "dumbbell.fill"],
+  settings: ["gearshape", "gearshape.fill"],
+} as const satisfies Record<Tab, readonly [string, string]>;
 const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 const servingExamples = [
   "serving.vegetables",
@@ -536,36 +461,190 @@ export default function App() {
   );
 }
 
+type SetDay = (next: string | ((day: string) => string)) => void;
+type TabProps = { top: number; bottom: number; c: Palette; setPanel: (panel: Panel) => void };
+type DatedProps = TabProps & { day: string; setDay: SetDay; swipe: PanResponderInstance };
+const noAi: ServerAiInfo = { available: false };
+const useNow = () => new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
+const useDocs = () => useSyncExternalStore(store.subscribe, store.docs);
+const useDay = (day: string) => {
+  const docs = useDocs();
+  return { docs, ...dayView(docs, day, useNow()) };
+};
+
 function Day() {
-  const docs = useSyncExternalStore(store.subscribe, store.docs);
-  const activeWorkout = useSyncExternalStore(workoutDraft.subscribe, workoutDraft.get);
   const signedIn = useSyncExternalStore(
     configured?.subscribe ?? noSubscribe,
     () => !!configured?.state().session,
   );
-  const settings = settingsOf(docs);
-  const { units } = settings;
-  const scheme: Palette["scheme"] = useColorScheme() === "dark" ? "dark" : "light";
-  const c = { ...palettes[scheme], accent: settings.accent, scheme };
-  const insets = useSafeAreaInsets();
-  const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
-  const today = dayOf(now);
+  const today = dayOf(useNow());
   const [picked, setPicked] = useState<string>();
   const day = picked ?? today;
-  const setDay = (next: string | ((day: string) => string)) =>
-    setPicked((old) => pickDay(old, next, dayOf(new Date())));
-  const due = dueDay(now, settings.checkinDay);
-  const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
-  const lastCheckin = doneCheckins(docs).at(-1);
+  const [setDay] = useState(
+    () => (next: string | ((day: string) => string)) =>
+      setPicked((old) => pickDay(old, next, dayOf(new Date()))),
+  );
+  const accent = useSyncExternalStore(store.subscribe, () => settingsOf(store.docs()).accent);
+  const scheme: Palette["scheme"] = useColorScheme() === "dark" ? "dark" : "light";
+  const c = useMemo(() => ({ ...palettes[scheme], accent, scheme }), [scheme, accent]);
+  const insets = useSafeAreaInsets();
   const [panel, setPanel] = useState<Panel>(null);
-  const [onboarding, setOnboarding] = useState(false);
-  const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>({ available: false });
-  const serverAi: ServerAiInfo = signedIn ? fetchedAi : { available: false };
-  const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
-  const currentAi = activeAi(aiSettings, serverAi);
+  const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>(noAi);
+  const serverAi = signedIn ? fetchedAi : noAi;
+  const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
+  const [openTab] = useState(() => (tab: Tab) => setNav((old) => ({ ...old, tab })));
+  const view = !panel
+    ? nav.tab
+    : typeof panel === "string"
+      ? panel
+      : "step" in panel
+        ? `meal:${panel.step}:${panel.meal}`
+        : (Object.entries(panel)[0]?.join(":") ?? "");
+  const offer = useSyncExternalStore(undo.subscribe, undo.pending);
+  const [undoAt, setUndoAt] = useState({ offer, view });
+  if (offer !== undoAt.offer) setUndoAt({ offer, view });
+  const typing = useKeyboardState((state) => state.isVisible);
+
+  useEffect(() => {
+    if (signedIn) void configured?.aiInfo().then(setFetchedAi);
+  }, [signedIn]);
+
+  const [swipe] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        Math.abs(g.dx) > 24 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
+      onPanResponderRelease: (_, g) => {
+        if (Math.abs(g.dx) > 64) setDay((d) => shiftDay(d, g.dx > 0 ? -1 : 1));
+      },
+    }),
+  );
+
+  const barBottom = Math.max(insets.bottom - 12, 8);
+  const screen = (shown: string, inset: EdgeInsets) => {
+    const tab = { top: inset.top, bottom: inset.bottom, c, setPanel };
+    const dated = { ...tab, day, setDay, swipe };
+    return (
+      <>
+        {shown === "diet" && <DietTab {...dated} />}
+        {shown === "health" && <HealthTab {...dated} />}
+        {shown === "coach" && (
+          <CoachTab
+            {...tab}
+            typing={typing}
+            signedIn={signedIn}
+            serverAi={serverAi}
+            openTab={openTab}
+          />
+        )}
+        {shown === "settings" && <SettingsTab {...tab} signedIn={signedIn} serverAi={serverAi} />}
+        {shown === "workout" && <WorkoutTab {...tab} />}
+        <UndoBar c={c} bottom={typing ? undefined : inset.bottom + 8} />
+      </>
+    );
+  };
+
+  return (
+    <UndoHere value={!!offer && undoAt.view === view}>
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        {Platform.OS === "ios" ? (
+          <Tabs.Host
+            navStateRequest={{ selectedScreenKey: nav.tab, baseProvenance: nav.provenance }}
+            onTabSelected={({ nativeEvent: e }) =>
+              setNav({ tab: e.selectedScreenKey, provenance: e.provenance })
+            }
+            colorScheme={c.scheme}
+            ios={{ tabBarTintColor: c.accent }}
+          >
+            {tabs.map(([id]) => (
+              <Tabs.Screen
+                key={id}
+                screenKey={id}
+                title={t(`tab.${id}`)}
+                style={{ backgroundColor: c.bg }}
+                ios={{
+                  icon: { type: "sfSymbol", name: symbols[id][0] },
+                  selectedIcon: { type: "sfSymbol", name: symbols[id][1] },
+                  overrideScrollViewContentInsetAdjustmentBehavior: false,
+                }}
+              >
+                <SafeAreaProvider>
+                  <SafeAreaConsumer>{(inset) => inset && screen(id, inset)}</SafeAreaConsumer>
+                </SafeAreaProvider>
+              </Tabs.Screen>
+            ))}
+          </Tabs.Host>
+        ) : (
+          screen(nav.tab, { ...insets, bottom: barBottom + 72 })
+        )}
+        <EdgeFade top={insets.top} c={c} />
+        {Platform.OS !== "ios" && !typing && (
+          <Glass
+            c={c}
+            isInteractive
+            accessibilityRole="tablist"
+            style={{
+              position: "absolute",
+              left: 16,
+              right: 16,
+              bottom: barBottom,
+              flexDirection: "row",
+              borderRadius: 32,
+              padding: 4,
+            }}
+          >
+            {tabs.map(([id, d]) => (
+              <Tap
+                key={id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: nav.tab === id }}
+                onPress={() => setNav({ ...nav, tab: id })}
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  gap: 2,
+                  paddingVertical: 8,
+                  borderRadius: 28,
+                  backgroundColor: nav.tab === id ? c.line : undefined,
+                }}
+              >
+                <Icon c={nav.tab === id ? c.accent : c.ink} d={d} size={24} />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    font("caption"),
+                    { color: nav.tab === id ? c.accent : c.ink, fontWeight: "600" },
+                  ]}
+                >
+                  {t(`tab.${id}`)}
+                </Text>
+              </Tap>
+            ))}
+          </Glass>
+        )}
+        <Sheets
+          panel={panel}
+          setPanel={setPanel}
+          day={day}
+          setDay={setDay}
+          c={c}
+          signedIn={signedIn}
+          serverAi={serverAi}
+          openTab={openTab}
+        />
+        <Sync />
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      </View>
+    </UndoHere>
+  );
+}
+
+function Sync() {
+  const docs = useDocs();
+  const now = useNow();
+  const today = dayOf(now);
+  const settings = settingsOf(docs);
+  const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
-  const todayWeather = day === today && weather?.day === today ? weather : undefined;
-  const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
   const place = settings.weatherLocation;
   const weatherStale = !!place && weatherDue(weather, now, place);
   useEffect(() => {
@@ -586,119 +665,33 @@ function Day() {
       active = false;
     };
   }, [place, weatherStale, today]);
-  const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
-  const view = !panel
-    ? nav.tab
-    : typeof panel === "string"
-      ? panel
-      : "step" in panel
-        ? `meal:${panel.step}:${panel.meal}`
-        : (Object.entries(panel)[0]?.join(":") ?? "");
-  const offer = useSyncExternalStore(undo.subscribe, undo.pending);
-  const [undoAt, setUndoAt] = useState({ offer, view });
-  if (offer !== undoAt.offer) setUndoAt({ offer, view });
-  const typing = useKeyboardState((state) => state.isVisible);
-
-  useEffect(() => {
-    void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
-  }, []);
-  useEffect(() => {
-    if (signedIn) void configured?.aiInfo().then(setFetchedAi);
-  }, [signedIn]);
-  const entries = onDay(docs, day, "water");
-  const water = waterMl(entries);
-  const foods = onDay(docs, day, "food");
-  const eaten = eatenOn(docs, day);
-  const planned = day > today;
-  const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
-  const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
-  const nameOf = (meal: string) => mealName(t, settings, meal);
-  const shownMeals = settings.meals.filter((m) => !m.removed);
-  const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
-  const bloodDoc =
-    panel && typeof panel === "object" && "blood" in panel
-      ? (bloodTests(docs).find((doc) => doc.id === panel.blood) ??
-        (panel.draft && { id: panel.blood, updatedAt: 0, data: panel.draft }))
-      : undefined;
-  const supplement =
-    panel && typeof panel === "object" && "supplement" in panel
-      ? (supplementsOf(docs).find((doc) => doc.id === panel.supplement) ??
-        (panel.draft && { id: panel.supplement, updatedAt: 0, data: panel.draft }))
-      : undefined;
-  const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
-  const details = panel && typeof panel === "object" && "details" in panel ? panel : undefined;
-  const weight = weekTrend(docs, day);
-  const bowels = bowelsOn(docs, day);
-  const lastBowel = bowels.at(-1)?.data;
-  const lastUrine = byTime(onDay(docs, day, "urine")).at(-1)?.data;
-  const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
-  const dueBlood = dueBloodCheck(docs, day);
-  const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
-  const health = healthOn(docs, day);
-  const { illness, tip: dailySleepTip } = dayHealth(docs, day);
-  const illnessAdvice = illnessAdviceText(t, illness);
-  const supplements = dueSupplements(docs, day);
-  const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
-  const suppReminders =
-    day === today ? supplementReminders(docs, day, now.getTime(), reminderAt) : undefined;
-  const leftovers = openLeftovers(docs, day);
-  const eat = (item: OpenLeftover, share: 1 | 0.5) =>
-    undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
   useEffect(() => {
     void syncSupplementNotifications((at) => supplementNotices(docs, today, reminderAt, at), {
       meal: t("supp.notifMealTitle"),
       evening: t("supp.notifEveningTitle"),
     });
   }, [docs, today, reminderAt]);
-  const slept = health.sleepHours ?? sleptHours(health);
-  const healthLine = [
-    slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
-    health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
-    health.status && t(`health.${health.status}`),
-    health.feverC !== undefined && unitText(language, units, "temperature", health.feverC),
-    health.vomiting?.length && t("sick.vomitingCount", { count: health.vomiting.length }),
-    health.diarrhea && t("sick.diarrheaCount", { count: health.diarrhea }),
-  ].filter(Boolean);
-  const trend = chart(weighIns(docs), day, 7, units);
-  const { goals: baseGoals, profile } = goalsOf(docs, day);
-  const goals = sickDayGoals(baseGoals, illness);
-  const { days, average } = week(docs, day);
-  const burned = burnedKcal(docs, day);
-  const budget = goals.kcal + burned;
-  const ring = energyRing(budget, eaten.kcal, illness);
-  const ringKcal = unitNumber(language, units, "energy", ring.kcal);
-  const close = () => setPanel(null);
-  const titleOf = (p: MealPanel) =>
-    p.step === "list"
-      ? nameOf(p.meal)
-      : p.step === "add"
-        ? nameOf(p.meal)
-        : p.step === "describe"
-          ? t("mealLog.button")
-          : p.step === "new"
-            ? t("food.new")
-            : p.step === "recipe"
-              ? t("recipe.edit")
-              : p.step === "edit"
-                ? t("food.edit")
-                : p.food.name;
-  const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
+  return null;
+}
+
+function DayHeader({
+  day,
+  today,
+  days,
+  c,
+  setDay,
+  setPanel,
+}: {
+  day: string;
+  today: string;
+  days: { day: string; kcal: number; goal: number }[];
+  c: Palette;
+  setDay: SetDay;
+  setPanel: (panel: Panel) => void;
+}) {
   const ink = { color: c.ink };
   const dim = { color: c.dim };
-
-  const [swipe] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) =>
-        Math.abs(g.dx) > 24 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
-      onPanResponderRelease: (_, g) => {
-        if (Math.abs(g.dx) > 64) setDay((d) => shiftDay(d, g.dx > 0 ? -1 : 1));
-      },
-    }),
-  );
-
-  const barBottom = Math.max(insets.bottom - 12, 8);
-  const title = [font("number"), ink, { fontWeight: "700" as const, letterSpacing: -0.9 }];
-  const header = (
+  return (
     <View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text
@@ -749,6 +742,57 @@ function Day() {
       </View>
     </View>
   );
+}
+
+const DietTab = memo(function DietTab({
+  day,
+  top,
+  bottom,
+  c,
+  setDay,
+  setPanel,
+  swipe,
+}: DatedProps) {
+  const {
+    docs,
+    today,
+    settings,
+    waterEntries: entries,
+    water,
+    foods,
+    eaten,
+    planned,
+    weight,
+    trend,
+    dueBlood,
+    illness,
+    suppReminders,
+    leftovers,
+    goals,
+    week: { days },
+    burned,
+    ring,
+    pending,
+    lastCheckin,
+  } = useDay(day);
+  const { units } = settings;
+  const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
+  const nameOf = (meal: string) => mealName(t, settings, meal);
+  const illnessAdvice = illnessAdviceText(t, illness);
+  const eat = (item: OpenLeftover, share: 1 | 0.5) =>
+    undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
+  const ringKcal = unitNumber(language, units, "energy", ring.kcal);
+  const ink = { color: c.ink };
+  const dim = { color: c.dim };
+  const page = {
+    paddingTop: top + 24,
+    paddingBottom: bottom + 32,
+    paddingHorizontal: 16,
+    gap: 24,
+  };
+  const header = (
+    <DayHeader day={day} today={today} days={days} c={c} setDay={setDay} setPanel={setPanel} />
+  );
   const stat = (label: string, kcal: number) => (
     <View accessible style={{ width: 88, alignItems: "center", gap: 2 }}>
       <Text numberOfLines={1} style={[font("title"), ink, { fontWeight: "700" }]}>
@@ -757,932 +801,970 @@ function Day() {
       <Text style={[font("caption"), dim]}>{label}</Text>
     </View>
   );
+  return (
+    <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
+      {header}
+      <View style={{ alignItems: "center", gap: 20 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            alignSelf: "stretch",
+          }}
+        >
+          {stat(t(planned ? "home.planned" : "home.eaten"), eaten.kcal)}
+          <Ring size={156} stroke={12} value={ring.value} c={c}>
+            <Text
+              style={[
+                font("number"),
+                ink,
+                {
+                  fontWeight: "700",
+                  letterSpacing: -1,
+                  fontSize: type.number[0] * fit(ringKcal, 6),
+                },
+              ]}
+            >
+              {ringKcal}
+            </Text>
+            <Text style={[font("caption"), dim, { textAlign: "center" }]}>
+              {t(ring.label, { unit: units.energy })}
+            </Text>
+          </Ring>
+          {stat(t("home.burned"), burned)}
+        </View>
+        <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
+          {macros.map((m) => (
+            <View key={m} style={{ flex: 1 }}>
+              <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
+              <Text
+                numberOfLines={1}
+                style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}
+              >
+                {Math.round(eaten[m])} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
+              </Text>
+              <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
+            </View>
+          ))}
+        </View>
+      </View>
+      <Picked
+        values={eaten}
+        goals={goals}
+        settings={settings}
+        c={c}
+        onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
+      />
 
-  const screen = (shown: string, inset: EdgeInsets) => {
-    const page = {
-      paddingTop: inset.top + 24,
-      paddingBottom: inset.bottom + 32,
-      paddingHorizontal: 16,
-      gap: 24,
-    };
-    return (
-      <>
-        {shown === "diet" && (
-          <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
-            {header}
-            <View style={{ alignItems: "center", gap: 20 }}>
-              <View
+      {illnessAdvice && (
+        <Tap
+          onPress={() => setPanel("health")}
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), dim]}>
+            {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
+          </Text>
+          <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
+        </Tap>
+      )}
+      {suppReminders && suppReminders.length > 0 && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 12,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+              gap: 12,
+            }}
+          >
+            <Text style={[font("caption"), dim, { flex: 1 }]}>
+              {t("supp.dueTitle")}
+              {suppReminders.some((r) => r.reason === "meal")
+                ? ` · ${t("supp.dueMeal")}`
+                : suppReminders.some((r) => r.reason === "evening")
+                  ? ` · ${t("supp.dueEvening")}`
+                  : ""}
+            </Text>
+            <Tap onPress={() => setPanel("supplements")}>
+              <Text style={[font("caption"), { color: c.accent }]}>{t("supp.dueManage")}</Text>
+            </Tap>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {suppReminders.map(({ id, data }) => (
+              <Tap
+                key={id}
+                accessibilityLabel={t("supp.take", { name: data.name })}
+                onPress={() =>
+                  void store.put(
+                    { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
+                    intakeId(id, day),
+                  )
+                }
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  justifyContent: "space-between",
-                  alignSelf: "stretch",
-                }}
-              >
-                {stat(t(planned ? "home.planned" : "home.eaten"), eaten.kcal)}
-                <Ring size={156} stroke={12} value={ring.value} c={c}>
-                  <Text
-                    style={[
-                      font("number"),
-                      ink,
-                      {
-                        fontWeight: "700",
-                        letterSpacing: -1,
-                        fontSize: type.number[0] * fit(ringKcal, 6),
-                      },
-                    ]}
-                  >
-                    {ringKcal}
-                  </Text>
-                  <Text style={[font("caption"), dim, { textAlign: "center" }]}>
-                    {t(ring.label, { unit: units.energy })}
-                  </Text>
-                </Ring>
-                {stat(t("home.burned"), burned)}
-              </View>
-              <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
-                {macros.map((m) => (
-                  <View key={m} style={{ flex: 1 }}>
-                    <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}
-                    >
-                      {Math.round(eaten[m])}{" "}
-                      <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
-                    </Text>
-                    <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
-                  </View>
-                ))}
-              </View>
-            </View>
-            <Picked
-              values={eaten}
-              goals={goals}
-              settings={settings}
-              c={c}
-              onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
-            />
-
-            {illnessAdvice && (
-              <Tap
-                onPress={() => setPanel("health")}
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  gap: 4,
-                }}
-              >
-                <Text style={[font("caption"), dim]}>
-                  {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
-                </Text>
-                <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
-              </Tap>
-            )}
-            {suppReminders && suppReminders.length > 0 && (
-              <View
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  gap: 12,
+                  gap: 8,
+                  borderRadius: 999,
+                  backgroundColor: c.surface,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
                 }}
               >
                 <View
                   style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    justifyContent: "space-between",
-                    gap: 12,
+                    width: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    borderWidth: 1.5,
+                    borderColor: c.line,
                   }}
-                >
-                  <Text style={[font("caption"), dim, { flex: 1 }]}>
-                    {t("supp.dueTitle")}
-                    {suppReminders.some((r) => r.reason === "meal")
-                      ? ` · ${t("supp.dueMeal")}`
-                      : suppReminders.some((r) => r.reason === "evening")
-                        ? ` · ${t("supp.dueEvening")}`
-                        : ""}
-                  </Text>
-                  <Tap onPress={() => setPanel("supplements")}>
-                    <Text style={[font("caption"), { color: c.accent }]}>
-                      {t("supp.dueManage")}
+                />
+                <Text style={[font("caption"), ink, { fontWeight: "500" }]}>{data.name}</Text>
+              </Tap>
+            ))}
+          </View>
+        </View>
+      )}
+      {pending && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
+            {t("checkin.title")}
+          </Text>
+          <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
+            <Button
+              label={t("checkin.skip")}
+              kind="secondary"
+              c={c}
+              onPress={() =>
+                void store.put(
+                  { ...checkinOn(docs, pending), status: "skipped" },
+                  checkinId(pending),
+                )
+              }
+            />
+            <Button
+              label={t(answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start")}
+              c={c}
+              onPress={() => setPanel("checkin")}
+            />
+          </View>
+        </View>
+      )}
+      {dueBlood && dueBlood.data.nextCheck && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
+            {t("blood.dueTitle")}
+          </Text>
+          <Text style={[font("caption"), dim]}>
+            {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
+          </Text>
+          {dueBlood.data.advice && (
+            <Text style={[font("body"), ink, { marginTop: 8 }]}>{dueBlood.data.advice}</Text>
+          )}
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
+            <Button
+              label={t("blood.openTest")}
+              kind="secondary"
+              c={c}
+              onPress={() => setPanel({ blood: dueBlood.id })}
+            />
+            <Button
+              label={`+ ${t("blood.new")}`}
+              c={c}
+              onPress={() =>
+                setPanel({
+                  blood: `blood:${newId()}`,
+                  draft: { kind: "blood", day, results: [] },
+                })
+              }
+            />
+          </View>
+        </View>
+      )}
+      {leftovers.length > 0 && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 12,
+          }}
+        >
+          <Text style={[font("caption"), dim]}>{t("leftover.title")}</Text>
+          {leftovers.map((item, idx) => {
+            const { doc } = item;
+            const d = amountDimension(doc.data.food);
+            return (
+              <View
+                key={doc.id}
+                style={{
+                  gap: 8,
+                  borderTopWidth: idx === 0 ? 0 : 1,
+                  borderColor: c.line,
+                  paddingTop: idx === 0 ? 0 : 12,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={[font("body"), ink, { fontWeight: "600" }]}>
+                      {doc.data.food.name}
                     </Text>
+                    <Text style={[font("caption"), dim]}>
+                      {t(item.cookedGrams ? "leftover.remainingCooked" : "leftover.remaining", {
+                        amount: unitText(language, units, d, item.cookedGrams ?? item.grams),
+                        kcal: unitText(language, units, "energy", item.kcal),
+                      })}
+                    </Text>
+                    {doc.data.note ? (
+                      <Text numberOfLines={1} style={[font("caption"), dim]}>
+                        {doc.data.note}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Tap
+                    accessibilityLabel={t("leftover.discard", { name: doc.data.food.name })}
+                    onPress={() => undo.change(doc, discardLeftover(doc.data))}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text style={[font("title"), dim]}>×</Text>
                   </Tap>
                 </View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {suppReminders.map(({ id, data }) => (
-                    <Tap
-                      key={id}
-                      accessibilityLabel={t("supp.take", { name: data.name })}
-                      onPress={() =>
-                        void store.put(
-                          { kind: "intake", day, supplement: id, doses: 1, at: Date.now() },
-                          intakeId(id, day),
-                        )
-                      }
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 8,
-                        borderRadius: 999,
-                        backgroundColor: c.surface,
-                        paddingHorizontal: 14,
-                        paddingVertical: 8,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: 8,
-                          borderWidth: 1.5,
-                          borderColor: c.line,
-                        }}
-                      />
-                      <Text style={[font("caption"), ink, { fontWeight: "500" }]}>{data.name}</Text>
-                    </Tap>
-                  ))}
-                </View>
-              </View>
-            )}
-            {pending && (
-              <View
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                }}
-              >
-                <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
-                  {t("checkin.title")}
-                </Text>
-                <Text style={[font("caption"), dim]}>{t("checkin.prompt")}</Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    justifyContent: "flex-end",
-                    gap: 12,
-                    marginTop: 16,
-                  }}
-                >
-                  <Button
-                    label={t("checkin.skip")}
-                    kind="secondary"
-                    c={c}
-                    onPress={() =>
-                      void store.put(
-                        { ...checkinOn(docs, pending), status: "skipped" },
-                        checkinId(pending),
-                      )
-                    }
-                  />
-                  <Button
-                    label={t(
-                      answered(checkinOn(docs, pending)) ? "checkin.continue" : "checkin.start",
-                    )}
-                    c={c}
-                    onPress={() => setPanel("checkin")}
-                  />
-                </View>
-              </View>
-            )}
-            {dueBlood && dueBlood.data.nextCheck && (
-              <View
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                }}
-              >
-                <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
-                  {t("blood.dueTitle")}
-                </Text>
-                <Text style={[font("caption"), dim]}>
-                  {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
-                </Text>
-                {dueBlood.data.advice && (
-                  <Text style={[font("body"), ink, { marginTop: 8 }]}>{dueBlood.data.advice}</Text>
-                )}
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    justifyContent: "flex-end",
-                    gap: 12,
-                    marginTop: 16,
-                  }}
-                >
-                  <Button
-                    label={t("blood.openTest")}
-                    kind="secondary"
-                    c={c}
-                    onPress={() => setPanel({ blood: dueBlood.id })}
-                  />
-                  <Button
-                    label={`+ ${t("blood.new")}`}
-                    c={c}
-                    onPress={() =>
-                      setPanel({
-                        blood: `blood:${newId()}`,
-                        draft: { kind: "blood", day, results: [] },
-                      })
-                    }
-                  />
-                </View>
-              </View>
-            )}
-            {leftovers.length > 0 && (
-              <View
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  gap: 12,
-                }}
-              >
-                <Text style={[font("caption"), dim]}>{t("leftover.title")}</Text>
-                {leftovers.map((item, idx) => {
-                  const { doc } = item;
-                  const d = amountDimension(doc.data.food);
-                  return (
-                    <View
-                      key={doc.id}
-                      style={{
-                        gap: 8,
-                        borderTopWidth: idx === 0 ? 0 : 1,
-                        borderColor: c.line,
-                        paddingTop: idx === 0 ? 0 : 12,
-                      }}
-                    >
-                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            numberOfLines={1}
-                            style={[font("body"), ink, { fontWeight: "600" }]}
-                          >
-                            {doc.data.food.name}
-                          </Text>
-                          <Text style={[font("caption"), dim]}>
-                            {t(
-                              item.cookedGrams ? "leftover.remainingCooked" : "leftover.remaining",
-                              {
-                                amount: unitText(
-                                  language,
-                                  units,
-                                  d,
-                                  item.cookedGrams ?? item.grams,
-                                ),
-                                kcal: unitText(language, units, "energy", item.kcal),
-                              },
-                            )}
-                          </Text>
-                          {doc.data.note ? (
-                            <Text numberOfLines={1} style={[font("caption"), dim]}>
-                              {doc.data.note}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Tap
-                          accessibilityLabel={t("leftover.discard", { name: doc.data.food.name })}
-                          onPress={() => undo.change(doc, discardLeftover(doc.data))}
-                          style={{
-                            width: 32,
-                            height: 32,
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <Text style={[font("title"), dim]}>×</Text>
-                        </Tap>
-                      </View>
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                        <Button label={t("leftover.eatAll")} c={c} onPress={() => eat(item, 1)} />
-                        {item.canHalve && (
-                          <Button
-                            label={t("leftover.eatHalf")}
-                            kind="secondary"
-                            c={c}
-                            onPress={() => eat(item, 0.5)}
-                          />
-                        )}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-            <View style={{ borderTopWidth: 1, borderColor: c.line }}>
-              {mealsOn(settings, foods).map((meal) => (
-                <View
-                  key={meal}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    borderBottomWidth: 1,
-                    borderColor: c.line,
-                  }}
-                >
-                  <Tap
-                    onPress={() => setPanel({ meal, step: "list" })}
-                    style={{
-                      flex: 1,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8,
-                      paddingVertical: 12,
-                    }}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}
-                    >
-                      {nameOf(meal)}
-                    </Text>
-                    <Text style={[font("body"), dim]}>
-                      {inMeal(meal).length
-                        ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
-                        : "–"}
-                      {planned && inMeal(meal).length > 0 && ` · ${t("home.planned")}`}
-                    </Text>
-                    <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-                  </Tap>
-                  <Plus
-                    label={t("meal.add", { meal: nameOf(meal) })}
-                    c={c}
-                    onPress={() => setPanel({ meal, step: "add" })}
-                  />
-                </View>
-              ))}
-            </View>
-
-            <View>
-              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-                <Tap style={{ flex: 1 }} onPress={() => setPanel("water")}>
-                  <TileTitle c={c}>{t("water.title")}</TileTitle>
-                  <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
-                    {unitNumber(language, units, "volume", water)}{" "}
-                    <Text style={[font("body"), dim, { fontWeight: "400" }]}>
-                      {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
-                    </Text>
-                  </Text>
-                </Tap>
-                <Plus
-                  label={t("water.add", {
-                    amount: unitText(language, units, "volume", lastWaterMl(docs)),
-                  })}
-                  c={c}
-                  onPress={() => addWater(day, lastWaterMl(docs))}
-                />
-              </View>
-              <View
-                accessibilityLabel={t("water.entries", { count: entries.length })}
-                style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
-              >
-                {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      flex: 1,
-                      borderRadius: 8,
-                      backgroundColor: i < water / glassMl ? colors.water : c.line,
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
-
-            <Tap onPress={() => setPanel("weight")}>
-              <TileTitle c={c}>{t("weight.average")}</TileTitle>
-              <WeightValue {...weight} units={units} c={c} />
-              <View
-                style={{
-                  height: 32,
-                  marginTop: 16,
-                  borderBottomWidth: 1.5,
-                  borderStyle: "dashed",
-                  borderColor: c.line,
-                }}
-              >
-                {trend && <Line points={trend.points} color={c.accent} />}
-              </View>
-            </Tap>
-
-            <Tap onPress={() => setPanel("checkinHistory")}>
-              <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
-                {t("checkin.title")}
-              </Text>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {lastCheckin
-                  ? t("checkin.last", { date: date(lastCheckin.day) })
-                  : t("checkin.none")}
-              </Text>
-            </Tap>
-          </ScrollView>
-        )}
-        {shown === "health" && (
-          <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
-            {header}
-            {illnessAdvice && (
-              <Tap
-                onPress={() => setPanel("health")}
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  gap: 4,
-                }}
-              >
-                <Text style={[font("caption"), dim]}>
-                  {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
-                </Text>
-                <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
-              </Tap>
-            )}
-            {dailySleepTip && (
-              <Tap
-                onPress={() => setPanel("health")}
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  gap: 4,
-                }}
-              >
-                <Text style={[font("caption"), dim]}>{t("sleep.tipTitle")}</Text>
-                <Text style={[font("body"), ink]}>{sleepTipText(t, dailySleepTip)}</Text>
-              </Tap>
-            )}
-            {todayWeather && (
-              <View
-                style={{
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  gap: 4,
-                }}
-              >
-                <Text style={[font("caption"), dim]}>
-                  {t("weather.title")} · {placeName(t, todayWeather.location)}
-                </Text>
-                <Text style={[font("body"), ink, { fontWeight: "500" }]}>
-                  {weatherSummaryLine(t, language, units, todayWeather)}
-                </Text>
-                {todayWeatherCue ? (
-                  <Text style={[font("body"), dim]}>{weatherCueText(t, todayWeatherCue)}</Text>
-                ) : null}
-              </View>
-            )}
-            <Tap onPress={() => setPanel("health")}>
-              <TileTitle c={c}>{t("health.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
-              </Text>
-            </Tap>
-            <Tap onPress={() => setPanel("digestion")}>
-              <TileTitle c={c}>{t("bowel.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {lastBowel
-                  ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-                  : t("bowel.none")}
-              </Text>
-            </Tap>
-            {settings.urineCheck && (
-              <Tap onPress={() => setPanel("urine")}>
-                <TileTitle c={c}>{t("urine.title")}</TileTitle>
-                <Text numberOfLines={1} style={[font("body"), ink]}>
-                  {lastUrine
-                    ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
-                    : t("health.empty")}
-                </Text>
-              </Tap>
-            )}
-            <Tap onPress={() => setPanel("supplements")}>
-              <TileTitle c={c}>{t("supp.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {supplements.length
-                  ? t("supp.taken", {
-                      taken: supplements.filter((s) => s.taken).length,
-                      count: supplements.length,
-                    })
-                  : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-              </Text>
-            </Tap>
-            <Tap onPress={() => setPanel("blood")}>
-              <TileTitle c={c}>{t("blood.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {lastBlood
-                  ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
-                  : t("health.empty")}
-              </Text>
-            </Tap>
-            <Tap onPress={() => setPanel("alcohol")}>
-              <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
-              <Text
-                numberOfLines={1}
-                style={[font("body"), alcohol.limitReached ? { color: colors.danger } : ink]}
-              >
-                {alcohol.limitReached && alcohol.weeklyLimit !== undefined
-                  ? t("alcohol.tileLimit", {
-                      drinks: decimal(alcohol.week.standardDrinks),
-                      limit: decimal(alcohol.weeklyLimit),
-                    })
-                  : t("alcohol.tileSummary", {
-                      drinks: decimal(alcohol.week.standardDrinks),
-                      free: alcohol.week.alcoholFreeDays,
-                    })}
-              </Text>
-            </Tap>
-          </ScrollView>
-        )}
-        {shown === "coach" && (
-          <View style={{ flex: 1 }}>
-            {currentAi.ready ? (
-              <Coach
-                coach={coaching}
-                docs={docs}
-                settings={settings}
-                signedIn={signedIn}
-                active={currentAi}
-                serverInfo={serverAi}
-                config={aiSettings}
-                onConfig={aiConfig.set}
-                top={inset.top + 24}
-                bottom={Platform.OS === "ios" || !typing ? inset.bottom : 0}
-                c={c}
-                onProfile={() => setNav({ ...nav, tab: "settings" })}
-              />
-            ) : (
-              <View style={[page, { flex: 1 }]}>
-                <Text style={title}>{t("tab.coach")}</Text>
-                <Text style={[font("body"), dim]}>{t("ai.statusNone")}</Text>
-                <View style={{ flexDirection: "row" }}>
-                  <Button
-                    label={t("coach.configureModel")}
-                    c={c}
-                    onPress={() => setNav({ ...nav, tab: "settings" })}
-                  />
-                </View>
-              </View>
-            )}
-          </View>
-        )}
-        {shown === "settings" && (
-          <ScrollView
-            contentContainerStyle={[page, { gap: 0 }]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-          >
-            <Text style={title}>{t("settings.title")}</Text>
-            <Text style={[font("caption"), dim, { marginTop: 4, marginBottom: 24 }]}>
-              {t("autosave")}
-            </Text>
-            {configured && <Account account={configured} today={today} c={c} />}
-            <View style={{ marginBottom: 32 }}>
-              <Row c={c} onPress={() => setPanel("profile")}>
-                <Text style={[font("body"), ink, { flex: 1 }]}>{t("profile.title")}</Text>
-                <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-              </Row>
-            </View>
-            <AiSettings
-              config={aiSettings}
-              serverInfo={serverAi}
-              signedIn={signedIn}
-              c={c}
-              onChange={aiConfig.set}
-            />
-            <WeatherSettings
-              location={settings.weatherLocation}
-              weather={weather}
-              units={units}
-              c={c}
-              onPick={(weatherLocation) => save({ weatherLocation })}
-            />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-              {t("language.title")}
-            </Text>
-            <Segmented
-              options={["auto" as const, ...languages]}
-              value={chosen}
-              label={(l) => t(`language.${l}`)}
-              onPick={(l) => {
-                SecureStore.setItem("language", l);
-                void reloadAppAsync();
-              }}
-              c={c}
-            />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-              {t("theme.title")}
-            </Text>
-            <Segmented
-              options={themes}
-              value={settings.theme}
-              label={(theme) => t(`theme.${theme}`)}
-              onPick={(theme) => save({ theme })}
-              c={c}
-            />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-              {t("accent.title")}
-            </Text>
-            <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-              {t("meals.title")}
-            </Text>
-            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
-            <View style={{ gap: 8 }}>
-              {shownMeals.map(({ id }, i) => (
-                <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <TextInput
-                    accessibilityLabel={t("meals.name")}
-                    defaultValue={nameOf(id)}
-                    onChangeText={(name) =>
-                      save({ meals: patchMeal(settings.meals, id, { name }) })
-                    }
-                    style={[fieldStyle(c), { flex: 1 }]}
-                  />
-                  {(
-                    [
-                      ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
-                      ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
-                    ] as const
-                  ).map(([label, d, to, disabled]) => (
-                    <Tap
-                      key={label}
-                      accessibilityLabel={t(label, { meal: nameOf(id) })}
-                      disabled={disabled}
-                      onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
-                      style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
-                    >
-                      <Icon d={d} c={c.dim} />
-                    </Tap>
-                  ))}
-                  <Tap
-                    accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
-                    disabled={shownMeals.length === 1}
-                    onPress={() =>
-                      undo.change(
-                        { id: settingsId, data: settings },
-                        { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
-                      )
-                    }
-                    style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
-                  >
-                    <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
-                  </Tap>
-                </View>
-              ))}
-            </View>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-              <Button
-                label={`+ ${t("meals.add")}`}
-                kind="secondary"
-                c={c}
-                onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
-              />
-              {settings.meals
-                .filter((m) => m.removed)
-                .map(({ id }) => (
-                  <Button
-                    key={id}
-                    label={t("meals.restore", { meal: nameOf(id) })}
-                    kind="secondary"
-                    c={c}
-                    onPress={() =>
-                      save({ meals: patchMeal(settings.meals, id, { removed: false }) })
-                    }
-                  />
-                ))}
-            </View>
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-              {t("nutrients.title")}
-            </Text>
-            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
-            <Button
-              label={t("nutrients.chosen", {
-                count: settings.nutrients.length,
-                total: extras.length,
-              })}
-              kind="secondary"
-              c={c}
-              onPress={() => setPanel("nutrients")}
-            />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-              {t("urine.title")}
-            </Text>
-            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
-            <Segmented
-              options={[false, true]}
-              value={settings.urineCheck}
-              label={(on) => t(on ? "urine.on" : "urine.off")}
-              onPick={(urineCheck) => save({ urineCheck })}
-              c={c}
-            />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-              {t("checkin.title")}
-            </Text>
-            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
-            <Segmented
-              options={weekdays}
-              value={settings.checkinDay}
-              label={weekdayOf}
-              onPick={(checkinDay) => save({ checkinDay })}
-              c={c}
-            />
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-              {t("units.title")}
-            </Text>
-            <View style={{ gap: 8 }}>
-              <Segmented
-                options={[metric, imperial]}
-                value={systemOf(units)}
-                label={(system) => `${system.weight} · ${system.height}`}
-                onPick={(system) => save({ units: system })}
-                c={c}
-              />
-              {dimensions.map((d) => (
-                <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
-                  <View style={{ width: 176 }}>
-                    <Segmented
-                      options={unitChoices[d]}
-                      value={units[d]}
-                      label={(unit) => unit}
-                      onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                  <Button label={t("leftover.eatAll")} c={c} onPress={() => eat(item, 1)} />
+                  {item.canHalve && (
+                    <Button
+                      label={t("leftover.eatHalf")}
+                      kind="secondary"
                       c={c}
+                      onPress={() => eat(item, 0.5)}
                     />
-                  </View>
+                  )}
                 </View>
-              ))}
-            </View>
-            <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-              {t("summary.title")}
-            </Text>
-            <Text style={[font("caption"), dim, { marginBottom: 12 }]}>
-              {t("summary.shareHint")}
-            </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-              {(["Markdown", "JSON"] as const).map((format) => (
-                <Button
-                  key={format}
-                  label={format}
-                  kind="secondary"
-                  c={c}
-                  onPress={() => {
-                    const data = summary(store.docs(), today, new Date(), weatherCache.get());
-                    void Share.share({
-                      message:
-                        format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
-                    });
-                  }}
-                />
-              ))}
-            </View>
-            <Backup docs={docs} today={today} c={c} />
-          </ScrollView>
-        )}
-        {shown === "workout" && (
-          <WorkoutScreen
-            docs={docs}
-            today={today}
-            draft={activeWorkout}
-            units={units}
-            language={language}
-            t={t}
-            c={c}
-            topInset={inset.top}
-            bottomInset={inset.bottom}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
-            onOpenLibrary={() => setPanel("exerciseLibrary")}
-            onOpenProgress={() => setPanel("workoutProgress")}
-            onOpenTools={() => setPanel("workoutTools")}
-            onPickExercise={() => setPanel("exercisePicker")}
-            onOpenWorkout={(id) => setPanel({ workout: id })}
-            onLogActivity={() => setPanel({ activity: undefined })}
-            onEditTemplate={(id) => setPanel({ template: id })}
-            onEditPlan={(id) => setPanel({ plan: id })}
-            onImportTrainio={async () => {
-              const chosenDoc = await getDocumentAsync({
-                type: "application/json",
-                copyToCacheDirectory: false,
-              });
-              if (chosenDoc.canceled) return undefined;
-              let text: string;
-              try {
-                text = await new File(chosenDoc.assets[0].uri).text();
-              } catch {
-                return { text: t("data.failed"), failed: true as const };
-              }
-              try {
-                const res = await importTrainioBackup(store, text, language);
-                return {
-                  text:
-                    res.total > 0
-                      ? t("data.trainioImported", {
-                          workouts: res.workouts,
-                          templates: res.templates,
-                          plans: res.plans,
-                        })
-                      : t("data.trainioNone"),
-                };
-              } catch {
-                return { text: t("data.invalid"), failed: true as const };
-              }
-            }}
-          />
-        )}
-        <UndoBar c={c} bottom={typing ? undefined : inset.bottom + 8} />
-      </>
-    );
-  };
-
-  const page = (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      {Platform.OS === "ios" ? (
-        <Tabs.Host
-          navStateRequest={{ selectedScreenKey: nav.tab, baseProvenance: nav.provenance }}
-          onTabSelected={({ nativeEvent: e }) =>
-            setNav({ tab: e.selectedScreenKey, provenance: e.provenance })
-          }
-          colorScheme={c.scheme}
-          ios={{ tabBarTintColor: c.accent }}
-        >
-          {tabs.map(([id, , icon, selected]) => (
-            <Tabs.Screen
-              key={id}
-              screenKey={id}
-              title={t(`tab.${id}`)}
-              style={{ backgroundColor: c.bg }}
-              ios={{
-                icon: { type: "sfSymbol", name: icon },
-                selectedIcon: { type: "sfSymbol", name: selected },
-                overrideScrollViewContentInsetAdjustmentBehavior: false,
-              }}
-            >
-              <SafeAreaProvider>
-                <SafeAreaConsumer>{(inset) => inset && screen(id, inset)}</SafeAreaConsumer>
-              </SafeAreaProvider>
-            </Tabs.Screen>
-          ))}
-        </Tabs.Host>
-      ) : (
-        screen(nav.tab, { ...insets, bottom: barBottom + 72 })
+              </View>
+            );
+          })}
+        </View>
       )}
-      <EdgeFade top={insets.top} c={c} />
-      {Platform.OS !== "ios" && !typing && (
-        <Glass
-          c={c}
-          isInteractive
-          accessibilityRole="tablist"
-          style={{
-            position: "absolute",
-            left: 16,
-            right: 16,
-            bottom: barBottom,
-            flexDirection: "row",
-            borderRadius: 32,
-            padding: 4,
-          }}
-        >
-          {tabs.map(([id, d]) => (
+      <View style={{ borderTopWidth: 1, borderColor: c.line }}>
+        {mealsOn(settings, foods).map((meal) => (
+          <View
+            key={meal}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              borderBottomWidth: 1,
+              borderColor: c.line,
+            }}
+          >
             <Tap
-              key={id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: nav.tab === id }}
-              onPress={() => setNav({ ...nav, tab: id })}
+              onPress={() => setPanel({ meal, step: "list" })}
               style={{
                 flex: 1,
+                flexDirection: "row",
                 alignItems: "center",
-                gap: 2,
-                paddingVertical: 8,
-                borderRadius: 28,
-                backgroundColor: nav.tab === id ? c.line : undefined,
+                gap: 8,
+                paddingVertical: 12,
               }}
             >
-              <Icon c={nav.tab === id ? c.accent : c.ink} d={d} size={24} />
-              <Text
-                numberOfLines={1}
-                style={[
-                  font("caption"),
-                  { color: nav.tab === id ? c.accent : c.ink, fontWeight: "600" },
-                ]}
-              >
-                {t(`tab.${id}`)}
+              <Text numberOfLines={1} style={[font("title"), ink, { fontWeight: "600", flex: 1 }]}>
+                {nameOf(meal)}
               </Text>
+              <Text style={[font("body"), dim]}>
+                {inMeal(meal).length
+                  ? unitText(language, units, "energy", total(inMeal(meal)).kcal)
+                  : "–"}
+                {planned && inMeal(meal).length > 0 && ` · ${t("home.planned")}`}
+              </Text>
+              <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
             </Tap>
+            <Plus
+              label={t("meal.add", { meal: nameOf(meal) })}
+              c={c}
+              onPress={() => setPanel({ meal, step: "add" })}
+            />
+          </View>
+        ))}
+      </View>
+
+      <View>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+          <Tap style={{ flex: 1 }} onPress={() => setPanel("water")}>
+            <TileTitle c={c}>{t("water.title")}</TileTitle>
+            <Text numberOfLines={1} style={[font("number"), ink, { fontWeight: "600" }]}>
+              {unitNumber(language, units, "volume", water)}{" "}
+              <Text style={[font("body"), dim, { fontWeight: "400" }]}>
+                {t("water.of", { goal: unitText(language, units, "volume", goals.waterMl) })}
+              </Text>
+            </Text>
+          </Tap>
+          <Plus
+            label={t("water.add", {
+              amount: unitText(language, units, "volume", lastWaterMl(docs)),
+            })}
+            c={c}
+            onPress={() => addWater(day, lastWaterMl(docs))}
+          />
+        </View>
+        <View
+          accessibilityLabel={t("water.entries", { count: entries.length })}
+          style={{ flexDirection: "row", gap: 8, height: 32, marginTop: 16 }}
+        >
+          {Array.from({ length: Math.ceil(goals.waterMl / glassMl) }, (_, i) => (
+            <View
+              key={i}
+              style={{
+                flex: 1,
+                borderRadius: 8,
+                backgroundColor: i < water / glassMl ? colors.water : c.line,
+              }}
+            />
           ))}
-        </Glass>
+        </View>
+      </View>
+
+      <Tap onPress={() => setPanel("weight")}>
+        <TileTitle c={c}>{t("weight.average")}</TileTitle>
+        <WeightValue {...weight} units={units} c={c} />
+        <View
+          style={{
+            height: 32,
+            marginTop: 16,
+            borderBottomWidth: 1.5,
+            borderStyle: "dashed",
+            borderColor: c.line,
+          }}
+        >
+          {trend && <Line points={trend.points} color={c.accent} />}
+        </View>
+      </Tap>
+
+      <Tap onPress={() => setPanel("checkinHistory")}>
+        <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
+          {t("checkin.title")}
+        </Text>
+        <Text numberOfLines={1} style={[font("body"), ink]}>
+          {lastCheckin ? t("checkin.last", { date: date(lastCheckin.day) }) : t("checkin.none")}
+        </Text>
+      </Tap>
+    </ScrollView>
+  );
+});
+
+const HealthTab = memo(function HealthTab({
+  day,
+  top,
+  bottom,
+  c,
+  setDay,
+  setPanel,
+  swipe,
+}: DatedProps) {
+  const {
+    docs,
+    today,
+    settings,
+    alcohol,
+    bowels,
+    lastUrine,
+    lastBlood,
+    flagged,
+    health,
+    illness,
+    sleepTip: dailySleepTip,
+    supplements,
+    week: { days },
+  } = useDay(day);
+  const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
+  const todayWeather = day === today && weather?.day === today ? weather : undefined;
+  const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
+  const lastBowel = bowels.at(-1)?.data;
+  const { units } = settings;
+  const illnessAdvice = illnessAdviceText(t, illness);
+  const healthParts = healthLine(t, language, settings.units, health);
+  const ink = { color: c.ink };
+  const dim = { color: c.dim };
+  const page = {
+    paddingTop: top + 24,
+    paddingBottom: bottom + 32,
+    paddingHorizontal: 16,
+    gap: 24,
+  };
+  const header = (
+    <DayHeader day={day} today={today} days={days} c={c} setDay={setDay} setPanel={setPanel} />
+  );
+  return (
+    <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
+      {header}
+      {illnessAdvice && (
+        <Tap
+          onPress={() => setPanel("health")}
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), dim]}>
+            {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
+          </Text>
+          <Text style={[font("body"), ink]}>{illnessAdvice}</Text>
+        </Tap>
       )}
+      {dailySleepTip && (
+        <Tap
+          onPress={() => setPanel("health")}
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), dim]}>{t("sleep.tipTitle")}</Text>
+          <Text style={[font("body"), ink]}>{sleepTipText(t, dailySleepTip)}</Text>
+        </Tap>
+      )}
+      {todayWeather && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 4,
+          }}
+        >
+          <Text style={[font("caption"), dim]}>
+            {t("weather.title")} · {placeName(t, todayWeather.location)}
+          </Text>
+          <Text style={[font("body"), ink, { fontWeight: "500" }]}>
+            {weatherSummaryLine(t, language, units, todayWeather)}
+          </Text>
+          {todayWeatherCue ? (
+            <Text style={[font("body"), dim]}>{weatherCueText(t, todayWeatherCue)}</Text>
+          ) : null}
+        </View>
+      )}
+      <Tap onPress={() => setPanel("health")}>
+        <TileTitle c={c}>{t("health.title")}</TileTitle>
+        <Text numberOfLines={1} style={[font("body"), ink]}>
+          {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
+        </Text>
+      </Tap>
+      <Tap onPress={() => setPanel("digestion")}>
+        <TileTitle c={c}>{t("bowel.title")}</TileTitle>
+        <Text numberOfLines={1} style={[font("body"), ink]}>
+          {lastBowel
+            ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+            : t("bowel.none")}
+        </Text>
+      </Tap>
+      {settings.urineCheck && (
+        <Tap onPress={() => setPanel("urine")}>
+          <TileTitle c={c}>{t("urine.title")}</TileTitle>
+          <Text numberOfLines={1} style={[font("body"), ink]}>
+            {lastUrine
+              ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
+              : t("health.empty")}
+          </Text>
+        </Tap>
+      )}
+      <Tap onPress={() => setPanel("supplements")}>
+        <TileTitle c={c}>{t("supp.title")}</TileTitle>
+        <Text numberOfLines={1} style={[font("body"), ink]}>
+          {supplements.length
+            ? t("supp.taken", {
+                taken: supplements.filter((s) => s.taken).length,
+                count: supplements.length,
+              })
+            : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
+        </Text>
+      </Tap>
+      <Tap onPress={() => setPanel("blood")}>
+        <TileTitle c={c}>{t("blood.title")}</TileTitle>
+        <Text numberOfLines={1} style={[font("body"), ink]}>
+          {lastBlood
+            ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
+            : t("health.empty")}
+        </Text>
+      </Tap>
+      <Tap onPress={() => setPanel("alcohol")}>
+        <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
+        <Text
+          numberOfLines={1}
+          style={[font("body"), alcohol.limitReached ? { color: colors.danger } : ink]}
+        >
+          {alcohol.limitReached && alcohol.weeklyLimit !== undefined
+            ? t("alcohol.tileLimit", {
+                drinks: decimal(alcohol.week.standardDrinks),
+                limit: decimal(alcohol.weeklyLimit),
+              })
+            : t("alcohol.tileSummary", {
+                drinks: decimal(alcohol.week.standardDrinks),
+                free: alcohol.week.alcoholFreeDays,
+              })}
+        </Text>
+      </Tap>
+    </ScrollView>
+  );
+});
+
+const CoachTab = memo(function CoachTab({
+  top,
+  bottom,
+  c,
+  signedIn,
+  serverAi,
+  openTab,
+  typing,
+}: TabProps & {
+  signedIn: boolean;
+  serverAi: ServerAiInfo;
+  openTab: (tab: Tab) => void;
+  typing: boolean;
+}) {
+  const docs = useDocs();
+  const settings = settingsOf(docs);
+  const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
+  const currentAi = activeAi(aiSettings, serverAi);
+  const ink = { color: c.ink };
+  const dim = { color: c.dim };
+  const page = {
+    paddingTop: top + 24,
+    paddingBottom: bottom + 32,
+    paddingHorizontal: 16,
+    gap: 24,
+  };
+  const title = [font("number"), ink, { fontWeight: "700" as const, letterSpacing: -0.9 }];
+  return (
+    <View style={{ flex: 1 }}>
+      {currentAi.ready ? (
+        <Coach
+          coach={coaching}
+          docs={docs}
+          settings={settings}
+          signedIn={signedIn}
+          active={currentAi}
+          serverInfo={serverAi}
+          config={aiSettings}
+          onConfig={aiConfig.set}
+          top={top + 24}
+          bottom={Platform.OS === "ios" || !typing ? bottom : 0}
+          c={c}
+          onProfile={() => openTab("settings")}
+        />
+      ) : (
+        <View style={[page, { flex: 1 }]}>
+          <Text style={title}>{t("tab.coach")}</Text>
+          <Text style={[font("body"), dim]}>{t("ai.statusNone")}</Text>
+          <View style={{ flexDirection: "row" }}>
+            <Button label={t("coach.configureModel")} c={c} onPress={() => openTab("settings")} />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+});
+
+const SettingsTab = memo(function SettingsTab({
+  top,
+  bottom,
+  c,
+  setPanel,
+  signedIn,
+  serverAi,
+}: TabProps & { signedIn: boolean; serverAi: ServerAiInfo }) {
+  const docs = useDocs();
+  const today = dayOf(useNow());
+  const settings = settingsOf(docs);
+  const { units } = settings;
+  const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
+  const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
+  const nameOf = (meal: string) => mealName(t, settings, meal);
+  const shownMeals = settings.meals.filter((m) => !m.removed);
+  const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
+  const ink = { color: c.ink };
+  const dim = { color: c.dim };
+  const page = {
+    paddingTop: top + 24,
+    paddingBottom: bottom + 32,
+    paddingHorizontal: 16,
+    gap: 24,
+  };
+  const title = [font("number"), ink, { fontWeight: "700" as const, letterSpacing: -0.9 }];
+  return (
+    <ScrollView
+      contentContainerStyle={[page, { gap: 0 }]}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+    >
+      <Text style={title}>{t("settings.title")}</Text>
+      <Text style={[font("caption"), dim, { marginTop: 4, marginBottom: 24 }]}>
+        {t("autosave")}
+      </Text>
+      {configured && <Account account={configured} today={today} c={c} />}
+      <View style={{ marginBottom: 32 }}>
+        <Row c={c} onPress={() => setPanel("profile")}>
+          <Text style={[font("body"), ink, { flex: 1 }]}>{t("profile.title")}</Text>
+          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+        </Row>
+      </View>
+      <AiSettings
+        config={aiSettings}
+        serverInfo={serverAi}
+        signedIn={signedIn}
+        c={c}
+        onChange={aiConfig.set}
+      />
+      <WeatherSettings
+        location={settings.weatherLocation}
+        weather={weather}
+        units={units}
+        c={c}
+        onPick={(weatherLocation) => save({ weatherLocation })}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+        {t("language.title")}
+      </Text>
+      <Segmented
+        options={["auto" as const, ...languages]}
+        value={chosen}
+        label={(l) => t(`language.${l}`)}
+        onPick={(l) => {
+          SecureStore.setItem("language", l);
+          void reloadAppAsync();
+        }}
+        c={c}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+        {t("theme.title")}
+      </Text>
+      <Segmented
+        options={themes}
+        value={settings.theme}
+        label={(theme) => t(`theme.${theme}`)}
+        onPick={(theme) => save({ theme })}
+        c={c}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+        {t("accent.title")}
+      </Text>
+      <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+        {t("meals.title")}
+      </Text>
+      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
+      <View style={{ gap: 8 }}>
+        {shownMeals.map(({ id }, i) => (
+          <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <TextInput
+              accessibilityLabel={t("meals.name")}
+              defaultValue={nameOf(id)}
+              onChangeText={(name) => save({ meals: patchMeal(settings.meals, id, { name }) })}
+              style={[fieldStyle(c), { flex: 1 }]}
+            />
+            {(
+              [
+                ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+              ] as const
+            ).map(([label, d, to, disabled]) => (
+              <Tap
+                key={label}
+                accessibilityLabel={t(label, { meal: nameOf(id) })}
+                disabled={disabled}
+                onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
+              >
+                <Icon d={d} c={c.dim} />
+              </Tap>
+            ))}
+            <Tap
+              accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
+              disabled={shownMeals.length === 1}
+              onPress={() =>
+                undo.change(
+                  { id: settingsId, data: settings },
+                  { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
+                )
+              }
+              style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
+            >
+              <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+            </Tap>
+          </View>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+        <Button
+          label={`+ ${t("meals.add")}`}
+          kind="secondary"
+          c={c}
+          onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
+        />
+        {settings.meals
+          .filter((m) => m.removed)
+          .map(({ id }) => (
+            <Button
+              key={id}
+              label={t("meals.restore", { meal: nameOf(id) })}
+              kind="secondary"
+              c={c}
+              onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
+            />
+          ))}
+      </View>
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+        {t("nutrients.title")}
+      </Text>
+      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
+      <Button
+        label={t("nutrients.chosen", {
+          count: settings.nutrients.length,
+          total: extras.length,
+        })}
+        kind="secondary"
+        c={c}
+        onPress={() => setPanel("nutrients")}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+        {t("urine.title")}
+      </Text>
+      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
+      <Segmented
+        options={[false, true]}
+        value={settings.urineCheck}
+        label={(on) => t(on ? "urine.on" : "urine.off")}
+        onPick={(urineCheck) => save({ urineCheck })}
+        c={c}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+        {t("checkin.title")}
+      </Text>
+      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
+      <Segmented
+        options={weekdays}
+        value={settings.checkinDay}
+        label={weekdayOf}
+        onPick={(checkinDay) => save({ checkinDay })}
+        c={c}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
+        {t("units.title")}
+      </Text>
+      <View style={{ gap: 8 }}>
+        <Segmented
+          options={[metric, imperial]}
+          value={systemOf(units)}
+          label={(system) => `${system.weight} · ${system.height}`}
+          onPick={(system) => save({ units: system })}
+          c={c}
+        />
+        {dimensions.map((d) => (
+          <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
+            <View style={{ width: 176 }}>
+              <Segmented
+                options={unitChoices[d]}
+                value={units[d]}
+                label={(unit) => unit}
+                onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                c={c}
+              />
+            </View>
+          </View>
+        ))}
+      </View>
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+        {t("summary.title")}
+      </Text>
+      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("summary.shareHint")}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {(["Markdown", "JSON"] as const).map((format) => (
+          <Button
+            key={format}
+            label={format}
+            kind="secondary"
+            c={c}
+            onPress={() => {
+              const data = summary(store.docs(), today, new Date(), weatherCache.get());
+              void Share.share({
+                message: format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
+              });
+            }}
+          />
+        ))}
+      </View>
+      <Backup docs={docs} today={today} c={c} />
+    </ScrollView>
+  );
+});
+
+const WorkoutTab = memo(function WorkoutTab({ top, bottom, c, setPanel }: TabProps) {
+  const docs = useDocs();
+  const today = dayOf(useNow());
+  const activeWorkout = useSyncExternalStore(workoutDraft.subscribe, workoutDraft.get);
+  const { units } = settingsOf(docs);
+  return (
+    <WorkoutScreen
+      docs={docs}
+      today={today}
+      draft={activeWorkout}
+      units={units}
+      language={language}
+      t={t}
+      c={c}
+      topInset={top}
+      bottomInset={bottom}
+      onOpenLibrary={() => setPanel("exerciseLibrary")}
+      onOpenProgress={() => setPanel("workoutProgress")}
+      onOpenTools={() => setPanel("workoutTools")}
+      onPickExercise={() => setPanel("exercisePicker")}
+      onOpenWorkout={(id) => setPanel({ workout: id })}
+      onLogActivity={() => setPanel({ activity: undefined })}
+      onEditTemplate={(id) => setPanel({ template: id })}
+      onEditPlan={(id) => setPanel({ plan: id })}
+      onImportTrainio={async () => {
+        const chosenDoc = await getDocumentAsync({
+          type: "application/json",
+          copyToCacheDirectory: false,
+        });
+        if (chosenDoc.canceled) return undefined;
+        let text: string;
+        try {
+          text = await new File(chosenDoc.assets[0].uri).text();
+        } catch {
+          return { text: t("data.failed"), failed: true as const };
+        }
+        try {
+          const res = await importTrainioBackup(store, text, language);
+          return {
+            text:
+              res.total > 0
+                ? t("data.trainioImported", {
+                    workouts: res.workouts,
+                    templates: res.templates,
+                    plans: res.plans,
+                  })
+                : t("data.trainioNone"),
+          };
+        } catch {
+          return { text: t("data.invalid"), failed: true as const };
+        }
+      }}
+    />
+  );
+});
+
+function Sheets({
+  panel,
+  setPanel,
+  day,
+  setDay,
+  c,
+  signedIn,
+  serverAi,
+  openTab,
+}: {
+  panel: Panel;
+  setPanel: (panel: Panel) => void;
+  day: string;
+  setDay: SetDay;
+  c: Palette;
+  signedIn: boolean;
+  serverAi: ServerAiInfo;
+  openTab: (tab: Tab) => void;
+}) {
+  const {
+    docs,
+    today,
+    settings,
+    foods,
+    eaten,
+    planned,
+    health,
+    sleepTip: dailySleepTip,
+    reminderAt,
+    goals,
+    profile,
+    week: { average },
+    due,
+  } = useDay(day);
+  const { units } = settings;
+  const [onboarding, setOnboarding] = useState(false);
+  const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
+  const currentAi = activeAi(aiSettings, serverAi);
+  useEffect(() => {
+    void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
+  }, []);
+  const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
+  const nameOf = (meal: string) => mealName(t, settings, meal);
+  const { meal: open, blood: bloodDoc, supplement } = panelDocs(docs, panel);
+  const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
+  const details = panel && typeof panel === "object" && "details" in panel ? panel : undefined;
+  const close = () => setPanel(null);
+  const titleOf = (p: MealPanel) => mealTitle(t, settings, p);
+  const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
+  const ink = { color: c.ink };
+  const dim = { color: c.dim };
+  return (
+    <>
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
         <Text style={[font("body"), dim, { marginBottom: 16 }]}>
           {t("week.title", { energy: unitText(language, units, "energy", average) })}
@@ -2088,7 +2170,7 @@ function Day() {
               currentAi.ready
                 ? (prompt) => {
                     close();
-                    setNav({ ...nav, tab: "coach" });
+                    openTab("coach");
                     void coaching.ask(prompt);
                   }
                 : undefined
@@ -2132,7 +2214,6 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             mode={panel === "exercisePicker" ? "pick" : "browse"}
             onPick={(ex) => {
               workoutDraft.update((d) => addDraftExercise(d, ex, docs));
@@ -2159,7 +2240,6 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onOpenExercise={(id) => setPanel({ exerciseProgress: id, back: "workoutProgress" })}
           />
         )}
@@ -2173,7 +2253,6 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onDone={close}
           />
         )}
@@ -2211,7 +2290,6 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onOpenWorkout={(workoutId) => setPanel({ workout: workoutId })}
           />
         )}
@@ -2243,7 +2321,6 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onDone={(created) => {
               if (panel.back === "exercisePicker" && created) {
                 workoutDraft.update((d) => addDraftExercise(d, created, docs));
@@ -2270,7 +2347,6 @@ function Day() {
                 language={language}
                 t={t}
                 c={c}
-                ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
                 onClose={close}
                 onOpenExercise={(id) =>
                   setPanel({ exerciseProgress: id, back: { workout: found.id } })
@@ -2304,7 +2380,6 @@ function Day() {
             units={units}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onDone={close}
           />
         )}
@@ -2327,7 +2402,6 @@ function Day() {
             language={language}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onDone={close}
           />
         )}
@@ -2349,7 +2423,6 @@ function Day() {
             {...(panel.plan ? { id: panel.plan } : {})}
             t={t}
             c={c}
-            ui={{ Tap, Button, Chip, Prominent, Line, Segmented, TextField, font }}
             onDone={close}
           />
         )}
@@ -2363,10 +2436,8 @@ function Day() {
         onUnits={(next) => save({ units: next })}
         onDone={() => setOnboarding(false)}
       />
-      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-    </View>
+    </>
   );
-  return <UndoHere value={!!offer && undoAt.view === view}>{page}</UndoHere>;
 }
 
 function Goals({
@@ -2565,75 +2636,6 @@ function NumberField({
   );
 }
 
-function Segmented<T>({
-  options,
-  value,
-  label,
-  onPick,
-  c,
-  cols = Math.min(options.length, 4),
-  name,
-}: {
-  options: readonly T[];
-  value: T | undefined;
-  label: (option: T) => string;
-  onPick: (option: T) => void;
-  c: Palette;
-  cols?: number;
-  name?: string;
-}) {
-  const rows = Array.from({ length: Math.ceil(options.length / cols) }, (_, r) =>
-    Array.from({ length: cols }, (_c, j) => r * cols + j),
-  );
-  return (
-    <View
-      accessibilityLabel={name}
-      style={{
-        borderRadius: cols < options.length ? 24 : 999,
-        backgroundColor: c.surface,
-        padding: 4,
-      }}
-    >
-      {rows.map((row) => (
-        <View key={row[0]} style={{ flexDirection: "row" }}>
-          {row.map((i) => {
-            if (i >= options.length) return <View key={i} style={{ flex: 1 }} />;
-            const option = options[i];
-            const selected = value === option;
-            return (
-              <Tap
-                key={i}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => onPick(option)}
-                style={{
-                  flex: 1,
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingHorizontal: cols === 1 ? 16 : 4,
-                  paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: selected ? c.bg : undefined,
-                }}
-              >
-                <Text
-                  style={[
-                    font("body"),
-                    { textAlign: cols === 1 ? "left" : "center" },
-                    selected ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
-                  ]}
-                >
-                  {label(option)}
-                </Text>
-              </Tap>
-            );
-          })}
-        </View>
-      ))}
-    </View>
-  );
-}
-
 function Accent({
   color,
   onPick,
@@ -2773,83 +2775,6 @@ function Track({
     </View>
   );
 }
-
-const fieldStyle = (c: Palette) => [
-  {
-    fontSize: type.body[0],
-    minHeight: type.body[1] + 24,
-    color: c.ink,
-    borderRadius: 12,
-    backgroundColor: c.surface,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-];
-
-const Row = ({
-  onPress,
-  c,
-  children,
-}: {
-  onPress: () => void;
-  c: Palette;
-  children: ReactNode;
-}) => (
-  <Tap
-    onPress={onPress}
-    style={{
-      flexDirection: "row",
-      alignItems: "baseline",
-      gap: 12,
-      paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderColor: c.line,
-    }}
-  >
-    {children}
-  </Tap>
-);
-
-const buttons = {
-  primary: (c: Palette) => [c.ink, c.bg],
-  secondary: (c: Palette) => [undefined, c.ink],
-  remove: () => [undefined, colors.danger],
-  danger: () => [colors.danger, "#ffffff"],
-};
-
-const Button = ({
-  label,
-  c,
-  kind = "primary",
-  disabled,
-  onPress,
-}: {
-  label: string;
-  c: Palette;
-  kind?: keyof typeof buttons;
-  disabled?: boolean;
-  onPress: () => void;
-}) => {
-  const [tint, color] = buttons[kind](c);
-  return (
-    <Tap
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        alignSelf: "flex-start",
-        borderRadius: 999,
-        paddingHorizontal: 24,
-        paddingVertical: 12,
-        backgroundColor: tint ?? c.surface,
-      }}
-    >
-      <Text style={[font("body"), { fontWeight: "600", color, opacity: disabled ? 0.5 : 1 }]}>
-        {label}
-      </Text>
-    </Tap>
-  );
-};
 
 const addWater = (day: string, ml: number) =>
   void store.put({ day, kind: "water", ml, ...timeOn(day, new Date()) });
@@ -3073,35 +2998,6 @@ function Urine({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette })
     </View>
   );
 }
-
-const Chip = ({
-  label,
-  pressed,
-  c,
-  onPress,
-}: {
-  label: string;
-  pressed: boolean;
-  c: Palette;
-  onPress: () => void;
-}) => (
-  <Tap
-    accessibilityRole="switch"
-    accessibilityState={{ checked: pressed }}
-    onPress={onPress}
-    style={{
-      minHeight: 44,
-      justifyContent: "center",
-      borderRadius: 999,
-      paddingHorizontal: 16,
-      backgroundColor: pressed ? c.accent : c.surface,
-    }}
-  >
-    <Text style={[font("body"), pressed ? { color: "#fff", fontWeight: "600" } : { color: c.ink }]}>
-      {label}
-    </Text>
-  </Tap>
-);
 
 function Digestion({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
   const [time, setTime] = useState(() => hhmm(clockOn(day, new Date())));
@@ -5145,48 +5041,6 @@ function Onboarding({
         </View>
       </KeyboardAvoidingView>
     </Modal>
-  );
-}
-
-function TextField({
-  label,
-  placeholder,
-  time,
-  value,
-  parse,
-  c,
-  onChange,
-  onBlur,
-}: {
-  label: string;
-  placeholder?: string;
-  time?: boolean;
-  value: string | undefined;
-  parse: (text: string) => string | undefined;
-  c: Palette;
-  onChange: (value: string | undefined) => void;
-  onBlur?: () => void;
-}) {
-  const [text, setText] = useState((time ? hhmm(value) : value) ?? "");
-  const invalid = !!text.trim() && !parse(text);
-  return (
-    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
-      <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholder={placeholder}
-        placeholderTextColor={c.dim}
-        keyboardType={time ? "numbers-and-punctuation" : undefined}
-        value={text}
-        onChangeText={(next) => {
-          setText(next);
-          const parsed = next.trim() ? parse(next) : undefined;
-          if (parsed || !next.trim()) onChange(parsed);
-        }}
-        {...(onBlur ? { onBlur } : {})}
-        style={[fieldStyle(c), { color: invalid ? colors.danger : c.ink }]}
-      />
-    </View>
   );
 }
 
@@ -8745,85 +8599,6 @@ const Bar = ({ value, color, c }: { value: number; color: string; c: Palette }) 
   </View>
 );
 
-const GlassTap = ({
-  c,
-  tint,
-  outer,
-  style,
-  children,
-  ...props
-}: Omit<PressableProps, "style"> & {
-  c: Palette;
-  tint?: string;
-  outer?: StyleProp<ViewStyle>;
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-}) => (
-  <Pressable accessibilityRole="button" {...props} style={(state) => [squeeze(state), outer]}>
-    <Glass c={c} isInteractive tintColor={tint} style={style}>
-      {children}
-    </Glass>
-  </Pressable>
-);
-
-const Round = ({
-  label,
-  c,
-  onPress,
-  children,
-}: {
-  label: string;
-  c: Palette;
-  onPress: () => void;
-  children: ReactNode;
-}) => (
-  <GlassTap
-    accessibilityLabel={label}
-    onPress={onPress}
-    c={c}
-    style={{
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: "center",
-      justifyContent: "center",
-    }}
-  >
-    {children}
-  </GlassTap>
-);
-
-const Prominent = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
-  <GlassTap
-    onPress={onPress}
-    c={c}
-    tint={c.accent}
-    style={{
-      minHeight: 48,
-      borderRadius: 24,
-      paddingHorizontal: 24,
-      alignItems: "center",
-      justifyContent: "center",
-    }}
-  >
-    <Text numberOfLines={1} style={[font("body"), { color: "#ffffff", fontWeight: "600" }]}>
-      {label}
-    </Text>
-  </GlassTap>
-);
-
-const Glass = ({
-  c,
-  solid = c.surface,
-  style,
-  ...props
-}: GlassViewProps & { c: Palette; solid?: string }) =>
-  liquid ? (
-    <GlassView {...props} colorScheme={c.scheme} style={style} />
-  ) : (
-    <View {...props} style={[{ backgroundColor: props.tintColor ?? solid }, style]} />
-  );
-
 const EdgeFade = ({ top, c }: { top: number; c: Palette }) => (
   <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
     <Svg pointerEvents="none" width="100%" height={top + 32}>
@@ -8863,23 +8638,6 @@ const WeightValue = ({
   </Text>
 );
 
-const Line = ({ points, color }: { points: { x: number; y: number }[]; color: string }) => (
-  <Svg
-    viewBox="0 0 1 1"
-    preserveAspectRatio="none"
-    style={{ position: "absolute", width: "100%", height: "100%" }}
-  >
-    <Polyline
-      points={points.map((p) => `${p.x},${1 - p.y}`).join(" ")}
-      fill="none"
-      stroke={color}
-      strokeWidth={2}
-      strokeLinejoin="round"
-      vectorEffect="non-scaling-stroke"
-    />
-  </Svg>
-);
-
 const Plus = ({ label, c, onPress }: { label: string; c: Palette; onPress: () => void }) => (
   <GlassTap
     accessibilityLabel={label}
@@ -8910,19 +8668,4 @@ const TileTitle = ({ c, children }: { c: Palette; children: string }) => (
     </Text>
     <Icon d="M9 6l6 6-6 6" c={c.dim} size={16} />
   </View>
-);
-
-const Icon = ({ d, c, size = 20 }: { d: string; c: string; size?: number }) => (
-  <Svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke={c}
-    strokeWidth={1.8}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <Path d={d} />
-  </Svg>
 );

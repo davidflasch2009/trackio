@@ -1,14 +1,5 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import {
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
+import { useEffect, useState, type ComponentProps } from "react";
+import { ScrollView, Text, TextInput, View, type TextStyle } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import { numberText, parseAmount, type Data } from "@trackio/core/diary";
@@ -31,7 +22,7 @@ import {
 } from "@trackio/core/exercises";
 import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
-import { colors, type palettes, type type as typeScale } from "@trackio/core/theme";
+import { colors } from "@trackio/core/theme";
 import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
 import {
   activatePlan,
@@ -136,51 +127,9 @@ import {
   workoutScore,
 } from "@trackio/core/workoutExtras";
 import { store, undo, workoutDraft } from "./store";
+import { Button, Chip, font, Line, Prominent, Segmented, Tap, TextField, type Palette } from "./ui";
 
-export type MobilePalette = (typeof palettes)["light"] & {
-  accent: string;
-  scheme: "light" | "dark";
-};
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
-type FontFn = (name: keyof typeof typeScale) => TextStyle;
-
-export type WorkoutPrimitives = {
-  Tap: (props: PressableProps & { style?: StyleProp<ViewStyle> }) => ReactNode;
-  Button: (props: {
-    label: string;
-    c: MobilePalette;
-    kind?: "primary" | "secondary" | "danger";
-    disabled?: boolean;
-    onPress: () => void;
-  }) => ReactNode;
-  Chip: (props: {
-    label: string;
-    pressed: boolean;
-    c: MobilePalette;
-    onPress: () => void;
-  }) => ReactNode;
-  Prominent: (props: { label: string; c: MobilePalette; onPress: () => void }) => ReactNode;
-  Line: (props: { points: { x: number; y: number }[]; color: string }) => ReactNode;
-  Segmented: <T>(props: {
-    options: readonly T[];
-    value: T | undefined;
-    label: (option: T) => string;
-    onPick: (option: T) => void;
-    c: MobilePalette;
-    cols?: number;
-    name?: string;
-  }) => ReactNode;
-  TextField: (props: {
-    label: string;
-    value: string | undefined;
-    parse: (text: string) => string | undefined;
-    c: MobilePalette;
-    onChange: (value: string | undefined) => void;
-    onBlur?: () => void;
-  }) => ReactNode;
-  font: FontFn;
-};
-
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
 
 function NumberInput({
@@ -215,7 +164,6 @@ export function WorkoutScreen({
   c,
   topInset,
   bottomInset,
-  ui,
   onOpenLibrary,
   onOpenProgress,
   onOpenTools,
@@ -232,10 +180,9 @@ export function WorkoutScreen({
   units: Units;
   language: Language;
   t: Say;
-  c: MobilePalette;
+  c: Palette;
   topInset: number;
   bottomInset: number;
-  ui: WorkoutPrimitives;
   onOpenLibrary: () => void;
   onOpenProgress: () => void;
   onOpenTools: () => void;
@@ -246,7 +193,6 @@ export function WorkoutScreen({
   onEditPlan: (id?: string) => void;
   onImportTrainio: () => Promise<{ text: string; failed?: true } | undefined>;
 }) {
-  const { Tap, Button, Prominent, font } = ui;
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState("");
   const [importNote, setImportNote] = useState<{ text: string; failed?: true }>();
@@ -272,7 +218,7 @@ export function WorkoutScreen({
         profile={profile}
         t={t}
         c={c}
-        ui={ui}
+
         topInset={topInset}
         bottomInset={bottomInset}
         onEdit={() => setEditingTraining(true)}
@@ -467,7 +413,6 @@ export function WorkoutScreen({
               language={language}
               t={t}
               c={c}
-              ui={ui}
             />
           ))}
         </ScrollView>
@@ -606,7 +551,7 @@ export function WorkoutScreen({
             doc={checkDoc}
             t={t}
             c={c}
-            ui={ui}
+
             onDone={() => setCheckId(undefined)}
           />
         )}
@@ -1092,17 +1037,14 @@ function MobileDraftExerciseCard({
   language,
   t,
   c,
-  ui,
 }: {
   entry: DraftEntry;
   docs: Doc<Data>[];
   units: Units;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
 }) {
-  const { Tap, font } = ui;
   const exercise = exerciseById(docs, entry.exerciseId, language);
   const unit: ExerciseUnit = exercise?.unit ?? "kg";
   const showWeight = unit === "kg" || unit === "reps";
@@ -1455,7 +1397,6 @@ export function MobileExerciseLibrary({
   language,
   t,
   c,
-  ui,
   mode,
   onPick,
   onNew,
@@ -1465,15 +1406,13 @@ export function MobileExerciseLibrary({
   docs: Doc<Data>[];
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   mode: "browse" | "pick";
   onPick: (exercise: ResolvedExercise) => void;
   onNew: () => void;
   onEdit: (id: string) => void;
   onProgress?: (id: string) => void;
 }) {
-  const { Tap, Button, Chip, font } = ui;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const [limit, setLimit] = useState(40);
@@ -1611,18 +1550,15 @@ export function MobileExerciseForm({
   language,
   t,
   c,
-  ui,
   onDone,
 }: {
   docs: Doc<Data>[];
   id?: string;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onDone: (created?: ResolvedExercise) => void;
 }) {
-  const { Button, Chip, font } = ui;
   const existing = id ? exerciseById(docs, id, language) : undefined;
   const seed = Boolean(id && isSeedExercise(id));
 
@@ -1800,7 +1736,6 @@ function MobileTrainingForm({
   profile,
   t,
   c,
-  ui,
   topInset,
   bottomInset,
   onEdit,
@@ -1808,14 +1743,12 @@ function MobileTrainingForm({
 }: {
   profile: Profile;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   topInset: number;
   bottomInset: number;
   onEdit: () => void;
   onDone: () => void;
 }) {
-  const { Segmented, TextField, Button, font } = ui;
   const training = profile.training ?? {};
   const save = (next: Training) => {
     onEdit();
@@ -1904,22 +1837,19 @@ function MobileCheckCard({
   doc,
   t,
   c,
-  ui,
   onDone,
 }: {
   doc: Doc<Workout>;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onDone: () => void;
 }) {
-  const { Button, font } = ui;
   return (
     <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: 16, padding: 16, gap: 16 }}>
       <Text style={[font("heading"), { color: c.ink, fontWeight: "600" }]}>
         {t("workout.check")}
       </Text>
-      <MobileWorkoutCheckForm doc={doc} t={t} c={c} ui={ui} />
+      <MobileWorkoutCheckForm doc={doc} t={t} c={c} />
       <Button
         label={t(doc.data.check ? "checkin.done" : "checkin.skip")}
         kind="primary"
@@ -1930,18 +1860,7 @@ function MobileCheckCard({
   );
 }
 
-function MobileWorkoutCheckForm({
-  doc,
-  t,
-  c,
-  ui,
-}: {
-  doc: Doc<Workout>;
-  t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
-}) {
-  const { Segmented, font } = ui;
+function MobileWorkoutCheckForm({ doc, t, c }: { doc: Doc<Workout>; t: Say; c: Palette }) {
   const check = doc.data.check ?? {};
   const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) =>
     void store.put(withCheck(doc.data, key, value), doc.id);
@@ -1987,7 +1906,6 @@ export function MobileWorkoutDetail({
   language,
   t,
   c,
-  ui,
   onClose,
   onOpenExercise,
   onEditActivity,
@@ -1998,14 +1916,12 @@ export function MobileWorkoutDetail({
   units: Units;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onClose: () => void;
   onOpenExercise: (exerciseId: string) => void;
   onEditActivity: (id: string) => void;
   onRepeatActivity: (sport: Sport, name: string) => void;
 }) {
-  const { Tap, Button, font } = ui;
   const workout = doc.data;
   const stats = workoutStats(workout);
   const score = workoutScore(docs, doc.id);
@@ -2309,7 +2225,7 @@ export function MobileWorkoutDetail({
 
       <View style={{ gap: 16 }}>
         <Text style={sectionLabel}>{t("workout.check")}</Text>
-        <MobileWorkoutCheckForm doc={doc} t={t} c={c} ui={ui} />
+        <MobileWorkoutCheckForm doc={doc} t={t} c={c} />
       </View>
 
       <View style={{ gap: 10 }}>
@@ -2360,7 +2276,6 @@ export function MobileWorkoutProgress({
   language,
   t,
   c,
-  ui,
   onOpenExercise,
 }: {
   docs: Doc<Data>[];
@@ -2368,11 +2283,9 @@ export function MobileWorkoutProgress({
   units: Units;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onOpenExercise: (exerciseId: string) => void;
 }) {
-  const { Tap, Chip, font } = ui;
   const weeks = weeklyVolumeSeries(docs, today, 8);
   const maxVolume = Math.max(1, ...weeks.map((w) => w.volumeKg));
   const hasVolume = weeks.some((w) => w.volumeKg > 0);
@@ -2462,7 +2375,7 @@ export function MobileWorkoutProgress({
         </View>
       )}
 
-      {muscles.length > 0 && <MobileBodyMap counts={muscleMap} t={t} c={c} font={font} />}
+      {muscles.length > 0 && <MobileBodyMap counts={muscleMap} t={t} c={c} />}
 
       {bySport.length > 0 && (
         <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 8 }}>
@@ -2755,7 +2668,6 @@ export function MobileExerciseProgress({
   language,
   t,
   c,
-  ui,
   onOpenWorkout,
 }: {
   docs: Doc<Data>[];
@@ -2763,11 +2675,9 @@ export function MobileExerciseProgress({
   units: Units;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onOpenWorkout: (workoutId: string) => void;
 }) {
-  const { Tap, Chip, Line, font } = ui;
   const sessions = exerciseHistory(docs, exerciseId);
   const prs = exercisePRs(docs, exerciseId);
   const hasWeight = sessions.some((s) => s.bestWeightKg > 0);
@@ -2946,18 +2856,15 @@ export function MobileTemplateForm({
   language,
   t,
   c,
-  ui,
   onDone,
 }: {
   docs: Doc<Data>[];
   id?: string;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onDone: () => void;
 }) {
-  const { Tap, Button, font } = ui;
   const existing = id ? templatesOf(docs).find((doc) => doc.id === id) : undefined;
   const [name, setName] = useState(existing?.data.name ?? "");
   const [items, setItems] = useState<(TemplateExercise & { uid: string })[]>(() =>
@@ -3026,7 +2933,7 @@ export function MobileTemplateForm({
           language={language}
           t={t}
           c={c}
-          ui={ui}
+
           mode="pick"
           onPick={addEx}
           onNew={() => {}}
@@ -3207,17 +3114,14 @@ export function MobilePlanForm({
   id,
   t,
   c,
-  ui,
   onDone,
 }: {
   docs: Doc<Data>[];
   id?: string;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onDone: () => void;
 }) {
-  const { Tap, Button, Chip, font } = ui;
   const existing = id ? plansOf(docs).find((doc) => doc.id === id) : undefined;
   const templates = templatesOf(docs);
   const templateMap = new Map(templates.map((tpl) => [tpl.id, tpl.data.name]));
@@ -3366,7 +3270,6 @@ export function MobileActivityForm({
   units,
   t,
   c,
-  ui,
   onDone,
 }: {
   docs: Doc<Data>[];
@@ -3376,11 +3279,9 @@ export function MobileActivityForm({
   initialName?: string;
   units: Units;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onDone: () => void;
 }) {
-  const { Tap, Button, Chip, font } = ui;
   const existing = id ? workoutsOf(docs).find((w) => w.id === id) : undefined;
   const dist = distanceUnit(units);
   const [sport, setSport] = useState<Sport>(existing?.data.sport ?? initialSport ?? "running");
@@ -3479,7 +3380,7 @@ export function MobileActivityForm({
     setCheckId(savedId);
   };
 
-  if (checkDoc) return <MobileCheckCard doc={checkDoc} t={t} c={c} ui={ui} onDone={onDone} />;
+  if (checkDoc) return <MobileCheckCard doc={checkDoc} t={t} c={c} onDone={onDone} />;
 
   return (
     <View style={{ gap: 16 }}>
@@ -3757,7 +3658,7 @@ export function MobileActivityForm({
   );
 }
 
-const muscleFill = (sets: number, c: MobilePalette) => {
+const muscleFill = (sets: number, c: Palette) => {
   const zone = muscleZone(sets);
   const fill = zone === "none" ? c.line : zone === "high" ? colors.danger : c.accent;
   return { fill, fillOpacity: muscleZoneOpacity[zone] };
@@ -3767,12 +3668,10 @@ function MobileBodyMap({
   counts,
   t,
   c,
-  font,
 }: {
   counts: Partial<Record<MuscleGroup, number>>;
   t: Say;
-  c: MobilePalette;
-  font: FontFn;
+  c: Palette;
 }) {
   const fillOf = (m: MuscleGroup) => muscleFill(counts[m] ?? 0, c);
 
@@ -3928,7 +3827,6 @@ export function MobileWorkoutTools({
   language,
   t,
   c,
-  ui,
   onDone,
 }: {
   docs: Doc<Data>[];
@@ -3936,11 +3834,9 @@ export function MobileWorkoutTools({
   units: Units;
   language: Language;
   t: Say;
-  c: MobilePalette;
-  ui: WorkoutPrimitives;
+  c: Palette;
   onDone: () => void;
 }) {
-  const { Button, Chip, font } = ui;
   const [tool, setTool] = useState<ToolTab>("hiit");
 
   const [workSec, setWorkSec] = useState("20");
