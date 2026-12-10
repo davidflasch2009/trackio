@@ -2335,6 +2335,17 @@ export const dayFormat = (language: Language, options: Intl.DateTimeFormatOption
   return fn;
 };
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+export const numberFormat = (language: Language, options: Intl.NumberFormatOptions) => {
+  const key = `${language}:${JSON.stringify(options)}`;
+  const cached = numberFormats.get(key);
+  if (cached) return cached;
+  const format = new Intl.NumberFormat(language, options);
+  numberFormats.set(key, format);
+  return format;
+};
+
 export const clockFormat = (language: Language) => {
   const format = new Intl.DateTimeFormat(language, { timeStyle: "short" });
   return (time: string | undefined) => (time ? format.format(new Date(`2000-01-01T${time}`)) : "");

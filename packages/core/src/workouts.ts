@@ -405,6 +405,23 @@ const didWork = (set: WorkoutSet) =>
 
 export const isWorkSet = (set: WorkoutSet) => didWork(set) && !set.warmup;
 
+export const toggled = <T extends object, K extends keyof T>(obj: T, key: K, value: T[K]) => {
+  const next: Partial<T> = { ...obj };
+  if (obj[key] === value || value === undefined) delete next[key];
+  else next[key] = value;
+  return next;
+};
+
+export const withCheck = <K extends keyof WorkoutCheck>(
+  workout: Workout,
+  key: K,
+  value: WorkoutCheck[K],
+): Workout => {
+  const { check, ...rest } = workout;
+  const next = toggled(check ?? {}, key, value);
+  return Object.keys(next).length > 0 ? { ...rest, check: next } : rest;
+};
+
 export const hasSetData = (set: WorkoutSet) =>
   (set.weightKg !== undefined && set.weightKg > 0) ||
   (set.reps !== undefined && set.reps > 0) ||
@@ -828,9 +845,20 @@ export const isWorkoutDraft = (value: unknown): value is WorkoutDraft => {
 
 const setVolumeKg = (set: WorkoutSet) => ((set.reps ?? 0) + (set.repsR ?? 0)) * (set.weightKg ?? 0);
 
+type WorkoutStats = {
+  exercises: number;
+  sets: number;
+  workingSets: number;
+  volumeKg: number;
+  durationSec: number;
+};
+const statsCache = new WeakMap<object, WorkoutStats>();
+
 export const workoutStats = (
   workout: Pick<Workout, "entries" | "startedAt" | "endedAt" | "durationSec">,
-) => {
+): WorkoutStats => {
+  const hit = statsCache.get(workout);
+  if (hit) return hit;
   const entries = workout.entries ?? [];
   let sets = 0;
   let workingSets = 0;
@@ -849,13 +877,23 @@ export const workoutStats = (
     (workout.endedAt !== undefined
       ? Math.max(0, Math.round((workout.endedAt - workout.startedAt) / 1000))
       : 0);
-  return {
+  const stats = {
     exercises: entries.length,
     sets,
     workingSets,
     volumeKg: Math.round(volumeKg),
     durationSec,
   };
+  statsCache.set(workout, stats);
+  return stats;
+};
+
+export const countsAsSession = (workout: Workout) => {
+  const stats = workoutStats(workout);
+  return (
+    stats.workingSets > 0 ||
+    (isActivityWorkout(workout) && (stats.durationSec > 0 || (workout.metrics?.distanceM ?? 0) > 0))
+  );
 };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -1429,6 +1467,18 @@ export const exerciseChart = (
     y: (item.value - lo) / span,
   }));
   return { lo, hi, points };
+};
+
+const trainedIdsCache = new WeakMap<Doc<Data>[], Set<string>>();
+
+export const trainedExerciseIds = (docs: Doc<Data>[]) => {
+  const hit = trainedIdsCache.get(docs);
+  if (hit) return hit;
+  const ids = new Set(
+    workoutsOf(docs).flatMap(({ data }) => (data.entries ?? []).map((e) => e.exerciseId)),
+  );
+  trainedIdsCache.set(docs, ids);
+  return ids;
 };
 
 export const trainedExercises = (docs: Doc<Data>[], language: Language) => {
