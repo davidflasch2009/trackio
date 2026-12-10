@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { dayView, healthLine, mealTitle } from "./day.ts";
+import { afterLog, dayView, healthLine, mealTitle, type MealPanel } from "./day.ts";
 import type { Data } from "./diary.ts";
 import { translator } from "./i18n.ts";
 import { settingsOf } from "./settings.ts";
@@ -36,4 +36,16 @@ test("mealTitle names the meal until a food is picked", () => {
   const settings = settingsOf([]);
   expect(mealTitle(t, settings, { meal: "lunch", step: "add" })).toBe(t("meal.lunch"));
   expect(mealTitle(t, settings, { meal: "lunch", step: "new", name: "x" })).toBe(t("food.new"));
+});
+
+test("afterLog returns to an empty search, or to where the food was opened from", () => {
+  const list: MealPanel = { meal: "lunch", step: "list" };
+  const add: MealPanel = { meal: "lunch", step: "add", query: "apple", back: list };
+  const food = { name: "Apple", per100g: { kcal: 52, protein: 0, fat: 0, carbs: 14 } };
+  expect(afterLog({ meal: "lunch", step: "amount", food, back: add })).toEqual({
+    ...add,
+    query: "",
+  });
+  expect(afterLog({ meal: "lunch", step: "amount", food, back: list })).toBe(list);
+  expect(afterLog({ meal: "lunch", step: "amount", food })).toBeNull();
 });

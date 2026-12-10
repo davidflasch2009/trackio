@@ -1,4 +1,5 @@
 import {
+  afterLog,
   dayView,
   healthLine,
   mealTitle,
@@ -2166,7 +2167,7 @@ function Sheets({
               void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               if (!entry && extra.leftoverGrams > 0)
                 void store.put(leftoverOf(nextEntry, extra.leftoverGrams, extra.cookedFactor));
-              setPanel(open.back ?? null);
+              setPanel(afterLog(open));
             }}
             onAskCoach={
               currentAi.ready
@@ -5453,6 +5454,7 @@ function AddFood({
     void store.put({ kind: "food", day, meal, food, grams: usual(food) });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setAdded((keys) => [...keys, foodKey(food)]);
+    setQuery("");
   };
   const detail = (item: OffHit) =>
     picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
