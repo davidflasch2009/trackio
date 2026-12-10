@@ -5516,6 +5516,11 @@ function AddFood({
           style={{ height: 240, marginTop: 12, borderRadius: 12, overflow: "hidden" }}
         />
       )}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 16 }}>
+        <Button label={`+ ${t("food.new")}`} c={c} kind="secondary" onPress={() => onNew(q)} />
+        <Button label={`+ ${t("recipe.new")}`} kind="secondary" c={c} onPress={() => onRecipe(q)} />
+        <Button label={t("mealLog.button")} kind="secondary" c={c} onPress={() => onDescribe(q)} />
+      </View>
       {!q && (
         <ScrollView
           horizontal
@@ -5618,11 +5623,6 @@ function AddFood({
         {(searching || !offHits) && (
           <Text style={note}>{t(searching ? "food.offSearching" : "food.offFailed")}</Text>
         )}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Button label={`+ ${t("food.new")}`} c={c} kind="secondary" onPress={() => onNew(q)} />
-        <Button label={`+ ${t("recipe.new")}`} kind="secondary" c={c} onPress={() => onRecipe(q)} />
-        <Button label={t("mealLog.button")} kind="secondary" c={c} onPress={() => onDescribe(q)} />
       </View>
       <Text style={note}>{t("food.sources")}</Text>
     </Page>

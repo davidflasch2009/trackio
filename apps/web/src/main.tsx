@@ -4004,6 +4004,17 @@ function AddFood({
           </button>
         )}
       </div>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button className={secondary} onClick={() => onNew(q)}>
+          + {t("food.new")}
+        </button>
+        <button className={secondary} onClick={() => onRecipe(q)}>
+          + {t("recipe.new")}
+        </button>
+        <button className={secondary} onClick={() => onDescribe(q)}>
+          {t("mealLog.button")}
+        </button>
+      </div>
       {!q && (
         <div className="mt-4">
           <Segmented
@@ -4079,17 +4090,6 @@ function AddFood({
           {t(searching ? "food.offSearching" : "food.offFailed")}
         </p>
       )}
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button className={secondary} onClick={() => onNew(q)}>
-          + {t("food.new")}
-        </button>
-        <button className={secondary} onClick={() => onRecipe(q)}>
-          + {t("recipe.new")}
-        </button>
-        <button className={secondary} onClick={() => onDescribe(q)}>
-          {t("mealLog.button")}
-        </button>
-      </div>
       <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
       <div className="sticky bottom-4 mt-6 flex justify-center">
         <button className={`${primary} shadow-lg`} onClick={onDone}>
