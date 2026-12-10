@@ -1,0 +1,42 @@
+name: health
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: health
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      URL: https://trackio.anien.me/api/health
+      TITLE: trackio.anien.me is down
+    steps:
+      - id: probe
+        run: |
+          if out=$(curl -sS -o /dev/null --fail -m 30 --retry 3 --retry-all-errors --retry-delay 30 "$URL" 2>&1); then
+            echo up=true >> "$GITHUB_OUTPUT"
+          else
+            echo up=false >> "$GITHUB_OUTPUT"
+            printf 'reason=%s\n' "$(echo "$out" | tail -1)" >> "$GITHUB_OUTPUT"
+          fi
+      - env:
+          UP: ${{ steps.probe.outputs.up }}
+          REASON: ${{ steps.probe.outputs.reason }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title -q ".[] | select(.title == env.TITLE) | .number" | head -1)
+          if [ "$UP" = true ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Up again: $URL answers 200 ($RUN)."
+          else
+            [ -n "$open" ] || gh issue create --title "$TITLE" --body "\`GET $URL\` failed: $REASON ($RUN)"
+            exit 1
+          fi

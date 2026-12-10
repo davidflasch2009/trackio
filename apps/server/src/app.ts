@@ -99,6 +99,12 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       res.headers.delete("set-cookie");
       return res;
     })
+    .get("/api/health", (c) =>
+      sql`select 1`.execute(db).then(
+        () => c.body(null, 200),
+        () => c.body(null, 503),
+      ),
+    )
     .get("/api/products", async (c) => {
       const words = (c.req.query("q") ?? "").split(/\s+/).filter(Boolean);
       if (words.length === 0) return c.json([]);
