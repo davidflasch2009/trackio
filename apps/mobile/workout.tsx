@@ -29,10 +29,10 @@ import {
   type MuscleGroup,
   type ResolvedExercise,
 } from "@trackio/core/exercises";
-import { dayFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
+import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
 import { colors, type palettes, type type as typeScale } from "@trackio/core/theme";
-import { fromUnit, inUnit, unitText, type Units } from "@trackio/core/units";
+import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
 import {
   activatePlan,
   activityWorkout,
@@ -71,6 +71,9 @@ import {
   templatesOf,
   toggleDraftSetDone,
   trainedExercises,
+  trainedExerciseIds,
+  toggled,
+  withCheck,
   updateDraftEntry,
   updateDraftSet,
   weekdayMon,
@@ -114,6 +117,9 @@ import {
   barbellPlates,
   defaultBarKg,
   estimatedMaxHr,
+  muscleZoneOpacity,
+  plateHeight,
+  zoneMinutes,
   heartZones,
   hiitPresets,
   hiitState,
@@ -176,22 +182,6 @@ export type WorkoutPrimitives = {
 };
 
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
-const oneDecimalFmt: Partial<Record<Language, Intl.NumberFormat>> = {};
-const oneDecimalOf = (language: Language) =>
-  (oneDecimalFmt[language] ??= new Intl.NumberFormat(language, { maximumFractionDigits: 1 }));
-
-const launchTemplate = (
-  tpl: Doc<WorkoutTemplate>,
-  docs: Doc<Data>[],
-  language: Language,
-  planId?: string,
-) => workoutDraft.set(startDraftFromTemplate(tpl, docs, language, Date.now(), planId));
-
-const launchRepeat = (doc: Doc<Workout>, docs: Doc<Data>[], language: Language) =>
-  workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
-
-const weightDisplay = (kg: number | undefined, units: Units) =>
-  kg === undefined ? "" : String(Number(inUnit(units, "weight", kg).toFixed(2)));
 
 function NumberInput({
   value,
@@ -263,6 +253,7 @@ export function WorkoutScreen({
   const [prBanner, setPrBanner] = useState<{ workoutId: string; name: string } | null>(null);
   const bannerPrs = prBanner ? workoutPRs(docs, prBanner.workoutId) : [];
   const [checkId, setCheckId] = useState<string>();
+  const [historyLimit, setHistoryLimit] = useState(20);
   const [editingTraining, setEditingTraining] = useState(false);
   const profile = profileOf(docs);
   const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
@@ -611,20 +602,13 @@ export function WorkoutScreen({
         )}
 
         {checkDoc && (
-          <View
-            style={{ borderWidth: 1, borderColor: c.line, borderRadius: 16, padding: 16, gap: 16 }}
-          >
-            <Text style={[font("heading"), { color: c.ink, fontWeight: "600" }]}>
-              {t("workout.check")}
-            </Text>
-            <MobileWorkoutCheckForm doc={checkDoc} t={t} c={c} ui={ui} />
-            <Button
-              label={t(checkDoc.data.check ? "checkin.done" : "checkin.skip")}
-              kind="primary"
-              c={c}
-              onPress={() => setCheckId(undefined)}
-            />
-          </View>
+          <MobileCheckCard
+            doc={checkDoc}
+            t={t}
+            c={c}
+            ui={ui}
+            onDone={() => setCheckId(undefined)}
+          />
         )}
 
         {nextUp && (
@@ -652,7 +636,17 @@ export function WorkoutScreen({
                 label={t("workout.startNow")}
                 kind="primary"
                 c={c}
-                onPress={() => launchTemplate(nextUp.template, docs, language, nextUp.plan.id)}
+                onPress={() =>
+                  workoutDraft.set(
+                    startDraftFromTemplate(
+                      nextUp.template,
+                      docs,
+                      language,
+                      Date.now(),
+                      nextUp.plan.id,
+                    ),
+                  )
+                }
               />
             </View>
           </View>
@@ -700,7 +694,15 @@ export function WorkoutScreen({
                       key={dow}
                       onPress={() =>
                         tpl
-                          ? launchTemplate(tpl, docs, language, activePlan.id)
+                          ? workoutDraft.set(
+                              startDraftFromTemplate(
+                                tpl,
+                                docs,
+                                language,
+                                Date.now(),
+                                activePlan.id,
+                              ),
+                            )
                           : onEditPlan(activePlan.id)
                       }
                       style={{
@@ -830,7 +832,11 @@ export function WorkoutScreen({
                       </Text>
                     </Tap>
                     <Tap
-                      onPress={() => launchTemplate(tpl, docs, language, activePlan?.id)}
+                      onPress={() =>
+                        workoutDraft.set(
+                          startDraftFromTemplate(tpl, docs, language, Date.now(), activePlan?.id),
+                        )
+                      }
                       style={{
                         minHeight: 40,
                         paddingHorizontal: 16,
@@ -930,7 +936,7 @@ export function WorkoutScreen({
             <Text style={[font("body"), { color: c.dim }]}>{t("workout.historyEmpty")}</Text>
           ) : (
             <View>
-              {history.map(({ id, data }) => {
+              {history.slice(0, historyLimit).map(({ id, data }) => {
                 const stats = workoutStats(data);
                 const prs = workoutPRs(docs, id);
                 const pace = derivedPace(
@@ -1022,6 +1028,16 @@ export function WorkoutScreen({
                   </Tap>
                 );
               })}
+              {history.length > historyLimit && (
+                <View style={{ paddingTop: 16, alignItems: "center" }}>
+                  <Button
+                    label={t("exercise.showMore", { count: history.length - historyLimit })}
+                    kind="secondary"
+                    c={c}
+                    onPress={() => setHistoryLimit((n) => n + 20)}
+                  />
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -1239,7 +1255,7 @@ function MobileDraftExerciseCard({
 
           {showWeight ? (
             <NumberInput
-              value={weightDisplay(set.weightKg, units)}
+              value={set.weightKg === undefined ? "" : unitInput(units, "weight", set.weightKg)}
               placeholder="0"
               placeholderTextColor={c.dim}
               onValue={(val) => {
@@ -1286,7 +1302,7 @@ function MobileDraftExerciseCard({
               />
             ) : (
               <NumberInput
-                value={weightDisplay(set.weightKg, units)}
+                value={set.weightKg === undefined ? "" : unitInput(units, "weight", set.weightKg)}
                 placeholder="–"
                 placeholderTextColor={c.dim}
                 onValue={(val) => {
@@ -1462,10 +1478,7 @@ export function MobileExerciseLibrary({
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const [limit, setLimit] = useState(40);
   const all = allExercises(docs, language);
-  const trainedIds =
-    mode === "browse" && onProgress
-      ? new Set(trainedExercises(docs, language).map((item) => item.exerciseId))
-      : undefined;
+  const trainedIds = mode === "browse" && onProgress ? trainedExerciseIds(docs) : undefined;
   const items = searchExercises(
     all,
     query,
@@ -1815,10 +1828,8 @@ function MobileTrainingForm({
     save(withTrainingNotes(training, typed));
     return true;
   };
-  const put = <K extends keyof Training>(key: K, value: Training[K]) => {
-    const { [key]: old, ...rest } = training;
-    save(old === value || value === undefined ? rest : { ...rest, [key]: value });
-  };
+  const put = <K extends keyof Training>(key: K, value: Training[K]) =>
+    save(toggled(training, key, value));
   const row = <K extends "experience" | "focus" | "place" | "days" | "minutes" | "split">(
     key: K,
     options: readonly NonNullable<Training[K]>[],
@@ -1889,6 +1900,36 @@ function MobileTrainingForm({
   );
 }
 
+function MobileCheckCard({
+  doc,
+  t,
+  c,
+  ui,
+  onDone,
+}: {
+  doc: Doc<Workout>;
+  t: Say;
+  c: MobilePalette;
+  ui: WorkoutPrimitives;
+  onDone: () => void;
+}) {
+  const { Button, font } = ui;
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: 16, padding: 16, gap: 16 }}>
+      <Text style={[font("heading"), { color: c.ink, fontWeight: "600" }]}>
+        {t("workout.check")}
+      </Text>
+      <MobileWorkoutCheckForm doc={doc} t={t} c={c} ui={ui} />
+      <Button
+        label={t(doc.data.check ? "checkin.done" : "checkin.skip")}
+        kind="primary"
+        c={c}
+        onPress={onDone}
+      />
+    </View>
+  );
+}
+
 function MobileWorkoutCheckForm({
   doc,
   t,
@@ -1902,12 +1943,8 @@ function MobileWorkoutCheckForm({
 }) {
   const { Segmented, font } = ui;
   const check = doc.data.check ?? {};
-  const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) => {
-    const { [key]: old, ...rest } = check;
-    const next: WorkoutCheck = old === value ? rest : { ...rest, [key]: value };
-    const { check: _, ...data } = doc.data;
-    void store.put(Object.keys(next).length > 0 ? { ...data, check: next } : data, doc.id);
-  };
+  const put = <K extends keyof WorkoutCheck>(key: K, value: WorkoutCheck[K]) =>
+    void store.put(withCheck(doc.data, key, value), doc.id);
   const scale = (key: "effort" | "pump" | "focus") => (
     <View style={{ gap: 6 }}>
       <Text style={[font("body"), { color: c.ink }]}>{t(`workout.check.${key}`)}</Text>
@@ -1925,7 +1962,7 @@ function MobileWorkoutCheckForm({
   return (
     <View style={{ gap: 16 }}>
       {scale("effort")}
-      {scale("pump")}
+      {!isActivityWorkout(doc.data) && scale("pump")}
       <View style={{ gap: 6 }}>
         <Text style={[font("body"), { color: c.ink }]}>{t("workout.check.joints")}</Text>
         <Segmented
@@ -1982,6 +2019,18 @@ export function MobileWorkoutDetail({
     prsByExercise.set(pr.exerciseId, list);
   }
   const formatDay = dayFormat(language, { weekday: "long", day: "numeric", month: "long" });
+  const splitsOf = (workout.metrics?.splits ?? []).map((split, i) => ({ split, n: i + 1 }));
+  const zoneMin = zoneMinutes(workout, estimatedMaxHr(docs, workout.day));
+  const zoneTop = Math.max(...zoneMin.map((z) => z.min));
+  const sectionLabel = [
+    font("caption"),
+    {
+      color: c.dim,
+      fontWeight: "600" as const,
+      textTransform: "uppercase" as const,
+      letterSpacing: 0.4,
+    },
+  ];
 
   return (
     <View style={{ gap: 16 }}>
@@ -2110,6 +2159,84 @@ export function MobileWorkoutDetail({
         </View>
       )}
 
+      {splitsOf.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={sectionLabel}>{t("workout.splits")}</Text>
+          <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: 16 }}>
+            {splitsOf.map(({ split, n }) => (
+              <View
+                key={n}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  paddingVertical: 8,
+                  borderTopWidth: n > 1 ? 1 : 0,
+                  borderColor: c.line,
+                }}
+              >
+                <Text style={[font("caption"), { width: 24, color: c.dim }]}>{String(n)}</Text>
+                <Text style={[font("caption"), { flex: 1, color: c.ink }]}>
+                  {split.distanceM
+                    ? formatDistance(split.distanceM, units, language, workout.sport)
+                    : formatTimerClock(split.durationSec)}
+                </Text>
+                <Text style={[font("caption"), { color: c.ink, fontWeight: "600" }]}>
+                  {derivedPace(workout.sport, split.durationSec, split.distanceM, units)?.label ??
+                    formatTimerClock(split.durationSec)}
+                </Text>
+                {split.avgHr ? (
+                  <Text style={[font("caption"), { width: 64, textAlign: "right", color: c.dim }]}>
+                    {String(Math.round(split.avgHr))} bpm
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {zoneTop > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text style={sectionLabel}>{t("workout.timeInZone")}</Text>
+          <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 6 }}>
+            {zoneMin.map(({ zone, min }) => (
+              <View key={zone} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <Text numberOfLines={1} style={[font("caption"), { width: 128, color: c.dim }]}>
+                  {t(`workout.hrZone.${zone}`)}
+                </Text>
+                <View
+                  style={{
+                    flex: 1,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: c.bg,
+                    overflow: "hidden",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${Math.round((min / zoneTop) * 100)}%`,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: c.accent,
+                    }}
+                  />
+                </View>
+                <Text
+                  style={[
+                    font("caption"),
+                    { width: 56, textAlign: "right", color: c.ink, fontWeight: "600" },
+                  ]}
+                >
+                  {t("workout.min", { min })}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
       {(workout.entries ?? []).map((entry, idx) => {
         const entryPrs = prsByExercise.get(entry.exerciseId) ?? [];
         return (
@@ -2180,19 +2307,10 @@ export function MobileWorkoutDetail({
         );
       })}
 
-      {!activity && (
-        <View style={{ gap: 16 }}>
-          <Text
-            style={[
-              font("caption"),
-              { color: c.dim, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
-            ]}
-          >
-            {t("workout.check")}
-          </Text>
-          <MobileWorkoutCheckForm doc={doc} t={t} c={c} ui={ui} />
-        </View>
-      )}
+      <View style={{ gap: 16 }}>
+        <Text style={sectionLabel}>{t("workout.check")}</Text>
+        <MobileWorkoutCheckForm doc={doc} t={t} c={c} ui={ui} />
+      </View>
 
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -2203,7 +2321,7 @@ export function MobileWorkoutDetail({
             onPress={() => {
               if (activity) onRepeatActivity(workout.sport, workout.name);
               else {
-                launchRepeat(doc, docs, language);
+                workoutDraft.set(repeatWorkout(doc, docs, language, Date.now()));
                 onClose();
               }
             }}
@@ -2657,7 +2775,7 @@ export function MobileExerciseProgress({
   const activeMetric = !hasWeight && metric !== "reps" ? "reps" : metric;
   const chartData = exerciseChart(sessions, activeMetric, units);
   const formatDay = dayFormat(language, { day: "numeric", month: "short", year: "numeric" });
-  const fmt = oneDecimalOf(language);
+  const fmt = numberFormat(language, { maximumFractionDigits: 1 });
 
   return (
     <View style={{ gap: 20 }}>
@@ -3309,6 +3427,8 @@ export function MobileActivityForm({
   );
   const [notes, setNotes] = useState(existing?.data.notes ?? "");
   const [openedAt] = useState(Date.now);
+  const [checkId, setCheckId] = useState<string>();
+  const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
 
   const meta = sportMeta(sport);
   const saved = activityWorkout(
@@ -3349,9 +3469,17 @@ export function MobileActivityForm({
 
   const onSave = async () => {
     if (!saved) return;
-    await store.put(saved, existing?.id);
-    onDone();
+    if (existing) {
+      await store.put(saved, existing.id);
+      onDone();
+      return;
+    }
+    const savedId = newId();
+    await store.put(saved, savedId);
+    setCheckId(savedId);
   };
+
+  if (checkDoc) return <MobileCheckCard doc={checkDoc} t={t} c={c} ui={ui} onDone={onDone} />;
 
   return (
     <View style={{ gap: 16 }}>
@@ -3629,14 +3757,10 @@ export function MobileActivityForm({
   );
 }
 
-const zoneOpacity = (zone: ReturnType<typeof muscleZone>) =>
-  zone === "optimal" ? 0.95 : zone === "good" ? 0.65 : zone === "low" ? 0.35 : 0.9;
-
 const muscleFill = (sets: number, c: MobilePalette) => {
   const zone = muscleZone(sets);
-  if (zone === "none") return { fill: c.line, fillOpacity: 0.75 };
-  if (zone === "high") return { fill: colors.danger, fillOpacity: 0.85 };
-  return { fill: c.accent, fillOpacity: zoneOpacity(zone) };
+  const fill = zone === "none" ? c.line : zone === "high" ? colors.danger : c.accent;
+  return { fill, fillOpacity: muscleZoneOpacity[zone] };
 };
 
 function MobileBodyMap({
@@ -3680,7 +3804,7 @@ function MobileBodyMap({
                   height: 8,
                   borderRadius: 4,
                   backgroundColor: z === "high" ? colors.danger : c.accent,
-                  opacity: zoneOpacity(z),
+                  opacity: muscleZoneOpacity[z],
                 }}
               />
               <Text style={{ fontSize: 11, color: c.dim }}>{t(`workout.zone.${z}`)}</Text>
@@ -3788,8 +3912,6 @@ const hiitPresetKeys: Record<string, Key> = {
   "4x4": "workout.hiitPreset.4x4",
   emom: "workout.hiitPreset.emom",
 };
-
-const plateHeightPx = (share: number) => Math.round(28 + 36 * share);
 
 const tapHiit = (config: HiitConfig, run: HiitRun | undefined) => {
   const now = Date.now();
@@ -4106,7 +4228,7 @@ export function MobileWorkoutTools({
                   key={`l-${p.key}`}
                   style={{
                     width: 10,
-                    height: plateHeightPx(p.plate / plateSet.plates[0]),
+                    height: Math.round(64 * plateHeight(p.plate, plateSet.plates[0])),
                     borderRadius: 2,
                     backgroundColor: c.accent,
                   }}
@@ -4118,7 +4240,7 @@ export function MobileWorkoutTools({
                   key={`r-${p.key}`}
                   style={{
                     width: 10,
-                    height: plateHeightPx(p.plate / plateSet.plates[0]),
+                    height: Math.round(64 * plateHeight(p.plate, plateSet.plates[0])),
                     borderRadius: 2,
                     backgroundColor: c.accent,
                   }}

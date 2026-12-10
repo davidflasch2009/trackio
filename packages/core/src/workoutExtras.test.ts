@@ -11,10 +11,12 @@ import {
   toggleHiit,
   prependWarmupSets,
   trainingScore,
+  type TrainingScore,
   warmupSets,
   workoutScore,
+  zoneMinutes,
 } from "./workoutExtras.ts";
-import { addDraftExercise, startDraft, workoutStats } from "./workouts.ts";
+import { addDraftExercise, startDraft, workoutStats, type Workout } from "./workouts.ts";
 import { exerciseById } from "./exercises.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
@@ -182,4 +184,124 @@ test("workoutScore and trainingScore derive meaningful 0-100 scores", () => {
   expect(ts.score).toBeLessThanOrEqual(100);
   expect(ts.sessions28d).toBe(2);
   expect(ts.prs28d).toBe(1);
+});
+
+const benchDay = (id: string, day: string, kg: number, extra: Partial<Workout> = {}) =>
+  doc(id, {
+    kind: "workout",
+    day,
+    sport: "strength",
+    name: id,
+    startedAt: new Date(`${day}T10:00:00`).getTime(),
+    durationSec: 3600,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: Array.from({ length: 3 }, () => ({ weightKg: kg, reps: 8, done: true })),
+      },
+    ],
+    ...extra,
+  });
+
+const climbing = [
+  benchDay("a", "2026-11-20", 60),
+  benchDay("b", "2026-11-27", 62.5),
+  benchDay("c", "2026-12-04", 65),
+];
+
+const profile = (aim: "lose" | "keep", experience?: "beginner" | "intermediate") =>
+  doc("profile", {
+    kind: "profile",
+    activity: "light",
+    aim,
+    targets: {},
+    ...(experience ? { training: { experience } } : {}),
+  });
+
+test.each<[string, Doc<Data>[], Partial<TrainingScore>]>([
+  ["2 pr sessions, no profile", climbing, { sessions28d: 3, prs28d: 2, progression: 28 }],
+  [
+    "beginners are expected more prs",
+    [...climbing, profile("keep", "beginner")],
+    { progression: 21 },
+  ],
+  ["a cut halves the expected prs", [...climbing, profile("lose")], { progression: 35 }],
+  [
+    "empty workouts are no sessions",
+    [...climbing, benchDay("e", "2026-12-05", 0, { entries: [] })],
+    { sessions28d: 3 },
+  ],
+  [
+    "strength minutes are no cardio",
+    [benchDay("long", "2026-12-04", 60, { durationSec: 3 * 3600 })],
+    { balance: 0 },
+  ],
+  [
+    "activity minutes are cardio",
+    [
+      doc("run", {
+        kind: "workout",
+        day: "2026-12-04",
+        sport: "running",
+        name: "Run",
+        startedAt: 1,
+        durationSec: 150 * 60,
+      }),
+    ],
+    { balance: 25 },
+  ],
+])("trainingScore: %s", (_, docs, expected) => {
+  expect(trainingScore(docs, "2026-12-07", "en")).toMatchObject(expected);
+});
+
+test("trainingScore is undefined without a real session", () => {
+  expect(
+    trainingScore([benchDay("e", "2026-12-05", 0, { entries: [] })], "2026-12-07", "en"),
+  ).toBeUndefined();
+});
+
+test.each<[string, Partial<Workout>, boolean]>([
+  ["no duration, no distance", {}, false],
+  ["duration only", { durationSec: 1800 }, true],
+  ["distance only", { metrics: { distanceM: 5000 } }, true],
+])("workoutScore on an activity with %s", (_, extra, scored) => {
+  const run = doc("run", {
+    kind: "workout",
+    day: "2026-12-04",
+    sport: "running",
+    name: "Run",
+    startedAt: 1,
+    ...extra,
+  });
+  expect(workoutScore([run], "run") !== undefined).toBe(scored);
+});
+
+test.each<[string, Workout["metrics"], number[]]>([
+  ["no heart rate", { distanceM: 5000 }, [0, 0, 0, 0, 0]],
+  ["average only, whole duration", { avgHr: 150 }, [0, 0, 30, 0, 0]],
+  [
+    "splits win over the average",
+    {
+      avgHr: 150,
+      splits: [
+        { durationSec: 600, avgHr: 110 },
+        { durationSec: 600, avgHr: 185 },
+        { durationSec: 600, avgHr: 90 },
+        { durationSec: 600 },
+      ],
+    },
+    [10, 0, 0, 0, 10],
+  ],
+])("zoneMinutes with %s", (_, metrics, minutes) => {
+  const run: Workout = {
+    kind: "workout",
+    day: "2026-12-04",
+    sport: "running",
+    name: "Run",
+    startedAt: 1,
+    durationSec: 1800,
+    ...(metrics ? { metrics } : {}),
+  };
+  expect(zoneMinutes(run, 200).map((z) => z.min)).toEqual(minutes);
 });

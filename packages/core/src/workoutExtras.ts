@@ -1,17 +1,17 @@
 import { dayOf, shiftDay, type Data } from "./diary.ts";
 import type { MuscleGroup } from "./exercises.ts";
-import { goalsOf } from "./goals.ts";
+import { goalsOf, profileOf } from "./goals.ts";
 import type { Language } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import type { Units } from "./units.ts";
 import {
   weeklyMuscleSets,
-  weeklyWorkoutSummary,
   isWorkSet,
   workoutPRs,
   workoutsOf,
   workoutStats,
   isActivityWorkout,
+  countsAsSession,
   type Workout,
   type WorkoutDraft,
   type WorkoutSet,
@@ -100,6 +100,16 @@ export const muscleZone = (sets: number): MuscleZone => {
   return "high";
 };
 
+export const muscleZoneOpacity: Record<MuscleZone, number> = {
+  none: 0.75,
+  low: 0.35,
+  good: 0.65,
+  optimal: 0.95,
+  high: 0.85,
+};
+
+export const plateHeight = (plate: number, largest: number) => 0.45 + (0.55 * plate) / largest;
+
 export type HeartZone = {
   zone: 1 | 2 | 3 | 4 | 5;
   minPct: number;
@@ -131,6 +141,21 @@ export const heartZones = (maxHr: number): HeartZone[] => {
     minBpm: Math.round((hr * minPct) / 100),
     maxBpm: Math.round((hr * maxPct) / 100),
   }));
+};
+
+export const zoneMinutes = (workout: Workout, maxHr: number) => {
+  const zones = heartZones(maxHr);
+  const sec = zones.map(() => 0);
+  const { splits, avgHr } = workout.metrics ?? {};
+  const parts = splits?.some((split) => split.avgHr)
+    ? splits
+    : [{ avgHr, durationSec: workoutStats(workout).durationSec }];
+  for (const { avgHr: hr, durationSec } of parts) {
+    if (!hr || !durationSec) continue;
+    const reached = zones.filter((z) => hr >= z.minBpm).length;
+    if (reached > 0) sec[reached - 1]! += durationSec;
+  }
+  return zones.map((z, i) => ({ zone: z.zone, min: Math.round(sec[i]! / 60) }));
 };
 
 export type HiitConfig = {
@@ -222,8 +247,8 @@ export const workoutScore = (docs: Doc<Data>[], workoutId: string): SessionScore
   const doc = all.find((w) => w.id === workoutId);
   if (!doc) return undefined;
 
+  if (!countsAsSession(doc.data)) return undefined;
   const stats = workoutStats(doc.data);
-  if (stats.workingSets === 0 && !isActivityWorkout(doc.data)) return undefined;
   const prs = workoutPRs(docs, doc.id);
 
   // Volume / work score (0..40)
@@ -278,16 +303,22 @@ export type TrainingScore = {
   prs28d: number;
 };
 
+const expectedPrSessions = { beginner: 6, intermediate: 3, returning: 4 };
+
 export const trainingScore = (
   docs: Doc<Data>[],
   today: string,
   language: Language,
 ): TrainingScore | undefined => {
   const from28 = shiftDay(today, -27);
-  const recent28 = workoutsOf(docs).filter(({ data }) => data.day >= from28 && data.day <= today);
+  const recent28 = workoutsOf(docs).filter(
+    ({ data }) => data.day >= from28 && data.day <= today && countsAsSession(data),
+  );
   if (recent28.length === 0) return undefined;
+  const profile = profileOf(docs);
+  const training = profile.training ?? {};
 
-  // Consistency (0..40): target ~3 sessions/week (12 in 28d) + active weeks
+  const target = (training.days ?? 3) * 4;
   const activeWeeks = new Set(
     recent28.map(({ data }) => {
       const diff = Math.floor((Date.parse(today) - Date.parse(data.day)) / (7 * 86_400_000));
@@ -296,28 +327,25 @@ export const trainingScore = (
   ).size;
   const consistency = Math.min(
     40,
-    Math.round((Math.min(recent28.length, 12) / 12) * 28 + (activeWeeks / 4) * 12),
+    Math.round((Math.min(recent28.length, target) / target) * 28 + (activeWeeks / 4) * 12),
   );
 
-  // Progression (0..35): PRs earned in the last 28 days
-  let prs28d = 0;
-  for (const w of recent28) {
-    if (workoutPRs(docs, w.id).length > 0) prs28d++;
-  }
-  const progression = Math.min(35, Math.round(14 + Math.min(prs28d, 5) * 4.2));
+  const prs28d = recent28.filter((w) => workoutPRs(docs, w.id).length > 0).length;
+  const expected = expectedPrSessions[training.experience ?? "intermediate"];
+  const expectedNow = profile.aim === "lose" ? Math.ceil(expected / 2) : expected;
+  const progression = Math.round(14 + 21 * Math.min(1, prs28d / expectedNow));
 
-  // Balance / Load (0..25): muscle groups trained in last 7 days + weekly active minutes
-  const muscles7 = weeklyMuscleSets(docs, today, language, 7);
-  const goodMuscles = muscles7.filter((m) => m.sets >= 6).length;
-  const week7 = weeklyWorkoutSummary(docs, today);
-  const cardioMin = Math.min(150, week7.durationMin);
-  const balance = Math.min(
-    25,
-    Math.round(Math.max((Math.min(goodMuscles, 5) / 5) * 25, (cardioMin / 150) * 25)),
+  const from7 = shiftDay(today, -6);
+  const goodMuscles = weeklyMuscleSets(docs, today, language, 7).filter((m) => m.sets >= 6).length;
+  const cardioMin = recent28
+    .filter(({ data }) => data.day >= from7 && isActivityWorkout(data))
+    .reduce((sum, { data }) => sum + workoutStats(data).durationSec / 60, 0);
+  const balance = Math.round(
+    Math.max((Math.min(goodMuscles, 5) / 5) * 25, (Math.min(150, cardioMin) / 150) * 25),
   );
 
   return {
-    score: Math.max(0, Math.min(100, consistency + progression + balance)),
+    score: consistency + progression + balance,
     consistency,
     progression,
     balance,

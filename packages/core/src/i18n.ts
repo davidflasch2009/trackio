@@ -1046,6 +1046,8 @@ const en = {
   "workout.hrZone.3": "Z3 · Tempo",
   "workout.hrZone.4": "Z4 · Threshold",
   "workout.hrZone.5": "Z5 · VO2 max",
+  "workout.splits": "Splits",
+  "workout.timeInZone": "Time in zone",
   "workout.bodyMap": "Body map (7 days)",
   "workout.front": "Front",
   "workout.back": "Back",
@@ -2212,6 +2214,8 @@ const de: Record<Key, Message> = {
   "workout.hrZone.3": "Z3 · Tempo",
   "workout.hrZone.4": "Z4 · Schwelle",
   "workout.hrZone.5": "Z5 · VO2max",
+  "workout.splits": "Abschnitte",
+  "workout.timeInZone": "Zeit in Zonen",
   "workout.bodyMap": "Körperkarte (7 Tage)",
   "workout.front": "Vorne",
   "workout.back": "Hinten",
@@ -2333,6 +2337,17 @@ export const dayFormat = (language: Language, options: Intl.DateTimeFormatOption
   const fn = (day: string) => format.format(new Date(`${day}T00:00`));
   dayFormats.set(key, fn);
   return fn;
+};
+
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+export const numberFormat = (language: Language, options: Intl.NumberFormatOptions) => {
+  const key = `${language}:${JSON.stringify(options)}`;
+  const cached = numberFormats.get(key);
+  if (cached) return cached;
+  const format = new Intl.NumberFormat(language, options);
+  numberFormats.set(key, format);
+  return format;
 };
 
 export const clockFormat = (language: Language) => {

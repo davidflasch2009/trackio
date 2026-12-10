@@ -41,6 +41,7 @@ import {
   templatesOf,
   toggleDraftSetDone,
   trainedExercises,
+  trainedExerciseIds,
   updateDraftEntry,
   updateDraftSet,
   weeklyMuscleSets,
@@ -50,45 +51,63 @@ import {
   workoutPRs,
   workoutsOf,
   workoutStats,
+  withCheck,
   type Workout,
 } from "./workouts.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 
-test("live draft tracks exercises, sets, unilateral values, rest timer and finishes cleanly", () => {
-  const t0 = new Date("2026-12-07T09:00:00").getTime();
-  const bench = exerciseById([], "ex_bankdruecken", "en")!;
-  const splitSquat = exerciseById([], "ex_bulgarian", "en")!;
+const t0 = new Date("2026-12-07T09:00:00").getTime();
+const bench = exerciseById([], "ex_bankdruecken", "en")!;
 
+const liveDraft = () => {
   let draft = startDraft("Upper A", t0, "strength", 90);
-  expect(isWorkoutDraft(draft)).toBe(true);
-  expect(finishDraft(draft, t0 + 60_000, "en")).toBeUndefined();
-
   draft = addDraftExercise(draft, bench, [], "u1");
-  expect(draft.entries).toHaveLength(1);
-  expect(draft.entries[0]?.sets).toHaveLength(3);
-
   draft = updateDraftSet(draft, "u1", 0, { weightKg: 40, reps: 10, warmup: true });
   draft = toggleDraftSetDone(draft, "u1", 0, t0 + 60_000);
-  // Warmup sets do not auto-start rest timer
-  expect(draft.rest).toBeUndefined();
-
   draft = updateDraftSet(draft, "u1", 1, { weightKg: 80, reps: 8, rpe: 8.5 });
-  draft = toggleDraftSetDone(draft, "u1", 1, t0 + 180_000);
-  expect(draft.rest).toEqual({ startedAt: t0 + 180_000, durationSec: 90 });
-  expect(restRemainingSec(draft.rest, t0 + 210_000)).toBe(60);
+  return toggleDraftSetDone(draft, "u1", 1, t0 + 180_000);
+};
 
+test("startDraft and addDraftExercise build a draft with default sets", () => {
+  const draft = startDraft("Upper A", t0, "strength", 90);
+  expect(isWorkoutDraft(draft)).toBe(true);
+  expect(finishDraft(draft, t0 + 60_000, "en")).toBeUndefined();
+  const withBench = addDraftExercise(draft, bench, [], "u1");
+  expect(withBench.entries).toHaveLength(1);
+  expect(withBench.entries[0]?.sets).toHaveLength(3);
+});
+
+test("toggleDraftSetDone starts the rest timer only after a work set", () => {
+  let draft = startDraft("Upper A", t0, "strength", 90);
+  draft = addDraftExercise(draft, bench, [], "u1");
+  draft = updateDraftSet(draft, "u1", 0, { weightKg: 40, reps: 10, warmup: true });
+  draft = toggleDraftSetDone(draft, "u1", 0, t0 + 60_000);
+  expect(draft.rest).toBeUndefined();
+  expect(liveDraft().rest).toEqual({ startedAt: t0 + 180_000, durationSec: 90 });
+});
+
+test("restRemainingSec, adjustRestTimer and clearRestTimer", () => {
+  let draft = liveDraft();
+  expect(restRemainingSec(draft.rest, t0 + 210_000)).toBe(60);
   draft = adjustRestTimer(draft, 30, t0 + 210_000);
   expect(restRemainingSec(draft.rest, t0 + 210_000)).toBe(90);
   draft = clearRestTimer(draft);
   expect(restRemainingSec(draft.rest, t0 + 210_000)).toBe(0);
+});
 
-  draft = addDraftSet(draft, "u1");
+test("addDraftSet, removeDraftSet and removeDraftExercise", () => {
+  let draft = addDraftSet(liveDraft(), "u1");
   expect(draft.entries[0]?.sets).toHaveLength(4);
   draft = removeDraftSet(draft, "u1", 3);
   expect(draft.entries[0]?.sets).toHaveLength(3);
+  draft = addDraftExercise(draft, bench, [], "u2");
+  draft = removeDraftExercise(draft, "u2");
+  expect(draft.entries).toHaveLength(1);
+});
 
-  draft = addDraftExercise(draft, splitSquat, [], "u2");
+test("finishDraft cleans notes, mirrors unilateral reps and marks filled sets done", () => {
+  let draft = addDraftExercise(liveDraft(), exerciseById([], "ex_bulgarian", "en")!, [], "u2");
   expect(draft.entries[1]?.uni).toBe(true);
   draft = updateDraftEntry(draft, "u2", { note: "Slow eccentric " });
   expect(draft.entries[1]?.note).toBe("Slow eccentric ");
@@ -96,33 +115,35 @@ test("live draft tracks exercises, sets, unilateral values, rest timer and finis
   draft = toggleDraftSetDone(draft, "u2", 0, t0 + 300_000);
 
   const saved = finishDraft(draft, t0 + 2_700_000, "en")!;
-  expect(saved.kind).toBe("workout");
-  expect(saved.sport).toBe("strength");
-  expect(saved.day).toBe("2026-12-07");
+  expect(saved).toMatchObject({ kind: "workout", sport: "strength", day: "2026-12-07" });
   expect(saved.durationSec).toBe(2700);
   expect(saved.entries).toHaveLength(2);
-  // Unilateral entry copies left reps to right when right is blank
   expect(saved.entries?.[1]?.sets[0]?.repsR).toBe(10);
   expect(saved.entries?.[1]?.note).toBe("Slow eccentric");
+  // 80*8 + 20*(10+10) = 1040, warmup excluded
+  expect(workoutStats(saved)).toMatchObject({ sets: 3, workingSets: 2, volumeKg: 1040 });
 
-  // Unchecked sets with entered values are also marked done on finish
   let quick = addDraftExercise(startDraft("Quick", t0), bench, [], "q1");
   quick = updateDraftSet(quick, "q1", 0, { weightKg: 60, reps: 10 });
   const quickSaved = finishDraft(quick, t0 + 600_000, "en")!;
   expect(workoutStats(quickSaved)).toMatchObject({ sets: 1, workingSets: 1, volumeKg: 600 });
-
-  const stats = workoutStats(saved);
-  expect(stats.sets).toBe(3);
-  expect(stats.workingSets).toBe(2);
-  // 80*8 + 20*(10+10) = 640 + 400 = 1040 (warmup excluded)
-  expect(stats.volumeKg).toBe(1040);
-
-  draft = removeDraftExercise(draft, "u2");
-  expect(draft.entries).toHaveLength(1);
 });
 
-test("adding an exercise prefills sets from the most recent logged workout", () => {
-  const bench = exerciseById([], "ex_bankdruecken", "en")!;
+test("withCheck sets, toggles off and drops an empty check", () => {
+  const workout: Workout = {
+    kind: "workout",
+    day: "2026-12-07",
+    sport: "running",
+    name: "Run",
+    startedAt: 1,
+  };
+  const rated = withCheck(workout, "effort", 7);
+  expect(rated.check).toEqual({ effort: 7 });
+  expect(withCheck(rated, "joints", "knee").check).toEqual({ effort: 7, joints: "knee" });
+  expect(withCheck(rated, "effort", 7)).toEqual(workout);
+});
+
+test("addDraftExercise prefills sets from the most recent logged workout", () => {
   const docs = [
     doc("old", {
       kind: "workout",
@@ -166,71 +187,98 @@ test("adding an exercise prefills sets from the most recent logged workout", () 
   ]);
 });
 
-test("history queries, weekly summary and multi-sport docs work together", () => {
-  const docs = [
-    doc("w1", {
-      kind: "workout",
-      day: "2026-11-28",
-      sport: "strength",
-      name: "Old",
-      startedAt: 100,
-      durationSec: 1800,
-      entries: [
-        {
-          exerciseId: "ex_bankdruecken",
-          exerciseName: "Bench Press",
-          sets: [{ weightKg: 80, reps: 5, done: true }],
-        },
-      ],
-    }),
-    doc("w2", {
-      kind: "workout",
-      day: "2026-12-05",
-      sport: "strength",
-      name: "Push",
-      startedAt: 200,
-      durationSec: 3600,
-      entries: [
-        {
-          exerciseId: "ex_bankdruecken",
-          exerciseName: "Bench Press",
-          sets: [{ weightKg: 80, reps: 8, done: true }],
-        },
-      ],
-    }),
-    doc("w3", {
-      kind: "workout",
-      day: "2026-12-07",
-      sport: "running",
-      name: "Easy 5k",
-      startedAt: 300,
-      durationSec: 1500,
-      metrics: { distanceM: 5000, avgHr: 148, kcal: 380 },
-      source: { app: "health_connect", externalId: "hc-1" },
-    }),
-  ];
+const historyDocs = [
+  doc("w1", {
+    kind: "workout",
+    day: "2026-11-28",
+    sport: "strength",
+    name: "Old",
+    startedAt: 100,
+    durationSec: 1800,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [{ weightKg: 80, reps: 5, done: true }],
+      },
+    ],
+  }),
+  doc("w2", {
+    kind: "workout",
+    day: "2026-12-05",
+    sport: "strength",
+    name: "Push",
+    startedAt: 200,
+    durationSec: 3600,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [{ weightKg: 80, reps: 8, done: true }],
+      },
+    ],
+  }),
+  doc("w3", {
+    kind: "workout",
+    day: "2026-12-07",
+    sport: "running",
+    name: "Easy 5k",
+    startedAt: 300,
+    durationSec: 1500,
+    metrics: { distanceM: 5000, avgHr: 148, kcal: 380 },
+    source: { app: "health_connect", externalId: "hc-1" },
+  }),
+];
 
-  expect(workoutsOf(docs).map((d) => d.id)).toEqual(["w3", "w2", "w1"]);
+test("workoutsOf sorts newest first", () => {
+  expect(workoutsOf(historyDocs).map((d) => d.id)).toEqual(["w3", "w2", "w1"]);
+});
 
-  const week = weeklyWorkoutSummary(docs, "2026-12-07");
+test("weeklyWorkoutSummary sums the last 7 days", () => {
+  const week = weeklyWorkoutSummary(historyDocs, "2026-12-07");
   expect(week.sessions).toBe(2);
   expect(week.workingSets).toBe(1);
   expect(week.volumeKg).toBe(640);
   expect(week.durationMin).toBe(85);
+});
+
+test("formatTimerClock and formatDuration", () => {
   expect(formatTimerClock(95)).toBe("01:35");
   expect(formatTimerClock(3665)).toBe("1:01:05");
   expect(formatDuration(2700)).toBe("45 min");
   expect(formatDuration(4500)).toBe("1 h 15 min");
 });
 
-test("templates, double progression suggestions and per-exercise rest timer work together", () => {
-  const bench = exerciseById([], "ex_bankdruecken", "en")!;
-  const tpl = doc("tpl1", {
-    kind: "workoutTemplate",
-    name: "Push A",
-    exercises: [{ exerciseId: "ex_bankdruecken", sets: 3, reps: "8-10", restSec: 120 }],
-  });
+const tpl = doc("tpl1", {
+  kind: "workoutTemplate",
+  name: "Push A",
+  exercises: [{ exerciseId: "ex_bankdruecken", sets: 3, reps: "8-10", restSec: 120 }],
+});
 
+// All 3 working sets hit top of range (10) -> suggest +2.5 kg at bottom of range (8)
+const hitTopDocs = [
+  tpl,
+  doc("w2", {
+    kind: "workout",
+    day: "2026-12-06",
+    sport: "strength",
+    name: "Push A",
+    startedAt: 2000,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [
+          { weightKg: 80, reps: 10, done: true },
+          { weightKg: 80, reps: 10, done: true },
+          { weightKg: 80, reps: 10, done: true },
+        ],
+      },
+    ],
+  }),
+];
+
+test("suggestProgression adds a rep below the range and weight at its top", () => {
   // Below top of range -> suggest adding 1 rep
   const belowDocs = [
     tpl,
@@ -259,34 +307,14 @@ test("templates, double progression suggestions and per-exercise rest timer work
     reps: 9,
   });
 
-  // All 3 working sets hit top of range (10) -> suggest +2.5 kg at bottom of range (8)
-  const hitTopDocs = [
-    tpl,
-    doc("w2", {
-      kind: "workout",
-      day: "2026-12-06",
-      sport: "strength",
-      name: "Push A",
-      startedAt: 2000,
-      entries: [
-        {
-          exerciseId: "ex_bankdruecken",
-          exerciseName: "Bench Press",
-          sets: [
-            { weightKg: 80, reps: 10, done: true },
-            { weightKg: 80, reps: 10, done: true },
-            { weightKg: 80, reps: 10, done: true },
-          ],
-        },
-      ],
-    }),
-  ];
   expect(suggestProgression(hitTopDocs, bench, "8-10", 3)).toEqual({
     type: "up",
     weightKg: 82.5,
     reps: 8,
   });
+});
 
+test("startDraftFromTemplate applies suggestions, plan and rest per exercise", () => {
   const draft = startDraftFromTemplate(
     templatesOf(hitTopDocs)[0]!,
     hitTopDocs,
@@ -304,7 +332,7 @@ test("templates, double progression suggestions and per-exercise rest timer work
   expect(estimateTemplateMinutes(templatesOf(hitTopDocs)[0]!.data)).toBe(13);
 });
 
-test("weekly plans activate cleanly and compute next scheduled workout across days", async () => {
+test("activatePlan and nextScheduledWorkout across days", async () => {
   const store = createStore<Data>({
     load: async () => [],
     save: async () => {},
@@ -372,94 +400,101 @@ test("weekly plans activate cleanly and compute next scheduled workout across da
   expect(nextScheduledWorkout(store.docs(), "2026-12-07")).toBeUndefined();
 });
 
-test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
+test("e1rm", () => {
   expect(e1rm(100, 1)).toBe(100);
   expect(e1rm(80, 10)).toBe(106.7);
   expect(e1rm(0, 10)).toBe(0);
+});
+
+test("isWorkSet needs a done, non-warmup set with work", () => {
   expect(isWorkSet({ weightKg: 80, reps: 8, done: true })).toBe(true);
   expect(isWorkSet({ durationSec: 60, done: true })).toBe(true);
   expect(isWorkSet({ weightKg: 80, reps: 8, warmup: true, done: true })).toBe(false);
   expect(isWorkSet({ weightKg: 120, reps: 0, done: true })).toBe(false);
   expect(isWorkSet({ weightKg: 80, reps: 8, done: false })).toBe(false);
+});
 
-  const t1 = new Date("2026-11-30T10:00:00").getTime();
-  const t2 = new Date("2026-12-04T10:00:00").getTime();
-  const t3 = new Date("2026-12-07T10:00:00").getTime();
+const t1 = new Date("2026-11-30T10:00:00").getTime();
+const t2 = new Date("2026-12-04T10:00:00").getTime();
+const t3 = new Date("2026-12-07T10:00:00").getTime();
 
-  const docs: Doc<Data>[] = [
-    doc("w1", {
-      kind: "workout",
-      day: "2026-11-30",
-      sport: "strength",
-      name: "Push 1",
-      startedAt: t1,
-      durationSec: 2700,
-      entries: [
-        {
-          exerciseId: "ex_bankdruecken",
-          exerciseName: "Bench Press",
-          sets: [
-            { weightKg: 100, reps: 5, warmup: true, done: true },
-            { weightKg: 120, reps: 0, done: true },
-            { weightKg: 80, reps: 8, done: true },
-            { weightKg: 80, reps: 8, done: true },
-          ],
-        },
-      ],
-    }),
-    doc("w2", {
-      kind: "workout",
-      day: "2026-12-04",
-      sport: "strength",
-      name: "Push 2",
-      startedAt: t2,
-      durationSec: 3000,
-      entries: [
-        {
-          exerciseId: "ex_bankdruecken",
-          exerciseName: "Bench Press",
-          sets: [
-            { weightKg: 85, reps: 8, done: true },
-            { weightKg: 85, reps: 8, done: true },
-          ],
-        },
-      ],
-    }),
-    doc("w3", {
-      kind: "workout",
-      day: "2026-12-07",
-      sport: "strength",
-      name: "Push 3",
-      startedAt: t3,
-      durationSec: 2400,
-      entries: [
-        {
-          exerciseId: "ex_bankdruecken",
-          exerciseName: "Bench Press",
-          sets: [
-            { weightKg: 85, reps: 10, done: true },
-            { weightKg: 85, reps: 10, done: true },
-          ],
-        },
-      ],
-    }),
-  ];
+const pushDocs: Doc<Data>[] = [
+  doc("w1", {
+    kind: "workout",
+    day: "2026-11-30",
+    sport: "strength",
+    name: "Push 1",
+    startedAt: t1,
+    durationSec: 2700,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [
+          { weightKg: 100, reps: 5, warmup: true, done: true },
+          { weightKg: 120, reps: 0, done: true },
+          { weightKg: 80, reps: 8, done: true },
+          { weightKg: 80, reps: 8, done: true },
+        ],
+      },
+    ],
+  }),
+  doc("w2", {
+    kind: "workout",
+    day: "2026-12-04",
+    sport: "strength",
+    name: "Push 2",
+    startedAt: t2,
+    durationSec: 3000,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [
+          { weightKg: 85, reps: 8, done: true },
+          { weightKg: 85, reps: 8, done: true },
+        ],
+      },
+    ],
+  }),
+  doc("w3", {
+    kind: "workout",
+    day: "2026-12-07",
+    sport: "strength",
+    name: "Push 3",
+    startedAt: t3,
+    durationSec: 2400,
+    entries: [
+      {
+        exerciseId: "ex_bankdruecken",
+        exerciseName: "Bench Press",
+        sets: [
+          { weightKg: 85, reps: 10, done: true },
+          { weightKg: 85, reps: 10, done: true },
+        ],
+      },
+    ],
+  }),
+];
 
+test("workoutPRs and exercisePRs ignore warmups and sets without reps", () => {
   // First workout establishes baseline (no false PRs)
-  expect(workoutPRs(docs, "w1")).toEqual([]);
+  expect(workoutPRs(pushDocs, "w1")).toEqual([]);
   // Warmup set (100 kg) and the set without reps (120 kg) must be ignored in all-time PRs
-  const prs = exercisePRs(docs, "ex_bankdruecken");
+  const prs = exercisePRs(pushDocs, "ex_bankdruecken");
   expect(prs.bestWeightKg).toMatchObject({ value: 85, reps: 10, workoutId: "w3" });
   expect(prs.bestE1rmKg).toMatchObject({ value: 113.3, weightKg: 85, reps: 10, workoutId: "w3" });
   expect(prs.bestVolumeKg).toMatchObject({ value: 1700, workoutId: "w3" });
 
   // w2 beat weight (85 > 80), e1rm, and volume; w3 beat e1rm, reps (10 > 8), and volume
-  expect(workoutPRs(docs, "w2").map((p) => p.kind)).toEqual(["e1rm", "weight", "volume"]);
-  expect(workoutPRs(docs, "w3").map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
+  expect(workoutPRs(pushDocs, "w2").map((p) => p.kind)).toEqual(["e1rm", "weight", "volume"]);
+  expect(workoutPRs(pushDocs, "w3").map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
+});
 
+test("workoutPRs at the same timestamp do not count against each other", () => {
   // Same-timestamp workouts do not count against each other; history agrees
   const sameTimeDocs = [
-    ...docs,
+    ...pushDocs,
     doc("w3_tie", {
       kind: "workout",
       day: "2026-12-07",
@@ -481,8 +516,10 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
   for (const session of exerciseHistory(sameTimeDocs, "ex_bankdruecken")) {
     expect(session.prs).toEqual(workoutPRs(sameTimeDocs, session.workoutId).map((p) => p.kind));
   }
+});
 
-  const hist = exerciseHistory(docs, "ex_bankdruecken");
+test("exerciseHistory and exerciseChart", () => {
+  const hist = exerciseHistory(pushDocs, "ex_bankdruecken");
   expect(hist.map((s) => s.workoutId)).toEqual(["w1", "w2", "w3"]);
   expect(hist[0]?.prs).toEqual([]);
   expect(hist[1]?.prs).toContain("weight");
@@ -493,17 +530,22 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
   expect(chartMetric?.points[2]?.isPr).toBe(true);
   const chartImp = exerciseChart(hist, "weight", imperial);
   expect(chartImp?.points[1]?.value).toBeGreaterThan(180);
+});
 
-  const trained = trainedExercises(docs, "en");
+test("trainedExercises and trainedExerciseIds", () => {
+  const trained = trainedExercises(pushDocs, "en");
   expect(trained).toHaveLength(1);
   expect(trained[0]).toMatchObject({
     exerciseId: "ex_bankdruecken",
     sessions: 3,
     bestWeightKg: 85,
   });
+  expect([...trainedExerciseIds(pushDocs)]).toEqual(["ex_bankdruecken"]);
+});
 
+test("weeklyVolumeSeries buckets by monday", () => {
   // 2026-12-07 is Monday: w1 (Nov 30) & w2 (Dec 4) are in previous week; w3 (Dec 7) is current week
-  const weekly = weeklyVolumeSeries(docs, "2026-12-07", 4);
+  const weekly = weeklyVolumeSeries(pushDocs, "2026-12-07", 4);
   expect(weekly).toHaveLength(4);
   expect(weekly[2]).toMatchObject({
     weekStart: "2026-11-30",
@@ -517,14 +559,16 @@ test("derived PRs, exercise charts, weekly volume and muscle sets", () => {
     sets: 2,
     volumeKg: 1700,
   });
+});
 
+test("weeklyMuscleSets counts work sets per muscle", () => {
   // Last 7 days from 2026-12-07 includes w2 (Dec 4) + w3 (Dec 7) = 4 working sets on chest/triceps/shoulders
-  const muscles = weeklyMuscleSets(docs, "2026-12-07", "en", 7);
+  const muscles = weeklyMuscleSets(pushDocs, "2026-12-07", "en", 7);
   expect(muscles.find((m) => m.muscle === "chest")?.sets).toBe(4);
   expect(muscles.find((m) => m.muscle === "triceps")?.sets).toBe(4);
 });
 
-test("editing preserves original workout timing and repeating prefills a fresh live draft", () => {
+test("draftFromWorkout keeps timing and repeatWorkout starts fresh", () => {
   const startedAt = new Date("2026-12-01T08:00:00").getTime();
   const endedAt = startedAt + 42 * 60_000;
   const saved = doc("w_orig", {
@@ -587,75 +631,82 @@ test("editing preserves original workout timing and repeating prefills a fresh l
   expect(repeated.entries[0]?.sets[0]).toMatchObject({ weightKg: 80, reps: 8, done: false });
 });
 
-test("multi-sport pace/speed derivation, distance formatting and weekly sport analytics", () => {
+test("sportMeta", () => {
   expect(sportMeta("running")).toMatchObject({ group: "endurance", paceMode: "pace_km" });
   expect(sportMeta("cycling")).toMatchObject({ paceMode: "speed", power: true });
   expect(sportMeta("swimming")).toMatchObject({ swimming: true, paceMode: "pace_100m" });
   expect(sportMeta("yoga").paceMode).toBe("none");
+});
 
+test("formatDistance and formatElevation in the user's units", () => {
   expect(formatDistance(5250, metric, "en", "running")).toBe("5.25 km");
   expect(formatDistance(1500, metric, "en", "swimming")).toBe("1,500 m");
   expect(formatDistance(5000, imperial, "en", "running")).toBe("3.11 mi");
   expect(formatElevation(305, metric, "en")).toBe("305 m");
   expect(formatElevation(305, imperial, "en")).toBe("1,001 ft");
-  expect(derivedPace("running", 1500, 5000, imperial)?.label).toBe("08:03 /mi");
-  expect(derivedPace("cycling", 3600, 28500, imperial)?.label).toBe("17.7 mph");
+});
 
-  expect(derivedPace("running", 1500, 5000, metric)).toEqual({
-    label: "05:00 /km",
-    paceSecPerKm: 300,
+test.each<[Parameters<typeof derivedPace>, ReturnType<typeof derivedPace>]>([
+  [["running", 1500, 5000, metric], { label: "05:00 /km", paceSecPerKm: 300 }],
+  [["running", 1500, 5000, imperial], { label: "08:03 /mi", paceSecPerKm: 300 }],
+  [["cycling", 3600, 28500, metric], { label: "28.5 km/h", speedKmh: 28.5 }],
+  [["cycling", 3600, 28500, imperial], { label: "17.7 mph", speedKmh: 28.5 }],
+  [["swimming", 1800, 1500, metric], { label: "02:00 /100m" }],
+  [["rowing", 1200, 5000, metric], { label: "02:00 /500m" }],
+  [["yoga", 3600, 0, metric], undefined],
+])("derivedPace %j", (args, expected) => {
+  expect(derivedPace(...args)).toEqual(expected);
+});
+
+const sportDocs: Doc<Data>[] = [
+  doc("run1", {
+    kind: "workout",
+    day: "2026-12-02",
+    sport: "running",
+    name: "Morning 5k",
+    startedAt: new Date("2026-12-02T07:00:00").getTime(),
+    durationSec: 1500,
+    metrics: { distanceM: 5000, elevationGainM: 45, avgHr: 152, kcal: 360 },
+  }),
+  doc("run2", {
+    kind: "workout",
+    day: "2026-12-07",
+    sport: "running",
+    name: "Tempo 10k",
+    startedAt: new Date("2026-12-07T07:00:00").getTime(),
+    durationSec: 2700,
+    metrics: { distanceM: 10000, avgHr: 165, kcal: 700 },
+  }),
+  doc("bike1", {
+    kind: "workout",
+    day: "2026-12-06",
+    sport: "cycling",
+    name: "Sunday Ride",
+    startedAt: new Date("2026-12-06T09:00:00").getTime(),
+    durationSec: 3600,
+    metrics: { distanceM: 28000, elevationGainM: 320, avgPowerW: 195, kcal: 680 },
+  }),
+];
+
+test("isActivityWorkout and loggedActivitySports", () => {
+  expect(isActivityWorkout(workoutsOf(sportDocs)[0]!.data)).toBe(true);
+  expect(loggedActivitySports(sportDocs)).toEqual(["running", "cycling"]);
+});
+
+test("weeklyWorkoutSummary sums distance and kcal of activities", () => {
+  expect(weeklyWorkoutSummary(sportDocs, "2026-12-07")).toMatchObject({
+    sessions: 3,
+    distanceM: 43000,
+    kcal: 1740,
   });
-  expect(derivedPace("cycling", 3600, 28500, metric)).toEqual({
-    label: "28.5 km/h",
-    speedKmh: 28.5,
-  });
-  expect(derivedPace("swimming", 1800, 1500, metric)).toEqual({ label: "02:00 /100m" });
-  expect(derivedPace("rowing", 1200, 5000, metric)).toEqual({ label: "02:00 /500m" });
-  expect(derivedPace("yoga", 3600, 0, metric)).toBeUndefined();
+});
 
-  const docs: Doc<Data>[] = [
-    doc("run1", {
-      kind: "workout",
-      day: "2026-12-02",
-      sport: "running",
-      name: "Morning 5k",
-      startedAt: new Date("2026-12-02T07:00:00").getTime(),
-      durationSec: 1500,
-      metrics: { distanceM: 5000, elevationGainM: 45, avgHr: 152, kcal: 360 },
-    }),
-    doc("run2", {
-      kind: "workout",
-      day: "2026-12-07",
-      sport: "running",
-      name: "Tempo 10k",
-      startedAt: new Date("2026-12-07T07:00:00").getTime(),
-      durationSec: 2700,
-      metrics: { distanceM: 10000, avgHr: 165, kcal: 700 },
-    }),
-    doc("bike1", {
-      kind: "workout",
-      day: "2026-12-06",
-      sport: "cycling",
-      name: "Sunday Ride",
-      startedAt: new Date("2026-12-06T09:00:00").getTime(),
-      durationSec: 3600,
-      metrics: { distanceM: 28000, elevationGainM: 320, avgPowerW: 195, kcal: 680 },
-    }),
-  ];
-
-  expect(isActivityWorkout(workoutsOf(docs)[0]!.data)).toBe(true);
-  expect(loggedActivitySports(docs)).toEqual(["running", "cycling"]);
-
-  const sum = weeklyWorkoutSummary(docs, "2026-12-07");
-  expect(sum.sessions).toBe(3);
-  expect(sum.distanceM).toBe(43000);
-  expect(sum.kcal).toBe(1740);
-
-  const bySport = weeklySportBreakdown(docs, "2026-12-07", 7);
+test("weeklySportBreakdown and sportWeeklySeries", () => {
+  const bySport = weeklySportBreakdown(sportDocs, "2026-12-07", 7);
   expect(bySport[0]).toMatchObject({ sport: "running", sessions: 2, distanceM: 15000 });
   expect(bySport[1]).toMatchObject({ sport: "cycling", sessions: 1, distanceM: 28000 });
 
-  const runWeeks = sportWeeklySeries(docs, "running", "2026-12-07", 4);
+  const runWeeks = sportWeeklySeries(sportDocs, "running", "2026-12-07", 4);
   expect(runWeeks[2]).toMatchObject({ weekStart: "2026-11-30", sessions: 1, distanceM: 5000 });
   expect(runWeeks[3]).toMatchObject({ weekStart: "2026-12-07", sessions: 1, distanceM: 10000 });
 });
