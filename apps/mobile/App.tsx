@@ -1,3 +1,13 @@
+import {
+  dayView,
+  healthLine,
+  mealTitle,
+  panelDocs,
+  tabs,
+  type MealPanel,
+  type Panel,
+  type Tab,
+} from "@trackio/core/day";
 import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
@@ -59,7 +69,6 @@ import {
   inferCookedPreset,
   leftoverOf,
   noteMentionsCooked,
-  openLeftovers,
   parseShareFromNote,
   portionShares,
   splitBatch,
@@ -171,7 +180,6 @@ import {
   total,
   urineAmounts,
   urineColors,
-  waterMl,
   type Bristol,
   type Data,
   type EntryDoc,
@@ -191,14 +199,12 @@ import {
   weeklyKg,
   patterns,
   kcalOn,
-  eatenOn,
   profileId,
   profileOf,
   sexes,
   targetDimension,
   targetKg,
   targets,
-  week,
   type Profile,
 } from "@trackio/core/goals";
 import {
@@ -216,9 +222,6 @@ import {
   healthId,
   healthOn,
   illnessAdviceText,
-  dayHealth,
-  energyRing,
-  sickDayGoals,
   ratings,
   sleepSummary,
   sleepTipText,
@@ -226,7 +229,6 @@ import {
   statuses,
   type Health,
   type SleepTip,
-  burnedKcal,
 } from "@trackio/core/health";
 import {
   defaultDrink,
@@ -242,7 +244,6 @@ import {
   bloodSummary,
   bloodTests,
   bloodTrendText,
-  dueBloodCheck,
   findMarkers,
   flagOf,
   history,
@@ -254,7 +255,6 @@ import {
   type Result,
 } from "@trackio/core/blood";
 import {
-  defaultReminderAt,
   dueSupplements,
   forms,
   intakeId,
@@ -267,7 +267,6 @@ import {
   resume,
   stockLeft,
   supplementNotices,
-  supplementReminders,
   supplementsOf,
   timings,
   type Ingredient,
@@ -279,10 +278,8 @@ import {
   checkinId,
   checkinOn,
   doneCheckins,
-  dueDay,
   followUpQuestions,
   followUps,
-  pendingCheckin,
   plans,
   scaleHistory,
   scales,
@@ -368,7 +365,7 @@ import {
 } from "@trackio/core/units";
 import type { Doc } from "@trackio/core/store";
 import { exerciseName } from "@trackio/core/exercises";
-import { addDraftExercise, workoutsOf, type Sport } from "@trackio/core/workouts";
+import { addDraftExercise, workoutsOf } from "@trackio/core/workouts";
 import {
   account as configured,
   aiConfig,
@@ -442,49 +439,6 @@ const font = (name: keyof typeof type): TextStyle => ({
   lineHeight: type[name][1],
 });
 
-type Panel =
-  | "calendar"
-  | "urine"
-  | "profile"
-  | "weight"
-  | "water"
-  | "digestion"
-  | "nutrients"
-  | { details: string }
-  | "health"
-  | "alcohol"
-  | "blood"
-  | "bloodImport"
-  | { blood: string; draft?: BloodTest }
-  | { marker: MarkerId; test: string }
-  | "supplements"
-  | { supplement: string; draft?: Supplement }
-  | "checkin"
-  | "checkinHistory"
-  | "exerciseLibrary"
-  | "exercisePicker"
-  | "workoutProgress"
-  | "workoutTools"
-  | { exercise?: string | undefined; back: "exerciseLibrary" | "exercisePicker" }
-  | {
-      exerciseProgress: string;
-      back: "workoutProgress" | "exerciseLibrary" | { workout: string };
-    }
-  | { workout: string }
-  | { activity?: string | undefined; sport?: Sport | undefined; name?: string | undefined }
-  | { template?: string | undefined }
-  | { plan?: string | undefined }
-  | null
-  | MealPanel;
-
-type MealPanel = { meal: string; back?: MealPanel } & (
-  | { step: "list" }
-  | { step: "add"; query?: string }
-  | { step: "new"; name: string }
-  | { step: "describe"; sentence: string }
-  | { step: "recipe"; id: string; draft?: Recipe }
-  | { step: "amount" | "edit"; food: Food; entry?: EntryDoc<"food"> }
-);
 type Palette = (typeof palettes)["light"] & { accent: string; scheme: "light" | "dark" };
 
 const liquid = Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -493,27 +447,13 @@ const Tap = ({ style, ...props }: PressableProps & { style?: StyleProp<ViewStyle
 );
 const squeeze = ({ pressed }: PressableStateCallbackType) =>
   !liquid && pressed && { transform: [{ scale: 0.94 }] };
-const gearIcon =
-  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z";
-const chatIcon =
-  "M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12ZM8.5 12h.01M12 12h.01M15.5 12h.01";
-const tabs = [
-  [
-    "diet",
-    "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5",
-    "fork.knife",
-    "fork.knife",
-  ],
-  [
-    "health",
-    "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z",
-    "heart",
-    "heart.fill",
-  ],
-  ["coach", chatIcon, "ellipsis.bubble", "ellipsis.bubble.fill"],
-  ["workout", "M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11", "dumbbell", "dumbbell.fill"],
-  ["settings", gearIcon, "gearshape", "gearshape.fill"],
-] as const;
+const symbols = {
+  diet: ["fork.knife", "fork.knife"],
+  health: ["heart", "heart.fill"],
+  coach: ["ellipsis.bubble", "ellipsis.bubble.fill"],
+  workout: ["dumbbell", "dumbbell.fill"],
+  settings: ["gearshape", "gearshape.fill"],
+} as const satisfies Record<Tab, readonly [string, string]>;
 const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 const servingExamples = [
   "serving.vegetables",
@@ -543,20 +483,47 @@ function Day() {
     configured?.subscribe ?? noSubscribe,
     () => !!configured?.state().session,
   );
-  const settings = settingsOf(docs);
-  const { units } = settings;
-  const scheme: Palette["scheme"] = useColorScheme() === "dark" ? "dark" : "light";
-  const c = { ...palettes[scheme], accent: settings.accent, scheme };
-  const insets = useSafeAreaInsets();
   const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
   const today = dayOf(now);
   const [picked, setPicked] = useState<string>();
   const day = picked ?? today;
   const setDay = (next: string | ((day: string) => string)) =>
     setPicked((old) => pickDay(old, next, dayOf(new Date())));
-  const due = dueDay(now, settings.checkinDay);
-  const pending = day === today ? pendingCheckin(docs, now, settings.checkinDay) : undefined;
-  const lastCheckin = doneCheckins(docs).at(-1);
+  const {
+    settings,
+    waterEntries: entries,
+    water,
+    foods,
+    eaten,
+    planned,
+    alcohol,
+    weight,
+    trend,
+    bowels,
+    lastUrine,
+    lastBlood,
+    flagged,
+    dueBlood,
+    health,
+    illness,
+    sleepTip: dailySleepTip,
+    supplements,
+    reminderAt,
+    suppReminders,
+    leftovers,
+    goals,
+    profile,
+    week: { days, average },
+    burned,
+    ring,
+    due,
+    pending,
+    lastCheckin,
+  } = dayView(docs, day, now);
+  const { units } = settings;
+  const scheme: Palette["scheme"] = useColorScheme() === "dark" ? "dark" : "light";
+  const c = { ...palettes[scheme], accent: settings.accent, scheme };
+  const insets = useSafeAreaInsets();
   const [panel, setPanel] = useState<Panel>(null);
   const [onboarding, setOnboarding] = useState(false);
   const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>({ available: false });
@@ -605,43 +572,14 @@ function Day() {
   useEffect(() => {
     if (signedIn) void configured?.aiInfo().then(setFetchedAi);
   }, [signedIn]);
-  const entries = onDay(docs, day, "water");
-  const water = waterMl(entries);
-  const foods = onDay(docs, day, "food");
-  const eaten = eatenOn(docs, day);
-  const planned = day > today;
-  const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
-  const open = panel && typeof panel === "object" && "meal" in panel ? panel : undefined;
-  const bloodDoc =
-    panel && typeof panel === "object" && "blood" in panel
-      ? (bloodTests(docs).find((doc) => doc.id === panel.blood) ??
-        (panel.draft && { id: panel.blood, updatedAt: 0, data: panel.draft }))
-      : undefined;
-  const supplement =
-    panel && typeof panel === "object" && "supplement" in panel
-      ? (supplementsOf(docs).find((doc) => doc.id === panel.supplement) ??
-        (panel.draft && { id: panel.supplement, updatedAt: 0, data: panel.draft }))
-      : undefined;
+  const { meal: open, blood: bloodDoc, supplement } = panelDocs(docs, panel);
   const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
   const details = panel && typeof panel === "object" && "details" in panel ? panel : undefined;
-  const weight = weekTrend(docs, day);
-  const bowels = bowelsOn(docs, day);
   const lastBowel = bowels.at(-1)?.data;
-  const lastUrine = byTime(onDay(docs, day, "urine")).at(-1)?.data;
-  const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
-  const dueBlood = dueBloodCheck(docs, day);
-  const flagged = lastBlood?.data.results.filter((r) => flagOf(r)).length;
-  const health = healthOn(docs, day);
-  const { illness, tip: dailySleepTip } = dayHealth(docs, day);
   const illnessAdvice = illnessAdviceText(t, illness);
-  const supplements = dueSupplements(docs, day);
-  const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
-  const suppReminders =
-    day === today ? supplementReminders(docs, day, now.getTime(), reminderAt) : undefined;
-  const leftovers = openLeftovers(docs, day);
   const eat = (item: OpenLeftover, share: 1 | 0.5) =>
     undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
   useEffect(() => {
@@ -650,38 +588,10 @@ function Day() {
       evening: t("supp.notifEveningTitle"),
     });
   }, [docs, today, reminderAt]);
-  const slept = health.sleepHours ?? sleptHours(health);
-  const healthLine = [
-    slept !== undefined && t("health.slept", { hours: Math.round(slept * 10) / 10 }),
-    health.steps !== undefined && t("health.stepCount", { steps: health.steps }),
-    health.status && t(`health.${health.status}`),
-    health.feverC !== undefined && unitText(language, units, "temperature", health.feverC),
-    health.vomiting?.length && t("sick.vomitingCount", { count: health.vomiting.length }),
-    health.diarrhea && t("sick.diarrheaCount", { count: health.diarrhea }),
-  ].filter(Boolean);
-  const trend = chart(weighIns(docs), day, 7, units);
-  const { goals: baseGoals, profile } = goalsOf(docs, day);
-  const goals = sickDayGoals(baseGoals, illness);
-  const { days, average } = week(docs, day);
-  const burned = burnedKcal(docs, day);
-  const budget = goals.kcal + burned;
-  const ring = energyRing(budget, eaten.kcal, illness);
+  const healthParts = healthLine(t, language, units, health);
   const ringKcal = unitNumber(language, units, "energy", ring.kcal);
   const close = () => setPanel(null);
-  const titleOf = (p: MealPanel) =>
-    p.step === "list"
-      ? nameOf(p.meal)
-      : p.step === "add"
-        ? nameOf(p.meal)
-        : p.step === "describe"
-          ? t("mealLog.button")
-          : p.step === "new"
-            ? t("food.new")
-            : p.step === "recipe"
-              ? t("recipe.edit")
-              : p.step === "edit"
-                ? t("food.edit")
-                : p.food.name;
+  const titleOf = (p: MealPanel) => mealTitle(t, settings, p);
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
@@ -1247,7 +1157,7 @@ function Day() {
             <Tap onPress={() => setPanel("health")}>
               <TileTitle c={c}>{t("health.title")}</TileTitle>
               <Text numberOfLines={1} style={[font("body"), ink]}>
-                {healthLine.length ? healthLine.join(" · ") : t("health.empty")}
+                {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
               </Text>
             </Tap>
             <Tap onPress={() => setPanel("digestion")}>
@@ -1617,15 +1527,15 @@ function Day() {
           colorScheme={c.scheme}
           ios={{ tabBarTintColor: c.accent }}
         >
-          {tabs.map(([id, , icon, selected]) => (
+          {tabs.map(([id]) => (
             <Tabs.Screen
               key={id}
               screenKey={id}
               title={t(`tab.${id}`)}
               style={{ backgroundColor: c.bg }}
               ios={{
-                icon: { type: "sfSymbol", name: icon },
-                selectedIcon: { type: "sfSymbol", name: selected },
+                icon: { type: "sfSymbol", name: symbols[id][0] },
+                selectedIcon: { type: "sfSymbol", name: symbols[id][1] },
                 overrideScrollViewContentInsetAdjustmentBehavior: false,
               }}
             >
