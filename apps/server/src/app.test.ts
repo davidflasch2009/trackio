@@ -367,3 +367,11 @@ test("any signed-in user edits a shared product; the owner gets the change, the 
   await owner.account.logOut();
   await other.account.logOut();
 });
+
+test("health answers 200 while Postgres answers, 503 once it is gone", async () => {
+  const pglite = new PGlite();
+  const own = await createApp(new Kysely<unknown>({ dialect: new PGliteDialect({ pglite }) }));
+  expect((await own.request("http://localhost/api/health")).status).toBe(200);
+  await pglite.close();
+  expect((await own.request("http://localhost/api/health")).status).toBe(503);
+});
