@@ -103,6 +103,9 @@ export type Panel =
   | null
   | MealPanel;
 
+export const afterLog = (p: MealPanel): MealPanel | null =>
+  p.back?.step === "add" ? { ...p.back, query: "" } : (p.back ?? null);
+
 export const mealTitle = (t: Translate, settings: Settings, p: MealPanel) =>
   p.step === "list" || p.step === "add"
     ? mealName(t, settings, p.meal)

@@ -1,4 +1,5 @@
 import {
+  afterLog,
   dayView,
   healthLine,
   mealTitle,
@@ -1621,7 +1622,7 @@ function App() {
                   void store.put(nextEntry, entry?.id);
                   if (!entry && extra.leftoverGrams > 0)
                     void store.put(leftoverOf(nextEntry, extra.leftoverGrams, extra.cookedFactor));
-                  close();
+                  setPanel(afterLog(open));
                 }}
                 onAskCoach={
                   currentAi.ready
@@ -3974,6 +3975,7 @@ function AddFood({
   const quick = (food: Food) => {
     void store.put({ kind: "food", day, meal, food, grams: usual(food) });
     setAdded((keys) => [...keys, foodKey(food)]);
+    setQuery("");
   };
   const detail = (item: OffHit) =>
     picked?.source !== item.source ? t("food.off") : picked.failed ? t("food.offMissing") : "…";
