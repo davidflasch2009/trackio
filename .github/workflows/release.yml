@@ -16,6 +16,9 @@ permissions:
 
 env:
   VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version || 'v0.0.1' }}
+  SERVER: trackio.anien.me
+  VITE_SERVER_URL: https://trackio.anien.me
+  EXPO_PUBLIC_SERVER_URL: https://trackio.anien.me
 
 jobs:
   web:
@@ -27,6 +30,7 @@ jobs:
           node-version: "24"
           cache: true
       - run: vp run --filter @trackio/web build
+      - run: grep -rlF "$SERVER" apps/web/dist
       - run: cd apps/web/dist && zip -r "$GITHUB_WORKSPACE/trackio-$VERSION-web.zip" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -62,6 +66,7 @@ jobs:
             -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          unzip -p app/build/outputs/apk/release/app-release.apk assets/index.android.bundle | grep -acF "$SERVER"
           mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/trackio-$VERSION-android.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,6 +90,7 @@ jobs:
           xcodebuild -workspace Trackio.xcworkspace -scheme Trackio -configuration Release \
             -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
+          grep -acF "$SERVER" build/Build/Products/Release-iphoneos/Trackio.app/main.jsbundle
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Trackio.app Payload/
           zip -r "$GITHUB_WORKSPACE/trackio-$VERSION-ios-unsigned.ipa" Payload
