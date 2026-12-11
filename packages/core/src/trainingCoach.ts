@@ -18,6 +18,26 @@ import {
 
 type Translate = ReturnType<typeof translator>;
 
+const recoveryOptions = [
+  { id: "shake", protein: 35, kcal: 300, diets: ["omnivore", "vegetarian"] },
+  { id: "soyShake", protein: 30, kcal: 250, diets: ["omnivore", "vegetarian", "vegan"] },
+  { id: "skyr", protein: 30, kcal: 350, diets: ["omnivore", "vegetarian"] },
+  { id: "eggs", protein: 25, kcal: 400, diets: ["omnivore", "vegetarian"] },
+  { id: "chicken", protein: 40, kcal: 600, diets: ["omnivore"] },
+  { id: "tofu", protein: 30, kcal: 550, diets: ["omnivore", "vegetarian", "vegan"] },
+] as const;
+
+const recoveryOption = (proteinG: number, openKcal: number, diet: string) => {
+  const fits = recoveryOptions.filter((o) => o.diets.some((d) => d === diet));
+  const affordable = fits.filter((o) => o.kcal <= openKcal);
+  const pool = affordable.length
+    ? affordable
+    : [...fits].sort((a, b) => a.kcal - b.kcal).slice(0, 1);
+  return pool.reduce((a, b) =>
+    Math.abs(b.protein - proteinG) < Math.abs(a.protein - proteinG) ? b : a,
+  );
+};
+
 export type TrainingNudge =
   | {
       kind: "recoveryMeal";
@@ -26,6 +46,7 @@ export type TrainingNudge =
       endurance: boolean;
       proteinG: number;
       openKcal: number;
+      meal: (typeof recoveryOptions)[number];
     }
   | {
       kind: "illnessRest";
@@ -176,6 +197,7 @@ export const trainingNudges = (
       endurance,
       proteinG,
       openKcal,
+      meal: recoveryOption(proteinG, openKcal, profileOf(docs).diet ?? "omnivore"),
     });
   } else if (info.illness && info.illnessPhase) {
     nudges.push({
@@ -213,17 +235,18 @@ export const trainingNudges = (
 export const trainingNudgeText = (t: Translate, nudge: TrainingNudge): string => {
   switch (nudge.kind) {
     case "recoveryMeal":
-      return nudge.endurance
-        ? t("training.nudge.recoveryEndurance", {
-            name: nudge.workoutName,
-            protein: nudge.proteinG,
-            kcal: nudge.openKcal,
-          })
-        : t("training.nudge.recoveryStrength", {
-            name: nudge.workoutName,
-            protein: nudge.proteinG,
-            kcal: nudge.openKcal,
-          });
+      return `${t(
+        nudge.endurance ? "training.nudge.recoveryEndurance" : "training.nudge.recoveryStrength",
+        {
+          name: nudge.workoutName,
+          protein: nudge.proteinG,
+          kcal: nudge.openKcal,
+        },
+      )} ${t("training.nudge.recoveryMealIdea", {
+        meal: t(`recovery.option.${nudge.meal.id}`),
+        protein: nudge.meal.protein,
+        kcal: nudge.meal.kcal,
+      })}`;
     case "illnessRest":
       if (nudge.phase === "recovery" && nudge.daysLeft && nudge.totalDays) {
         return t(nudge.hadFever ? "sick.advice.recoveryFever" : "sick.advice.recoveryMild", {

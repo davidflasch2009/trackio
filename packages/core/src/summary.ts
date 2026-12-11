@@ -41,9 +41,12 @@ import {
   weeklySportBreakdown,
   weeklyWorkoutSummary,
   workoutStats,
+  activePlanOf,
 } from "./workouts.ts";
 import { trainingAnalysis, trainingNudges } from "./trainingCoach.ts";
 import { weatherCue, type WeatherSnapshot } from "./weather.ts";
+
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
@@ -135,6 +138,7 @@ export const summary = (
   const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
   const progress = goalProgress(docs, day);
+  const plan = activePlanOf(docs);
   const cycle = settings.cycleCoach ? cycleOn(docs, day) : undefined;
   const foods = onDay(docs, day, "food");
   const eaten = eatenOn(docs, day);
@@ -465,6 +469,14 @@ export const summary = (
           },
         }),
         ...(trainNudges.length > 0 && { suggested_nudges: trainNudges.map((n) => n.kind) }),
+      },
+    }),
+    ...(plan && {
+      active_workout_plan: {
+        name: plan.data.name,
+        training_days: Object.fromEntries(
+          plan.data.schedule.flatMap((workout, i) => (workout ? [[weekdays[i], workout]] : [])),
+        ),
       },
     }),
     ...(illness.phase !== "none" && {
