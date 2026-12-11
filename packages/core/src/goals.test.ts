@@ -9,6 +9,7 @@ import {
   setTarget,
   week,
   weeklyKg,
+  splitFor,
   withTrainingNotes,
   type Profile,
 } from "./goals.ts";
@@ -168,4 +169,16 @@ test("a lasting goal change shows as the own goal until a manual edit of that go
   await setTarget(store, "kcal", 2100);
   expect(goalsOf(store.docs(), "2027-03-01").goals).toMatchObject({ kcal: 2100, fat: 80 });
   expect(overridesFrom(store.docs(), "2027-03-01").map(({ id }) => id)).toEqual(["o2"]);
+});
+
+test("splitFor fits full body to few days, upper/lower to 4 and push/pull/legs to more", () => {
+  expect([1, 2, 3, 4, 5, 6, 7].map(splitFor)).toEqual([
+    "fullBody",
+    "fullBody",
+    "fullBody",
+    "upperLower",
+    "pushPullLegs",
+    "pushPullLegs",
+    "pushPullLegs",
+  ]);
 });
