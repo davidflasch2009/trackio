@@ -59,6 +59,8 @@ const extras = [
     status: "cold",
     symptoms: "sore throat",
     caffeine: ["08:00"],
+    sex: ["21:00"],
+    sexNote: "with partner",
   }),
   doc("s1", {
     kind: "supplement",
@@ -261,6 +263,7 @@ test("summary carries profile, goals, the weight trend and the day's food and wa
 test("summary carries digestion, sleep and health, supplements, the latest blood test and check-in", () => {
   const docs = extras;
   const s = summary(docs, "2026-12-04", now);
+  expect(JSON.stringify(s)).not.toMatch(/21:00|partner/);
   expect(s.today_context).toMatchObject({
     bowel_movements: [{ time: "08:10", consistency: "normal", bristol: 4 }],
     urine: [{ time: "07:30", amount: "normal", color: "dark" }],

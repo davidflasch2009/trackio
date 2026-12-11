@@ -3135,6 +3135,9 @@ function HealthForm({
   const [vomitTime, setVomitTime] = useState(() => hhmm(clockOn(health.day, new Date())));
   const vomitAt = parseClock(vomitTime);
   const vomiting = health.vomiting ?? [];
+  const [sexTime, setSexTime] = useState(() => hhmm(clockOn(health.day, new Date())));
+  const sexAt = parseClock(sexTime);
+  const sex = health.sex ?? [];
   const heading = (text: string) => (
     <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
   );
@@ -3308,6 +3311,49 @@ function HealthForm({
         parse={(text) => text.trim()}
         c={c}
         onChange={(medication) => put({ medication })}
+      />
+      {heading(t("sex.title"))}
+      <Text style={[font("caption"), { color: c.dim }]}>{t("sex.private")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <TextInput
+          accessibilityLabel={t("health.caffeineAt")}
+          keyboardType="numbers-and-punctuation"
+          value={sexTime}
+          onChangeText={setSexTime}
+          style={[fieldStyle(c), { width: 128, color: sexAt ? c.ink : colors.danger }]}
+        />
+        <Button
+          label={t("sex.log")}
+          kind="secondary"
+          c={c}
+          disabled={!sexAt}
+          onPress={() => sexAt && put({ sex: [...sex, sexAt].sort() })}
+        />
+      </View>
+      <View>
+        {sex.map((when, idx) => (
+          <View
+            key={`${when}-${sex.slice(0, idx).filter((other) => other === when).length}`}
+            style={listRow(c)}
+          >
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{hhmm(when)}</Text>
+            <RemoveButton
+              label={t("sex.remove", { time: hhmm(when) })}
+              c={c}
+              onPress={() => {
+                const next = sex.filter((_, i) => i !== idx);
+                put({ sex: next.length ? next : undefined });
+              }}
+            />
+          </View>
+        ))}
+      </View>
+      <TextField
+        label={t("sex.note")}
+        value={health.sexNote}
+        parse={(text) => text.trim()}
+        c={c}
+        onChange={(sexNote) => put({ sexNote })}
       />
     </View>
   );

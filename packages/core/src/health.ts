@@ -30,6 +30,8 @@ export type Health = {
   doctorNote?: string | undefined;
   flow?: Flow | undefined;
   cycleSymptoms?: CycleSymptom[] | undefined;
+  sex?: string[] | undefined;
+  sexNote?: string | undefined;
 };
 
 export const healthId = (day: string) => `health:${day}`;
