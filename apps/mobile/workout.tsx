@@ -93,7 +93,9 @@ import {
   experiences,
   profileId,
   profileOf,
+  recommendedDays,
   sessionMinutes,
+  splitFor,
   splits,
   trainingDays,
   trainingFocuses,
@@ -1763,11 +1765,18 @@ function MobileTrainingForm({
   };
   const put = <K extends keyof Training>(key: K, value: Training[K]) =>
     save(toggled(training, key, value));
+  const range = training.experience && recommendedDays[training.experience];
+  const daysHint = range && t("training.daysHint", { min: range[0], max: range[1] });
+  const { days } = training;
+  const fit = days && splitFor(days);
+  const splitHint =
+    fit && t("training.splitHint", { days, split: t(`split.${fit}`), why: t(`split.why.${fit}`) });
   const row = <K extends "experience" | "focus" | "place" | "days" | "minutes" | "split">(
     key: K,
     options: readonly NonNullable<Training[K]>[],
     label: (option: NonNullable<Training[K]>) => string,
     cols?: number,
+    hint?: string,
   ) => (
     <View style={{ gap: 6 }}>
       <Text style={[font("body"), { color: c.ink }]}>{t(`training.${key}`)}</Text>
@@ -1780,6 +1789,7 @@ function MobileTrainingForm({
         c={c}
         {...(cols ? { cols } : {})}
       />
+      {hint && <Text style={[font("caption"), { color: c.dim }]}>{hint}</Text>}
     </View>
   );
   return (
@@ -1803,9 +1813,9 @@ function MobileTrainingForm({
         {row("experience", experiences, (x) => t(`experience.${x}`), 3)}
         {row("focus", trainingFocuses, (x) => t(`focus.${x}`), 2)}
         {row("place", trainingPlaces, (x) => t(`place.${x}`), 2)}
-        {row("days", trainingDays, String, 7)}
+        {row("days", trainingDays, String, 7, daysHint)}
         {row("minutes", sessionMinutes, (x) => t("workout.min", { min: x }))}
-        {row("split", splits, (x) => t(`split.${x}`), 2)}
+        {row("split", splits, (x) => t(`split.${x}`), 2, splitHint)}
         {trainingNotes.map((key) => (
           <TextField
             key={key}

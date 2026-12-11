@@ -20,6 +20,15 @@ export const sessionMinutes = [30, 45, 60, 90] as const;
 export const splits = ["fullBody", "upperLower", "pushPullLegs", "bodyPart"] as const;
 export const trainingNotes = ["injuries", "weakSpots", "avoid"] as const;
 
+export const recommendedDays: Record<(typeof experiences)[number], readonly [number, number]> = {
+  beginner: [2, 3],
+  intermediate: [3, 5],
+  returning: [2, 3],
+};
+
+export const splitFor = (days: number) =>
+  days <= 3 ? "fullBody" : days === 4 ? "upperLower" : "pushPullLegs";
+
 export type Training = {
   experience?: (typeof experiences)[number];
   focus?: (typeof trainingFocuses)[number];
