@@ -17,6 +17,9 @@
           default = pkgs.mkShell {
             packages = [ pkgs.nodejs_24 pkgs.pnpm_12 ];
             pnpm_config_manage_package_manager_versions = "false";
+            shellHook = ''
+              export PATH="$PWD/node_modules/.bin:$PATH"
+            '';
           };
           abi = if pkgs.stdenv.hostPlatform.isAarch64 then "arm64-v8a" else "x86_64";
           image = "system-images;android-36;google_apis;${abi}";
