@@ -8672,6 +8672,7 @@ function Account({
   c: Palette;
 }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
+  const [passphrase, setPassphrase] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -8721,6 +8722,49 @@ function Account({
                   ),
                 })}
               </Text>
+            )}
+          </View>
+          <View style={{ gap: 8 }}>
+            <Text style={[font("caption"), { color: c.dim }]}>{t("vault.title")}</Text>
+            {account.encrypted() ? (
+              <>
+                <Text style={[font("body"), { color: c.dim }]}>{t("vault.on")}</Text>
+                <View style={{ alignItems: "flex-start" }}>
+                  <Button
+                    label={t("vault.lock")}
+                    kind="secondary"
+                    disabled={busy}
+                    c={c}
+                    onPress={act(account.lock)}
+                  />
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={[font("caption"), { color: c.dim }]}>{t("vault.hint")}</Text>
+                <TextInput
+                  accessibilityLabel={t("vault.passphrase")}
+                  placeholder={t("vault.passphrase")}
+                  placeholderTextColor={c.dim}
+                  secureTextEntry
+                  autoComplete="new-password"
+                  value={passphrase}
+                  onChangeText={setPassphrase}
+                  style={fieldStyle(c)}
+                />
+                <View style={{ alignItems: "flex-start" }}>
+                  <Button
+                    label={t("vault.unlock")}
+                    kind="secondary"
+                    disabled={busy || passphrase.length < 8}
+                    c={c}
+                    onPress={act(async () => {
+                      await account.unlock(passphrase);
+                      setPassphrase("");
+                    })}
+                  />
+                </View>
+              </>
             )}
           </View>
           {deleting ? (

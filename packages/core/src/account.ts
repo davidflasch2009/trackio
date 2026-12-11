@@ -3,11 +3,14 @@ import type { Food } from "./diary.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { page, startSync } from "./sync.ts";
+import { isSealed, isSensitive, seal, unseal, vaultKey } from "./vault.ts";
 
 export type Session = { email: string; token: string };
 export type Keep = {
   load: () => Promise<Session | null>;
   save: (session: Session | null) => Promise<void>;
+  loadKey?: () => Promise<string | null>;
+  saveKey?: (key: string | null) => Promise<void>;
 };
 export type ContentPart =
   | { type: "text"; text: string }
@@ -24,6 +27,7 @@ const keys: Record<number, Key> = {
   400: "account.invalid",
   401: "account.wrong",
   409: "account.unsynced",
+  423: "vault.wrong",
   413: "account.full",
   422: "account.taken",
 };
@@ -48,6 +52,22 @@ export function createAccount<T>(
   let state: AccountState = { session: null };
   let sync: ReturnType<typeof startSync<T>> | undefined;
   let ending: Promise<void> | undefined;
+  let key: string | undefined;
+  const syncable = (doc: Stored<T>) => !isSensitive(doc) || !!key;
+  const opened = (docs: Stored<T>[], using = key): Stored<T>[] =>
+    docs.flatMap((doc) => (!isSealed(doc) ? [doc] : using ? [unseal<T>(doc, using)] : []));
+  const pull = async (token: string, using = key) => {
+    const all: Stored<T>[] = [];
+    /* eslint-disable no-await-in-loop */
+    for (let since = 0; ;) {
+      const got: Stored<T>[] = await (await post("sync", { since, docs: [] }, token)).json();
+      all.push(...opened(got, using));
+      if (got.length < page) break;
+      since = Math.max(...got.map((doc) => doc.seq ?? 0));
+    }
+    /* eslint-enable no-await-in-loop */
+    return all;
+  };
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
     state = next;
@@ -74,6 +94,8 @@ export function createAccount<T>(
     sync = undefined;
     set({ session: null });
     await keep.save(null);
+    key = undefined;
+    await keep.saveKey?.(null);
     await store.clear();
   };
 
@@ -83,33 +105,61 @@ export function createAccount<T>(
     set({ session });
     sync = startSync(
       store,
-      async (body) => (await post("sync", body, session.token)).json(),
+      async (body) =>
+        opened(
+          await (
+            await post(
+              "sync",
+              { ...body, docs: body.docs.map((doc) => (key ? seal(doc, key) : doc)) },
+              session.token,
+            )
+          ).json(),
+        ),
       (error) => {
         if (error instanceof AccountError && error.status === 401) ending = end();
         else set(error ? { session, error: errorKey(error) } : { session, syncedAt: Date.now() });
       },
+      syncable,
     );
   };
 
   const enter = (path: string) => async (email: string, password: string) => {
     const res = await post(`auth/${path}`, { email, password, name: "" });
     const session = { email, token: res.headers.get("set-auth-token") ?? "" };
-    if (path === "sign-in/email")
-      /* eslint-disable no-await-in-loop */
-      for (let since = 0; ;) {
-        const got: Stored<T>[] = await (
-          await post("sync", { since, docs: [] }, session.token)
-        ).json();
-        await store.merge(got, true);
-        if (got.length < page) break;
-        since = Math.max(...got.map((doc) => doc.seq ?? 0));
-      }
-    /* eslint-enable no-await-in-loop */
+    if (path === "sign-in/email") await store.merge(await pull(session.token), true);
     await begin(session);
   };
 
   return {
-    ready: keep.load().then((session) => session && begin(session)),
+    ready: Promise.all([keep.load(), keep.loadKey?.()]).then(([session, saved]) => {
+      key = saved ?? undefined;
+      return session && begin(session);
+    }),
+    encrypted: () => !!key,
+    unlock: async (passphrase: string) => {
+      const session = state.session;
+      if (!session) return;
+      const candidate = vaultKey(passphrase, session.email);
+      const docs = await pull(session.token, candidate).catch((error: unknown) => {
+        throw error instanceof AccountError ? error : new AccountError(423);
+      });
+      key = candidate;
+      await keep.saveKey?.(candidate);
+      await store.merge(docs);
+      await Promise.all(
+        store
+          .docs()
+          .filter(isSensitive)
+          .map((doc) => store.put(doc.data, doc.id)),
+      );
+      set({ ...state });
+      await sync?.run();
+    },
+    lock: async () => {
+      key = undefined;
+      await keep.saveKey?.(null);
+      set({ ...state });
+    },
     state: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);

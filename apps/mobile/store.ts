@@ -172,6 +172,9 @@ export const account = server
         session
           ? SecureStore.setItemAsync("session", JSON.stringify(session))
           : SecureStore.deleteItemAsync("session"),
+      loadKey: () => SecureStore.getItemAsync("vault"),
+      saveKey: (key) =>
+        key ? SecureStore.setItemAsync("vault", key) : SecureStore.deleteItemAsync("vault"),
     })
   : undefined;
 
