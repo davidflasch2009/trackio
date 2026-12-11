@@ -1009,6 +1009,7 @@ const en = {
     "Post-workout for {name}: aim for ~{protein} g protein plus carbs to recover ({kcal} kcal open today).",
   "training.nudge.recoveryEndurance":
     "Post-workout for {name}: refuel with carbs, fluids, and ~{protein} g protein ({kcal} kcal open today).",
+  "training.nudge.recoveryMealIdea": "For example {meal} ({protein} g protein, {kcal} kcal).",
   "training.nudge.illnessRest":
     "You logged {status} — rest today or keep it to a gentle walk so you recover properly.",
   "workout.check.effort": "Effort and fatigue",
@@ -1057,6 +1058,12 @@ const en = {
   "training.injuries": "Injuries",
   "training.weakSpots": "Weak spots",
   "training.avoid": "Exercises to avoid",
+  "recovery.option.shake": "a protein shake with milk",
+  "recovery.option.soyShake": "a soy protein shake",
+  "recovery.option.skyr": "skyr with oats and berries",
+  "recovery.option.eggs": "3 eggs on wholegrain toast",
+  "recovery.option.chicken": "chicken with rice and vegetables",
+  "recovery.option.tofu": "a tofu stir-fry with rice",
   "workout.pr.e1rm": "Est. 1RM",
   "workout.pr.weight": "Max weight",
   "workout.pr.reps": "Best reps",
@@ -2254,6 +2261,7 @@ const de: Record<Key, Message> = {
     "Nach {name}: peile ca. {protein} g Eiweiß plus Kohlenhydrate zur Regeneration an ({kcal} kcal heute noch offen).",
   "training.nudge.recoveryEndurance":
     "Nach {name}: fülle Speicher mit Kohlenhydraten, Flüssigkeit und ca. {protein} g Eiweiß auf ({kcal} kcal heute noch offen).",
+  "training.nudge.recoveryMealIdea": "Zum Beispiel {meal} ({protein} g Eiweiß, {kcal} kcal).",
   "training.nudge.illnessRest":
     "Du hast {status} eingetragen — ruh dich heute aus oder bleib bei einem lockeren Spaziergang.",
   "workout.check.effort": "Anstrengung und Ermüdung",
@@ -2302,6 +2310,12 @@ const de: Record<Key, Message> = {
   "training.injuries": "Verletzungen",
   "training.weakSpots": "Schwachstellen",
   "training.avoid": "Übungen vermeiden",
+  "recovery.option.shake": "ein Proteinshake mit Milch",
+  "recovery.option.soyShake": "ein Soja-Proteinshake",
+  "recovery.option.skyr": "Skyr mit Haferflocken und Beeren",
+  "recovery.option.eggs": "3 Eier auf Vollkorntoast",
+  "recovery.option.chicken": "Hähnchen mit Reis und Gemüse",
+  "recovery.option.tofu": "eine Tofu-Pfanne mit Reis",
   "workout.pr.e1rm": "Gesch. 1RM",
   "workout.pr.weight": "Max. Gewicht",
   "workout.pr.reps": "Beste Wdh.",
