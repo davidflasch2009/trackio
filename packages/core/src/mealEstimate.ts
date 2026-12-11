@@ -5,7 +5,12 @@ import type { Language } from "./i18n.ts";
 
 export type MealItem = { food: Food; grams: number; note?: string };
 export type MealQuestion = { id: string; question: string; options: string[] };
-export type MealEstimate = { items: MealItem[]; questions: MealQuestion[] };
+export type MealEstimate = {
+  items: MealItem[];
+  questions: MealQuestion[];
+  name?: string;
+  servings?: number;
+};
 
 const num = (value: unknown) => {
   const n = typeof value === "string" ? Number(value.replace(",", ".")) : value;
@@ -29,10 +34,11 @@ export const mealEstimateChat = (
   const refine = !!input.previous?.length && answers.length > 0;
   const system = `You estimate food diary entries from a meal description and/or photo.
 Return ONLY JSON of this shape:
-{"items":[{"name":"Cooked rice","grams":200,"kcal":260,"protein":5.4,"carbs":56,"fat":0.6,"note":"optional"}],"questions":[{"id":"fat","question":"Which fat, how much?","options":["None","1 tbsp olive oil"]}]}
+{"name":"Rice bowl","servings":1,"items":[{"name":"Cooked rice","grams":200,"kcal":260,"protein":5.4,"carbs":56,"fat":0.6,"note":"optional"}],"questions":[{"id":"fat","question":"Which fat, how much?","options":["None","1 tbsp olive oil"]}]}
 Rules:
 - Names, notes, questions and options in ${language === "de" ? "German (du)" : "English"}.
 - Split the meal into components with realistic grams; kcal and macros are totals for those grams.
+- "name" is a short dish name. When the text or photo is a recipe (for example a cookbook page), list every ingredient with its grams for the whole recipe and set "servings" to the servings it states, else 1.
 - ${
     refine
       ? "The user answered your questions. Return the updated items (add cooking fat, sauce or cheese as own items; note iodised salt) and an empty questions array."
@@ -103,5 +109,12 @@ export const parseMealEstimate = (reply: string): MealEstimate => {
       return [{ id: text(r.id) || `q${index}`, question, options: options.slice(0, 4) }];
     })
     .slice(0, 3);
-  return { items, questions };
+  const name = text(record.name);
+  const servings = num(record.servings);
+  return {
+    items,
+    questions,
+    ...(name && { name: name.slice(0, 80) }),
+    ...(servings && servings >= 1 && { servings: Math.round(Math.min(servings, 50)) }),
+  };
 };

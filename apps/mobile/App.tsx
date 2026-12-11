@@ -2188,6 +2188,11 @@ function Sheets({
             units={units}
             c={c}
             onLogged={() => setPanel({ meal: open.meal, step: "list" })}
+            onRecipe={(draft) => {
+              const id = `recipe:${newId()}`;
+              void store.put(draft, id);
+              setPanel({ meal: open.meal, step: "recipe", id, draft, back: open });
+            }}
           />
         )}
         {open?.step === "new" && (
@@ -5572,6 +5577,7 @@ function DescribeMeal({
   units,
   c,
   onLogged,
+  onRecipe,
 }: {
   sentence: string;
   day: string;
@@ -5580,6 +5586,7 @@ function DescribeMeal({
   units: Units;
   c: Palette;
   onLogged: () => void;
+  onRecipe: (draft: Recipe) => void;
 }) {
   const [sentence, setSentence] = useState(initial);
   const [photo, setPhoto] = useState<string>();
@@ -5587,6 +5594,7 @@ function DescribeMeal({
   const [questions, setQuestions] = useState<MealQuestion[]>([]);
   const [items, setItems] = useState<(MealItem & { id: string })[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [dish, setDish] = useState<{ name?: string; servings?: number }>({});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
@@ -5609,11 +5617,22 @@ function DescribeMeal({
     setBusy(false);
     if (!next?.items.length) return setFailed(true);
     setItems(next.items.map((item) => ({ ...item, id: newId() })));
+    setDish({
+      ...(next.name && { name: next.name }),
+      ...(next.servings && { servings: next.servings }),
+    });
     setQuestions(next.questions);
     setAnswers({});
   };
   const editItem = (id: string, patch: Partial<MealItem>) =>
     setItems((cur) => cur.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  const toRecipe = () =>
+    onRecipe({
+      kind: "recipe",
+      name: dish.name || sentence.trim().split("\n")[0]?.slice(0, 80) || t("recipe.new"),
+      items: items.map(({ food, grams }) => ({ food, grams })),
+      servings: dish.servings ?? 1,
+    });
   const log = () => {
     for (const { food, grams, note } of items)
       void store.put({ kind: "food", day, meal, food, grams, ...(note && { note }) });
@@ -5772,6 +5791,13 @@ function DescribeMeal({
               disabled={items.some((it) => !it.grams || !it.food.name.trim())}
               c={c}
               onPress={log}
+            />
+            <Button
+              label={t("mealLog.saveRecipe")}
+              kind="secondary"
+              c={c}
+              disabled={items.length === 0}
+              onPress={toRecipe}
             />
           </View>
         </View>
