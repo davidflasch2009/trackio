@@ -142,12 +142,13 @@ export const Row = ({
   c,
   children,
 }: {
-  onPress: () => void;
+  onPress?: (() => void) | undefined;
   c: Palette;
   children: ReactNode;
 }) => (
   <Tap
     onPress={onPress}
+    disabled={!onPress}
     style={{
       flexDirection: "row",
       alignItems: "baseline",

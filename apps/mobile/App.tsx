@@ -34,6 +34,7 @@ import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { nativeApplicationVersion } from "expo-application";
 import * as Haptics from "expo-haptics";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import {
@@ -114,6 +115,7 @@ import {
   type MealQuestion,
 } from "@trackio/core/mealEstimate";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
+import { isNewer, latestRelease, type Release } from "@trackio/core/release";
 import {
   deviceLocation,
   fetchWeather,
@@ -137,6 +139,7 @@ import {
   Appearance,
   Easing,
   Image,
+  Linking,
   Modal,
   PanResponder,
   type PanResponderInstance,
@@ -1654,6 +1657,7 @@ const SettingsTab = memo(function SettingsTab({
         ))}
       </View>
       <Backup docs={docs} today={today} c={c} />
+      <AppVersion c={c} />
     </ScrollView>
   );
 });
@@ -7921,6 +7925,36 @@ function Export({
         </View>
       </Sheet>
     </>
+  );
+}
+
+function AppVersion({ c }: { c: Palette }) {
+  const [release, setRelease] = useState<Release | null>(null);
+  useEffect(() => {
+    if (__DEV__) return undefined;
+    let active = true;
+    void latestRelease()
+      .then((r) => active && setRelease(r))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  const installed = nativeApplicationVersion ?? "";
+  const update = release && isNewer(release.version, installed) ? release : null;
+  return (
+    <View style={{ marginTop: 32 }}>
+      <Row c={c} onPress={update ? () => void Linking.openURL(update.url) : undefined}>
+        <Text style={[font("body"), { color: c.ink, flex: 1 }]}>
+          {t("version.installed", { version: installed })}
+        </Text>
+        {release && (
+          <Text style={[font("caption"), { color: update ? c.accent : c.dim }]}>
+            {update ? t("version.update", { version: update.version }) : t("version.current")}
+          </Text>
+        )}
+      </Row>
+    </View>
   );
 }
 
