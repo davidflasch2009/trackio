@@ -5101,6 +5101,7 @@ function About({
     <View style={{ gap: 12 }}>
       {text("deficiencies")}
       {text("routine")}
+      {text("coach")}
     </View>
   );
 }

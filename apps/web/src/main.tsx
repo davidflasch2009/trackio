@@ -3833,6 +3833,7 @@ function About({ profile, part }: { profile: Profile; part: "diet" | "eating" | 
     <div className="flex flex-col gap-3">
       {text("deficiencies")}
       {text("routine")}
+      {text("coach")}
     </div>
   );
 }
