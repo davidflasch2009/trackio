@@ -11,6 +11,7 @@ import { unitText } from "./units.ts";
 import { allExercises, searchExercises, type ResolvedExercise } from "./exercises.ts";
 import type { WeatherSnapshot } from "./weather.ts";
 import { activatePlan, templatesOf, type TemplateExercise } from "./workouts.ts";
+import { isForm, timings } from "./supplements.ts";
 
 export type Action =
   | {
@@ -24,8 +25,16 @@ export type Action =
       fat: number;
       day?: string;
       leftover?: number;
+      auto?: true;
     }
-  | { type: "water"; ml: number; day?: string }
+  | { type: "water"; ml: number; day?: string; auto?: true }
+  | {
+      type: "supplement";
+      name: string;
+      dose: number;
+      form: string;
+      timing: (typeof timings)[number];
+    }
   | { type: "goal"; target: Target; value: number; until?: string | undefined }
   | ({ type: "workout" } & CoachWorkout)
   | { type: "plan"; name: string; workouts: CoachWorkout[]; schedule: (number | null)[] };
@@ -37,6 +46,7 @@ export type Message = {
   at: number;
   actions?: Action[];
   done?: number[];
+  logged?: { [index: number]: string[] };
   session?: string;
   files?: Attachment[];
 };
@@ -175,8 +185,8 @@ export const coachChat = (
   When the user asks for a workout or a training plan, propose it the same way, fitted to the training profile in the data (days, minutes, place, injuries, exercises to avoid), with common English exercise names and 4 to 7 exercises per workout:
 <actions>[{"type":"plan","name":"Upper/Lower","days":["Upper","Lower",null,"Upper","Lower",null,null],"workouts":[{"name":"Upper","exercises":[{"name":"Bench Press","sets":3,"reps":"6-8"}]},{"name":"Lower","exercises":[{"name":"Squat","sets":3,"reps":"5"}]}]}]</actions>
   "days" has 7 entries, Monday to Sunday, each a workout name from "workouts" or null for rest. A single workout without a week: {"type":"workout","name":"Push","exercises":[{"name":"Bench Press","sets":3,"reps":"8-10"}]}.
-  Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion), "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food) and "goal" (a daily goal change: target is kcal, protein, carbs, fat or waterMl, e.g. {"type":"goal","target":"kcal","value":2400,"until":"2026-12-10"}; leave out until for a lasting change). Food and water are for today. When the user plans another day, every proposal for that day needs "day" with its date from the list below. Leave the line out when there is nothing to log.
-- You cannot log or create anything yourself: the user taps a button under your answer for each proposal. Never write that something is logged, tracked, added or created.
+  Types: "food" (meal is one of the meal ids below; kcal, protein, carbs and fat for the whole portion), "water" (ml of plain water only, e.g. {"type":"water","ml":500}; milk, juice and shakes are food), "goal" (a daily goal change: target is kcal, protein, carbs, fat or waterMl, e.g. {"type":"goal","target":"kcal","value":2400,"until":"2026-12-10"}; leave out until for a lasting change) and "supplement" (adds a supplement to the user's stack when they start one or ask you to add it: form is capsule, tablet, drop, g or ml, timing is any, fatty or sleep, e.g. {"type":"supplement","name":"Vitamin D3","dose":1,"form":"capsule","timing":"fatty"}). Food and water are for today. When the user plans another day, every proposal for that day needs "day" with its date from the list below. Leave the line out when there is nothing to log.
+- When the user reports food or drink they already had, add "auto":true to those food and water actions: they are logged right away and the user can undo them under your answer, so say briefly that you logged them. Never set auto on suggestions, plans or anything the user has not had yet. Everything else waits for the user to tap a button under your answer, so never write that it is logged, added or created.
 Now: ${weekday}, ${day}, ${clockOf(now)}.
 Next days: ${Array.from({ length: 14 }, (_, i) => {
     const next = shiftDay(day, i + 1);
@@ -190,7 +200,7 @@ Saved workouts: ${
   }.
 Today so far: ${eaten.calories_kcal} of ${daily.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${daily.water_ml} ml water.
 User data (JSON): ${JSON.stringify(data)}
-Remember: whenever you suggest a dish, a goal change, a workout or a plan, or the user reports food or drink, end with the <actions> line. You never change anything yourself.`;
+Remember: whenever you suggest a dish, a goal change, a workout or a plan, or the user reports food or drink, end with the <actions> line. Only food and water the user reports are logged by themselves (auto); you never change anything else.`;
   let left = chatLimit.text - system.length;
   const recent = messagesOf(docs, session)
     .slice(-history)
@@ -264,9 +274,18 @@ const actionOf = (
       ? { type: "plan", name, workouts, schedule }
       : undefined;
   }
+  const auto = v.auto === true && { auto: true as const };
+  if (v.type === "supplement") {
+    const name = nameOf(v.name, 80);
+    const form = typeof v.form === "string" && isForm(v.form) ? v.form : "capsule";
+    const timing = timings.find((x) => x === v.timing) ?? "any";
+    return name
+      ? { type: "supplement", name, dose: amount(v.dose, 100) ?? 1, form, timing }
+      : undefined;
+  }
   if (v.type === "water") {
     const ml = amount(v.ml, 5000);
-    return ml ? { type: "water", ml, ...(day && { day }) } : undefined;
+    return ml ? { type: "water", ml, ...(day && { day }), ...auto } : undefined;
   }
   if (v.type === "goal") {
     if (!isTarget(v.target) || typeof v.value !== "number") return undefined;
@@ -301,6 +320,7 @@ const actionOf = (
     fat,
     ...(day && { day }),
     ...(leftover && { leftover }),
+    ...auto,
   };
 };
 
@@ -348,6 +368,8 @@ export const actionText = (action: Action, settings: Settings, language: Languag
     );
     return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}${missing(action.workouts)}`;
   }
+  if (action.type === "supplement")
+    return `${say("supp.title")} · ${action.name} · ${action.dose} ${isForm(action.form) ? say(`supp.${action.form}`, { count: action.dose }) : action.form} · ${say(`supp.${action.timing}`)}`;
   const on = action.type !== "goal" && action.day ? ` · ${date(action.day)}` : "";
   if (action.type === "water")
     return `${say("water.title")} · ${unitText(language, units, "volume", action.ml)}${on}`;
@@ -368,7 +390,7 @@ export const actionVerb = (action: Action, done: boolean): Key =>
     ? done
       ? "coach.applied"
       : "coach.apply"
-    : action.type === "workout" || action.type === "plan"
+    : action.type === "workout" || action.type === "plan" || action.type === "supplement"
       ? done
         ? "coach.created"
         : "coach.create"
@@ -462,16 +484,19 @@ export function createCoach(
         store.docs(),
       );
       if (!reply.text && !reply.actions) throw new AccountError(502);
+      const replyId = `message:${newId()}`;
       await store.put(
         { kind: "message", role: "assistant", at: Date.now(), ...tag, ...reply },
-        `message:${newId()}`,
+        replyId,
       );
+      for (const [i, action] of (reply.actions ?? []).entries())
+        if ("auto" in action && action.auto) await coach.confirm(replyId, i);
       set({ pending: false });
     } catch (error) {
       set({ pending: false, error: coachError(error) });
     }
   };
-  return {
+  const coach = {
     state: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -489,13 +514,32 @@ export function createCoach(
       if (action.type === "goal" && action.until && action.until < dayOf(now))
         return set({ pending: state.pending, error: "coach.expired" });
       confirming.add(key);
+      const logged: string[] = [];
+      const put = async (data: Data, docId = newId()) => {
+        await store.put(data, docId);
+        logged.push(docId);
+      };
       try {
         if (action.type === "food" || action.type === "water") {
           const entry = entryOf(action, now);
-          await store.put(entry);
+          await put(entry);
           if (entry.kind === "food" && action.type === "food" && action.leftover)
-            await store.put(leftoverOf(entry, action.leftover));
-        } else if (action.type === "workout")
+            await put(leftoverOf(entry, action.leftover));
+        } else if (action.type === "supplement")
+          await put(
+            {
+              kind: "supplement",
+              name: action.name,
+              dose: action.dose,
+              form: action.form,
+              timing: action.timing,
+              every: 1,
+              ingredients: [],
+              periods: [{ from: dayOf(now) }],
+            },
+            `supplement:${newId()}`,
+          );
+        else if (action.type === "workout")
           await store.put(
             { kind: "workoutTemplate", name: action.name, exercises: action.exercises },
             newId(),
@@ -539,10 +583,29 @@ export function createCoach(
           );
         }
         const latest = current();
-        if (latest) await store.put({ ...latest, done: [...(latest.done ?? []), index] }, id);
+        if (latest)
+          await store.put(
+            {
+              ...latest,
+              done: [...(latest.done ?? []), index],
+              ...(logged.length > 0 && { logged: { ...latest.logged, [index]: logged } }),
+            },
+            id,
+          );
       } finally {
         confirming.delete(key);
       }
+    },
+    undo: async (id: string, index: number) => {
+      const message = messagesOf(store.docs()).find((doc) => doc.id === id)?.data;
+      const ids = message?.logged?.[index];
+      if (!message || !ids) return;
+      await Promise.all(ids.map((entry) => store.remove({ id: entry })));
+      const { [index]: _, ...logged } = message.logged ?? {};
+      await store.put(
+        { ...message, done: (message.done ?? []).filter((i) => i !== index), logged },
+        id,
+      );
     },
     rename: (session: string, title: string) =>
       store.put({ kind: "session", title: title.slice(0, 60) }, sessionId(session)),
@@ -554,4 +617,5 @@ export function createCoach(
       );
     },
   };
+  return coach;
 }
