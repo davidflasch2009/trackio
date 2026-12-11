@@ -23,6 +23,7 @@ import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
+import { goalProgress } from "./progress.ts";
 import { cycleOn } from "./cycle.ts";
 import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
@@ -136,6 +137,7 @@ export const summary = (
   const changes = overridesFrom(docs, day);
   const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
+  const progress = goalProgress(docs, day);
   const plan = activePlanOf(docs);
   const cycle = settings.cycleCoach ? cycleOn(docs, day) : undefined;
   const foods = onDay(docs, day, "food");
@@ -233,6 +235,9 @@ export const summary = (
           training: profile.training,
         }),
     },
+    ...((progress.days_with_food_logged > 0 || progress.workouts > 0) && {
+      goal_progress_7d: progress,
+    }),
     ...((latest || bowelsWeek.length > 0) && {
       weight_and_digestion_summary: {
         ...(latest && { latest_weight_kg: round(latest.kg, 2), latest_weight_date: latest.day }),

@@ -7131,7 +7131,12 @@ function WeighInForm({
   );
 }
 
-const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
+const suggestions = [
+  "coach.suggestDinner",
+  "coach.suggestTired",
+  "coach.suggestWeek",
+  "coach.suggestGoals",
+] as const;
 
 const coachIcons = {
   plus: "M12 5v14M5 12h14",
@@ -7723,6 +7728,17 @@ function Coach({
                     <Text style={[font("body"), { color: c.dim, flexShrink: 1 }]}>
                       {t(actionVerb(action, true))} · {actionText(action, settings, language)}
                     </Text>
+                    {data.logged?.[i] && (
+                      <Tap
+                        accessibilityRole="button"
+                        onPress={() => void coach.undo(id, i)}
+                        style={{ paddingHorizontal: 8, minHeight: 32, justifyContent: "center" }}
+                      >
+                        <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>
+                          {t("undo.undo")}
+                        </Text>
+                      </Tap>
+                    )}
                   </View>
                 ) : (
                   <Tap

@@ -5842,7 +5842,12 @@ export function Segmented<T>({
     </div>
   );
 }
-const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
+const suggestions = [
+  "coach.suggestDinner",
+  "coach.suggestTired",
+  "coach.suggestWeek",
+  "coach.suggestGoals",
+] as const;
 
 type Recognition = {
   lang: string;
@@ -6318,6 +6323,14 @@ function Coach({
                   <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
                     <Icon d="M5 12l5 5L20 7" size={16} />
                     {t(actionVerb(action, true))} · {actionText(action, settings, language)}
+                    {data.logged?.[i] && (
+                      <button
+                        className="ml-2 font-semibold text-accent"
+                        onClick={() => void coach.undo(id, i)}
+                      >
+                        {t("undo.undo")}
+                      </button>
+                    )}
                   </p>
                 ) : (
                   <button
