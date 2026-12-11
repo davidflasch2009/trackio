@@ -9,6 +9,7 @@ import {
   history,
   markerIds,
   markers,
+  newMarker,
   recommendedPanel,
   toBase,
   unitsOf,
@@ -170,4 +171,27 @@ test("bloodSummary combines out-of-range markers, unit-normalized trends, doctor
   expect(bloodCueText(t, "en", info.cues[0]!)).toContain("iron-rich meals");
   expect(bloodCueText(t, "en", info.cues[1]!)).toContain("avoid extra vitamin D");
   expect(bloodTrendText(t, info.trends[0]!)).toBe("up from 12 ng/mL");
+});
+
+const lpa = (id: string, day: string, value: number): Doc<Data> => ({
+  id,
+  updatedAt: 1,
+  data: { kind: "blood", day, results: [{ marker: "Lp(a)", value, unit: "nmol/L", high: 75 }] },
+});
+
+test("a marker outside the list is added by name, found again and keeps its own unit", () => {
+  const docs = [lpa("a", "2026-01-01", 60), lpa("b", "2026-06-01", 90)];
+  expect(newMarker(" Lp(a) ", "en", [])).toBe("Lp(a)");
+  expect(newMarker("lp(a)", "en", docs)).toBeUndefined();
+  expect(newMarker("Ferritin", "en", [])).toBeUndefined();
+  expect(findMarkers("lp(", "en", docs)).toEqual(["Lp(a)"]);
+  const h = history(docs, "Lp(a)");
+  expect(h.unit).toBe("nmol/L");
+  expect(h.points.map((p) => [p.value, p.flag])).toEqual([
+    [60, undefined],
+    [90, "high"],
+  ]);
+  expect(bloodSummary(docs, "2026-12-01").outOfRange).toMatchObject([
+    { marker: "Lp(a)", value: 90, flag: "high" },
+  ]);
 });

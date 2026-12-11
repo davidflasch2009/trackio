@@ -192,7 +192,7 @@ export const markers = {
 
 export type MarkerId = keyof typeof markers;
 export type Result = {
-  marker: MarkerId;
+  marker: MarkerId | (string & {});
   value?: number | undefined;
   unit: string;
   low?: number | undefined;
@@ -224,12 +224,16 @@ export const recommendedPanel = [
   { group: "athletes", markers: ["ck"] },
 ] as const satisfies readonly { group: string; markers: readonly MarkerId[] }[];
 
-export const markerName = (language: Language, id: MarkerId) => markers[id][language];
+export const isMarkerId = (id: string): id is MarkerId => Object.hasOwn(markers, id);
 
-export const unitsOf = (id: MarkerId): readonly Unit[] => markers[id].units;
+export const markerName = (language: Language, id: string) =>
+  isMarkerId(id) ? markers[id][language] : id;
 
-export const toBase = (id: MarkerId, value: number, unit: string) => {
-  const [, factor, offset = 0] = unitsOf(id).find(([name]) => name === unit) ?? unitsOf(id)[0]!;
+export const unitsOf = (id: string): readonly Unit[] => (isMarkerId(id) ? markers[id].units : []);
+
+export const toBase = (id: string, value: number, unit: string) => {
+  const [, factor, offset = 0] = unitsOf(id).find(([name]) => name === unit) ??
+    unitsOf(id)[0] ?? [unit, 1];
   return (value + offset) * factor;
 };
 
@@ -248,11 +252,30 @@ export const flagOf = ({
 
 const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-export const findMarkers = (query: string, language: Language) => {
+export const customMarkers = (docs: Doc<Data>[]) => [
+  ...new Set(
+    bloodTests(docs).flatMap(({ data }) =>
+      data.results.flatMap(({ marker }) => (isMarkerId(marker) ? [] : [marker])),
+    ),
+  ),
+];
+
+export const findMarkers = (query: string, language: Language, docs: Doc<Data>[] = []) => {
   const needle = fold(query.trim());
-  return markerIds.filter(
-    (id) => needle && (fold(markers[id][language]).includes(needle) || fold(id).includes(needle)),
+  return needle
+    ? [...markerIds, ...customMarkers(docs)].filter(
+        (id) => fold(markerName(language, id)).includes(needle) || fold(id).includes(needle),
+      )
+    : [];
+};
+
+export const newMarker = (query: string, language: Language, docs: Doc<Data>[]) => {
+  const name = query.trim();
+  const needle = fold(name);
+  const taken = [...markerIds, ...customMarkers(docs)].some(
+    (id) => fold(markerName(language, id)) === needle || fold(id) === needle,
   );
+  return needle && !taken ? name : undefined;
 };
 
 export const bloodTests = (docs: Doc<Data>[]) =>
@@ -265,7 +288,7 @@ export const dueBloodCheck = (docs: Doc<Data>[], day: string): Doc<BloodTest> | 
   return latest?.data.nextCheck && latest.data.nextCheck <= day ? latest : undefined;
 };
 
-export const history = (docs: Doc<Data>[], id: MarkerId) => {
+export const history = (docs: Doc<Data>[], id: string) => {
   const points = bloodTests(docs)
     .reverse()
     .flatMap(({ data }) =>
@@ -276,6 +299,9 @@ export const history = (docs: Doc<Data>[], id: MarkerId) => {
       ),
     );
   const values = points.map((p) => p.value);
+  const latestUnit = bloodTests(docs)
+    .flatMap(({ data }) => data.results)
+    .find((r) => r.marker === id)?.unit;
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const first = Date.parse(points[0]?.day ?? "");
@@ -283,6 +309,7 @@ export const history = (docs: Doc<Data>[], id: MarkerId) => {
   return {
     lo,
     hi,
+    unit: unitsOf(id)[0]?.[0] ?? latestUnit,
     points: points.map(({ day, value, flag }) => ({
       day,
       value,
@@ -294,7 +321,7 @@ export const history = (docs: Doc<Data>[], id: MarkerId) => {
 };
 
 export type BloodFlagged = {
-  marker: MarkerId;
+  marker: string;
   day: string;
   value: number;
   unit: string;
@@ -304,7 +331,7 @@ export type BloodFlagged = {
 };
 
 export type BloodTrend = {
-  marker: MarkerId;
+  marker: string;
   day: string;
   value: number;
   unit: string;
@@ -327,7 +354,7 @@ export type BloodCueKind =
 
 export type BloodCue = {
   kind: BloodCueKind;
-  marker: MarkerId;
+  marker: string;
   day: string;
   value: number;
   unit: string;
@@ -348,7 +375,7 @@ export type BloodSummary = {
   cues: BloodCue[];
 };
 
-const cueKindOf = (marker: MarkerId, flag: "low" | "high"): BloodCueKind | undefined => {
+const cueKindOf = (marker: string, flag: "low" | "high"): BloodCueKind | undefined => {
   if (marker === "vitaminD") return flag === "high" ? "highVitaminD" : "lowVitaminD";
   if (marker === "ferritin" && flag === "low") return "lowFerritin";
   if (marker === "vitaminB12" && flag === "low") return "lowB12";
@@ -367,8 +394,8 @@ const cueKindOf = (marker: MarkerId, flag: "low" | "high"): BloodCueKind | undef
 export const bloodSummary = (docs: Doc<Data>[], day: string): BloodSummary => {
   const tests = bloodTests(docs).filter(({ data }) => data.day <= day);
   type Point = { day: string; result: Result & { value: number } };
-  const latest = new Map<MarkerId, Point>();
-  const previous = new Map<MarkerId, Point>();
+  const latest = new Map<string, Point>();
+  const previous = new Map<string, Point>();
   for (const { data } of tests) {
     for (const r of data.results) {
       if (r.value === undefined) continue;
@@ -394,7 +421,7 @@ export const bloodSummary = (docs: Doc<Data>[], day: string): BloodSummary => {
   }
 
   const trends: BloodTrend[] = [];
-  const trendByMarker = new Map<MarkerId, BloodTrend>();
+  const trendByMarker = new Map<string, BloodTrend>();
   for (const [marker, prev] of previous) {
     const curr = latest.get(marker);
     if (!curr) continue;
