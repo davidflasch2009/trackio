@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
 import {
   clockOn,
@@ -1335,11 +1336,19 @@ function App() {
                   </div>
                 ))}
               </div>
+              <button className={`mt-8 ${secondary}`} onClick={() => setPanel("wrapped")}>
+                {t("wrapped.open", { year: today.slice(0, 4) })}
+              </button>
               <Summary today={today} />
               <Backup onExport={() => setPanel("export")} />
               <BugReport />
             </div>
           </div>
+        )}
+        {panel === "wrapped" && (
+          <Sheet title={t("wrapped.title", { year: today.slice(0, 4) })} onClose={close}>
+            <Wrapped docs={docs} today={today} units={units} />
+          </Sheet>
         )}
         {crash && (
           <CrashReport
@@ -6609,6 +6618,50 @@ function Notes({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           {t("notes.add")}
         </button>
       </div>
+    </>
+  );
+}
+
+function Wrapped({ docs, today, units }: { docs: Doc<Data>[]; today: string; units: Units }) {
+  const w = wrapped(docs, `${today.slice(0, 4)}-01-01`, today);
+  if (!w.daysLogged && !w.workouts) return <p className="text-dim">{t("wrapped.empty")}</p>;
+  const stats: [Key, string][] = [
+    ["wrapped.days", String(w.daysLogged)],
+    ["wrapped.streak", t("wrapped.streakDays", { count: w.longestStreak })],
+    ["wrapped.kcal", unitText(language, units, "energy", w.kcal)],
+    ["wrapped.water", unitText(language, units, "volume", w.waterMl)],
+    ["wrapped.workouts", String(w.workouts)],
+    ["wrapped.training", formatSleepHours(w.trainingMin / 60)],
+  ];
+  if (w.weightChangeKg !== undefined)
+    stats.push([
+      "wrapped.weight",
+      `${w.weightChangeKg > 0 ? "+" : ""}${unitText(language, units, "weight", w.weightChangeKg)}`,
+    ]);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        {stats.map(([label, value]) => (
+          <div key={label} className="rounded-2xl bg-surface p-4">
+            <p className="text-title font-semibold select-text">{value}</p>
+            <p className="text-caption text-dim">{t(label)}</p>
+          </div>
+        ))}
+      </div>
+      {w.topFoods.length > 0 && (
+        <>
+          <h3 className="mt-8 mb-2 text-dim">{t("wrapped.topFoods")}</h3>
+          <ol>
+            {w.topFoods.map(({ name, count }, i) => (
+              <li key={name} className="flex items-baseline gap-3 border-b border-line py-2">
+                <span className="w-5 text-dim">{i + 1}</span>
+                <span className="flex-1">{name}</span>
+                <span className="text-dim">{count}×</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </>
   );
 }
