@@ -34,6 +34,7 @@ import {
 import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { clearMemory, memoriesOf } from "@trackio/core/memory";
+import { crashText, issueUrl } from "@trackio/core/bugReport";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { nativeApplicationVersion } from "expo-application";
@@ -1704,6 +1705,7 @@ const SettingsTab = memo(function SettingsTab({
         ))}
       </View>
       <Backup docs={docs} today={today} c={c} />
+      <BugReport c={c} />
       <AppVersion c={c} />
     </ScrollView>
   );
@@ -1802,6 +1804,11 @@ function Sheets({
   const { units } = settings;
   const [onboarding, setOnboarding] = useState(false);
   const aiSettings = useSyncExternalStore(aiConfig.subscribe, aiConfig.get);
+  const [crash, setCrash] = useState(() => SecureStore.getItem(crashKey) ?? undefined);
+  const dismissCrash = () => {
+    void SecureStore.deleteItemAsync(crashKey);
+    setCrash(undefined);
+  };
   const currentAi = activeAi(aiSettings, serverAi);
   useEffect(() => {
     void store.ready.then(() => setOnboarding(needsOnboarding(store.docs())));
@@ -1818,6 +1825,33 @@ function Sheets({
   const dim = { color: c.dim };
   return (
     <>
+      <Sheet open={!!crash} title={t("crash.title")} c={c} onClose={dismissCrash}>
+        <View style={{ gap: 12 }}>
+          <Text style={[font("body"), dim]}>{t("crash.hint")}</Text>
+          <Text
+            selectable
+            style={[
+              font("caption"),
+              ink,
+              { fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace" },
+            ]}
+          >
+            {crash}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            <Button
+              label={t("crash.report")}
+              kind="primary"
+              c={c}
+              onPress={() => {
+                void Linking.openURL(issueUrl({ description: "", crash, device: device() }));
+                dismissCrash();
+              }}
+            />
+            <Button label={t("crash.dismiss")} kind="secondary" c={c} onPress={dismissCrash} />
+          </View>
+        </View>
+      </Sheet>
       <Sheet open={panel === "calendar"} title={t("day.calendar")} c={c} onClose={close}>
         <Text style={[font("body"), dim, { marginBottom: 16 }]}>
           {t("week.title", { energy: unitText(language, units, "energy", average) })}
@@ -8397,6 +8431,43 @@ function AppVersion({ c }: { c: Palette }) {
           </Text>
         )}
       </Row>
+    </View>
+  );
+}
+
+const crashKey = "crash";
+const device = () =>
+  `${Platform.OS} ${Platform.Version} · Trackio ${nativeApplicationVersion ?? ""}`;
+const previousHandler = ErrorUtils.getGlobalHandler();
+ErrorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
+  if (isFatal) SecureStore.setItem(crashKey, crashText(error).slice(0, 1800));
+  previousHandler(error, isFatal);
+});
+
+function BugReport({ c }: { c: Palette }) {
+  const [text, setText] = useState("");
+  return (
+    <View style={{ marginTop: 32, gap: 8 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("bug.title")}</Text>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("bug.hint")}</Text>
+      <TextInput
+        accessibilityLabel={t("bug.title")}
+        placeholder={t("bug.placeholder")}
+        placeholderTextColor={c.dim}
+        multiline
+        value={text}
+        onChangeText={setText}
+        style={[fieldStyle(c), { minHeight: 96, textAlignVertical: "top" }]}
+      />
+      <View style={{ alignItems: "flex-start" }}>
+        <Button
+          label={t("bug.open")}
+          kind="secondary"
+          c={c}
+          disabled={!text.trim()}
+          onPress={() => void Linking.openURL(issueUrl({ description: text, device: device() }))}
+        />
+      </View>
     </View>
   );
 }
