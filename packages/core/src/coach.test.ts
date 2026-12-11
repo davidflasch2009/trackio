@@ -19,6 +19,7 @@ import { dayOf, type Data } from "./diary.ts";
 import { uniqueFoods } from "./food.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { createStore, type Doc } from "./store.ts";
+import { clearMemory, memoriesOf } from "./memory.ts";
 import { supplementsOf } from "./supplements.ts";
 import { activePlanOf, templatesOf } from "./workouts.ts";
 
@@ -540,4 +541,26 @@ test("a supplement proposal adds the supplement to the stack from today", async 
   ]);
   await coach.undo("message:a", 0);
   expect(supplementsOf(store.docs())).toEqual([]);
+});
+
+test("the coach remembers facts across chats until the user undoes or clears them", async () => {
+  const store = await memoryStore();
+  const coach = createCoach(
+    store,
+    async () => `Noted.\n<actions>[{"type":"remember","text":"Works night shifts"}]</actions>`,
+    "en",
+  );
+  await coach.ask("I work night shifts");
+  const texts = () => memoriesOf(store.docs()).map(({ data }) => data.text);
+  expect(texts()).toEqual(["Works night shifts"]);
+  await coach.clear();
+  expect(texts()).toEqual(["Works night shifts"]);
+  expect(coachChat(store.docs(), new Date(), "en")[0]?.content).toContain("Works night shifts");
+  await coach.ask("Again");
+  const answer = messagesOf(store.docs()).find(({ data }) => data.role === "assistant");
+  await coach.undo(answer!.id, 0);
+  expect(texts()).toEqual(["Works night shifts"]);
+  await clearMemory(store);
+  expect(texts()).toEqual([]);
+  expect(messagesOf(store.docs())).toHaveLength(2);
 });

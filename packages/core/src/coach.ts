@@ -35,6 +35,7 @@ export type Action =
       form: string;
       timing: (typeof timings)[number];
     }
+  | { type: "remember"; text: string }
   | { type: "goal"; target: Target; value: number; until?: string | undefined }
   | ({ type: "workout" } & CoachWorkout)
   | { type: "plan"; name: string; workouts: CoachWorkout[]; schedule: (number | null)[] };
@@ -165,6 +166,7 @@ export const coachChat = (
 - Files the user attaches come in <file> tags after their message. Use them.
 - The user's data is below. Use it instead of asking for it, and name the numbers you base advice on. Take numbers from the data as they are; do not add them up yourself.
 - Free text the user wrote for you (user_baseline_profile.about.coach, the training profile's context, latest_checkin.plans.focus, food notes) tells you what to pay attention to: follow it in every answer where it applies.
+- Memory: user_baseline_profile.remembered_from_chats holds what you learned in earlier chats; use it. When the user tells you a lasting fact worth keeping across chats (a preference, routine, condition, context for a goal) that is not already in the data, add {"type":"remember","text":"..."} with one short sentence about the user. It is saved right away and the user can undo it; never remember passing moods or what today's diary already shows.
 - Ask at most one question back, and only when the answer changes your advice.
 - Asked about goals or progress (or when goal_progress_7d shows a clear gap): review goal_progress_7d and the weight trend against each goal and the aim, say plainly what is on track and what is not with the numbers, then give 1 to 3 concrete next steps for the coming days. When a goal looks unrealistic for the user's real week, propose a goal change in <actions>.
 - Asked what to eat: suggest 1 or 2 concrete dishes with portion sizes that fit the open kcal and protein.
@@ -275,6 +277,10 @@ const actionOf = (
       : undefined;
   }
   const auto = v.auto === true && { auto: true as const };
+  if (v.type === "remember") {
+    const text = nameOf(v.text, 200);
+    return text ? { type: "remember", text } : undefined;
+  }
   if (v.type === "supplement") {
     const name = nameOf(v.name, 80);
     const form = typeof v.form === "string" && isForm(v.form) ? v.form : "capsule";
@@ -368,6 +374,7 @@ export const actionText = (action: Action, settings: Settings, language: Languag
     );
     return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}${missing(action.workouts)}`;
   }
+  if (action.type === "remember") return action.text;
   if (action.type === "supplement")
     return `${say("supp.title")} · ${action.name} · ${action.dose} ${isForm(action.form) ? say(`supp.${action.form}`, { count: action.dose }) : action.form} · ${say(`supp.${action.timing}`)}`;
   const on = action.type !== "goal" && action.day ? ` · ${date(action.day)}` : "";
@@ -386,17 +393,21 @@ export const actionText = (action: Action, settings: Settings, language: Languag
 };
 
 export const actionVerb = (action: Action, done: boolean): Key =>
-  action.type === "goal"
+  action.type === "remember"
     ? done
-      ? "coach.applied"
-      : "coach.apply"
-    : action.type === "workout" || action.type === "plan" || action.type === "supplement"
+      ? "coach.remembered"
+      : "coach.remember"
+    : action.type === "goal"
       ? done
-        ? "coach.created"
-        : "coach.create"
-      : done
-        ? "coach.logged"
-        : "coach.log";
+        ? "coach.applied"
+        : "coach.apply"
+      : action.type === "workout" || action.type === "plan" || action.type === "supplement"
+        ? done
+          ? "coach.created"
+          : "coach.create"
+        : done
+          ? "coach.logged"
+          : "coach.log";
 
 export const entryOf = (action: Extract<Action, { type: "food" | "water" }>, now: Date): Entry => {
   const day = action.day ?? dayOf(now);
@@ -490,7 +501,8 @@ export function createCoach(
         replyId,
       );
       for (const [i, action] of (reply.actions ?? []).entries())
-        if ("auto" in action && action.auto) await coach.confirm(replyId, i);
+        if (action.type === "remember" || ("auto" in action && action.auto))
+          await coach.confirm(replyId, i);
       set({ pending: false });
     } catch (error) {
       set({ pending: false, error: coachError(error) });
@@ -525,7 +537,9 @@ export function createCoach(
           await put(entry);
           if (entry.kind === "food" && action.type === "food" && action.leftover)
             await put(leftoverOf(entry, action.leftover));
-        } else if (action.type === "supplement")
+        } else if (action.type === "remember")
+          await put({ kind: "memory", text: action.text, at: now.getTime() }, `memory:${newId()}`);
+        else if (action.type === "supplement")
           await put(
             {
               kind: "supplement",

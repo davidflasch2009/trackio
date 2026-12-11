@@ -21,6 +21,7 @@ import {
 } from "./health.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
+import { memoriesOf } from "./memory.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
 import { goalProgress } from "./progress.ts";
@@ -136,6 +137,7 @@ export const summary = (
   const goals = sickDayGoals(baseGoals, illness);
   const changes = overridesFrom(docs, day);
   const notes = notesOn(docs, day);
+  const memories = memoriesOf(docs);
   const settings = settingsOf(docs);
   const progress = goalProgress(docs, day);
   const plan = activePlanOf(docs);
@@ -222,6 +224,9 @@ export const summary = (
         notes_from_user: notes.map(({ data }) =>
           data.until ? `${data.text} (until ${data.until})` : data.text,
         ),
+      }),
+      ...(memories.length > 0 && {
+        remembered_from_chats: memories.slice(-30).map(({ data }) => data.text),
       }),
       daily_targets: {
         calories_kcal: round(goals.kcal),
