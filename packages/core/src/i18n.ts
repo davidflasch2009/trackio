@@ -461,6 +461,7 @@ const en = {
   "mealLog.refine": "Update estimate",
   "mealLog.items": "Entries",
   "mealLog.log": "Log {count}",
+  "mealLog.saveRecipe": "Save as recipe",
   "mealLog.remove": "Remove {name}",
   "mealLog.failed": "No foods recognised. Describe the meal in a few words.",
   "sick.advice.sick":
@@ -1737,6 +1738,7 @@ const de: Record<Key, Message> = {
   "mealLog.refine": "Schätzung aktualisieren",
   "mealLog.items": "Einträge",
   "mealLog.log": "{count} eintragen",
+  "mealLog.saveRecipe": "Als Rezept speichern",
   "mealLog.remove": "{name} entfernen",
   "mealLog.failed": "Keine Lebensmittel erkannt. Beschreib das Essen in ein paar Worten.",
   "sick.advice.sick":

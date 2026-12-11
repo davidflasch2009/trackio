@@ -60,3 +60,12 @@ describe("mealEstimate", () => {
     expect(user?.content).toContain('"name":"Rice"');
   });
 });
+
+it("reads a recipe page as a dish name and its servings, kept in a sane range", () => {
+  const reply = `{"name":"Chili con carne","servings":4,"items":[{"name":"Minced beef","grams":500,"kcal":1250,"protein":100,"carbs":0,"fat":95}],"questions":[]}`;
+  expect(parseMealEstimate(reply)).toMatchObject({ name: "Chili con carne", servings: 4 });
+  expect(parseMealEstimate(reply.replace('"servings":4', '"servings":0'))).not.toHaveProperty(
+    "servings",
+  );
+  expect(parseMealEstimate(reply.replace('"servings":4', '"servings":"500"')).servings).toBe(50);
+});
