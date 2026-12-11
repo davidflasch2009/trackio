@@ -247,6 +247,13 @@ import {
   type SleepTip,
 } from "@trackio/core/health";
 import {
+  earDose,
+  minutesLeft,
+  soundSourceIds,
+  type Sound,
+  type SoundSource,
+} from "@trackio/core/ears";
+import {
   defaultDrink,
   drinkInfo,
   alcoholSummary,
@@ -1366,6 +1373,17 @@ const HealthTab = memo(function HealthTab({
               })}
         </Text>
       </Tap>
+      <Tap onPress={() => setPanel("ears")}>
+        <TileTitle c={c}>{t("ears.title")}</TileTitle>
+        <Text
+          numberOfLines={1}
+          style={[font("body"), earDose(health) >= 1 ? { color: colors.danger } : ink]}
+        >
+          {health.sound?.length
+            ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+            : t("ears.none")}
+        </Text>
+      </Tap>
     </ScrollView>
   );
 });
@@ -1881,6 +1899,9 @@ function Sheets({
       </Sheet>
       <Sheet open={panel === "health"} title={t("health.title")} autosave c={c} onClose={close}>
         <HealthForm key={day} health={health} units={units} tip={dailySleepTip} c={c} />
+      </Sheet>
+      <Sheet open={panel === "ears"} title={t("ears.title")} c={c} onClose={close}>
+        <Ears docs={docs} day={day} units={units} c={c} />
       </Sheet>
       <Sheet open={panel === "alcohol"} title={t("alcohol.title")} c={c} onClose={close}>
         <Alcohol
@@ -3340,6 +3361,88 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function Ears({
+  docs,
+  day,
+  units,
+  c,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  c: Palette;
+}) {
+  const health = healthOn(docs, day);
+  const sound = health.sound ?? [];
+  const put = (next: Sound[]) =>
+    void store.put({ ...health, sound: next.length ? next : undefined }, healthId(day));
+  const [source, setSource] = useState<SoundSource>("headphones");
+  const [minutes, setMinutes] = useState<number | undefined>(60);
+  const dose = earDose(health);
+  return (
+    <View style={{ gap: 12 }}>
+      <Text
+        style={[font("title"), { color: dose >= 1 ? colors.danger : c.ink, fontWeight: "600" }]}
+      >
+        {t("ears.dose", { dose: Math.round(dose * 100) })}
+      </Text>
+      <Text style={[font("body"), { color: c.dim }]}>
+        {dose >= 1
+          ? t("ears.rest")
+          : t("ears.left", { time: formatSleepHours(minutesLeft(health) / 60) })}
+      </Text>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("ears.hint")}</Text>
+      <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("ears.source")}</Text>
+      <Segmented
+        options={soundSourceIds}
+        value={source}
+        cols={2}
+        label={(s) => t(`ears.source.${s}`)}
+        onPick={setSource}
+        c={c}
+      />
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+        <View style={{ width: 128 }}>
+          <NumberField
+            label={t("ears.minutes")}
+            units={units}
+            value={minutes}
+            onChange={setMinutes}
+            c={c}
+          />
+        </View>
+        <Button
+          label={t("ears.log")}
+          kind="secondary"
+          c={c}
+          disabled={!minutes}
+          onPress={() => minutes && put([...sound, { source, minutes }])}
+        />
+      </View>
+      <View>
+        {sound.map((entry, idx) => (
+          <View
+            key={`${entry.source}-${entry.minutes}-${sound.slice(0, idx).filter((other) => other.source === entry.source && other.minutes === entry.minutes).length}`}
+            style={listRow(c)}
+          >
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>
+              {t(`ears.source.${entry.source}`)} · {entry.minutes} min
+            </Text>
+            <RemoveButton
+              label={t("ears.remove", {
+                source: t(`ears.source.${entry.source}`),
+                minutes: entry.minutes,
+              })}
+              c={c}
+              onPress={() => put(sound.filter((_, i) => i !== idx))}
+            />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 function Alcohol({
   docs,

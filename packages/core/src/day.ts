@@ -69,6 +69,7 @@ export type MealPanel = { meal: string; back?: MealPanel } & (
 
 export type Panel =
   | "calendar"
+  | "ears"
   | "profile"
   | "export"
   | "weight"
