@@ -7689,6 +7689,17 @@ function Coach({
                     <Text style={[font("body"), { color: c.dim, flexShrink: 1 }]}>
                       {t(actionVerb(action, true))} · {actionText(action, settings, language)}
                     </Text>
+                    {data.logged?.[i] && (
+                      <Tap
+                        accessibilityRole="button"
+                        onPress={() => void coach.undo(id, i)}
+                        style={{ paddingHorizontal: 8, minHeight: 32, justifyContent: "center" }}
+                      >
+                        <Text style={[font("body"), { color: c.accent, fontWeight: "600" }]}>
+                          {t("undo.undo")}
+                        </Text>
+                      </Tap>
+                    )}
                   </View>
                 ) : (
                   <Tap
