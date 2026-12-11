@@ -1,5 +1,6 @@
 import type { CycleSymptom, Flow } from "./cycle.ts";
 import { onDay, shiftDay, total, type Data } from "./diary.ts";
+import type { Sound } from "./ears.ts";
 import type { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { latestWeight } from "./weight.ts";
@@ -32,6 +33,7 @@ export type Health = {
   cycleSymptoms?: CycleSymptom[] | undefined;
   sex?: string[] | undefined;
   sexNote?: string | undefined;
+  sound?: Sound[] | undefined;
 };
 
 export const healthId = (day: string) => `health:${day}`;
