@@ -125,6 +125,13 @@ import {
   type SleepTip,
 } from "@trackio/core/health";
 import {
+  challengeId,
+  challengeLine,
+  challengesOn,
+  toggledDay,
+  type Challenge,
+} from "@trackio/core/challenges";
+import {
   alcoholSummary,
   defaultDrink,
   drinkInfo,
@@ -478,6 +485,7 @@ function App() {
   const { meal: open, blood: bloodDoc, supplement } = panelDocs(docs, panel);
   const lastBowel = bowels.at(-1)?.data;
   const illnessAdvice = illnessAdviceText(t, illness);
+  const challenges = challengesOn(docs, day);
   const healthParts = healthLine(t, language, units, health);
   const eat = (item: OpenLeftover, share: 1 | 0.5) =>
     undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
@@ -1044,6 +1052,12 @@ function App() {
                       })}
                 </p>
               </button>
+              {challenges.length > 0 && (
+                <button className="min-w-0 text-left" onClick={() => setPanel("challenges")}>
+                  <TileTitle>{t("challenge.title")}</TileTitle>
+                  <p className="truncate">{challengeLine(t, challenges)}</p>
+                </button>
+              )}
             </section>
           </div>
         )}
@@ -1351,6 +1365,11 @@ function App() {
         {panel === "health" && (
           <Sheet title={t("health.title")} autosave onClose={close}>
             <HealthForm key={day} health={health} units={units} tip={dailySleepTip} />
+          </Sheet>
+        )}
+        {panel === "challenges" && (
+          <Sheet title={t("challenge.title")} onClose={close}>
+            <Challenges docs={docs} day={day} />
           </Sheet>
         )}
         {panel === "alcohol" && (
@@ -2319,6 +2338,85 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function Challenges({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+  const list = challengesOn(docs, day);
+  const put = (c: (typeof list)[number], patch: Partial<Challenge>) =>
+    void store.put(
+      {
+        kind: "challenge",
+        event: c.event,
+        year: c.year,
+        status: c.status ?? "left",
+        kept: c.kept,
+        ...patch,
+      },
+      challengeId(c.event, c.year),
+    );
+  const hidden = list.filter((c) => c.status === "hidden");
+  return (
+    <>
+      {list
+        .filter((c) => c.status !== "hidden")
+        .map((c) => (
+          <section key={c.event} className="border-b border-line py-4">
+            <h3 className="text-title font-semibold">{t(`challenge.event.${c.event}`)}</h3>
+            <p className="text-caption text-dim">{t(`challenge.about.${c.event}`)}</p>
+            <p className="mt-2">
+              {c.day
+                ? t("challenge.progress", { day: c.day, total: c.total, left: c.left })
+                : t("challenge.startsIn", { days: c.startsIn })}
+            </p>
+            {c.status === "joined" && c.day > 0 && (
+              <p className="text-dim">
+                {t("challenge.streak", { streak: c.streak, done: c.done, day: c.day })}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-3">
+              {c.status === "joined" ? (
+                <>
+                  {c.day > 0 && (
+                    <button
+                      aria-pressed={c.keptToday}
+                      className={`${secondary} ${c.keptToday ? "!bg-ink !text-bg" : ""}`}
+                      onClick={() => put(c, { kept: toggledDay(c.kept, day) })}
+                    >
+                      {t("challenge.kept")}
+                    </button>
+                  )}
+                  <button className={secondary} onClick={() => put(c, { status: "left" })}>
+                    {t("challenge.leave")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className={primary} onClick={() => put(c, { status: "joined" })}>
+                    {t("challenge.join")}
+                  </button>
+                  <button className={secondary} onClick={() => put(c, { status: "hidden" })}>
+                    {t("challenge.hide")}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        ))}
+      {hidden.length > 0 && (
+        <>
+          <h3 className="mt-8 mb-2 text-dim">{t("challenge.hidden")}</h3>
+          {hidden.map((c) => (
+            <div key={c.event} className="flex items-center gap-3 border-b border-line py-2">
+              <span className="flex-1">{t(`challenge.event.${c.event}`)}</span>
+              <button className={secondary} onClick={() => put(c, { status: "left" })}>
+                {t("challenge.show")}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
 
 function Alcohol({
   docs,

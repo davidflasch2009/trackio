@@ -247,6 +247,13 @@ import {
   type SleepTip,
 } from "@trackio/core/health";
 import {
+  challengeId,
+  challengeLine,
+  challengesOn,
+  toggledDay,
+  type Challenge,
+} from "@trackio/core/challenges";
+import {
   defaultDrink,
   drinkInfo,
   alcoholSummary,
@@ -1233,6 +1240,7 @@ const HealthTab = memo(function HealthTab({
     week: { days },
   } = useDay(day);
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
+  const challenges = challengesOn(docs, day);
   const todayWeather = day === today && weather?.day === today ? weather : undefined;
   const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
   const lastBowel = bowels.at(-1)?.data;
@@ -1366,6 +1374,14 @@ const HealthTab = memo(function HealthTab({
               })}
         </Text>
       </Tap>
+      {challenges.length > 0 && (
+        <Tap onPress={() => setPanel("challenges")}>
+          <TileTitle c={c}>{t("challenge.title")}</TileTitle>
+          <Text numberOfLines={1} style={[font("body"), ink]}>
+            {challengeLine(t, challenges)}
+          </Text>
+        </Tap>
+      )}
     </ScrollView>
   );
 });
@@ -1881,6 +1897,9 @@ function Sheets({
       </Sheet>
       <Sheet open={panel === "health"} title={t("health.title")} autosave c={c} onClose={close}>
         <HealthForm key={day} health={health} units={units} tip={dailySleepTip} c={c} />
+      </Sheet>
+      <Sheet open={panel === "challenges"} title={t("challenge.title")} c={c} onClose={close}>
+        <Challenges docs={docs} day={day} c={c} />
       </Sheet>
       <Sheet open={panel === "alcohol"} title={t("alcohol.title")} c={c} onClose={close}>
         <Alcohol
@@ -3340,6 +3359,104 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function Challenges({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
+  const list = challengesOn(docs, day);
+  const put = (item: (typeof list)[number], patch: Partial<Challenge>) =>
+    void store.put(
+      {
+        kind: "challenge",
+        event: item.event,
+        year: item.year,
+        status: item.status ?? "left",
+        kept: item.kept,
+        ...patch,
+      },
+      challengeId(item.event, item.year),
+    );
+  const hidden = list.filter((item) => item.status === "hidden");
+  const body = [font("body"), { color: c.ink }];
+  const dim = [font("caption"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      {list
+        .filter((item) => item.status !== "hidden")
+        .map((item) => (
+          <View
+            key={item.event}
+            style={[
+              listRow(c),
+              { flexDirection: "column", alignItems: "stretch", gap: 6, paddingVertical: 16 },
+            ]}
+          >
+            <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+              {t(`challenge.event.${item.event}`)}
+            </Text>
+            <Text style={dim}>{t(`challenge.about.${item.event}`)}</Text>
+            <Text style={body}>
+              {item.day
+                ? t("challenge.progress", { day: item.day, total: item.total, left: item.left })
+                : t("challenge.startsIn", { days: item.startsIn })}
+            </Text>
+            {item.status === "joined" && item.day > 0 && (
+              <Text style={[font("body"), { color: c.dim }]}>
+                {t("challenge.streak", { streak: item.streak, done: item.done, day: item.day })}
+              </Text>
+            )}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 6 }}>
+              {item.status === "joined" ? (
+                <>
+                  {item.day > 0 && (
+                    <Button
+                      label={t("challenge.kept")}
+                      kind={item.keptToday ? "primary" : "secondary"}
+                      c={c}
+                      onPress={() => put(item, { kept: toggledDay(item.kept, day) })}
+                    />
+                  )}
+                  <Button
+                    label={t("challenge.leave")}
+                    kind="secondary"
+                    c={c}
+                    onPress={() => put(item, { status: "left" })}
+                  />
+                </>
+              ) : (
+                <>
+                  <Button
+                    label={t("challenge.join")}
+                    kind="primary"
+                    c={c}
+                    onPress={() => put(item, { status: "joined" })}
+                  />
+                  <Button
+                    label={t("challenge.hide")}
+                    kind="secondary"
+                    c={c}
+                    onPress={() => put(item, { status: "hidden" })}
+                  />
+                </>
+              )}
+            </View>
+          </View>
+        ))}
+      {hidden.length > 0 && (
+        <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("challenge.hidden")}</Text>
+      )}
+      {hidden.map((item) => (
+        <View key={item.event} style={listRow(c)}>
+          <Text style={[body, { flex: 1 }]}>{t(`challenge.event.${item.event}`)}</Text>
+          <Button
+            label={t("challenge.show")}
+            kind="secondary"
+            c={c}
+            onPress={() => put(item, { status: "left" })}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 function Alcohol({
   docs,

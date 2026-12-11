@@ -1,5 +1,6 @@
 import type { Drink } from "./alcohol.ts";
 import type { BloodTest } from "./blood.ts";
+import type { Challenge } from "./challenges.ts";
 import type { CheckIn } from "./checkin.ts";
 import type { Message, Session } from "./coach.ts";
 import type { Exercise } from "./exercises.ts";
@@ -78,6 +79,7 @@ export type Data =
   | Intake
   | Recipe
   | CheckIn
+  | Challenge
   | Message
   | Session
   | Override
