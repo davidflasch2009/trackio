@@ -878,6 +878,16 @@ const en = {
   "wrapped.weight": "Weight change",
   "wrapped.topFoods": "Your top foods",
   "wrapped.empty": "Log a few days and your recap fills up here.",
+  "bug.title": "Report a bug",
+  "bug.hint":
+    "Describe what happened. This opens a prefilled issue on GitHub (public); nothing is sent until you submit it there.",
+  "bug.placeholder": "What did you do, and what happened?",
+  "bug.open": "Open GitHub issue",
+  "crash.title": "Trackio crashed last time",
+  "crash.hint":
+    "You can report it with the details below on GitHub (public). Nothing is sent unless you submit it there.",
+  "crash.report": "Report on GitHub",
+  "crash.dismiss": "Dismiss",
   "data.title": "Data",
   "data.hint":
     "Save everything on this device to a file, or import a Trackio or Trainio backup. Newer entries win.",
@@ -2142,6 +2152,16 @@ const de: Record<Key, Message> = {
   "wrapped.weight": "Gewichtsänderung",
   "wrapped.topFoods": "Deine Top-Lebensmittel",
   "wrapped.empty": "Trag ein paar Tage ein, dann füllt sich hier dein Rückblick.",
+  "bug.title": "Fehler melden",
+  "bug.hint":
+    "Beschreib, was passiert ist. Das öffnet ein vorausgefülltes Issue auf GitHub (öffentlich); gesendet wird erst, wenn du es dort abschickst.",
+  "bug.placeholder": "Was hast du gemacht, und was ist passiert?",
+  "bug.open": "GitHub-Issue öffnen",
+  "crash.title": "Trackio ist zuletzt abgestürzt",
+  "crash.hint":
+    "Du kannst den Absturz mit den Details unten auf GitHub (öffentlich) melden. Gesendet wird nur, wenn du es dort abschickst.",
+  "crash.report": "Auf GitHub melden",
+  "crash.dismiss": "Verwerfen",
   "data.title": "Daten",
   "data.hint":
     "Speichere alles auf diesem Gerät in eine Datei oder importiere ein Trackio- oder Trainio-Backup. Neuere Einträge gewinnen.",

@@ -19,6 +19,7 @@ import { dayOf, type Data } from "./diary.ts";
 import { uniqueFoods } from "./food.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { createStore, type Doc } from "./store.ts";
+import { supplementsOf } from "./supplements.ts";
 import { activePlanOf, templatesOf } from "./workouts.ts";
 
 const doc = (id: string, data: Data, updatedAt = 1): Doc<Data> => ({ id, updatedAt, data });
@@ -495,4 +496,48 @@ test("workout and plan proposals find exercises by name and create templates and
     null,
     null,
   ]);
+});
+
+test("food the user reports is logged right away and can be undone, a suggestion waits", async () => {
+  const store = await memoryStore();
+  const reply = `Logged your sausages.\n<actions>[${JSON.stringify({ ...yogurt, name: "White sausage", auto: true })},${JSON.stringify(yogurt)}]</actions>`;
+  const coach = createCoach(store, async () => reply, "en");
+  await coach.ask("I ate 2 white sausages");
+  const foods = () => store.docs().filter(({ data }) => data.kind === "food");
+  expect(foods().map(({ data }) => data.kind === "food" && data.food.name)).toEqual([
+    "White sausage",
+  ]);
+  const answer = messagesOf(store.docs()).find(({ data }) => data.role === "assistant");
+  expect(answer?.data.done).toEqual([0]);
+  await coach.undo(answer!.id, 0);
+  expect(foods()).toEqual([]);
+  expect(messagesOf(store.docs()).at(-1)?.data).toMatchObject({ done: [], logged: {} });
+  await coach.confirm(answer!.id, 0);
+  expect(foods()).toHaveLength(1);
+});
+
+test("a supplement proposal adds the supplement to the stack from today", async () => {
+  const store = await memoryStore();
+  const coach = createCoach(store, async () => "", "en");
+  const reply = parseReply(
+    `Good idea.\n<actions>[{"type":"supplement","name":"Vitamin D3","dose":2,"form":"drop","timing":"fatty"},{"type":"supplement","name":"","dose":1}]</actions>`,
+    [],
+  );
+  expect(reply.actions).toEqual([
+    { type: "supplement", name: "Vitamin D3", dose: 2, form: "drop", timing: "fatty" },
+  ]);
+  await store.put({ kind: "message", role: "assistant", at: 1, ...reply }, "message:a");
+  await coach.confirm("message:a", 0);
+  expect(supplementsOf(store.docs()).map(({ data }) => data)).toMatchObject([
+    {
+      name: "Vitamin D3",
+      dose: 2,
+      form: "drop",
+      timing: "fatty",
+      every: 1,
+      periods: [{ from: dayOf(new Date()) }],
+    },
+  ]);
+  await coach.undo("message:a", 0);
+  expect(supplementsOf(store.docs())).toEqual([]);
 });

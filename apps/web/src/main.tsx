@@ -21,6 +21,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { wrapped } from "@trackio/core/wrapped";
+import { crashText, issueUrl } from "@trackio/core/bugReport";
 import {
   clockOn,
   pickDay,
@@ -420,6 +421,7 @@ function App() {
   );
   const now = new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
   const today = dayOf(now);
+  const [crash, setCrash] = useState(savedCrash);
   const [picked, setPicked] = useState<string>();
   const day = picked ?? today;
   const setDay = (next: string | ((day: string) => string)) =>
@@ -1339,6 +1341,7 @@ function App() {
               </button>
               <Summary today={today} />
               <Backup onExport={() => setPanel("export")} />
+              <BugReport />
             </div>
           </div>
         )}
@@ -1346,6 +1349,17 @@ function App() {
           <Sheet title={t("wrapped.title", { year: today.slice(0, 4) })} onClose={close}>
             <Wrapped docs={docs} today={today} units={units} />
           </Sheet>
+        )}
+        {crash && (
+          <CrashReport
+            crash={crash}
+            onDone={() => {
+              try {
+                localStorage.removeItem(crashKey);
+              } catch {}
+              setCrash(undefined);
+            }}
+          />
         )}
         {panel === "nutrients" && (
           <Sheet title={t("nutrients.pick")} onClose={close}>
@@ -6318,6 +6332,14 @@ function Coach({
                   <p key={JSON.stringify(action)} className="flex items-center gap-1 text-dim">
                     <Icon d="M5 12l5 5L20 7" size={16} />
                     {t(actionVerb(action, true))} · {actionText(action, settings, language)}
+                    {data.logged?.[i] && (
+                      <button
+                        className="ml-2 font-semibold text-accent"
+                        onClick={() => void coach.undo(id, i)}
+                      >
+                        {t("undo.undo")}
+                      </button>
+                    )}
                   </p>
                 ) : (
                   <button
@@ -6776,6 +6798,73 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
   );
 }
 
+const crashKey = "trackio.crash";
+const device = () => `web · ${navigator.userAgent}`;
+const saveCrash = (error: unknown) => {
+  try {
+    localStorage.setItem(crashKey, crashText(error));
+  } catch {}
+};
+window.addEventListener("error", (event) => saveCrash(event.error ?? event.message));
+const savedCrash = () => {
+  try {
+    return localStorage.getItem(crashKey) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+function CrashReport({ crash, onDone }: { crash: string; onDone: () => void }) {
+  return (
+    <Sheet title={t("crash.title")} onClose={onDone}>
+      <p className="text-dim">{t("crash.hint")}</p>
+      <pre className="mt-4 max-h-60 overflow-auto rounded-2xl bg-surface p-3 text-caption whitespace-pre-wrap select-text">
+        {crash}
+      </pre>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <a
+          className={primary}
+          href={issueUrl({ description: "", crash, device: device() })}
+          target="_blank"
+          rel="noreferrer"
+          onClick={onDone}
+        >
+          {t("crash.report")}
+        </a>
+        <button className={secondary} onClick={onDone}>
+          {t("crash.dismiss")}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function BugReport() {
+  const [text, setText] = useState("");
+  return (
+    <>
+      <h3 className="mt-8 mb-1 text-dim">{t("bug.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("bug.hint")}</p>
+      <textarea
+        className={`${field} min-h-24 w-full`}
+        aria-label={t("bug.title")}
+        placeholder={t("bug.placeholder")}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <a
+        className={`mt-3 inline-flex ${secondary} ${text.trim() ? "" : "pointer-events-none opacity-50"}`}
+        aria-disabled={!text.trim()}
+        href={issueUrl({ description: text, device: device() })}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t("bug.open")}
+      </a>
+    </>
+  );
+}
+
 function Backup({ onExport }: { onExport: () => void }) {
   const [note, setNote] = useState<{ text: string; failed?: true }>();
   const upload = async (file: File) => {
@@ -7228,7 +7317,12 @@ const Icon = ({ d, size = 20 }: { d: string; size?: number }) => (
   </svg>
 );
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")!, {
+  onUncaughtError: (error) => {
+    saveCrash(error);
+    console.error(error);
+  },
+}).render(
   <StrictMode>
     <App />
   </StrictMode>,
