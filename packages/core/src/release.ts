@@ -36,6 +36,16 @@ export const latestRelease = async (): Promise<Release | null> => {
     "https://api.github.com/repos/davidflasch2009/trackio/releases?per_page=1",
   );
   if (!res.ok) return null;
-  const [release] = (await res.json()) as { tag_name: string; html_url: string }[];
-  return release ? { version: release.tag_name.replace(/^v/, ""), url: release.html_url } : null;
+  const body: unknown = await res.json();
+  const release: unknown = Array.isArray(body) ? body[0] : null;
+  if (
+    !release ||
+    typeof release !== "object" ||
+    !("tag_name" in release) ||
+    typeof release.tag_name !== "string" ||
+    !("html_url" in release) ||
+    typeof release.html_url !== "string"
+  )
+    return null;
+  return { version: release.tag_name.replace(/^v/, ""), url: release.html_url };
 };
