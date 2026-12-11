@@ -1606,6 +1606,7 @@ function App() {
                 day={open.entry?.data.day ?? day}
                 grams={open.entry?.data.grams}
                 note={open.entry?.data.note}
+                social={open.entry?.data.social}
                 editing={!!open.entry}
                 onSave={(grams, meal, on, extra) => {
                   const { food, entry } = open;
@@ -1618,6 +1619,7 @@ function App() {
                     food,
                     grams,
                     note: trimmed || undefined,
+                    social: extra.social || undefined,
                   };
                   void store.put(nextEntry, entry?.id);
                   if (!entry && extra.leftoverGrams > 0)
@@ -4547,6 +4549,7 @@ function Amount({
   day: initialDay,
   grams,
   note: initialNote,
+  social: initialSocial,
   editing,
   onSave,
   onAskCoach,
@@ -4560,12 +4563,18 @@ function Amount({
   day: string;
   grams: number | undefined;
   note?: string | undefined;
+  social?: true | undefined;
   editing: boolean;
   onSave: (
     grams: number,
     meal: string,
     day: string,
-    extra: { note: string; leftoverGrams: number; cookedFactor: number | undefined },
+    extra: {
+      note: string;
+      social: boolean;
+      leftoverGrams: number;
+      cookedFactor: number | undefined;
+    },
   ) => void;
   onAskCoach?: ((prompt: string) => void) | undefined;
   onEdit: (() => void) | undefined;
@@ -4578,6 +4587,7 @@ function Amount({
   const [meal, setMeal] = useState(initialMeal);
   const [day, setDay] = useState(initialDay);
   const [note, setNote] = useState(initialNote ?? "");
+  const [social, setSocial] = useState(!!initialSocial);
   const [weightMode, setWeightMode] = useState<"raw" | "cooked">("raw");
   const [manualMode, setManualMode] = useState(false);
   const [cookedPreset, setCookedPreset] = useState(() => inferCookedPreset(food.name, initialNote));
@@ -4613,6 +4623,7 @@ function Amount({
         if (value && split.eatenGrams > 0) {
           onSave(split.eatenGrams, meal, day, {
             note,
+            social,
             leftoverGrams: split.remainingGrams,
             cookedFactor: factor,
           });
@@ -4680,6 +4691,16 @@ function Amount({
           onChange={(event) => handleNoteChange(event.target.value)}
         />
       </label>
+      <button
+        type="button"
+        aria-pressed={social}
+        className={`self-start rounded-full px-3 py-1.5 text-caption font-medium ${
+          social ? "bg-ink text-bg" : "bg-surface text-ink"
+        }`}
+        onClick={() => setSocial(!social)}
+      >
+        {t("food.social")}
+      </button>
       {d === "mass" && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-col gap-1 text-caption text-dim">

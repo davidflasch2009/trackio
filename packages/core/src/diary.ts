@@ -56,6 +56,7 @@ export type Entry =
       grams: number;
       note?: string | undefined;
       leftover?: string | undefined;
+      social?: true | undefined;
     }
   | {
       day: string;
