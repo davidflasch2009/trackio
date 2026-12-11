@@ -33,6 +33,7 @@ import {
 } from "./ui";
 import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
+import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -1703,6 +1704,14 @@ const SettingsTab = memo(function SettingsTab({
           />
         ))}
       </View>
+      <View style={{ alignItems: "flex-start" }}>
+        <Button
+          label={t("wrapped.open", { year: today.slice(0, 4) })}
+          kind="secondary"
+          c={c}
+          onPress={() => setPanel("wrapped")}
+        />
+      </View>
       <Backup docs={docs} today={today} c={c} />
       <BugReport c={c} />
       <AppVersion c={c} />
@@ -1824,6 +1833,14 @@ function Sheets({
   const dim = { color: c.dim };
   return (
     <>
+      <Sheet
+        open={panel === "wrapped"}
+        title={t("wrapped.title", { year: today.slice(0, 4) })}
+        c={c}
+        onClose={close}
+      >
+        <Wrapped docs={docs} today={today} units={units} c={c} />
+      </Sheet>
       <Sheet open={!!crash} title={t("crash.title")} c={c} onClose={dismissCrash}>
         <View style={{ gap: 12 }}>
           <Text style={[font("body"), dim]}>{t("crash.hint")}</Text>
@@ -8418,6 +8435,66 @@ function AppVersion({ c }: { c: Palette }) {
           </Text>
         )}
       </Row>
+    </View>
+  );
+}
+
+function Wrapped({
+  docs,
+  today,
+  units,
+  c,
+}: {
+  docs: Doc<Data>[];
+  today: string;
+  units: Units;
+  c: Palette;
+}) {
+  const w = wrapped(docs, `${today.slice(0, 4)}-01-01`, today);
+  if (!w.daysLogged && !w.workouts)
+    return <Text style={[font("body"), { color: c.dim }]}>{t("wrapped.empty")}</Text>;
+  const stats: [Key, string][] = [
+    ["wrapped.days", String(w.daysLogged)],
+    ["wrapped.streak", t("wrapped.streakDays", { count: w.longestStreak })],
+    ["wrapped.kcal", unitText(language, units, "energy", w.kcal)],
+    ["wrapped.water", unitText(language, units, "volume", w.waterMl)],
+    ["wrapped.workouts", String(w.workouts)],
+    ["wrapped.training", formatSleepHours(w.trainingMin / 60)],
+  ];
+  if (w.weightChangeKg !== undefined)
+    stats.push([
+      "wrapped.weight",
+      `${w.weightChangeKg > 0 ? "+" : ""}${unitText(language, units, "weight", w.weightChangeKg)}`,
+    ]);
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {stats.map(([label, value]) => (
+          <View
+            key={label}
+            style={{
+              flexBasis: "45%",
+              flexGrow: 1,
+              padding: 16,
+              borderRadius: 16,
+              backgroundColor: c.surface,
+            }}
+          >
+            <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>{value}</Text>
+            <Text style={[font("caption"), { color: c.dim }]}>{t(label)}</Text>
+          </View>
+        ))}
+      </View>
+      {w.topFoods.length > 0 && (
+        <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("wrapped.topFoods")}</Text>
+      )}
+      {w.topFoods.map(({ name, count }, i) => (
+        <View key={name} style={listRow(c)}>
+          <Text style={[font("body"), { color: c.dim, width: 20 }]}>{i + 1}</Text>
+          <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{name}</Text>
+          <Text style={[font("body"), { color: c.dim }]}>{count}×</Text>
+        </View>
+      ))}
     </View>
   );
 }
