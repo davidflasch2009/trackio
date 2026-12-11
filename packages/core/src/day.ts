@@ -70,6 +70,7 @@ export type MealPanel = { meal: string; back?: MealPanel } & (
 
 export type Panel =
   | "calendar"
+  | "wrapped"
   | "challenges"
   | "ears"
   | "cycle"
