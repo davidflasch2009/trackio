@@ -27,6 +27,8 @@ export type Health = {
   diarrhea?: number | undefined;
   doctorVisit?: boolean | undefined;
   doctorNote?: string | undefined;
+  sex?: string[] | undefined;
+  sexNote?: string | undefined;
 };
 
 export const healthId = (day: string) => `health:${day}`;

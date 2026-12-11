@@ -2093,6 +2093,9 @@ function HealthForm({
   const [vomitTime, setVomitTime] = useState(() => clockOn(health.day, new Date()) ?? "");
   const vomitAt = parseClock(vomitTime);
   const vomiting = health.vomiting ?? [];
+  const [sexTime, setSexTime] = useState(() => clockOn(health.day, new Date()) ?? "");
+  const sexAt = parseClock(sexTime);
+  const sex = health.sex ?? [];
   return (
     <>
       {tip && (
@@ -2255,6 +2258,59 @@ function HealthForm({
           value={health.medication}
           parse={(text) => text.trim()}
           onChange={(medication) => put({ medication })}
+        />
+      </div>
+      <h3 className="mt-8 mb-1 text-dim">{t("sex.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("sex.private")}</p>
+      <form
+        className="flex items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (sexAt) put({ sex: [...sex, sexAt].sort() });
+        }}
+      >
+        <label className="flex w-36 flex-col gap-1 text-caption text-dim">
+          {t("health.caffeineAt")}
+          <input
+            type="time"
+            className={`${field} text-body text-ink tabular-nums aria-invalid:text-danger`}
+            aria-invalid={!sexAt}
+            value={sexTime}
+            onChange={(event) => setSexTime(event.target.value)}
+          />
+        </label>
+        <button className={secondary} disabled={!sexAt}>
+          {t("sex.log")}
+        </button>
+      </form>
+      {sex.length > 0 && (
+        <ul className="mt-3">
+          {sex.map((when, idx) => (
+            <li
+              key={`${when}-${sex.slice(0, idx).filter((other) => other === when).length}`}
+              className="flex items-center gap-3 border-b border-line py-1"
+            >
+              <span className="flex-1 tabular-nums select-text">{hhmm(when)}</span>
+              <button
+                className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                aria-label={t("sex.remove", { time: hhmm(when) })}
+                onClick={() => {
+                  const next = sex.filter((_, i) => i !== idx);
+                  put({ sex: next.length ? next : undefined });
+                }}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4">
+        <TextField
+          label={t("sex.note")}
+          value={health.sexNote}
+          parse={(text) => text.trim()}
+          onChange={(sexNote) => put({ sexNote })}
         />
       </div>
     </>
