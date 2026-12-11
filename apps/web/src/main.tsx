@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import {
   clockOn,
   pickDay,
@@ -1174,6 +1175,7 @@ function App() {
               ))}
             </div>
             <Notes docs={docs} day={today} />
+            <MemorySection docs={docs} />
           </Sheet>
         )}
         {tab === "settings" && (
@@ -6537,6 +6539,42 @@ function Coach({
         </Sheet>
       )}
     </div>
+  );
+}
+
+function MemorySection({ docs }: { docs: Doc<Data>[] }) {
+  const memories = memoriesOf(docs);
+  return (
+    <>
+      <h3 className="mt-8 mb-1 text-dim">{t("memory.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("memory.hint")}</p>
+      {memories.length ? (
+        <ul>
+          {memories.map(({ id, data }) => (
+            <li key={id} className="flex items-center gap-2 border-b border-line py-1">
+              <span className="min-w-0 flex-1 select-text">{data.text}</span>
+              <button
+                className="grid size-10 shrink-0 place-items-center text-dim"
+                aria-label={t("memory.remove")}
+                onClick={() => undo.change({ id, data })}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-dim">{t("memory.empty")}</p>
+      )}
+      {memories.length > 0 && (
+        <button
+          className="mt-3 rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+          onClick={() => void clearMemory(store)}
+        >
+          {t("memory.clear")}
+        </button>
+      )}
+    </>
   );
 }
 
