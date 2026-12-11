@@ -154,6 +154,7 @@ export const coachChat = (
 - Answer in ${language === "de" ? "German, addressing the user with du" : "English"}, food names too. Plain text without Markdown. Keep it short, usually at most 4 sentences; longer only when the question needs it.
 - Files the user attaches come in <file> tags after their message. Use them.
 - The user's data is below. Use it instead of asking for it, and name the numbers you base advice on. Take numbers from the data as they are; do not add them up yourself.
+- Free text the user wrote for you (user_baseline_profile.about.coach, the training profile's context, latest_checkin.plans.focus, food notes) tells you what to pay attention to: follow it in every answer where it applies.
 - Ask at most one question back, and only when the answer changes your advice.
 - Asked what to eat: suggest 1 or 2 concrete dishes with portion sizes that fit the open kcal and protein.
 - Asked to change a goal, or plans that call for one (vacation, illness, a hard training day): pick a sensible value yourself and propose the goal change with its last day, without asking back.
