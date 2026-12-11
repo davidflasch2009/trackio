@@ -5828,7 +5828,12 @@ export function Segmented<T>({
     </div>
   );
 }
-const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
+const suggestions = [
+  "coach.suggestDinner",
+  "coach.suggestTired",
+  "coach.suggestWeek",
+  "coach.suggestGoals",
+] as const;
 
 type Recognition = {
   lang: string;

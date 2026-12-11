@@ -7097,7 +7097,12 @@ function WeighInForm({
   );
 }
 
-const suggestions = ["coach.suggestDinner", "coach.suggestTired", "coach.suggestWeek"] as const;
+const suggestions = [
+  "coach.suggestDinner",
+  "coach.suggestTired",
+  "coach.suggestWeek",
+  "coach.suggestGoals",
+] as const;
 
 const coachIcons = {
   plus: "M12 5v14M5 12h14",

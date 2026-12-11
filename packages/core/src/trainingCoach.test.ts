@@ -95,8 +95,20 @@ test("trainingNudges suggests a recovery meal after a workout logged today", () 
     workoutName: "Upper",
     endurance: false,
     proteinG: 45,
+    meal: { id: "chicken" },
   });
   expect(trainingNudgeText(translator("en"), nudges[0]!)).toContain("Upper");
+  expect(trainingNudgeText(translator("en"), nudges[0]!)).toContain("chicken with rice");
+  const vegan = doc("profile", {
+    kind: "profile",
+    activity: "light",
+    aim: "keep",
+    targets: {},
+    diet: "vegan",
+  });
+  expect(trainingNudges([...docs, vegan], "2026-12-07", "en")[0]).toMatchObject({
+    meal: { id: "soyShake" },
+  });
 });
 
 test("trainingNudges advises rest when sick and gradual heart-safe return after fever", () => {
