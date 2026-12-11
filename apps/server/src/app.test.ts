@@ -42,10 +42,11 @@ const device = async (
   now?: () => number,
   server = app,
 ) => {
-  let saved: Stored<{ ml: number }>[] = [];
+  let saved: Stored<{ ml?: number; kind?: string; day?: string }>[] = [];
   let session: Session | null = null;
+  let key: string | null = null;
   let online = true;
-  const store = createStore<{ ml: number }>(
+  const store = createStore<{ ml?: number; kind?: string; day?: string }>(
     {
       load: async () => saved,
       save: async (doc) => void (saved = [...saved.filter((d) => d.id !== doc.id), doc]),
@@ -56,7 +57,12 @@ const device = async (
   const account = createAccount(
     store,
     "http://localhost",
-    { load: async () => session, save: async (next) => void (session = next) },
+    {
+      load: async () => session,
+      save: async (next) => void (session = next),
+      loadKey: async () => key,
+      saveKey: async (next) => void (key = next),
+    },
     async (url, init) => {
       if (!online) throw new TypeError("offline");
       return server.request(url, init);
@@ -374,4 +380,34 @@ test("health answers 200 while Postgres answers, 503 once it is gone", async () 
   expect((await own.request("http://localhost/api/health")).status).toBe(200);
   await pglite.close();
   expect((await own.request("http://localhost/api/health")).status).toBe(503);
+});
+
+test("sensitive docs sync only sealed and open on another device with the right passphrase", async () => {
+  const login = await signUp("vault@example.com");
+  const a = await device(login);
+  await a.store.put({ kind: "health", day: "2026-12-01" }, "h1");
+  await a.store.put({ ml: 300 }, "water");
+  await a.account.sync();
+  expect(a.store.pending().map((doc) => doc.id)).toEqual(["h1"]);
+  await a.account.logOut().catch(() => {});
+  expect(a.account.state().session).not.toBeNull();
+
+  await a.account.unlock("correct battery");
+  expect(a.account.encrypted()).toBe(true);
+  expect(a.store.pending()).toEqual([]);
+  const row = await sql<{ doc: object }>`select doc from docs where id = 'h1'`.execute(db);
+  expect(JSON.stringify(row.rows[0]?.doc)).not.toContain("2026-12-01");
+
+  const b = await device(login);
+  expect(b.store.docs().map((doc) => doc.id)).toEqual(["water"]);
+  await expect(b.account.unlock("wrong battery")).rejects.toMatchObject({ status: 423 });
+  expect(b.account.encrypted()).toBe(false);
+  await b.account.unlock("correct battery");
+  expect(b.store.docs().find((doc) => doc.id === "h1")?.data).toEqual({
+    kind: "health",
+    day: "2026-12-01",
+  });
+  await b.account.logOut();
+  expect(b.account.encrypted()).toBe(false);
+  await a.account.logOut();
 });

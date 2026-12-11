@@ -135,6 +135,9 @@ export const account = server
         session
           ? localStorage.setItem("session", JSON.stringify(session))
           : localStorage.removeItem("session"),
+      loadKey: async () => localStorage.getItem("vault"),
+      saveKey: async (key) =>
+        key ? localStorage.setItem("vault", key) : localStorage.removeItem("vault"),
     })
   : undefined;
 

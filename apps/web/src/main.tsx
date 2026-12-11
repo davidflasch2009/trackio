@@ -6924,6 +6924,7 @@ function Backup({ onExport }: { onExport: () => void }) {
 
 function Account({ account, today }: { account: NonNullable<typeof configured>; today: string }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
+  const [passphrase, setPassphrase] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -6960,6 +6961,44 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
               </span>
             )}
           </p>
+          <div className="flex flex-col gap-2">
+            <h4 className="text-caption text-dim">{t("vault.title")}</h4>
+            {account.encrypted() ? (
+              <>
+                <p className="text-dim">{t("vault.on")}</p>
+                <button
+                  className={`${secondary} self-start`}
+                  disabled={busy}
+                  onClick={act(account.lock)}
+                >
+                  {t("vault.lock")}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-caption text-dim">{t("vault.hint")}</p>
+                <input
+                  type="password"
+                  className={field}
+                  aria-label={t("vault.passphrase")}
+                  placeholder={t("vault.passphrase")}
+                  autoComplete="new-password"
+                  value={passphrase}
+                  onChange={(event) => setPassphrase(event.target.value)}
+                />
+                <button
+                  className={`${secondary} self-start`}
+                  disabled={busy || passphrase.length < 8}
+                  onClick={act(async () => {
+                    await account.unlock(passphrase);
+                    setPassphrase("");
+                  })}
+                >
+                  {t("vault.unlock")}
+                </button>
+              </>
+            )}
+          </div>
           {deleting ? (
             <>
               <p className="text-dim">{t("account.deleteConfirm")}</p>

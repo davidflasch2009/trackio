@@ -888,6 +888,14 @@ const en = {
     "You can report it with the details below on GitHub (public). Nothing is sent unless you submit it there.",
   "crash.report": "Report on GitHub",
   "crash.dismiss": "Dismiss",
+  "vault.title": "Encrypted health data",
+  "vault.hint":
+    "Blood tests, sleep and health (cycle and sexual activity included), digestion and urine sync only end-to-end encrypted with this passphrase; without it they stay on this device. Use the same passphrase on every device. It cannot be recovered.",
+  "vault.passphrase": "Passphrase",
+  "vault.unlock": "Encrypt and sync",
+  "vault.on": "Sensitive health data syncs encrypted from this device.",
+  "vault.lock": "Forget passphrase on this device",
+  "vault.wrong": "That passphrase does not open the data in your account.",
   "data.title": "Data",
   "data.hint":
     "Save everything on this device to a file, or import a Trackio or Trainio backup. Newer entries win.",
@@ -2162,6 +2170,14 @@ const de: Record<Key, Message> = {
     "Du kannst den Absturz mit den Details unten auf GitHub (öffentlich) melden. Gesendet wird nur, wenn du es dort abschickst.",
   "crash.report": "Auf GitHub melden",
   "crash.dismiss": "Verwerfen",
+  "vault.title": "Verschlüsselte Gesundheitsdaten",
+  "vault.hint":
+    "Blutwerte, Schlaf und Gesundheit (inklusive Zyklus und sexueller Aktivität), Verdauung und Urin werden nur Ende-zu-Ende-verschlüsselt mit dieser Passphrase synchronisiert; ohne sie bleiben sie auf diesem Gerät. Nimm auf jedem Gerät dieselbe Passphrase. Sie lässt sich nicht wiederherstellen.",
+  "vault.passphrase": "Passphrase",
+  "vault.unlock": "Verschlüsseln und synchronisieren",
+  "vault.on": "Sensible Gesundheitsdaten werden von diesem Gerät verschlüsselt synchronisiert.",
+  "vault.lock": "Passphrase auf diesem Gerät vergessen",
+  "vault.wrong": "Diese Passphrase öffnet die Daten in deinem Konto nicht.",
   "data.title": "Daten",
   "data.hint":
     "Speichere alles auf diesem Gerät in eine Datei oder importiere ein Trackio- oder Trainio-Backup. Neuere Einträge gewinnen.",

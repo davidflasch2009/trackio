@@ -13,6 +13,7 @@ export function startSync<T>(
   store: Store<T>,
   send: Send<T>,
   report: (error?: unknown) => void = () => {},
+  syncable: (doc: Stored<T>) => boolean = () => true,
 ) {
   let stopped = false;
   let tail = Promise.resolve();
@@ -26,7 +27,7 @@ export function startSync<T>(
         if (stopped) return;
         /* eslint-disable no-await-in-loop */
         for (;;) {
-          const docs = store.pending().slice(0, batch);
+          const docs = store.pending().filter(syncable).slice(0, batch);
           const got = await send({ since: store.cursor(), docs });
           await store.merge(got);
           if (stopped || (got.length < page && docs.length < batch)) break;
