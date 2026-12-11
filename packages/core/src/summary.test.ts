@@ -490,3 +490,20 @@ test("summary includes today's weather only when it matches the requested day", 
   });
   expect(summary([], "2026-12-05", now, weather).today_context).not.toHaveProperty("weather");
 });
+
+test("summary marks foods eaten at a social occasion", () => {
+  const cake = { name: "Birthday cake", per100g: { kcal: 400, protein: 5, carbs: 50, fat: 20 } };
+  const docs = [
+    doc("f1", {
+      day: "2026-12-04",
+      kind: "food",
+      meal: "snack",
+      food: cake,
+      grams: 100,
+      social: true,
+    }),
+  ];
+  expect(summary(docs, "2026-12-04", now).today_context.nutrition_logged.foods).toMatchObject([
+    { name: "Birthday cake", calories_kcal: 400, social: true },
+  ]);
+});

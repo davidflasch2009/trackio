@@ -252,6 +252,7 @@ export const summary = (
             grams: number;
             calories_kcal: number;
             note?: string;
+            social?: true;
           } = {
             meal: mealName(t, settings, data.meal),
             name: data.food.name,
@@ -259,6 +260,7 @@ export const summary = (
             calories_kcal: round((data.food.per100g.kcal * data.grams) / 100),
           };
           if (data.note) item.note = data.note;
+          if (data.social) item.social = true;
           return item;
         }),
       },

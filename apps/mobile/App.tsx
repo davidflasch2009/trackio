@@ -2153,6 +2153,7 @@ function Sheets({
             day={open.entry?.data.day ?? day}
             grams={open.entry?.data.grams}
             note={open.entry?.data.note}
+            social={open.entry?.data.social}
             editing={!!open.entry}
             c={c}
             onSave={(grams, meal, on, extra) => {
@@ -2166,6 +2167,7 @@ function Sheets({
                 food,
                 grams,
                 note: trimmed || undefined,
+                social: extra.social || undefined,
               };
               void store.put(nextEntry, entry?.id);
               void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -5907,6 +5909,7 @@ function Amount({
   day: initialDay,
   grams,
   note: initialNote,
+  social: initialSocial,
   editing,
   c,
   onSave,
@@ -5922,13 +5925,19 @@ function Amount({
   day: string;
   grams: number | undefined;
   note?: string | undefined;
+  social?: true | undefined;
   editing: boolean;
   c: Palette;
   onSave: (
     grams: number,
     meal: string,
     day: string,
-    extra: { note: string; leftoverGrams: number; cookedFactor: number | undefined },
+    extra: {
+      note: string;
+      social: boolean;
+      leftoverGrams: number;
+      cookedFactor: number | undefined;
+    },
   ) => void;
   onAskCoach?: ((prompt: string) => void) | undefined;
   onEdit: (() => void) | undefined;
@@ -5941,6 +5950,7 @@ function Amount({
   const [meal, setMeal] = useState(initialMeal);
   const [day, setDay] = useState(initialDay);
   const [note, setNote] = useState(initialNote ?? "");
+  const [social, setSocial] = useState(!!initialSocial);
   const [weightMode, setWeightMode] = useState<"raw" | "cooked">("raw");
   const [manualMode, setManualMode] = useState(false);
   const [cookedPreset, setCookedPreset] = useState(() => inferCookedPreset(food.name, initialNote));
@@ -5974,6 +5984,7 @@ function Amount({
     split.eatenGrams > 0 &&
     onSave(split.eatenGrams, meal, day, {
       note,
+      social,
       leftoverGrams: split.remainingGrams,
       cookedFactor: factor,
     });
@@ -6103,6 +6114,9 @@ function Amount({
           onChangeText={handleNoteChange}
           style={fieldStyle(c)}
         />
+      </View>
+      <View style={{ marginTop: 12, flexDirection: "row" }}>
+        <Chip label={t("food.social")} pressed={social} c={c} onPress={() => setSocial(!social)} />
       </View>
       {d === "mass" && (
         <View style={{ marginTop: 20, gap: 10 }}>
