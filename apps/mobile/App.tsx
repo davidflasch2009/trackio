@@ -264,10 +264,10 @@ import {
   flagOf,
   history,
   markerName,
+  newMarker,
   recommendedPanel,
   unitsOf,
   type BloodTest,
-  type MarkerId,
   type Result,
 } from "@trackio/core/blood";
 import {
@@ -3983,7 +3983,7 @@ function BloodForm({
   today: string;
   units: Units;
   c: Palette;
-  onMarker: (marker: MarkerId) => void;
+  onMarker: (marker: string) => void;
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -3992,9 +3992,14 @@ function BloodForm({
   const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
   const patch = (i: number, change: Partial<Result>) =>
     put({ results: test.results.map((r, j) => (j === i ? { ...r, ...change } : r)) });
-  const found = findMarkers(query, language).filter((id) =>
+  const found = findMarkers(query, language, docs).filter((id) =>
     test.results.every((r) => r.marker !== id),
   );
+  const custom = newMarker(query, language, docs);
+  const add = (marker: string) => {
+    put({ results: [...test.results, { marker, unit: history(docs, marker).unit ?? "" }] });
+    setQuery("");
+  };
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <View style={{ gap: 12 }}>
@@ -4137,8 +4142,16 @@ function BloodForm({
                 onPick={(unit) => patch(i, { unit })}
                 c={c}
               />
-            ) : (
+            ) : unitsOf(r.marker).length ? (
               <Text style={[font("caption"), { color: c.dim }]}>{r.unit}</Text>
+            ) : (
+              <TextField
+                label={t("blood.unit")}
+                value={r.unit}
+                parse={(text) => text.trim()}
+                c={c}
+                onChange={(unit) => patch(i, { unit: unit ?? "" })}
+              />
             )}
           </View>
         );
@@ -4151,23 +4164,20 @@ function BloodForm({
         onChangeText={setQuery}
         style={fieldStyle(c)}
       />
-      {!!query.trim() && !found.length && (
-        <Text style={[font("body"), { color: c.dim }]}>{t("blood.noMarker")}</Text>
-      )}
-      {found.length > 0 && (
+      {(found.length > 0 || custom) && (
         <View>
           {found.map((id) => (
-            <Row
-              key={id}
-              c={c}
-              onPress={() => {
-                put({ results: [...test.results, { marker: id, unit: unitsOf(id)[0][0] }] });
-                setQuery("");
-              }}
-            >
+            <Row key={id} c={c} onPress={() => add(id)}>
               <Text style={[font("body"), { color: c.ink }]}>{markerName(language, id)}</Text>
             </Row>
           ))}
+          {custom && (
+            <Row c={c} onPress={() => add(custom)}>
+              <Text style={[font("body"), { color: c.accent }]}>
+                {t("blood.addCustom", { name: custom })}
+              </Text>
+            </Row>
+          )}
         </View>
       )}
       <View style={{ marginTop: 20 }}>
@@ -4185,9 +4195,8 @@ function BloodForm({
   );
 }
 
-function MarkerHistory({ docs, marker, c }: { docs: Doc<Data>[]; marker: MarkerId; c: Palette }) {
-  const { lo, hi, points } = history(docs, marker);
-  const unit = unitsOf(marker)[0][0];
+function MarkerHistory({ docs, marker, c }: { docs: Doc<Data>[]; marker: string; c: Palette }) {
+  const { lo, hi, unit, points } = history(docs, marker);
   const label = [font("caption"), { color: c.dim }];
   if (!points.length)
     return <Text style={[font("body"), { color: c.dim }]}>{t("blood.empty")}</Text>;

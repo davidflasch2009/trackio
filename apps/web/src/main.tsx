@@ -142,10 +142,10 @@ import {
   flagOf,
   history,
   markerName,
+  newMarker,
   recommendedPanel,
   unitsOf,
   type BloodTest,
-  type MarkerId,
   type Result,
 } from "@trackio/core/blood";
 import {
@@ -2825,7 +2825,7 @@ function BloodForm({
   doc: Doc<BloodTest>;
   today: string;
   units: Units;
-  onMarker: (marker: MarkerId) => void;
+  onMarker: (marker: string) => void;
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -2834,9 +2834,14 @@ function BloodForm({
   const put = (patch: Partial<BloodTest>) => void store.put({ ...test, ...patch }, doc.id);
   const patch = (i: number, change: Partial<Result>) =>
     put({ results: test.results.map((r, j) => (j === i ? { ...r, ...change } : r)) });
-  const found = findMarkers(query, language).filter((id) =>
+  const found = findMarkers(query, language, docs).filter((id) =>
     test.results.every((r) => r.marker !== id),
   );
+  const custom = newMarker(query, language, docs);
+  const add = (marker: string) => {
+    put({ results: [...test.results, { marker, unit: history(docs, marker).unit ?? "" }] });
+    setQuery("");
+  };
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
@@ -2963,8 +2968,17 @@ function BloodForm({
                     onPick={(unit) => patch(i, { unit })}
                   />
                 </div>
-              ) : (
+              ) : unitsOf(r.marker).length ? (
                 <p className="mt-2 text-caption text-dim">{r.unit}</p>
+              ) : (
+                <div className="mt-2">
+                  <TextField
+                    label={t("blood.unit")}
+                    value={r.unit}
+                    parse={(text) => text.trim()}
+                    onChange={(unit) => patch(i, { unit: unit ?? "" })}
+                  />
+                </div>
               )}
             </li>
           );
@@ -2978,22 +2992,28 @@ function BloodForm({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      {query.trim() && !found.length && <p className="mt-2 text-dim">{t("blood.noMarker")}</p>}
-      {found.length > 0 && (
+      {(found.length > 0 || custom) && (
         <ul className="mt-2">
           {found.map((id) => (
             <li key={id}>
               <button
                 className="w-full border-b border-line py-3 text-left"
-                onClick={() => {
-                  put({ results: [...test.results, { marker: id, unit: unitsOf(id)[0]![0] }] });
-                  setQuery("");
-                }}
+                onClick={() => add(id)}
               >
                 {markerName(language, id)}
               </button>
             </li>
           ))}
+          {custom && (
+            <li>
+              <button
+                className="w-full border-b border-line py-3 text-left text-accent"
+                onClick={() => add(custom)}
+              >
+                {t("blood.addCustom", { name: custom })}
+              </button>
+            </li>
+          )}
         </ul>
       )}
       <button
@@ -3009,9 +3029,8 @@ function BloodForm({
   );
 }
 
-function MarkerHistory({ docs, marker }: { docs: Doc<Data>[]; marker: MarkerId }) {
-  const { lo, hi, points } = history(docs, marker);
-  const unit = unitsOf(marker)[0]![0];
+function MarkerHistory({ docs, marker }: { docs: Doc<Data>[]; marker: string }) {
+  const { lo, hi, unit, points } = history(docs, marker);
   return points.length ? (
     <>
       <div className="relative mt-2 mr-14 h-40 border-y border-line">

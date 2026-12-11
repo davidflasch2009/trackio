@@ -448,7 +448,7 @@ const en = {
   "blood.cue.highGlucose":
     "{marker} is high ({value}) — pair carbs with fiber and protein, and add short walks after meals.",
   "blood.add": "Add marker",
-  "blood.noMarker": "No marker found.",
+  "blood.addCustom": "Add “{name}”",
   "blood.value": "Value",
   "blood.from": "Range from",
   "blood.to": "Range to",
@@ -1617,7 +1617,7 @@ const de: Record<Key, Message> = {
   "blood.cue.highGlucose":
     "{marker} ist hoch ({value}) — Kohlenhydrate mit Ballaststoffen und Eiweiß kombinieren und nach Mahlzeiten bewegen.",
   "blood.add": "Wert hinzufügen",
-  "blood.noMarker": "Kein Wert gefunden.",
+  "blood.addCustom": "„{name}“ hinzufügen",
   "blood.value": "Wert",
   "blood.from": "Bereich von",
   "blood.to": "Bereich bis",

@@ -1,5 +1,5 @@
 import { alcoholSummary } from "./alcohol.ts";
-import { bloodTests, dueBloodCheck, flagOf, type BloodTest, type MarkerId } from "./blood.ts";
+import { bloodTests, dueBloodCheck, flagOf, type BloodTest } from "./blood.ts";
 import { doneCheckins, dueDay, pendingCheckin } from "./checkin.ts";
 import {
   bowelsOn,
@@ -82,7 +82,7 @@ export type Panel =
   | "blood"
   | "bloodImport"
   | { blood: string; draft?: BloodTest }
-  | { marker: MarkerId; test: string }
+  | { marker: string; test: string }
   | "supplements"
   | { supplement: string; draft?: Supplement }
   | "checkin"
