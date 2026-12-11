@@ -1,6 +1,7 @@
 import {
   afterLog,
   dayView,
+  cycleLine,
   healthLine,
   mealTitle,
   panelDocs,
@@ -246,6 +247,14 @@ import {
   type Health,
   type SleepTip,
 } from "@trackio/core/health";
+import { cycleOn, cycleSymptoms, flows } from "@trackio/core/cycle";
+import {
+  earDose,
+  minutesLeft,
+  soundSourceIds,
+  type Sound,
+  type SoundSource,
+} from "@trackio/core/ears";
 import {
   challengeId,
   challengeLine,
@@ -1229,6 +1238,8 @@ const HealthTab = memo(function HealthTab({
     today,
     settings,
     alcohol,
+    cycle,
+    showCycle,
     bowels,
     lastUrine,
     lastBlood,
@@ -1357,6 +1368,14 @@ const HealthTab = memo(function HealthTab({
             : t("health.empty")}
         </Text>
       </Tap>
+      {showCycle && (
+        <Tap onPress={() => setPanel("cycle")}>
+          <TileTitle c={c}>{t("cycle.title")}</TileTitle>
+          <Text numberOfLines={1} style={[font("body"), ink]}>
+            {cycleLine(t, cycle)}
+          </Text>
+        </Tap>
+      )}
       <Tap onPress={() => setPanel("alcohol")}>
         <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
         <Text
@@ -1382,6 +1401,17 @@ const HealthTab = memo(function HealthTab({
           </Text>
         </Tap>
       )}
+      <Tap onPress={() => setPanel("ears")}>
+        <TileTitle c={c}>{t("ears.title")}</TileTitle>
+        <Text
+          numberOfLines={1}
+          style={[font("body"), earDose(health) >= 1 ? { color: colors.danger } : ink]}
+        >
+          {health.sound?.length
+            ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+            : t("ears.none")}
+        </Text>
+      </Tap>
     </ScrollView>
   );
 });
@@ -1900,6 +1930,18 @@ function Sheets({
       </Sheet>
       <Sheet open={panel === "challenges"} title={t("challenge.title")} c={c} onClose={close}>
         <Challenges docs={docs} day={day} c={c} />
+      </Sheet>
+      <Sheet open={panel === "ears"} title={t("ears.title")} c={c} onClose={close}>
+        <Ears docs={docs} day={day} units={units} c={c} />
+      </Sheet>
+      <Sheet open={panel === "cycle"} title={t("cycle.title")} c={c} onClose={close}>
+        <Cycle
+          docs={docs}
+          day={day}
+          coach={!!settings.cycleCoach}
+          c={c}
+          onCoach={(cycleCoach) => save({ cycleCoach })}
+        />
       </Sheet>
       <Sheet open={panel === "alcohol"} title={t("alcohol.title")} c={c} onClose={close}>
         <Alcohol
@@ -3454,6 +3496,165 @@ function Challenges({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palet
           />
         </View>
       ))}
+    </View>
+  );
+}
+
+function Ears({
+  docs,
+  day,
+  units,
+  c,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  c: Palette;
+}) {
+  const health = healthOn(docs, day);
+  const sound = health.sound ?? [];
+  const put = (next: Sound[]) =>
+    void store.put({ ...health, sound: next.length ? next : undefined }, healthId(day));
+  const [source, setSource] = useState<SoundSource>("headphones");
+  const [minutes, setMinutes] = useState<number | undefined>(60);
+  const dose = earDose(health);
+  return (
+    <View style={{ gap: 12 }}>
+      <Text
+        style={[font("title"), { color: dose >= 1 ? colors.danger : c.ink, fontWeight: "600" }]}
+      >
+        {t("ears.dose", { dose: Math.round(dose * 100) })}
+      </Text>
+      <Text style={[font("body"), { color: c.dim }]}>
+        {dose >= 1
+          ? t("ears.rest")
+          : t("ears.left", { time: formatSleepHours(minutesLeft(health) / 60) })}
+      </Text>
+      <Text style={[font("caption"), { color: c.dim }]}>{t("ears.hint")}</Text>
+      <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{t("ears.source")}</Text>
+      <Segmented
+        options={soundSourceIds}
+        value={source}
+        cols={2}
+        label={(s) => t(`ears.source.${s}`)}
+        onPick={setSource}
+        c={c}
+      />
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+        <View style={{ width: 128 }}>
+          <NumberField
+            label={t("ears.minutes")}
+            units={units}
+            value={minutes}
+            onChange={setMinutes}
+            c={c}
+          />
+        </View>
+        <Button
+          label={t("ears.log")}
+          kind="secondary"
+          c={c}
+          disabled={!minutes}
+          onPress={() => minutes && put([...sound, { source, minutes }])}
+        />
+      </View>
+      <View>
+        {sound.map((entry, idx) => (
+          <View
+            key={`${entry.source}-${entry.minutes}-${sound.slice(0, idx).filter((other) => other.source === entry.source && other.minutes === entry.minutes).length}`}
+            style={listRow(c)}
+          >
+            <Text style={[font("body"), { color: c.ink, flex: 1 }]}>
+              {t(`ears.source.${entry.source}`)} · {entry.minutes} min
+            </Text>
+            <RemoveButton
+              label={t("ears.remove", {
+                source: t(`ears.source.${entry.source}`),
+                minutes: entry.minutes,
+              })}
+              c={c}
+              onPress={() => put(sound.filter((_, i) => i !== idx))}
+            />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Cycle({
+  docs,
+  day,
+  coach,
+  c,
+  onCoach,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  coach: boolean;
+  c: Palette;
+  onCoach: (value: boolean | undefined) => void;
+}) {
+  const health = healthOn(docs, day);
+  const put = (patch: Partial<Health>) => void store.put({ ...health, ...patch }, healthId(day));
+  const cycle = cycleOn(docs, day);
+  const symptoms = health.cycleSymptoms ?? [];
+  const dim = [font("caption"), { color: c.dim }];
+  const heading = (text: string) => (
+    <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+        {cycleLine(t, cycle)}
+      </Text>
+      {cycle && (
+        <View>
+          <Text style={[font("body"), { color: c.dim }]}>
+            {cycle.inDays >= 0
+              ? t("cycle.next", { date: date(cycle.next), days: cycle.inDays })
+              : t("cycle.late", { days: -cycle.inDays })}
+          </Text>
+          <Text style={dim}>
+            {cycle.estimated ? t("cycle.estimated") : t("cycle.average", { days: cycle.length })}
+          </Text>
+        </View>
+      )}
+      {heading(t("cycle.flow"))}
+      <Segmented
+        options={flows}
+        value={health.flow}
+        cols={2}
+        label={(flow) => t(`cycle.flow.${flow}`)}
+        onPick={(flow) => put({ flow: health.flow === flow ? undefined : flow })}
+        c={c}
+      />
+      {heading(t("cycle.symptoms"))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {cycleSymptoms.map((symptom) => (
+          <Chip
+            key={symptom}
+            label={t(`cycle.symptom.${symptom}`)}
+            pressed={symptoms.includes(symptom)}
+            c={c}
+            onPress={() => {
+              const next = symptoms.includes(symptom)
+                ? symptoms.filter((s) => s !== symptom)
+                : [...symptoms, symptom];
+              put({ cycleSymptoms: next.length ? next : undefined });
+            }}
+          />
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", marginTop: 20 }}>
+        <Chip
+          label={t("cycle.coach")}
+          pressed={coach}
+          c={c}
+          onPress={() => onCoach(coach ? undefined : true)}
+        />
+      </View>
+      <Text style={dim}>{t("cycle.coachHint")}</Text>
     </View>
   );
 }

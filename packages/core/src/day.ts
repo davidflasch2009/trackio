@@ -1,3 +1,4 @@
+import { cycleOn } from "./cycle.ts";
 import { alcoholSummary } from "./alcohol.ts";
 import { bloodTests, dueBloodCheck, flagOf, type BloodTest } from "./blood.ts";
 import { doneCheckins, dueDay, pendingCheckin } from "./checkin.ts";
@@ -70,6 +71,8 @@ export type MealPanel = { meal: string; back?: MealPanel } & (
 export type Panel =
   | "calendar"
   | "challenges"
+  | "ears"
+  | "cycle"
   | "profile"
   | "export"
   | "weight"
@@ -149,6 +152,7 @@ const view = (docs: Doc<Data>[], day: string, now: Date) => {
   const goals = sickDayGoals(baseGoals, illness);
   const burned = burnedKcal(docs, day);
   const lastBlood = bloodTests(docs).find(({ data }) => data.day <= day);
+  const cycle = cycleOn(docs, day);
   const reminderAt = settings.supplementReminderAt ?? defaultReminderAt;
   return {
     settings,
@@ -159,6 +163,8 @@ const view = (docs: Doc<Data>[], day: string, now: Date) => {
     eaten,
     planned: day > today,
     alcohol: alcoholSummary(docs, day, settings.weeklyDrinkLimit),
+    cycle,
+    showCycle: profile.sex !== "male" || !!cycle,
     weight: weekTrend(docs, day),
     trend: chart(weighIns(docs), day, 7, settings.units),
     bowels: bowelsOn(docs, day),
@@ -195,6 +201,11 @@ export const dayView = (() => {
     return last.view;
   };
 })();
+
+export const cycleLine = (t: Translate, cycle: ReturnType<typeof cycleOn>) =>
+  cycle
+    ? t("cycle.status", { day: cycle.day, phase: t(`cycle.phase.${cycle.phase}`) })
+    : t("cycle.none");
 
 export const healthLine = (t: Translate, language: Language, units: Units, health: Health) => {
   const slept = health.sleepHours ?? sleptHours(health);

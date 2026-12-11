@@ -1,6 +1,7 @@
 import {
   afterLog,
   dayView,
+  cycleLine,
   healthLine,
   mealTitle,
   panelDocs,
@@ -124,6 +125,14 @@ import {
   type Health,
   type SleepTip,
 } from "@trackio/core/health";
+import { cycleOn, cycleSymptoms, flows } from "@trackio/core/cycle";
+import {
+  earDose,
+  minutesLeft,
+  soundSourceIds,
+  type Sound,
+  type SoundSource,
+} from "@trackio/core/ears";
 import {
   challengeId,
   challengeLine,
@@ -422,6 +431,8 @@ function App() {
     eaten,
     planned,
     alcohol,
+    cycle,
+    showCycle,
     weight,
     trend,
     bowels,
@@ -1038,6 +1049,12 @@ function App() {
                     : t("health.empty")}
                 </p>
               </button>
+              {showCycle && (
+                <button className="min-w-0 text-left" onClick={() => setPanel("cycle")}>
+                  <TileTitle>{t("cycle.title")}</TileTitle>
+                  <p className="truncate">{cycleLine(t, cycle)}</p>
+                </button>
+              )}
               <button className="min-w-0 text-left" onClick={() => setPanel("alcohol")}>
                 <TileTitle>{t("alcohol.title")}</TileTitle>
                 <p className={`truncate ${alcohol.limitReached ? "text-danger" : ""}`}>
@@ -1058,6 +1075,14 @@ function App() {
                   <p className="truncate">{challengeLine(t, challenges)}</p>
                 </button>
               )}
+              <button className="min-w-0 text-left" onClick={() => setPanel("ears")}>
+                <TileTitle>{t("ears.title")}</TileTitle>
+                <p className={`truncate ${earDose(health) >= 1 ? "text-danger" : ""}`}>
+                  {health.sound?.length
+                    ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+                    : t("ears.none")}
+                </p>
+              </button>
             </section>
           </div>
         )}
@@ -1370,6 +1395,21 @@ function App() {
         {panel === "challenges" && (
           <Sheet title={t("challenge.title")} onClose={close}>
             <Challenges docs={docs} day={day} />
+          </Sheet>
+        )}
+        {panel === "ears" && (
+          <Sheet title={t("ears.title")} onClose={close}>
+            <Ears docs={docs} day={day} units={units} />
+          </Sheet>
+        )}
+        {panel === "cycle" && (
+          <Sheet title={t("cycle.title")} onClose={close}>
+            <Cycle
+              docs={docs}
+              day={day}
+              coach={!!settings.cycleCoach}
+              onCoach={(cycleCoach) => save({ cycleCoach })}
+            />
           </Sheet>
         )}
         {panel === "alcohol" && (
@@ -2414,6 +2454,153 @@ function Challenges({ docs, day }: { docs: Doc<Data>[]; day: string }) {
           ))}
         </>
       )}
+    </>
+  );
+}
+
+function Ears({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
+  const health = healthOn(docs, day);
+  const sound = health.sound ?? [];
+  const put = (next: Sound[]) =>
+    void store.put({ ...health, sound: next.length ? next : undefined }, healthId(day));
+  const [source, setSource] = useState<SoundSource>("headphones");
+  const [minutes, setMinutes] = useState<number | undefined>(60);
+  const dose = earDose(health);
+  return (
+    <>
+      <p className={`text-title font-semibold ${dose >= 1 ? "text-danger" : ""}`}>
+        {t("ears.dose", { dose: Math.round(dose * 100) })}
+      </p>
+      <p className="mt-1 text-dim">
+        {dose >= 1
+          ? t("ears.rest")
+          : t("ears.left", { time: formatSleepHours(minutesLeft(health) / 60) })}
+      </p>
+      <p className="mt-1 text-caption text-dim">{t("ears.hint")}</p>
+      <h3 className="mt-8 mb-3 text-dim">{t("ears.source")}</h3>
+      <Segmented
+        options={soundSourceIds}
+        value={source}
+        cols={2}
+        name={t("ears.source")}
+        label={(s) => t(`ears.source.${s}`)}
+        onPick={setSource}
+      />
+      <div className="mt-4 flex items-end gap-3">
+        <div className="w-36">
+          <NumberField
+            label={t("ears.minutes")}
+            units={units}
+            value={minutes}
+            onChange={setMinutes}
+          />
+        </div>
+        <button
+          className={secondary}
+          disabled={!minutes}
+          onClick={() => minutes && put([...sound, { source, minutes }])}
+        >
+          {t("ears.log")}
+        </button>
+      </div>
+      {sound.length > 0 && (
+        <ul className="mt-4">
+          {sound.map((entry, idx) => (
+            <li
+              key={`${entry.source}-${entry.minutes}-${sound.slice(0, idx).filter((other) => other.source === entry.source && other.minutes === entry.minutes).length}`}
+              className="flex items-center gap-3 border-b border-line py-1"
+            >
+              <span className="flex-1">
+                {t(`ears.source.${entry.source}`)} · {entry.minutes} min
+              </span>
+              <button
+                className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                aria-label={t("ears.remove", {
+                  source: t(`ears.source.${entry.source}`),
+                  minutes: entry.minutes,
+                })}
+                onClick={() => put(sound.filter((_, i) => i !== idx))}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const chip = (pressed: boolean) =>
+  `rounded-full px-3 py-1.5 text-caption font-medium ${pressed ? "bg-ink text-bg" : "bg-surface text-ink"}`;
+
+function Cycle({
+  docs,
+  day,
+  coach,
+  onCoach,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  coach: boolean;
+  onCoach: (value: boolean | undefined) => void;
+}) {
+  const health = healthOn(docs, day);
+  const put = (patch: Partial<Health>) => void store.put({ ...health, ...patch }, healthId(day));
+  const cycle = cycleOn(docs, day);
+  const symptoms = health.cycleSymptoms ?? [];
+  return (
+    <>
+      <p className="text-title font-semibold">{cycleLine(t, cycle)}</p>
+      {cycle && (
+        <div className="mt-1 text-dim">
+          <p>
+            {cycle.inDays >= 0
+              ? t("cycle.next", { date: date(cycle.next), days: cycle.inDays })
+              : t("cycle.late", { days: -cycle.inDays })}
+          </p>
+          <p className="text-caption">
+            {cycle.estimated ? t("cycle.estimated") : t("cycle.average", { days: cycle.length })}
+          </p>
+        </div>
+      )}
+      <h3 className="mt-8 mb-3 text-dim">{t("cycle.flow")}</h3>
+      <Segmented
+        options={flows}
+        value={health.flow}
+        cols={2}
+        name={t("cycle.flow")}
+        label={(flow) => t(`cycle.flow.${flow}`)}
+        onPick={(flow) => put({ flow: health.flow === flow ? undefined : flow })}
+      />
+      <h3 className="mt-8 mb-3 text-dim">{t("cycle.symptoms")}</h3>
+      <div className="flex flex-wrap gap-1.5">
+        {cycleSymptoms.map((symptom) => (
+          <button
+            key={symptom}
+            type="button"
+            aria-pressed={symptoms.includes(symptom)}
+            className={chip(symptoms.includes(symptom))}
+            onClick={() => {
+              const next = symptoms.includes(symptom)
+                ? symptoms.filter((s) => s !== symptom)
+                : [...symptoms, symptom];
+              put({ cycleSymptoms: next.length ? next : undefined });
+            }}
+          >
+            {t(`cycle.symptom.${symptom}`)}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-pressed={coach}
+        className={`mt-8 ${chip(coach)}`}
+        onClick={() => onCoach(coach ? undefined : true)}
+      >
+        {t("cycle.coach")}
+      </button>
+      <p className="mt-2 text-caption text-dim">{t("cycle.coachHint")}</p>
     </>
   );
 }
