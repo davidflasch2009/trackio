@@ -1,6 +1,6 @@
 { lib, pkgs, modulesPath, ... }:
 let
-  domain = "trackio.tail22f6f8.ts.net";
+  domain = "trackio.anien.me";
   url = "https://${domain}";
   app = pkgs.callPackage ./package.nix { inherit url; };
 in
@@ -137,7 +137,7 @@ in
   services.caddy = {
     enable = true;
     virtualHosts.${domain} = {
-      serverAliases = [ "trackio.anien.me" ];
+      serverAliases = [ "www.trackio.anien.me" "trackio.tail22f6f8.ts.net" ];
       extraConfig = ''
         encode
         reverse_proxy /api/* localhost:3000
