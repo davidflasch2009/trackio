@@ -33,6 +33,7 @@ import {
 } from "./ui";
 import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
+import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
 import { StatusBar } from "expo-status-bar";
@@ -1906,6 +1907,7 @@ function Sheets({
           ))}
         </View>
         <Notes docs={docs} day={today} c={c} />
+        <MemorySection docs={docs} c={c} />
       </Sheet>
       <Sheet open={panel === "nutrients"} title={t("nutrients.pick")} full c={c} onClose={close}>
         <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
@@ -8181,6 +8183,43 @@ function Coach({
           />
         </View>
       </Sheet>
+    </View>
+  );
+}
+
+function MemorySection({ docs, c }: { docs: Doc<Data>[]; c: Palette }) {
+  const memories = memoriesOf(docs);
+  return (
+    <View style={{ gap: 12, marginTop: 32 }}>
+      <View>
+        <Text style={[font("body"), { color: c.dim }]}>{t("memory.title")}</Text>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("memory.hint")}</Text>
+      </View>
+      {memories.length === 0 && (
+        <Text style={[font("body"), { color: c.dim }]}>{t("memory.empty")}</Text>
+      )}
+      {memories.map(({ id, data }) => (
+        <View key={id} style={listRow(c)}>
+          <Text selectable style={[font("body"), { color: c.ink, flex: 1 }]}>
+            {data.text}
+          </Text>
+          <RemoveButton
+            label={t("memory.remove")}
+            c={c}
+            onPress={() => undo.change({ id, data })}
+          />
+        </View>
+      ))}
+      {memories.length > 0 && (
+        <View style={{ alignItems: "flex-start" }}>
+          <Button
+            label={t("memory.clear")}
+            kind="remove"
+            c={c}
+            onPress={() => void clearMemory(store)}
+          />
+        </View>
+      )}
     </View>
   );
 }

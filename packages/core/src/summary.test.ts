@@ -41,6 +41,7 @@ const extras = [
     reason: "Vacation",
   }),
   doc("note:a", { kind: "note", text: "Knee hurts", until: "2026-12-06" }),
+  doc("memory:a", { kind: "memory", text: "Works night shifts", at: 1 }),
   doc("b1", {
     day: "2026-12-04",
     kind: "bowel",
@@ -181,6 +182,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   session: undefined,
   override: "user_baseline_profile",
   note: "user_baseline_profile",
+  memory: "user_baseline_profile",
 };
 
 test("summary leaves out what was never logged", () => {
