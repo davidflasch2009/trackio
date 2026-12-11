@@ -1,6 +1,7 @@
 import {
   afterLog,
   dayView,
+  cycleLine,
   healthLine,
   mealTitle,
   panelDocs,
@@ -246,6 +247,7 @@ import {
   type Health,
   type SleepTip,
 } from "@trackio/core/health";
+import { cycleOn, cycleSymptoms, flows } from "@trackio/core/cycle";
 import {
   defaultDrink,
   drinkInfo,
@@ -1222,6 +1224,8 @@ const HealthTab = memo(function HealthTab({
     today,
     settings,
     alcohol,
+    cycle,
+    showCycle,
     bowels,
     lastUrine,
     lastBlood,
@@ -1349,6 +1353,14 @@ const HealthTab = memo(function HealthTab({
             : t("health.empty")}
         </Text>
       </Tap>
+      {showCycle && (
+        <Tap onPress={() => setPanel("cycle")}>
+          <TileTitle c={c}>{t("cycle.title")}</TileTitle>
+          <Text numberOfLines={1} style={[font("body"), ink]}>
+            {cycleLine(t, cycle)}
+          </Text>
+        </Tap>
+      )}
       <Tap onPress={() => setPanel("alcohol")}>
         <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
         <Text
@@ -1881,6 +1893,15 @@ function Sheets({
       </Sheet>
       <Sheet open={panel === "health"} title={t("health.title")} autosave c={c} onClose={close}>
         <HealthForm key={day} health={health} units={units} tip={dailySleepTip} c={c} />
+      </Sheet>
+      <Sheet open={panel === "cycle"} title={t("cycle.title")} c={c} onClose={close}>
+        <Cycle
+          docs={docs}
+          day={day}
+          coach={!!settings.cycleCoach}
+          c={c}
+          onCoach={(cycleCoach) => save({ cycleCoach })}
+        />
       </Sheet>
       <Sheet open={panel === "alcohol"} title={t("alcohol.title")} c={c} onClose={close}>
         <Alcohol
@@ -3294,6 +3315,83 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+function Cycle({
+  docs,
+  day,
+  coach,
+  c,
+  onCoach,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  coach: boolean;
+  c: Palette;
+  onCoach: (value: boolean | undefined) => void;
+}) {
+  const health = healthOn(docs, day);
+  const put = (patch: Partial<Health>) => void store.put({ ...health, ...patch }, healthId(day));
+  const cycle = cycleOn(docs, day);
+  const symptoms = health.cycleSymptoms ?? [];
+  const dim = [font("caption"), { color: c.dim }];
+  const heading = (text: string) => (
+    <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+        {cycleLine(t, cycle)}
+      </Text>
+      {cycle && (
+        <View>
+          <Text style={[font("body"), { color: c.dim }]}>
+            {cycle.inDays >= 0
+              ? t("cycle.next", { date: date(cycle.next), days: cycle.inDays })
+              : t("cycle.late", { days: -cycle.inDays })}
+          </Text>
+          <Text style={dim}>
+            {cycle.estimated ? t("cycle.estimated") : t("cycle.average", { days: cycle.length })}
+          </Text>
+        </View>
+      )}
+      {heading(t("cycle.flow"))}
+      <Segmented
+        options={flows}
+        value={health.flow}
+        cols={2}
+        label={(flow) => t(`cycle.flow.${flow}`)}
+        onPick={(flow) => put({ flow: health.flow === flow ? undefined : flow })}
+        c={c}
+      />
+      {heading(t("cycle.symptoms"))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {cycleSymptoms.map((symptom) => (
+          <Chip
+            key={symptom}
+            label={t(`cycle.symptom.${symptom}`)}
+            pressed={symptoms.includes(symptom)}
+            c={c}
+            onPress={() => {
+              const next = symptoms.includes(symptom)
+                ? symptoms.filter((s) => s !== symptom)
+                : [...symptoms, symptom];
+              put({ cycleSymptoms: next.length ? next : undefined });
+            }}
+          />
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", marginTop: 20 }}>
+        <Chip
+          label={t("cycle.coach")}
+          pressed={coach}
+          c={c}
+          onPress={() => onCoach(coach ? undefined : true)}
+        />
+      </View>
+      <Text style={dim}>{t("cycle.coachHint")}</Text>
+    </View>
+  );
+}
 
 function Alcohol({
   docs,

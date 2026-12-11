@@ -23,6 +23,7 @@ import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { nutrients, references, type Extra } from "./nutrients.ts";
 import { mealName, settingsOf } from "./settings.ts";
+import { cycleOn } from "./cycle.ts";
 import type { Doc } from "./store.ts";
 import { translator } from "./i18n.ts";
 import {
@@ -132,6 +133,7 @@ export const summary = (
   const changes = overridesFrom(docs, day);
   const notes = notesOn(docs, day);
   const settings = settingsOf(docs);
+  const cycle = settings.cycleCoach ? cycleOn(docs, day) : undefined;
   const foods = onDay(docs, day, "food");
   const eaten = eatenOn(docs, day);
   const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
@@ -279,6 +281,14 @@ export const summary = (
       }),
       ...(Object.values(healthToday).some((v) => v !== undefined) && {
         sleep_and_health: healthToday,
+      }),
+      ...(cycle && {
+        cycle: {
+          day: cycle.day,
+          phase: cycle.phase,
+          average_length_days: cycle.length,
+          next_period: cycle.next,
+        },
       }),
       ...(todayWeather && {
         weather: {

@@ -1,3 +1,4 @@
+import type { CycleSymptom, Flow } from "./cycle.ts";
 import { onDay, shiftDay, total, type Data } from "./diary.ts";
 import type { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
@@ -27,6 +28,8 @@ export type Health = {
   diarrhea?: number | undefined;
   doctorVisit?: boolean | undefined;
   doctorNote?: string | undefined;
+  flow?: Flow | undefined;
+  cycleSymptoms?: CycleSymptom[] | undefined;
 };
 
 export const healthId = (day: string) => `health:${day}`;
