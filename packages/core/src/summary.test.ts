@@ -511,3 +511,16 @@ test("summary marks foods eaten at a social occasion", () => {
     { name: "Birthday cake", calories_kcal: 400, social: true },
   ]);
 });
+
+test("summary names the training days of the active workout plan", () => {
+  const plan = doc("plan:a", {
+    kind: "workoutPlan",
+    name: "Upper/Lower",
+    schedule: ["Upper", null, null, "Lower", null, null, null],
+    active: true,
+  });
+  expect(summary([plan], "2026-12-04", now).active_workout_plan).toEqual({
+    name: "Upper/Lower",
+    training_days: { Monday: "Upper", Thursday: "Lower" },
+  });
+});
