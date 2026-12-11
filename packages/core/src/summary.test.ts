@@ -167,6 +167,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   intake: "active_supplements",
   blood: "latest_blood_test",
   checkin: "latest_checkin",
+  challenge: undefined,
   workout: "workouts_last_7d",
   drink: "alcohol_last_7d",
   leftover: "today_context",
