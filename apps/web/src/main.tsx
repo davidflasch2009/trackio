@@ -1,6 +1,7 @@
 import {
   afterLog,
   dayView,
+  cycleLine,
   healthLine,
   mealTitle,
   panelDocs,
@@ -124,6 +125,7 @@ import {
   type Health,
   type SleepTip,
 } from "@trackio/core/health";
+import { cycleOn, cycleSymptoms, flows } from "@trackio/core/cycle";
 import {
   earDose,
   minutesLeft,
@@ -422,6 +424,8 @@ function App() {
     eaten,
     planned,
     alcohol,
+    cycle,
+    showCycle,
     weight,
     trend,
     bowels,
@@ -1037,6 +1041,12 @@ function App() {
                     : t("health.empty")}
                 </p>
               </button>
+              {showCycle && (
+                <button className="min-w-0 text-left" onClick={() => setPanel("cycle")}>
+                  <TileTitle>{t("cycle.title")}</TileTitle>
+                  <p className="truncate">{cycleLine(t, cycle)}</p>
+                </button>
+              )}
               <button className="min-w-0 text-left" onClick={() => setPanel("alcohol")}>
                 <TileTitle>{t("alcohol.title")}</TileTitle>
                 <p className={`truncate ${alcohol.limitReached ? "text-danger" : ""}`}>
@@ -1371,6 +1381,16 @@ function App() {
         {panel === "ears" && (
           <Sheet title={t("ears.title")} onClose={close}>
             <Ears docs={docs} day={day} units={units} />
+          </Sheet>
+        )}
+        {panel === "cycle" && (
+          <Sheet title={t("cycle.title")} onClose={close}>
+            <Cycle
+              docs={docs}
+              day={day}
+              coach={!!settings.cycleCoach}
+              onCoach={(cycleCoach) => save({ cycleCoach })}
+            />
           </Sheet>
         )}
         {panel === "alcohol" && (
@@ -2409,6 +2429,80 @@ function Ears({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Uni
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+const chip = (pressed: boolean) =>
+  `rounded-full px-3 py-1.5 text-caption font-medium ${pressed ? "bg-ink text-bg" : "bg-surface text-ink"}`;
+
+function Cycle({
+  docs,
+  day,
+  coach,
+  onCoach,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  coach: boolean;
+  onCoach: (value: boolean | undefined) => void;
+}) {
+  const health = healthOn(docs, day);
+  const put = (patch: Partial<Health>) => void store.put({ ...health, ...patch }, healthId(day));
+  const cycle = cycleOn(docs, day);
+  const symptoms = health.cycleSymptoms ?? [];
+  return (
+    <>
+      <p className="text-title font-semibold">{cycleLine(t, cycle)}</p>
+      {cycle && (
+        <div className="mt-1 text-dim">
+          <p>
+            {cycle.inDays >= 0
+              ? t("cycle.next", { date: date(cycle.next), days: cycle.inDays })
+              : t("cycle.late", { days: -cycle.inDays })}
+          </p>
+          <p className="text-caption">
+            {cycle.estimated ? t("cycle.estimated") : t("cycle.average", { days: cycle.length })}
+          </p>
+        </div>
+      )}
+      <h3 className="mt-8 mb-3 text-dim">{t("cycle.flow")}</h3>
+      <Segmented
+        options={flows}
+        value={health.flow}
+        cols={2}
+        name={t("cycle.flow")}
+        label={(flow) => t(`cycle.flow.${flow}`)}
+        onPick={(flow) => put({ flow: health.flow === flow ? undefined : flow })}
+      />
+      <h3 className="mt-8 mb-3 text-dim">{t("cycle.symptoms")}</h3>
+      <div className="flex flex-wrap gap-1.5">
+        {cycleSymptoms.map((symptom) => (
+          <button
+            key={symptom}
+            type="button"
+            aria-pressed={symptoms.includes(symptom)}
+            className={chip(symptoms.includes(symptom))}
+            onClick={() => {
+              const next = symptoms.includes(symptom)
+                ? symptoms.filter((s) => s !== symptom)
+                : [...symptoms, symptom];
+              put({ cycleSymptoms: next.length ? next : undefined });
+            }}
+          >
+            {t(`cycle.symptom.${symptom}`)}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-pressed={coach}
+        className={`mt-8 ${chip(coach)}`}
+        onClick={() => onCoach(coach ? undefined : true)}
+      >
+        {t("cycle.coach")}
+      </button>
+      <p className="mt-2 text-caption text-dim">{t("cycle.coachHint")}</p>
     </>
   );
 }
