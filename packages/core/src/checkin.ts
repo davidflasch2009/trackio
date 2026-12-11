@@ -13,7 +13,15 @@ export const scales = [
   "weight",
   "routine",
 ] as const;
-export const plans = ["workouts", "appointments", "travel", "meals", "busy", "window"] as const;
+export const plans = [
+  "workouts",
+  "appointments",
+  "travel",
+  "meals",
+  "busy",
+  "window",
+  "focus",
+] as const;
 export const followUps = ["stress", "digestion", "illness"] as const;
 export type FollowUp = (typeof followUps)[number];
 

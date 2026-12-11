@@ -712,6 +712,7 @@ const en = {
   "about.dislikes": "Foods you dislike",
   "about.deficiencies": "Known deficiencies",
   "about.routine": "Daily routine (e.g. office, shifts)",
+  "about.coach": "Anything else the coach should pay attention to",
   "goals.hint":
     "Suggested from your body and latest weight. Type a value to override it; leave it empty for the suggestion.",
   "goals.missing": "Add height, year of birth and sex, and log your weight, to get suggestions.",
@@ -857,6 +858,7 @@ const en = {
   "plan.meals": "Social meals",
   "plan.busy": "Stressful phases",
   "plan.window": "Planned eating window",
+  "plan.focus": "What the coach should pay attention to this week",
   "followup.stress":
     "Stress or mood was rough last week — is the cause still there, and should deficit or training go easier?",
   "followup.digestion":
@@ -1057,6 +1059,7 @@ const en = {
   "training.injuries": "Injuries",
   "training.weakSpots": "Weak spots",
   "training.avoid": "Exercises to avoid",
+  "training.context": "Anything else for your plans",
   "workout.pr.e1rm": "Est. 1RM",
   "workout.pr.weight": "Max weight",
   "workout.pr.reps": "Best reps",
@@ -1948,6 +1951,7 @@ const de: Record<Key, Message> = {
   "about.dislikes": "Was du nicht magst",
   "about.deficiencies": "Bekannte Mängel",
   "about.routine": "Tagesablauf (z. B. Büro, Schichtdienst)",
+  "about.coach": "Worauf der Coach sonst noch achten soll",
   "goals.hint":
     "Vorschlag aus Körperdaten und letztem Gewicht. Gib einen Wert ein, um ihn zu überschreiben; leer bleibt der Vorschlag.",
   "goals.missing":
@@ -2098,6 +2102,7 @@ const de: Record<Key, Message> = {
   "plan.meals": "Essen mit anderen",
   "plan.busy": "Stressige Phasen",
   "plan.window": "Geplantes Essensfenster",
+  "plan.focus": "Worauf der Coach diese Woche achten soll",
   "followup.stress":
     "Stress oder Stimmung waren letzte Woche schwierig — besteht der Grund noch, und sollten Defizit oder Training lockerer sein?",
   "followup.digestion":
@@ -2302,6 +2307,7 @@ const de: Record<Key, Message> = {
   "training.injuries": "Verletzungen",
   "training.weakSpots": "Schwachstellen",
   "training.avoid": "Übungen vermeiden",
+  "training.context": "Sonst noch etwas für deine Pläne",
   "workout.pr.e1rm": "Gesch. 1RM",
   "workout.pr.weight": "Max. Gewicht",
   "workout.pr.reps": "Beste Wdh.",

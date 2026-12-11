@@ -10,7 +10,7 @@ export const activities = ["low", "light", "medium", "high"] as const;
 export const aims = ["lose", "keep", "gain"] as const;
 export const diets = ["omnivore", "vegetarian", "vegan"] as const;
 export const patterns = ["meals", "fasting", "omad"] as const;
-export const about = ["allergies", "dislikes", "deficiencies", "routine"] as const;
+export const about = ["allergies", "dislikes", "deficiencies", "routine", "coach"] as const;
 export const targets = ["kcal", "protein", "carbs", "fat", "waterMl"] as const;
 export const experiences = ["beginner", "intermediate", "returning"] as const;
 export const trainingFocuses = ["hypertrophy", "strength", "endurance", "team"] as const;
@@ -18,7 +18,7 @@ export const trainingPlaces = ["gym", "homeGym", "bodyweight", "outdoor"] as con
 export const trainingDays = [1, 2, 3, 4, 5, 6, 7] as const;
 export const sessionMinutes = [30, 45, 60, 90] as const;
 export const splits = ["fullBody", "upperLower", "pushPullLegs", "bodyPart"] as const;
-export const trainingNotes = ["injuries", "weakSpots", "avoid"] as const;
+export const trainingNotes = ["injuries", "weakSpots", "avoid", "context"] as const;
 
 export const recommendedDays: Record<(typeof experiences)[number], readonly [number, number]> = {
   beginner: [2, 3],
