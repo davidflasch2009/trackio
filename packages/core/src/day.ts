@@ -13,6 +13,7 @@ import {
   type Food,
 } from "./diary.ts";
 import { eatenOn, goalsOf, week } from "./goals.ts";
+import { habitsOf, type Habit } from "./habits.ts";
 import {
   burnedKcal,
   dayHealth,
@@ -90,6 +91,8 @@ export type Panel =
   | { marker: string; test: string }
   | "supplements"
   | { supplement: string; draft?: Supplement }
+  | "habits"
+  | { habit: string; draft?: Habit }
   | "checkin"
   | "checkinHistory"
   | "exerciseLibrary"
@@ -137,6 +140,11 @@ export const panelDocs = (docs: Doc<Data>[], panel: Panel) => {
       of && "supplement" in of
         ? (supplementsOf(docs).find((doc) => doc.id === of.supplement) ??
           (of.draft && { id: of.supplement, updatedAt: 0, data: of.draft }))
+        : undefined,
+    habit:
+      of && "habit" in of
+        ? (habitsOf(docs).find((doc) => doc.id === of.habit) ??
+          (of.draft && { id: of.habit, updatedAt: 0, data: of.draft }))
         : undefined,
   };
 };

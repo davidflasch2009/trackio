@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { Doc, Stored } from "./store.ts";
 
-export const sensitiveKinds = ["blood", "health", "bowel", "urine"] as const;
+export const sensitiveKinds = ["blood", "health", "bowel", "urine", "habit", "habitDay"] as const;
 
 const kindOf = (data: unknown) =>
   typeof data === "object" && data !== null && "kind" in data ? data.kind : undefined;
