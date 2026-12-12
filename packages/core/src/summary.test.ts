@@ -145,6 +145,13 @@ const extras = [
     volumeMl: 500,
     abv: 5,
   }),
+  doc("habit1", { kind: "habit", name: "Stretch", goal: "build", perWeek: 7, from: "2026-12-01" }),
+  doc("habitDay:habit1:2026-12-04", {
+    kind: "habitDay",
+    habit: "habit1",
+    day: "2026-12-04",
+    count: 1,
+  }),
   doc("leftover1", {
     kind: "leftover",
     food: { name: "Pasta", per100g: { kcal: 360, protein: 12, carbs: 72, fat: 2 } },
@@ -169,6 +176,8 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   blood: "latest_blood_test",
   checkin: "latest_checkin",
   challenge: undefined,
+  habit: "habits",
+  habitDay: "habits",
   workout: "workouts_last_7d",
   drink: "alcohol_last_7d",
   leftover: "today_context",
@@ -525,4 +534,23 @@ test("summary names the training days of the active workout plan", () => {
     name: "Upper/Lower",
     training_days: { Monday: "Upper", Thursday: "Lower" },
   });
+});
+
+const quitHabit = (id: string, coach?: false) =>
+  doc(id, { kind: "habit", name: id, goal: "quit", perWeek: 0, from: "2026-12-01", coach });
+
+test("summary leaves out habits the coach may not see", () => {
+  const s = summary([quitHabit("shown"), quitHabit("private", false)], "2026-12-04", now);
+  expect(s.habits?.list).toEqual([
+    {
+      name: "shown",
+      goal: "quit",
+      max_times_per_week: 0,
+      today_count: 0,
+      this_week_count: 0,
+      on_track: true,
+      streak_days: 4,
+    },
+  ]);
+  expect(summary([quitHabit("private", false)], "2026-12-04", now)).not.toHaveProperty("habits");
 });

@@ -7,6 +7,7 @@ import type { Message, Session } from "./coach.ts";
 import type { Exercise } from "./exercises.ts";
 import { foodKey, uniqueFoods } from "./food.ts";
 import type { Override, Profile } from "./goals.ts";
+import type { Habit, HabitDay } from "./habits.ts";
 import type { Health } from "./health.ts";
 import { dayFormat, translator, type Language } from "./i18n.ts";
 import type { Leftover } from "./leftovers.ts";
@@ -82,6 +83,8 @@ export type Data =
   | CheckIn
   | Memory
   | Challenge
+  | Habit
+  | HabitDay
   | Message
   | Session
   | Override

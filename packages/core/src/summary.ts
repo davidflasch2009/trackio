@@ -19,6 +19,7 @@ import {
   sleepTip,
   sleptHours,
 } from "./health.ts";
+import { habitsOn } from "./habits.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { memoriesOf } from "./memory.ts";
@@ -190,6 +191,7 @@ export const summary = (
       return answer ? [[t(`followup.${key}`), answer]] : [];
     }),
   );
+  const habits = habitsOn(docs, day).filter(({ habit }) => habit.coach !== false);
   const training = weeklyWorkoutSummary(docs, day);
   const bySport = weeklySportBreakdown(docs, day, 7);
   const trainInfo = trainingAnalysis(docs, day);
@@ -510,6 +512,19 @@ export const summary = (
           weekly_limit_drinks: alcohol.weeklyLimit,
           limit_reached: alcohol.limitReached,
         }),
+      },
+    }),
+    ...(habits.length > 0 && {
+      habits: {
+        list: habits.map(({ habit, today, week, done, streak, unit }) => ({
+          name: habit.name,
+          goal: habit.goal,
+          [habit.goal === "build" ? "target_days_per_week" : "max_times_per_week"]: habit.perWeek,
+          today_count: today,
+          this_week_count: week,
+          on_track: done,
+          [`streak_${unit}`]: streak,
+        })),
       },
     }),
     ...(training.sessions > 0 && {
