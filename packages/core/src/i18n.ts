@@ -385,6 +385,9 @@ const en = {
   "nudge.quietFrom": "Quiet from",
   "nudge.quietTo": "Quiet until",
   "nudge.cap": "At most per day",
+  "nudge.announce":
+    "To hear reminders on AirPods or in CarPlay, turn on Settings › Notifications › Announce Notifications › Trackio.",
+  "nudge.openSettings": "Open settings",
   "nudge.title.nothing": "Today",
   "nudge.title.water": "Water",
   "nudge.title.protein": "Protein",
@@ -1742,6 +1745,9 @@ const de: Record<Key, Message> = {
   "nudge.quietFrom": "Ruhe ab",
   "nudge.quietTo": "Ruhe bis",
   "nudge.cap": "Höchstens pro Tag",
+  "nudge.announce":
+    "Um Erinnerungen auf AirPods oder in CarPlay zu hören, schalte Einstellungen › Mitteilungen › Mitteilungen ankündigen › Trackio ein.",
+  "nudge.openSettings": "Einstellungen öffnen",
   "nudge.title.nothing": "Heute",
   "nudge.title.water": "Wasser",
   "nudge.title.protein": "Eiweiß",
