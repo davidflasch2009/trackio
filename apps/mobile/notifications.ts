@@ -1,4 +1,4 @@
-import { notificationPlan, type Notice } from "@trackio/core/supplements";
+import { notificationPlan, type Scheduled } from "@trackio/core/notify";
 import { requireOptionalNativeModule } from "expo";
 import type * as ExpoNotifications from "expo-notifications";
 
@@ -42,38 +42,35 @@ const ensurePermission = async (n: typeof ExpoNotifications) => {
 
 let syncing = Promise.resolve();
 
-export const syncSupplementNotifications = (
-  notices: (now: number) => Notice[],
-  titles: { [K in Notice["kind"]]: string },
-) => (syncing = syncing.then(() => sync(notices(Date.now()), titles)));
+export const syncNotifications = (prefix: string, notices: (now: number) => Scheduled[]) =>
+  (syncing = syncing.then(() => sync(prefix, notices(Date.now()))));
 
-const sync = async (next: Notice[], titles: { [K in Notice["kind"]]: string }) => {
+const sync = async (prefix: string, next: Scheduled[]) => {
   const n = await load();
   if (!n) return;
   try {
     const prev = (await n.getAllScheduledNotificationsAsync()).flatMap(
-      ({ identifier, content }): Notice[] => {
-        if (!identifier.startsWith("trackio-supp-")) return [];
-        const { at, kind, names } = content.data ?? {};
-        return [
-          {
-            id: identifier,
-            at: Number(at),
-            kind: kind === "meal" ? "meal" : "evening",
-            names: Array.isArray(names) ? names.map(String) : [],
-          },
-        ];
-      },
+      ({ identifier, content }): Scheduled[] =>
+        identifier.startsWith(prefix)
+          ? [
+              {
+                id: identifier,
+                at: Number(content.data?.at),
+                title: content.title ?? "",
+                body: content.body ?? "",
+              },
+            ]
+          : [],
     );
     const { cancel, schedule } = notificationPlan(prev, next);
     await Promise.all(cancel.map((id) => n.cancelScheduledNotificationAsync(id)));
     if (schedule.length === 0 || !(await ensurePermission(n))) return;
     await Promise.all(
-      schedule.map((notice) =>
+      schedule.map(({ id, at, title, body }) =>
         n.scheduleNotificationAsync({
-          identifier: notice.id,
-          content: { title: titles[notice.kind], body: notice.names.join(", "), data: notice },
-          trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: notice.at },
+          identifier: id,
+          content: { title, body, data: { at } },
+          trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at },
         }),
       ),
     );

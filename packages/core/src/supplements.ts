@@ -1,5 +1,6 @@
 import { onDay, shiftDay, type Data } from "./diary.ts";
 import { extras, type Extra, type Nutrients } from "./nutrients.ts";
+import type { Scheduled } from "./notify.ts";
 import type { Doc } from "./store.ts";
 
 export const defaultReminderAt = "20:00";
@@ -139,39 +140,31 @@ export const supplementReminders = (
   });
 };
 
-export type Notice = { id: string; at: number; kind: "meal" | "evening"; names: string[] };
-
 export const supplementNotices = (
   docs: Doc<Data>[],
   today: string,
   reminderAt: string,
   now: number,
+  titles: { meal: string; evening: string },
   days = 7,
-) =>
+): Scheduled[] =>
   Array.from({ length: days }, (_, i) => shiftDay(today, i)).flatMap((day) => {
     const open = dueSupplements(docs, day).filter((item) => !item.taken);
     const fatty = open.filter((item) => item.data.timing === "fatty");
-    const notices: Notice[] = [
+    const names = (list: typeof open) => list.map((s) => s.data.name).join(", ");
+    const notices = [
       {
         id: `trackio-supp-meal:${day}`,
         at: firstMealAt(docs, day),
-        kind: "meal",
-        names: fatty.map((s) => s.data.name),
+        title: titles.meal,
+        body: names(fatty),
       },
       {
         id: `trackio-supp-evening:${day}`,
         at: timeOn(day, reminderAt) ?? 0,
-        kind: "evening",
-        names: open.map((s) => s.data.name),
+        title: titles.evening,
+        body: names(open),
       },
     ];
-    return notices.filter((n) => n.names.length > 0 && n.at > now && n.at < Infinity);
+    return notices.filter((n) => n.body && n.at > now && n.at < Infinity);
   });
-
-const same = (a: Notice, b: Notice) =>
-  a.id === b.id && a.at === b.at && a.names.join("\n") === b.names.join("\n");
-
-export const notificationPlan = (prev: Notice[], next: Notice[]) => ({
-  cancel: prev.filter((p) => !next.some((n) => same(p, n))).map((p) => p.id),
-  schedule: next.filter((n) => !prev.some((p) => same(p, n))),
-});

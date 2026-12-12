@@ -1,3 +1,4 @@
+import type { Nudges } from "./nudges.ts";
 import type { Data, EntryDoc } from "./diary.ts";
 import type { Key } from "./i18n.ts";
 import type { Doc } from "./store.ts";
@@ -20,6 +21,7 @@ export type Settings = {
   supplementReminderAt?: string | undefined;
   weeklyDrinkLimit?: number | undefined;
   cycleCoach?: boolean | undefined;
+  nudges?: Nudges | undefined;
 };
 export type Meal = { id: string; name?: string; removed?: boolean };
 
