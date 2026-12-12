@@ -1,14 +1,16 @@
 import { chatLimit } from "@trackio/core/ai";
+import { isFriendName, maxFriends, maxRequests, type Friend } from "@trackio/core/friends";
 import { all, main } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
 import { batch, page, type SyncRequest } from "@trackio/core/sync";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { bearer } from "better-auth/plugins";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
+import { randomBytes } from "node:crypto";
 import { isChat, type AiInfo, type Model } from "./ai.ts";
 
 const isRequest = (body: unknown): body is SyncRequest<unknown> =>
@@ -46,6 +48,73 @@ const sharedFood = (body: unknown, id: string) => {
   return { name: name.trim(), per100g: kept, source: `trackio:${id}` };
 };
 
+const newInvite = () => randomBytes(16).toString("hex");
+
+const text = (body: unknown, key: "name" | "invite" | "id") => {
+  const value: unknown =
+    typeof body === "object" && body !== null ? new Map(Object.entries(body)).get(key) : undefined;
+  return typeof value === "string" ? value : undefined;
+};
+
+const friendsOf = async (tx: Kysely<unknown>, me: string) => {
+  const own = await sql<{ name: string | null; invite: string }>`
+    insert into friend_names (user_id, invite) values (${me}, ${newInvite()})
+    on conflict (user_id) do update set user_id = excluded.user_id
+    returning name, invite
+  `.execute(tx);
+  const rows = await sql<Friend & { kind: "friends" | "incoming" | "outgoing" }>`
+    select n.user_id as id, n.name,
+      case when f.accepted then 'friends' when f.from_id = ${me} then 'outgoing' else 'incoming' end
+        as kind
+    from friends f
+    join friend_names n on n.user_id = case when f.from_id = ${me} then f.to_id else f.from_id end
+    where f.from_id = ${me} or f.to_id = ${me}
+    order by n.name
+  `.execute(tx);
+  const of = (kind: string) =>
+    rows.rows.filter((row) => row.kind === kind).map(({ id, name }) => ({ id, name }));
+  return {
+    ...own.rows[0]!,
+    friends: of("friends"),
+    incoming: of("incoming"),
+    outgoing: of("outgoing"),
+  };
+};
+
+const friendCount = async (tx: Kysely<unknown>, user: string) =>
+  (
+    await sql<{ n: number }>`
+      select count(*)::int as n from friends
+      where accepted and (from_id = ${user} or to_id = ${user})
+    `.execute(tx)
+  ).rows[0]!.n;
+
+const befriend = async (tx: Kysely<unknown>, me: string, other: string, agreed: boolean) => {
+  if (other === me) return 404;
+  const pair = await sql<{ from_id: string; accepted: boolean }>`
+    select from_id, accepted from friends
+    where (from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me})
+  `.execute(tx);
+  if (pair.rows.some((row) => row.accepted)) return undefined;
+  if (agreed || pair.rows.some((row) => row.from_id === other)) {
+    if ((await friendCount(tx, me)) >= maxFriends || (await friendCount(tx, other)) >= maxFriends)
+      return 429;
+    await sql`delete from friends where from_id = ${other} and to_id = ${me}`.execute(tx);
+    await sql`
+      insert into friends (from_id, to_id, accepted) values (${me}, ${other}, true)
+      on conflict (from_id, to_id) do update set accepted = true
+    `.execute(tx);
+    return undefined;
+  }
+  if (pair.rows.length > 0) return undefined;
+  const open = await sql<{ n: number }>`
+    select count(*)::int as n from friends where from_id = ${me} and not accepted
+  `.execute(tx);
+  if (open.rows[0]!.n >= maxRequests) return 429;
+  await sql`insert into friends (from_id, to_id) values (${me}, ${other})`.execute(tx);
+  return undefined;
+};
+
 const aiPerDay = 50;
 const aiAtOnce = 3;
 const quotaBytes = 100_000_000;
@@ -80,11 +149,47 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
     where doc -> 'data' ->> 'kind' = 'product' and not doc ? 'deleted'
   `.execute(db);
   await sql`update docs set doc = doc - 'data' where doc ? 'deleted' and doc ? 'data'`.execute(db);
+  await sql`
+    create table if not exists friend_names (
+      user_id text primary key references "user" (id) on delete cascade,
+      name text unique,
+      invite text not null unique
+    )
+  `.execute(db);
+  await sql`
+    create table if not exists friends (
+      from_id text not null references "user" (id) on delete cascade,
+      to_id text not null references "user" (id) on delete cascade,
+      accepted boolean not null default false,
+      primary key (from_id, to_id)
+    )
+  `.execute(db);
+  await sql`create index if not exists friends_to on friends (to_id)`.execute(db);
   const auth = betterAuth(options);
   const sessionOf = (req: Request) => auth.api.getSession({ headers: withoutCookie(req.headers) });
   const asked = new Map<string, number>();
   let askedOn = "";
   const busy = new Set<string>();
+  const friendRoute =
+    (
+      change: (
+        tx: Kysely<unknown>,
+        me: string,
+        body: unknown,
+      ) => Promise<400 | 403 | 404 | 422 | 429 | undefined>,
+    ) =>
+    async (c: Context) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const body: unknown = await c.req.json().catch(() => null);
+      const me = session.user.id;
+      const result = await db.transaction().execute(async (tx) => {
+        await lock(tx, "friends");
+        await friendsOf(tx, me);
+        return (await change(tx, me, body)) ?? friendsOf(tx, me);
+      });
+      return typeof result === "number" ? c.body(null, result) : c.json(result);
+    };
 
   return new Hono()
     .use(
@@ -156,6 +261,70 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       asked.set(user, (asked.get(user) ?? 0) + 1);
       return c.json({ content: answer });
     })
+    .get(
+      "/api/friends",
+      friendRoute(async () => undefined),
+    )
+    .post(
+      "/api/friends/name",
+      friendRoute(async (tx, me, body) => {
+        const name = text(body, "name") ?? "";
+        if (!isFriendName(name)) return 400;
+        const taken = await sql`
+          select 1 from friend_names where name = ${name} and user_id <> ${me}
+        `.execute(tx);
+        if (taken.rows.length > 0) return 422;
+        await sql`update friend_names set name = ${name} where user_id = ${me}`.execute(tx);
+        return undefined;
+      }),
+    )
+    .post(
+      "/api/friends/invite",
+      friendRoute(async (tx, me) => {
+        await sql`update friend_names set invite = ${newInvite()} where user_id = ${me}`.execute(
+          tx,
+        );
+        return undefined;
+      }),
+    )
+    .post(
+      "/api/friends/add",
+      friendRoute(async (tx, me, body) => {
+        const name = text(body, "name");
+        const invite = text(body, "invite");
+        const mine = await sql`
+          select 1 from friend_names where user_id = ${me} and name is not null
+        `.execute(tx);
+        if (mine.rows.length === 0) return 403;
+        const found = await sql<{ user_id: string }>`
+          select user_id from friend_names
+          where name is not null and (name = ${name ?? null} or invite = ${invite ?? null})
+        `.execute(tx);
+        const other = found.rows[0]?.user_id;
+        return other ? befriend(tx, me, other, invite !== undefined) : 404;
+      }),
+    )
+    .post(
+      "/api/friends/accept",
+      friendRoute(async (tx, me, body) => {
+        const other = text(body, "id") ?? "";
+        const request = await sql`
+          select 1 from friends where from_id = ${other} and to_id = ${me}
+        `.execute(tx);
+        return request.rows.length > 0 ? befriend(tx, me, other, true) : 404;
+      }),
+    )
+    .post(
+      "/api/friends/remove",
+      friendRoute(async (tx, me, body) => {
+        const other = text(body, "id") ?? "";
+        await sql`
+          delete from friends
+          where (from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me})
+        `.execute(tx);
+        return undefined;
+      }),
+    )
     .post("/api/products/:id", async (c) => {
       const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);
