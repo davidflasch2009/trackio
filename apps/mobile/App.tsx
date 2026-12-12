@@ -454,7 +454,9 @@ const subscribeClock = (onTick: () => void) => {
   };
 };
 const noSubscribe = () => () => {};
-const edgeToEdge = { statusBarTranslucent: true, navigationBarTranslucent: true };
+// Expo Go lacks the native FormSheet (`screens-gamma.js`), so every sheet is a page there; on Android it lays the app out inside the system bars, so pages stay inside them too.
+const expoGo = isRunningInExpoGo();
+const edgeToEdge = expoGo ? {} : { statusBarTranslucent: true, navigationBarTranslucent: true };
 
 const symbols = {
   diet: ["fork.knife", "fork.knife"],
@@ -8985,8 +8987,7 @@ function Sheet({
     setMeasured(0);
     setFilled(false);
   }
-  // Expo Go lacks the experimental native FormSheet (`screens-gamma.js`), so every sheet is a page there.
-  const page = full || isRunningInExpoGo() || measured > height - insets.top - 16;
+  const page = full || expoGo || measured > height - insets.top - 16;
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
