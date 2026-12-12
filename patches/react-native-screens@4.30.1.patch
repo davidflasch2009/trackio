@@ -1,0 +1,29 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/gamma/modals/formsheet/FormSheetAnimatorFactory.kt b/android/src/main/java/com/swmansion/rnscreens/gamma/modals/formsheet/FormSheetAnimatorFactory.kt
+index 0df874969e6cb7c66dbd86fbe4fa1ad22ad828ea..242ebc72eb7f50de1adca4512761ee1484836f79 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/gamma/modals/formsheet/FormSheetAnimatorFactory.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/gamma/modals/formsheet/FormSheetAnimatorFactory.kt
+@@ -4,7 +4,6 @@ import android.animation.Animator
+ import android.animation.AnimatorSet
+ import android.animation.ValueAnimator
+ import android.view.View
+-import androidx.core.animation.doOnStart
+ import com.swmansion.rnscreens.gamma.modals.dimmingview.DimmingViewManager
+ 
+ internal class FormSheetAnimatorFactory(
+@@ -27,6 +26,8 @@ internal class FormSheetAnimatorFactory(
+                 }
+             }
+ 
++        view.translationY = startY
++
+         val alphaAnimator =
+             ValueAnimator.ofFloat(startAlpha, dimmingManager.maxAlpha).apply {
+                 addUpdateListener { animation ->
+@@ -37,7 +38,6 @@ internal class FormSheetAnimatorFactory(
+         return AnimatorSet().apply {
+             playTogether(slideAnimator, alphaAnimator)
+             duration = animationDuration
+-            doOnStart { view.translationY = startY }
+         }
+     }
+ 
