@@ -31,7 +31,7 @@ import {
   TextField,
   type Palette,
 } from "./ui";
-import { reloadAppAsync } from "expo";
+import { isRunningInExpoGo, reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import { wrapped } from "@trackio/core/wrapped";
@@ -8985,7 +8985,8 @@ function Sheet({
     setMeasured(0);
     setFilled(false);
   }
-  const page = full || measured > height - insets.top - 16;
+  // Expo Go lacks the experimental native FormSheet (`screens-gamma.js`), so every sheet is a page there.
+  const page = full || isRunningInExpoGo() || measured > height - insets.top - 16;
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
