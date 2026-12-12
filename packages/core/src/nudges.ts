@@ -117,7 +117,7 @@ export const nudgePrompt = (
       .map((trigger) => `"${trigger}" (${triggerHint[trigger]})`)
       .join(
         ", ",
-      )}. Tone: ${toneHint[tone]}. At most 100 characters each, no numbers, no emoji, in ${language === "de" ? "German, addressing the user with du" : "English"}. Answer only with a JSON object that maps each reminder id to its text.`,
+      )}. Tone: ${toneHint[tone]}. Siri may read them aloud on AirPods or in CarPlay, so each must be one complete sentence that works spoken. At most 100 characters each, no numbers, no emoji, in ${language === "de" ? "German, addressing the user with du" : "English"}. Answer only with a JSON object that maps each reminder id to its text.`,
   },
 ];
 

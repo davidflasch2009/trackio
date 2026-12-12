@@ -1627,6 +1627,17 @@ function NudgeSettings({
             onPick={(cap) => put({ cap })}
             c={c}
           />
+          {Platform.OS === "ios" && (
+            <>
+              <Text style={caption}>{t("nudge.announce")}</Text>
+              <Button
+                label={t("nudge.openSettings")}
+                kind="secondary"
+                c={c}
+                onPress={() => void Linking.openSettings()}
+              />
+            </>
+          )}
         </>
       )}
     </View>
