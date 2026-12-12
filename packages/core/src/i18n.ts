@@ -992,6 +992,7 @@ const en = {
   "friends.inviteHint":
     "Whoever opens this link becomes your friend right away. A new link makes the old one stop working.",
   "friends.copy": "Copy link",
+  "friends.share": "Share link",
   "friends.copied": "Copied",
   "friends.newInvite": "New link",
   "friends.add": "Name or invite link",
@@ -2385,6 +2386,7 @@ const de: Record<Key, Message> = {
   "friends.inviteHint":
     "Wer diesen Link öffnet, ist sofort mit dir befreundet. Ein neuer Link macht den alten ungültig.",
   "friends.copy": "Link kopieren",
+  "friends.share": "Link teilen",
   "friends.copied": "Kopiert",
   "friends.newInvite": "Neuer Link",
   "friends.add": "Name oder Einladungslink",

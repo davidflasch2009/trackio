@@ -59,6 +59,13 @@ import {
 } from "react";
 import { errorKey } from "@trackio/core/account";
 import {
+  friendErrors,
+  friendTarget,
+  inviteLink,
+  type Friend,
+  type Friends,
+} from "@trackio/core/friends";
+import {
   activeAi,
   askWith,
   hostOf,
@@ -782,6 +789,11 @@ function DayHeader({
             d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
           />
         </Round>
+        {configured && (
+          <Round label={t("friends.title")} c={c} onPress={() => setPanel("friends")}>
+            <Icon c={c.ink} d={friendsIcon} />
+          </Round>
+        )}
       </View>
       <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
         {days.map(({ day: d, kcal, goal }) => (
@@ -2053,6 +2065,25 @@ function Sheets({
           }}
         />
       </Sheet>
+      {configured && (
+        <Sheet open={panel === "friends"} title={t("friends.title")} c={c} onClose={close}>
+          {signedIn ? (
+            <FriendList account={configured} c={c} onSettings={() => setPanel("profile")} />
+          ) : (
+            <View style={{ gap: 16 }}>
+              <Text style={[font("body"), dim]}>{t("friends.signedOut")}</Text>
+              <Button
+                label={t("friends.signIn")}
+                c={c}
+                onPress={() => {
+                  close();
+                  openTab("settings");
+                }}
+              />
+            </View>
+          )}
+        </Sheet>
+      )}
       <Sheet
         open={panel === "profile"}
         title={t("profile.title")}
@@ -2061,6 +2092,7 @@ function Sheets({
         c={c}
         onClose={close}
       >
+        {configured && signedIn && <FriendSettings account={configured} c={c} />}
         <Goals
           key={Object.values(units).join()}
           docs={docs}
@@ -9850,3 +9882,234 @@ const TileTitle = ({ c, children }: { c: Palette; children: string }) => (
     <Icon d="M9 6l6 6-6 6" c={c.dim} size={16} />
   </View>
 );
+
+const friendsIcon =
+  "M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 20v-1a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75";
+
+function useFriends(account: NonNullable<typeof configured>) {
+  const [friends, setFriends] = useState<Friends>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  const run = async (...change: Parameters<typeof account.friends>) => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      setFriends(await account.friends(...change));
+      return true;
+    } catch (error) {
+      setFailed(errorKey(error, friendErrors));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    let active = true;
+    account.friends().then(
+      (got) => active && setFriends(got),
+      (error: unknown) => active && setFailed(errorKey(error, friendErrors)),
+    );
+    return () => {
+      active = false;
+    };
+  }, [account]);
+  return { friends, busy, failed, run };
+}
+
+function FriendRows({
+  people,
+  caption,
+  c,
+  children,
+}: {
+  people: Friend[];
+  caption?: string | undefined;
+  c: Palette;
+  children?: (friend: Friend) => ReactNode;
+}) {
+  return people.map((friend) => (
+    <View
+      key={friend.id}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        minHeight: 56,
+        borderBottomWidth: 1,
+        borderColor: c.line,
+      }}
+    >
+      <Text numberOfLines={1} style={[font("body"), { flex: 1, color: c.ink, fontWeight: "600" }]}>
+        {friend.name}
+      </Text>
+      {caption && <Text style={[font("caption"), { color: c.dim }]}>{caption}</Text>}
+      {children?.(friend)}
+    </View>
+  ));
+}
+
+function FriendList({
+  account,
+  c,
+  onSettings,
+}: {
+  account: NonNullable<typeof configured>;
+  c: Palette;
+  onSettings: () => void;
+}) {
+  const { friends, busy, failed, run } = useFriends(account);
+  const [text, setText] = useState("");
+  const target = friendTarget(text);
+  const dim = { color: c.dim };
+  if (!friends) return failed ? <Text style={[font("body"), dim]}>{t(failed)}</Text> : null;
+  if (friends.name === null)
+    return (
+      <View style={{ gap: 16 }}>
+        <Text style={[font("body"), dim]}>{t("friends.needName")}</Text>
+        <Button label={t("friends.settings")} c={c} onPress={onSettings} />
+      </View>
+    );
+  return (
+    <View style={{ gap: 24 }}>
+      {friends.incoming.length > 0 && (
+        <View>
+          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("friends.requests")}</Text>
+          <FriendRows people={friends.incoming} c={c}>
+            {({ id }) => (
+              <>
+                <Button
+                  label={t("friends.decline")}
+                  kind="secondary"
+                  c={c}
+                  disabled={busy}
+                  onPress={() => void run("remove", { id })}
+                />
+                <Button
+                  label={t("friends.accept")}
+                  c={c}
+                  disabled={busy}
+                  onPress={() => void run("accept", { id })}
+                />
+              </>
+            )}
+          </FriendRows>
+        </View>
+      )}
+      {friends.friends.length + friends.outgoing.length === 0 ? (
+        <Text style={[font("body"), dim]}>{t("friends.empty")}</Text>
+      ) : (
+        <View>
+          <FriendRows people={friends.friends} c={c} />
+          <FriendRows people={friends.outgoing} caption={t("friends.requested")} c={c} />
+        </View>
+      )}
+      <View style={{ gap: 12 }}>
+        <TextInput
+          accessibilityLabel={t("friends.add")}
+          placeholder={t("friends.add")}
+          placeholderTextColor={c.dim}
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={() => {
+            if (target) void run("add", target).then((added) => added && setText(""));
+          }}
+          style={fieldStyle(c)}
+        />
+        {failed && <Text style={[font("body"), { color: colors.danger }]}>{t(failed)}</Text>}
+        <Button
+          label={t("friends.addButton")}
+          c={c}
+          disabled={busy || !target}
+          onPress={() => {
+            if (target) void run("add", target).then((added) => added && setText(""));
+          }}
+        />
+      </View>
+      <Button label={t("friends.settings")} kind="secondary" c={c} onPress={onSettings} />
+    </View>
+  );
+}
+
+function FriendSettings({ account, c }: { account: NonNullable<typeof configured>; c: Palette }) {
+  const { friends, busy, failed, run } = useFriends(account);
+  const [name, setName] = useState<string>();
+  if (!friends) return null;
+  const shown = name ?? friends.name ?? "";
+  const dim = { color: c.dim };
+  const link = inviteLink(server ?? "", friends.invite);
+  const saveName = () =>
+    void run("name", { name: shown.trim().toLowerCase() }).then(
+      (saved) => saved && setName(undefined),
+    );
+  return (
+    <View style={{ gap: 12, marginBottom: 32 }}>
+      <Text style={[font("body"), dim]}>{t("friends.title")}</Text>
+      <Text style={[font("caption"), dim]}>{t("friends.name")}</Text>
+      <TextInput
+        accessibilityLabel={t("friends.name")}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username"
+        value={shown}
+        onChangeText={setName}
+        onSubmitEditing={saveName}
+        style={fieldStyle(c)}
+      />
+      <Text style={[font("caption"), dim]}>{t("friends.nameHint")}</Text>
+      {failed && <Text style={[font("body"), { color: colors.danger }]}>{t(failed)}</Text>}
+      <Button
+        label={t("friends.saveName")}
+        kind="secondary"
+        c={c}
+        disabled={busy || shown.trim().toLowerCase() === friends.name}
+        onPress={saveName}
+      />
+      {friends.name !== null && (
+        <>
+          <Text style={[font("caption"), dim, { marginTop: 12 }]}>{t("friends.invite")}</Text>
+          <Text selectable style={[font("body"), { color: c.ink }]}>
+            {link}
+          </Text>
+          <Text style={[font("caption"), dim]}>{t("friends.inviteHint")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            <Button
+              label={t("friends.share")}
+              kind="secondary"
+              c={c}
+              onPress={() => void Share.share({ message: link })}
+            />
+            <Button
+              label={t("friends.newInvite")}
+              kind="secondary"
+              c={c}
+              disabled={busy}
+              onPress={() => void run("invite")}
+            />
+          </View>
+        </>
+      )}
+      <View>
+        {(["friends", "outgoing"] as const).map((kind) => (
+          <FriendRows
+            key={kind}
+            people={friends[kind]}
+            caption={kind === "outgoing" ? t("friends.requested") : undefined}
+            c={c}
+          >
+            {({ id }) => (
+              <Button
+                label={t("friends.remove")}
+                kind="remove"
+                c={c}
+                disabled={busy}
+                onPress={() => void run("remove", { id })}
+              />
+            )}
+          </FriendRows>
+        ))}
+      </View>
+    </View>
+  );
+}
