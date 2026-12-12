@@ -222,6 +222,13 @@ import {
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import {
+  friendErrors,
+  friendTarget,
+  inviteLink,
+  type Friend,
+  type Friends,
+} from "@trackio/core/friends";
+import {
   activeAi,
   askWith,
   hostOf,
@@ -419,6 +426,10 @@ const railStartsMini = () => {
 
 const noSubscribe = () => () => {};
 
+const invited = new URLSearchParams(location.search).get("friend");
+if (invited) window.history.replaceState(null, "", location.pathname + location.hash);
+let invitedLink = invited ? inviteLink(location.origin, invited) : "";
+
 function App() {
   const docs = useSyncExternalStore(store.subscribe, store.docs);
   const activeWorkout = useSyncExternalStore(workoutDraft.subscribe, workoutDraft.get);
@@ -469,7 +480,7 @@ function App() {
   } = dayView(docs, day, now);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(invitedLink ? "friends" : null);
   const [tab, setTab] = useState<Tab>("diet");
   const [mini, setMini] = useState(railStartsMini);
   const dated = tab === "diet" || tab === "health";
@@ -558,13 +569,24 @@ function App() {
       </h1>
       <div className="mt-1 flex items-center gap-2">
         <button
-          className="mr-auto flex min-h-11 min-w-0 items-center gap-2 text-title text-dim"
+          className={`flex min-h-11 min-w-0 items-center gap-2 text-title text-dim ${configured ? "" : "mr-auto"}`}
           aria-label={`${date(day)}, ${t("day.calendar")}`}
           onClick={() => setPanel("calendar")}
         >
           <span className="truncate">{date(day)}</span>
           <Icon d={calendarIcon} />
         </button>
+        {configured && (
+          <button
+            className="mr-auto grid size-11 shrink-0 place-items-center rounded-full text-dim aria-[current]:text-accent"
+            aria-label={t("friends.title")}
+            aria-current={panel === "friends" ? "true" : undefined}
+            title={t("friends.title")}
+            onClick={() => setPanel("friends")}
+          >
+            <Icon d={friendsIcon} />
+          </button>
+        )}
         {day !== today && (
           <button
             className="h-10 rounded-full bg-surface px-4 font-semibold"
@@ -1183,6 +1205,25 @@ function App() {
             />
           </Sheet>
         )}
+        {configured && panel === "friends" && (
+          <Sheet title={t("friends.title")} onClose={close}>
+            {signedIn ? (
+              <FriendList
+                account={configured}
+                prefill={invitedLink}
+                onAdded={() => (invitedLink = "")}
+                onSettings={() => setPanel("profile")}
+              />
+            ) : (
+              <div className="flex flex-col items-start gap-4">
+                <p className="text-dim">{t("friends.signedOut")}</p>
+                <button className={primary} onClick={() => setPanel("profile")}>
+                  {t("friends.signIn")}
+                </button>
+              </div>
+            )}
+          </Sheet>
+        )}
         {panel === "export" && (
           <Sheet title={t("export.title")} onClose={close}>
             <Export docs={docs} today={today} />
@@ -1191,6 +1232,7 @@ function App() {
         {panel === "profile" && (
           <Sheet title={t("profile.title")} autosave onClose={close}>
             {configured && <Account account={configured} today={today} />}
+            {configured && signedIn && <FriendSettings account={configured} />}
             <Goals
               key={Object.values(units).join()}
               docs={docs}
@@ -7703,3 +7745,244 @@ createRoot(document.getElementById("root")!, {
     <App />
   </StrictMode>,
 );
+
+const friendsIcon =
+  "M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 20v-1a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75";
+
+function useFriends(account: NonNullable<typeof configured>) {
+  const [friends, setFriends] = useState<Friends>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  const run = async (...change: Parameters<typeof account.friends>) => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      setFriends(await account.friends(...change));
+      return true;
+    } catch (error) {
+      setFailed(errorKey(error, friendErrors));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    let active = true;
+    account.friends().then(
+      (got) => active && setFriends(got),
+      (error: unknown) => active && setFailed(errorKey(error, friendErrors)),
+    );
+    return () => {
+      active = false;
+    };
+  }, [account]);
+  return { friends, busy, failed, run };
+}
+
+function FriendRows({
+  people,
+  caption,
+  children,
+}: {
+  people: Friend[];
+  caption?: string | undefined;
+  children?: (friend: Friend) => ReactNode;
+}) {
+  return (
+    <ul className="flex flex-col">
+      {people.map((friend) => (
+        <li key={friend.id} className="flex min-h-14 items-center gap-3 border-b border-line py-2">
+          <span className="min-w-0 flex-1 truncate font-semibold">{friend.name}</span>
+          {caption && <span className="text-caption text-dim">{caption}</span>}
+          {children?.(friend)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FriendList({
+  account,
+  prefill,
+  onAdded,
+  onSettings,
+}: {
+  account: NonNullable<typeof configured>;
+  prefill: string;
+  onAdded: () => void;
+  onSettings: () => void;
+}) {
+  const { friends, busy, failed, run } = useFriends(account);
+  const [text, setText] = useState(prefill);
+  const target = friendTarget(text);
+  if (!friends) return failed ? <p className="text-danger">{t(failed)}</p> : null;
+  if (friends.name === null)
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <p className="text-dim">{t("friends.needName")}</p>
+        <button className={primary} onClick={onSettings}>
+          {t("friends.settings")}
+        </button>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-8">
+      {friends.incoming.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-dim">{t("friends.requests")}</h3>
+          <FriendRows people={friends.incoming}>
+            {({ id }) => (
+              <>
+                <button
+                  className="rounded-full px-3 py-2 font-semibold text-dim disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void run("remove", { id })}
+                >
+                  {t("friends.decline")}
+                </button>
+                <button
+                  className="rounded-full bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void run("accept", { id })}
+                >
+                  {t("friends.accept")}
+                </button>
+              </>
+            )}
+          </FriendRows>
+        </section>
+      )}
+      <section>
+        {friends.friends.length + friends.outgoing.length === 0 ? (
+          <p className="text-dim">{t("friends.empty")}</p>
+        ) : (
+          <>
+            <FriendRows people={friends.friends} />
+            <FriendRows people={friends.outgoing} caption={t("friends.requested")} />
+          </>
+        )}
+      </section>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (target)
+            void run("add", target).then((added) => {
+              if (!added) return;
+              setText("");
+              onAdded();
+            });
+        }}
+      >
+        <div className="flex gap-2">
+          <input
+            className={field}
+            aria-label={t("friends.add")}
+            placeholder={t("friends.add")}
+            autoCapitalize="none"
+            autoCorrect="off"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <button className={`${primary} shrink-0`} disabled={busy || !target}>
+            {t("friends.addButton")}
+          </button>
+        </div>
+        {failed && <p className="text-danger">{t(failed)}</p>}
+      </form>
+      <button className={`${secondary} self-start`} onClick={onSettings}>
+        {t("friends.settings")}
+      </button>
+    </div>
+  );
+}
+
+function FriendSettings({ account }: { account: NonNullable<typeof configured> }) {
+  const { friends, busy, failed, run } = useFriends(account);
+  const [name, setName] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  if (!friends) return null;
+  const shown = name ?? friends.name ?? "";
+  const link = inviteLink(location.origin, friends.invite);
+  return (
+    <section className="mb-8 flex flex-col gap-3">
+      <h3 className="text-dim">{t("friends.title")}</h3>
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run("name", { name: shown.trim().toLowerCase() }).then(
+            (saved) => saved && setName(undefined),
+          );
+        }}
+      >
+        <label className="text-caption text-dim" htmlFor="friend-name">
+          {t("friends.name")}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="friend-name"
+            className={field}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="username"
+            value={shown}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <button
+            className={`${secondary} shrink-0`}
+            disabled={busy || shown.trim().toLowerCase() === friends.name}
+          >
+            {t("friends.saveName")}
+          </button>
+        </div>
+        <p className="text-caption text-dim">{t("friends.nameHint")}</p>
+        {failed && <p className="text-danger">{t(failed)}</p>}
+      </form>
+      {friends.name !== null && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-caption text-dim">{t("friends.invite")}</h4>
+          <p className="rounded-xl bg-surface px-4 py-3 break-all select-all">{link}</p>
+          <p className="text-caption text-dim">{t("friends.inviteHint")}</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              className={secondary}
+              onClick={() =>
+                void navigator.clipboard.writeText(link).then(
+                  () => setCopied(true),
+                  () => {},
+                )
+              }
+            >
+              {t(copied ? "friends.copied" : "friends.copy")}
+            </button>
+            <button
+              className={secondary}
+              disabled={busy}
+              onClick={() => void run("invite").then(() => setCopied(false))}
+            >
+              {t("friends.newInvite")}
+            </button>
+          </div>
+        </div>
+      )}
+      {(["friends", "outgoing"] as const).map((kind) => (
+        <FriendRows
+          key={kind}
+          people={friends[kind]}
+          caption={kind === "outgoing" ? t("friends.requested") : undefined}
+        >
+          {({ id }) => (
+            <button
+              className="rounded-full bg-surface px-4 py-2 font-semibold text-danger disabled:opacity-50"
+              disabled={busy}
+              onClick={() => void run("remove", { id })}
+            >
+              {t("friends.remove")}
+            </button>
+          )}
+        </FriendRows>
+      ))}
+    </section>
+  );
+}

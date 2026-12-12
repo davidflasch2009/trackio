@@ -1,3 +1,5 @@
+import type { Key } from "./i18n.ts";
+
 export type Friend = { id: string; name: string };
 export type Friends = {
   name: string | null;
@@ -24,3 +26,11 @@ export const friendTarget = (text: string): FriendTarget | undefined => {
   const name = friendName(text);
   return isFriendName(name) ? { name } : undefined;
 };
+
+export const friendErrors = {
+  400: "friends.invalid",
+  403: "friends.needName",
+  404: "friends.unknown",
+  422: "friends.taken",
+  429: "friends.limit",
+} satisfies Record<number, Key>;
