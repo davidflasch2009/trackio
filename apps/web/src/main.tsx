@@ -2588,7 +2588,36 @@ function HabitForm({
   return (
     <>
       {item && <p>{habitLine(t, item)}</p>}
-      <p className="mt-6 mb-2 text-caption text-dim">{t("habit.trend")}</p>
+      <div className="mt-6">
+        <TextField
+          label={t("habit.name")}
+          value={h.name}
+          parse={(text) => text.trim()}
+          onChange={(name) => name && put({ name })}
+        />
+      </div>
+      <p className="mt-4 mb-2 text-caption text-dim">{t("habit.goal")}</p>
+      <Segmented
+        options={habitGoals}
+        value={h.goal}
+        label={(goal) => t(`habit.goal.${goal}`)}
+        onPick={(goal) => goal !== h.goal && put({ goal, perWeek: goal === "build" ? 7 : 0 })}
+      />
+      <p className="mt-4 mb-2 text-caption text-dim">{t(`habit.perWeek.${h.goal}`)}</p>
+      <Segmented
+        options={quit ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]}
+        value={h.perWeek}
+        cols={7}
+        label={String}
+        onPick={(perWeek) => put({ perWeek })}
+      />
+      <button
+        className={`mt-6 ${chip(h.coach !== false)}`}
+        onClick={() => put({ coach: h.coach === false ? undefined : false })}
+      >
+        {t("habit.coach")}
+      </button>
+      <p className="mt-8 mb-2 text-caption text-dim">{t("habit.trend")}</p>
       <div className="flex h-16 items-end gap-2">
         {weeks.map(({ start, count }) => {
           const met = quit ? count <= h.perWeek : count >= Math.min(7, h.perWeek);
@@ -2638,35 +2667,6 @@ function HabitForm({
           );
         })}
       </div>
-      <div className="mt-8">
-        <TextField
-          label={t("habit.name")}
-          value={h.name}
-          parse={(text) => text.trim()}
-          onChange={(name) => name && put({ name })}
-        />
-      </div>
-      <p className="mt-4 mb-2 text-caption text-dim">{t("habit.goal")}</p>
-      <Segmented
-        options={habitGoals}
-        value={h.goal}
-        label={(goal) => t(`habit.goal.${goal}`)}
-        onPick={(goal) => goal !== h.goal && put({ goal, perWeek: goal === "build" ? 7 : 0 })}
-      />
-      <p className="mt-4 mb-2 text-caption text-dim">{t(`habit.perWeek.${h.goal}`)}</p>
-      <Segmented
-        options={quit ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]}
-        value={h.perWeek}
-        cols={7}
-        label={String}
-        onPick={(perWeek) => put({ perWeek })}
-      />
-      <button
-        className={`mt-6 ${chip(h.coach !== false)}`}
-        onClick={() => put({ coach: h.coach === false ? undefined : false })}
-      >
-        {t("habit.coach")}
-      </button>
       <div className="mt-8">
         <button
           className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"

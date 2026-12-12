@@ -3692,7 +3692,39 @@ function HabitForm({
   return (
     <View style={{ gap: 12 }}>
       {item && <Text style={[font("body"), { color: c.ink }]}>{habitLine(t, item)}</Text>}
-      <Text style={caption}>{t("habit.trend")}</Text>
+      <TextField
+        label={t("habit.name")}
+        value={h.name}
+        parse={(text) => text.trim()}
+        c={c}
+        onChange={(name) => name && put({ name })}
+      />
+      <Text style={caption}>{t("habit.goal")}</Text>
+      <Segmented
+        options={habitGoals}
+        value={h.goal}
+        label={(goal) => t(`habit.goal.${goal}`)}
+        onPick={(goal) => goal !== h.goal && put({ goal, perWeek: goal === "build" ? 7 : 0 })}
+        c={c}
+      />
+      <Text style={caption}>{t(`habit.perWeek.${h.goal}`)}</Text>
+      <Segmented
+        options={quit ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]}
+        value={h.perWeek}
+        cols={7}
+        label={String}
+        onPick={(perWeek) => put({ perWeek })}
+        c={c}
+      />
+      <View style={{ flexDirection: "row", marginTop: 8 }}>
+        <Chip
+          label={t("habit.coach")}
+          pressed={h.coach !== false}
+          c={c}
+          onPress={() => put({ coach: h.coach === false ? undefined : false })}
+        />
+      </View>
+      <Text style={[caption, { marginTop: 20 }]}>{t("habit.trend")}</Text>
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, height: 64 }}>
         {(item?.weeks ?? []).map(({ start, count }) => {
           const met = quit ? count <= h.perWeek : count >= Math.min(7, h.perWeek);
@@ -3723,6 +3755,13 @@ function HabitForm({
         <Round label={t("month.next")} c={c} onPress={() => setMonth(shiftMonth(month, 1))}>
           <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        {grid.slice(0, 7).map((d) => (
+          <View key={d} style={cell}>
+            <Text style={caption}>{short(d)}</Text>
+          </View>
+        ))}
       </View>
       {Array.from({ length: grid.length / 7 }, (_, w) => grid.slice(w * 7, w * 7 + 7)).map(
         (row) => (
@@ -3757,54 +3796,20 @@ function HabitForm({
           </View>
         ),
       )}
-      <View style={{ marginTop: 20, gap: 12 }}>
-        <TextField
-          label={t("habit.name")}
-          value={h.name}
-          parse={(text) => text.trim()}
+      <View style={{ marginTop: 20 }}>
+        <Button
+          label={t("habit.delete")}
+          kind="remove"
           c={c}
-          onChange={(name) => name && put({ name })}
+          onPress={() => {
+            const gone = habitDocs(store.docs(), doc.id);
+            for (const d of gone) void store.remove(d);
+            undo.offer(() => {
+              for (const d of gone) void store.put(d.data, d.id);
+            });
+            onDeleted();
+          }}
         />
-        <Text style={caption}>{t("habit.goal")}</Text>
-        <Segmented
-          options={habitGoals}
-          value={h.goal}
-          label={(goal) => t(`habit.goal.${goal}`)}
-          onPick={(goal) => goal !== h.goal && put({ goal, perWeek: goal === "build" ? 7 : 0 })}
-          c={c}
-        />
-        <Text style={caption}>{t(`habit.perWeek.${h.goal}`)}</Text>
-        <Segmented
-          options={quit ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]}
-          value={h.perWeek}
-          cols={7}
-          label={String}
-          onPick={(perWeek) => put({ perWeek })}
-          c={c}
-        />
-        <View style={{ flexDirection: "row", marginTop: 8 }}>
-          <Chip
-            label={t("habit.coach")}
-            pressed={h.coach !== false}
-            c={c}
-            onPress={() => put({ coach: h.coach === false ? undefined : false })}
-          />
-        </View>
-        <View style={{ marginTop: 20 }}>
-          <Button
-            label={t("habit.delete")}
-            kind="remove"
-            c={c}
-            onPress={() => {
-              const gone = habitDocs(store.docs(), doc.id);
-              for (const d of gone) void store.remove(d);
-              undo.offer(() => {
-                for (const d of gone) void store.put(d.data, d.id);
-              });
-              onDeleted();
-            }}
-          />
-        </View>
       </View>
     </View>
   );
