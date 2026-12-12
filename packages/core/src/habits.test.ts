@@ -65,7 +65,10 @@ test("the trend holds one count per week since the habit started, oldest first",
     habit("gym", { perWeek: 3 }),
     ...marks("gym", { "2026-12-01": 1, "2026-12-03": 1, "2026-12-09": 1 }),
   ];
-  expect(on(docs, "2026-12-10")?.weeks).toEqual([2, 1]);
+  expect(on(docs, "2026-12-10")?.weeks).toEqual([
+    { start: "2026-11-30", count: 2 },
+    { start: "2026-12-07", count: 1 },
+  ]);
   expect(on(docs, "2026-12-10")?.days).toEqual({
     "2026-12-01": 1,
     "2026-12-03": 1,

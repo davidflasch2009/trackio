@@ -266,6 +266,14 @@ import {
   type Challenge,
 } from "@trackio/core/challenges";
 import {
+  habitDayId,
+  habitDocs,
+  habitGoals,
+  habitLine,
+  habitsOn,
+  type Habit,
+} from "@trackio/core/habits";
+import {
   defaultDrink,
   drinkInfo,
   alcoholSummary,
@@ -1257,6 +1265,7 @@ const HealthTab = memo(function HealthTab({
   } = useDay(day);
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
   const challenges = challengesOn(docs, day);
+  const habits = habitsOn(docs, day);
   const todayWeather = day === today && weather?.day === today ? weather : undefined;
   const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
   const lastBowel = bowels.at(-1)?.data;
@@ -1406,6 +1415,25 @@ const HealthTab = memo(function HealthTab({
           </Text>
         </Tap>
       )}
+      <View>
+        <Tap onPress={() => setPanel("habits")}>
+          <TileTitle c={c}>{t("habit.title")}</TileTitle>
+          {habits.length === 0 && (
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {t("habit.empty")}
+            </Text>
+          )}
+        </Tap>
+        {habits.map((item) => (
+          <HabitRow
+            key={item.id}
+            item={item}
+            day={day}
+            c={c}
+            onOpen={() => setPanel({ habit: item.id })}
+          />
+        ))}
+      </View>
       <Tap onPress={() => setPanel("ears")}>
         <TileTitle c={c}>{t("ears.title")}</TileTitle>
         <Text
@@ -1826,7 +1854,7 @@ function Sheets({
   }, []);
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
-  const { meal: open, blood: bloodDoc, supplement } = panelDocs(docs, panel);
+  const { meal: open, blood: bloodDoc, supplement, habit } = panelDocs(docs, panel);
   const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
   const details = panel && typeof panel === "object" && "details" in panel ? panel : undefined;
   const close = () => setPanel(null);
@@ -1985,6 +2013,33 @@ function Sheets({
       </Sheet>
       <Sheet open={panel === "challenges"} title={t("challenge.title")} c={c} onClose={close}>
         <Challenges docs={docs} day={day} c={c} />
+      </Sheet>
+      <Sheet open={panel === "habits"} title={t("habit.title")} c={c} onClose={close}>
+        <Habits
+          docs={docs}
+          day={day}
+          c={c}
+          onOpen={(id, draft) => setPanel({ habit: id, ...(draft && { draft }) })}
+        />
+      </Sheet>
+      <Sheet
+        open={!!habit}
+        title={habit?.data.name ?? ""}
+        autosave
+        full
+        c={c}
+        onClose={() => setPanel("habits")}
+      >
+        {habit && (
+          <HabitForm
+            key={habit.id}
+            doc={habit}
+            docs={docs}
+            day={day}
+            c={c}
+            onDeleted={() => setPanel("habits")}
+          />
+        )}
       </Sheet>
       <Sheet open={panel === "ears"} title={t("ears.title")} c={c} onClose={close}>
         <Ears docs={docs} day={day} units={units} c={c} />
@@ -2909,6 +2964,38 @@ function Track({
 const addWater = (day: string, ml: number) =>
   void store.put({ day, kind: "water", ml, ...timeOn(day, new Date()) });
 
+const CheckCircle = ({
+  done,
+  label,
+  c,
+  onPress,
+}: {
+  done: boolean;
+  label: string;
+  c: Palette;
+  onPress: () => void;
+}) => (
+  <Tap
+    accessibilityRole="checkbox"
+    accessibilityState={{ checked: done }}
+    accessibilityLabel={label}
+    hitSlop={8}
+    onPress={onPress}
+    style={{
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: done ? c.accent : undefined,
+      borderWidth: done ? 0 : 1.5,
+      borderColor: c.line,
+    }}
+  >
+    {done && <Icon c="#ffffff" d="M5 12l5 5L20 7" size={16} />}
+  </Tap>
+);
+
 const listRow = (c: Palette) =>
   ({
     flexDirection: "row",
@@ -3461,6 +3548,263 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+const setHabitDay = (habit: string, day: string, count: number) =>
+  count > 0
+    ? void store.put({ kind: "habitDay", habit, day, count }, habitDayId(habit, day))
+    : void store.remove({ id: habitDayId(habit, day) });
+
+function HabitRow({
+  item,
+  day,
+  c,
+  onOpen,
+}: {
+  item: ReturnType<typeof habitsOn>[number];
+  day: string;
+  c: Palette;
+  onOpen: () => void;
+}) {
+  const { id, habit, today } = item;
+  const quit = habit.goal === "quit";
+  return (
+    <View style={listRow(c)}>
+      {quit ? (
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={t("habit.slip", { name: habit.name })}
+          hitSlop={8}
+          onPress={() => setHabitDay(id, day, today + 1)}
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 14,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: c.surface,
+          }}
+        >
+          <Icon c={c.ink} d="M12 5v14M5 12h14" size={16} />
+        </Tap>
+      ) : (
+        <CheckCircle
+          done={today > 0}
+          label={t("habit.done", { name: habit.name })}
+          c={c}
+          onPress={() => setHabitDay(id, day, today ? 0 : 1)}
+        />
+      )}
+      <Tap onPress={onOpen} style={{ flex: 1, paddingVertical: 12 }}>
+        <Text numberOfLines={1} style={[font("body"), { color: c.ink }]}>
+          {habit.name}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={[font("caption"), { color: quit && !item.done ? colors.danger : c.dim }]}
+        >
+          {habitLine(t, item)}
+        </Text>
+      </Tap>
+      {quit && today > 0 && (
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={t("habit.unslip", { name: habit.name })}
+          hitSlop={8}
+          onPress={() => setHabitDay(id, day, today - 1)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 4, padding: 8 }}
+        >
+          <Text style={[font("body"), { color: c.ink }]}>{today}</Text>
+          <Icon c={c.dim} d="M5 12h14" size={16} />
+        </Tap>
+      )}
+    </View>
+  );
+}
+
+function Habits({
+  docs,
+  day,
+  c,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  c: Palette;
+  onOpen: (id: string, draft?: Habit) => void;
+}) {
+  const list = habitsOn(docs, day);
+  return (
+    <View style={{ gap: 12 }}>
+      {list.length ? (
+        <View>
+          {list.map((item) => (
+            <HabitRow key={item.id} item={item} day={day} c={c} onOpen={() => onOpen(item.id)} />
+          ))}
+        </View>
+      ) : (
+        <Text style={[font("body"), { color: c.dim }]}>{t("habit.empty")}</Text>
+      )}
+      <Button
+        label={`+ ${t("habit.add")}`}
+        c={c}
+        onPress={() =>
+          onOpen(`habit:${newId()}`, {
+            kind: "habit",
+            name: t("habit.new"),
+            goal: "build",
+            perWeek: 7,
+            from: day,
+          })
+        }
+      />
+    </View>
+  );
+}
+
+function HabitForm({
+  doc,
+  docs,
+  day,
+  c,
+  onDeleted,
+}: {
+  doc: Doc<Habit>;
+  docs: Doc<Data>[];
+  day: string;
+  c: Palette;
+  onDeleted: () => void;
+}) {
+  const [month, setMonth] = useState(shiftMonth(day, 0));
+  const h = doc.data;
+  const put = (patch: Partial<Habit>) => void store.put({ ...h, ...patch }, doc.id);
+  const item = habitsOn([doc, ...docs.filter((d) => d.id !== doc.id)], day).find(
+    (x) => x.id === doc.id,
+  );
+  const quit = h.goal === "quit";
+  const caption = [font("caption"), { color: c.dim }];
+  const grid = monthGrid(month);
+  const top = Math.max(
+    1,
+    quit ? h.perWeek : Math.min(7, h.perWeek),
+    ...(item?.weeks ?? []).map((w) => w.count),
+  );
+  const cell = { flex: 1, alignItems: "center", paddingVertical: 4 } as const;
+  return (
+    <View style={{ gap: 12 }}>
+      {item && <Text style={[font("body"), { color: c.ink }]}>{habitLine(t, item)}</Text>}
+      <Text style={caption}>{t("habit.trend")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, height: 64 }}>
+        {(item?.weeks ?? []).map(({ start, count }) => {
+          const met = quit ? count <= h.perWeek : count >= Math.min(7, h.perWeek);
+          return (
+            <View key={start} style={{ flex: 1, alignItems: "center", gap: 4 }}>
+              <View
+                style={{
+                  alignSelf: "stretch",
+                  height: Math.max(4, (count / top) * 44),
+                  borderRadius: 4,
+                  backgroundColor: met ? c.accent : quit ? colors.danger : c.line,
+                }}
+              />
+              <Text style={caption}>{count}</Text>
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 12 }}>
+        <Round label={t("month.previous")} c={c} onPress={() => setMonth(shiftMonth(month, -1))}>
+          <Icon c={c.ink} d="M15 5l-7 7 7 7" />
+        </Round>
+        <Text
+          style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
+        >
+          {monthName(month)}
+        </Text>
+        <Round label={t("month.next")} c={c} onPress={() => setMonth(shiftMonth(month, 1))}>
+          <Icon c={c.ink} d="M9 5l7 7-7 7" />
+        </Round>
+      </View>
+      {Array.from({ length: grid.length / 7 }, (_, w) => grid.slice(w * 7, w * 7 + 7)).map(
+        (row) => (
+          <View key={row[0]} style={{ flexDirection: "row" }}>
+            {row.map((d) => {
+              const count = item?.days[d] ?? 0;
+              return (
+                <View key={d} style={cell}>
+                  <View
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: count ? (quit ? colors.danger : c.accent) : undefined,
+                      opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.4,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        font("caption"),
+                        { color: count ? "#ffffff" : d < h.from ? c.dim : c.ink },
+                      ]}
+                    >
+                      {Number(d.slice(8))}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ),
+      )}
+      <View style={{ marginTop: 20, gap: 12 }}>
+        <TextField
+          label={t("habit.name")}
+          value={h.name}
+          parse={(text) => text.trim()}
+          c={c}
+          onChange={(name) => name && put({ name })}
+        />
+        <Text style={caption}>{t("habit.goal")}</Text>
+        <Segmented
+          options={habitGoals}
+          value={h.goal}
+          label={(goal) => t(`habit.goal.${goal}`)}
+          onPick={(goal) => goal !== h.goal && put({ goal, perWeek: goal === "build" ? 7 : 0 })}
+          c={c}
+        />
+        <Text style={caption}>{t(`habit.perWeek.${h.goal}`)}</Text>
+        <Segmented
+          options={quit ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]}
+          value={h.perWeek}
+          cols={7}
+          label={String}
+          onPick={(perWeek) => put({ perWeek })}
+          c={c}
+        />
+        <View style={{ flexDirection: "row", marginTop: 8 }}>
+          <Chip
+            label={t("habit.coach")}
+            pressed={h.coach !== false}
+            c={c}
+            onPress={() => put({ coach: h.coach === false ? undefined : false })}
+          />
+        </View>
+        <View style={{ marginTop: 20 }}>
+          <Button
+            label={t("habit.delete")}
+            kind="danger"
+            c={c}
+            onPress={() => {
+              for (const d of habitDocs(store.docs(), doc.id)) void store.remove(d);
+              onDeleted();
+            }}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
 
 function Challenges({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
   const list = challengesOn(docs, day);
@@ -4712,11 +5056,10 @@ function Supplements({
             const left = stockLeft(data, intakesOf(docs, id));
             return (
               <View key={id} style={listRow(c)}>
-                <Tap
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: !!done }}
-                  accessibilityLabel={t("supp.take", { name: data.name })}
-                  hitSlop={8}
+                <CheckCircle
+                  done={!!done}
+                  label={t("supp.take", { name: data.name })}
+                  c={c}
                   onPress={() =>
                     done
                       ? void store.remove(done)
@@ -4725,19 +5068,7 @@ function Supplements({
                           intakeId(id, day),
                         )
                   }
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: done ? c.accent : undefined,
-                    borderWidth: done ? 0 : 1.5,
-                    borderColor: c.line,
-                  }}
-                >
-                  {done && <Icon c="#ffffff" d="M5 12l5 5L20 7" size={16} />}
-                </Tap>
+                />
                 <Tap
                   onPress={() => onOpen(id)}
                   style={{

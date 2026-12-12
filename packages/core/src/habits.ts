@@ -57,7 +57,7 @@ export const habitsOn = (docs: Doc<Data>[], day: string) => {
       shiftDay(monday, (i + 1 - trendWeeks) * 7),
     )
       .filter((start) => shiftDay(start, 6) >= data.from)
-      .map(tally);
+      .map((start) => ({ start, count: tally(start) }));
     return {
       id,
       habit: data,
