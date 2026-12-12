@@ -274,6 +274,15 @@ import {
   type Habit,
 } from "@trackio/core/habits";
 import {
+  nudgeDefaults,
+  nudgeNotices,
+  nudgePrompt,
+  nudgeTones,
+  nudgeTriggers,
+  parseNudges,
+  type Nudges,
+} from "@trackio/core/nudges";
+import {
   defaultDrink,
   drinkInfo,
   alcoholSummary,
@@ -409,9 +418,11 @@ import {
   store,
   undo,
   weatherCache,
+  nudgeCache,
   workoutDraft,
 } from "./store";
-import { syncSupplementNotifications } from "./notifications";
+import { syncNotifications } from "./notifications";
+let askedNudges = "";
 import {
   MobileActivityForm,
   MobileExerciseForm,
@@ -700,11 +711,40 @@ function Sync() {
     };
   }, [place, weatherStale, today]);
   useEffect(() => {
-    void syncSupplementNotifications((at) => supplementNotices(docs, today, reminderAt, at), {
-      meal: t("supp.notifMealTitle"),
-      evening: t("supp.notifEveningTitle"),
-    });
+    void store.ready.then(() =>
+      syncNotifications("trackio-supp-", (at) =>
+        supplementNotices(docs, today, reminderAt, at, {
+          meal: t("supp.notifMealTitle"),
+          evening: t("supp.notifEveningTitle"),
+        }),
+      ),
+    );
   }, [docs, today, reminderAt]);
+  const nudges = settings.nudges;
+  const tone = nudges?.tone ?? nudgeDefaults.tone;
+  const written = useSyncExternalStore(nudgeCache.subscribe, nudgeCache.get);
+  const texts = written?.day === today && written.tone === tone ? written.texts : undefined;
+  useEffect(() => {
+    void store.ready.then(() =>
+      syncNotifications("trackio-nudge-", (at) =>
+        nudgeNotices(docs, today, at, nudges ?? {}, t, texts ?? {}),
+      ),
+    );
+  }, [docs, today, nudges, texts]);
+  useEffect(() => {
+    const key = `${today}:${tone}`;
+    if (nudges?.off || texts || askedNudges === key) return;
+    askedNudges = key;
+    void nudgeCache.ready
+      .then(() => {
+        const cached = nudgeCache.get();
+        if (cached?.day === today && cached.tone === tone) return undefined;
+        return askAi(nudgePrompt(nudgeTriggers, tone, language)).then((reply) =>
+          nudgeCache.set({ day: today, tone, texts: parseNudges(reply, nudgeTriggers) }),
+        );
+      })
+      .catch(() => {});
+  }, [today, tone, nudges?.off, texts]);
   return null;
 }
 
@@ -1506,6 +1546,93 @@ const CoachTab = memo(function CoachTab({
   );
 });
 
+function NudgeSettings({
+  nudges,
+  c,
+  onChange,
+}: {
+  nudges: Nudges;
+  c: Palette;
+  onChange: (next: Nudges) => void;
+}) {
+  const put = (patch: Partial<Nudges>) => onChange({ ...nudges, ...patch });
+  const caption = [font("caption"), { color: c.dim }];
+  return (
+    <View style={{ marginTop: 32, gap: 12 }}>
+      <Text style={[font("body"), { color: c.dim }]}>{t("nudge.title")}</Text>
+      <Text style={caption}>{t("nudge.hint")}</Text>
+      <View style={{ flexDirection: "row" }}>
+        <Chip
+          label={t("nudge.on")}
+          pressed={!nudges.off}
+          c={c}
+          onPress={() => put({ off: nudges.off ? undefined : true })}
+        />
+      </View>
+      {!nudges.off && (
+        <>
+          <Text style={caption}>{t("nudge.tone")}</Text>
+          <Segmented
+            options={nudgeTones}
+            value={nudges.tone ?? nudgeDefaults.tone}
+            label={(tone) => t(`nudge.tone.${tone}`)}
+            onPick={(tone) => put({ tone })}
+            c={c}
+          />
+          <Text style={caption}>{t("nudge.when")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {nudgeTriggers.map((trigger) => {
+              const on = !nudges.muted?.includes(trigger);
+              return (
+                <Chip
+                  key={trigger}
+                  label={t(`nudge.trigger.${trigger}`)}
+                  pressed={on}
+                  c={c}
+                  onPress={() =>
+                    put({
+                      muted: on
+                        ? [...(nudges.muted ?? []), trigger]
+                        : nudges.muted?.filter((x) => x !== trigger),
+                    })
+                  }
+                />
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            <TextField
+              label={t("nudge.quietFrom")}
+              time
+              value={nudges.quietFrom ?? nudgeDefaults.quietFrom}
+              parse={parseClock}
+              c={c}
+              onChange={(quietFrom) => put({ quietFrom })}
+            />
+            <TextField
+              label={t("nudge.quietTo")}
+              time
+              value={nudges.quietTo ?? nudgeDefaults.quietTo}
+              parse={parseClock}
+              c={c}
+              onChange={(quietTo) => put({ quietTo })}
+            />
+          </View>
+          <Text style={caption}>{t("nudge.cap")}</Text>
+          <Segmented
+            options={[1, 2, 3, 4, 5]}
+            value={nudges.cap ?? nudgeDefaults.cap}
+            cols={5}
+            label={String}
+            onPick={(cap) => put({ cap })}
+            c={c}
+          />
+        </>
+      )}
+    </View>
+  );
+}
+
 const SettingsTab = memo(function SettingsTab({
   top,
   bottom,
@@ -1563,6 +1690,7 @@ const SettingsTab = memo(function SettingsTab({
         c={c}
         onPick={(weatherLocation) => save({ weatherLocation })}
       />
+      <NudgeSettings nudges={settings.nudges ?? {}} c={c} onChange={(nudges) => save({ nudges })} />
       <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
         {t("language.title")}
       </Text>

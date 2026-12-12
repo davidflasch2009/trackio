@@ -12,12 +12,12 @@ import {
   pause,
   resume,
   stockLeft,
-  notificationPlan,
   supplementNotices,
   supplementReminders,
   withSupplements,
   type Supplement,
 } from "./supplements.ts";
+import { notificationPlan } from "./notify.ts";
 
 const d3: Supplement = {
   kind: "supplement",
@@ -159,28 +159,31 @@ test("food logged ahead counts as eaten only once its meal has begun", () => {
 });
 
 test("supplementNotices schedules meal and evening reminders ahead; notificationPlan diffs them", () => {
+  const titles = { meal: "With food", evening: "Tonight" };
   const notices = supplementNotices(
     [...base, food("dinner", at(8))],
     "2026-12-03",
     "20:00",
     at(9),
+    titles,
     2,
   );
-  expect(notices.map((n) => [n.id, n.at, n.names])).toEqual([
-    ["trackio-supp-meal:2026-12-03", at(17), ["D3+K2", "Omega-3"]],
-    ["trackio-supp-evening:2026-12-03", at(20), ["Creatine", "D3+K2", "Omega-3", "Magnesium"]],
+  expect(notices.map((n) => [n.id, n.at, n.title, n.body])).toEqual([
+    ["trackio-supp-meal:2026-12-03", at(17), "With food", "D3+K2, Omega-3"],
+    ["trackio-supp-evening:2026-12-03", at(20), "Tonight", "Creatine, D3+K2, Omega-3, Magnesium"],
     [
       "trackio-supp-evening:2026-12-04",
       at(20, 0, 4),
-      ["Creatine", "D3+K2", "Omega-3", "Magnesium"],
+      "Tonight",
+      "Creatine, D3+K2, Omega-3, Magnesium",
     ],
   ]);
-  expect(supplementNotices(base, "2026-12-03", "", at(9), 2)).toEqual([]);
-  expect(supplementNotices(base, "2026-12-03", "20:00", at(21), 1)).toEqual([]);
+  expect(supplementNotices(base, "2026-12-03", "", at(9), titles, 2)).toEqual([]);
+  expect(supplementNotices(base, "2026-12-03", "20:00", at(21), titles, 1)).toEqual([]);
 
   const [meal, evening, tomorrow] = notices;
   if (!meal || !evening || !tomorrow) throw new Error("expected 3 notices");
-  const fewer = { ...evening, names: ["Creatine"] };
+  const fewer = { ...evening, body: "Creatine" };
   expect(notificationPlan([], notices)).toEqual({ cancel: [], schedule: notices });
   expect(notificationPlan(notices, notices)).toEqual({ cancel: [], schedule: [] });
   expect(notificationPlan(notices, [fewer, tomorrow])).toEqual({

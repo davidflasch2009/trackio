@@ -349,7 +349,7 @@ export const workoutsOf = (docs: Doc<Data>[]) =>
     .filter((doc): doc is Doc<Workout> => doc.data.kind === "workout")
     .sort((a, b) => b.data.startedAt - a.data.startedAt);
 
-const workoutsOn = (docs: Doc<Data>[], day: string) =>
+export const workoutsOn = (docs: Doc<Data>[], day: string) =>
   workoutsOf(docs).filter(({ data }) => data.day === day);
 
 const lastExerciseSets = (docs: Doc<Data>[], exerciseId: string): WorkoutSet[] => {

@@ -4,6 +4,7 @@ import type { Data } from "@trackio/core/diary";
 import { createStore } from "@trackio/core/store";
 import { createUndo } from "@trackio/core/undo";
 import { isWorkoutDraft, type WorkoutDraft } from "@trackio/core/workouts";
+import { isNudgeCache, type NudgeCache } from "@trackio/core/nudges";
 import { isWeatherSnapshot, type WeatherSnapshot } from "@trackio/core/weather";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
@@ -89,46 +90,50 @@ export const aiConfig = {
   },
 };
 
-let currentWeather: WeatherSnapshot | null = null;
-const weatherListeners = new Set<() => void>();
-const notifyWeather = () => {
-  for (const listener of weatherListeners) listener();
+const metaCache = <T>(key: string, valid: (value: unknown) => value is T) => {
+  let current: T | null = null;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  const ready = db.then(async (conn) => {
+    try {
+      const row = await conn.getFirstAsync<{ json: string }>(
+        "SELECT json FROM meta WHERE key = ?",
+        key,
+      );
+      const parsed: unknown = row ? JSON.parse(row.json) : null;
+      if (valid(parsed)) {
+        current = parsed;
+        notify();
+      }
+    } catch {}
+  });
+  return {
+    ready,
+    get: () => current,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    set: (next: T | null) => {
+      current = next;
+      notify();
+      void db.then((conn) =>
+        next
+          ? conn.runAsync(
+              "INSERT OR REPLACE INTO meta (key, json) VALUES (?, ?)",
+              key,
+              JSON.stringify(next),
+            )
+          : conn.runAsync("DELETE FROM meta WHERE key = ?", key),
+      );
+    },
+  };
 };
 
-void db.then(async (conn) => {
-  try {
-    const row = await conn.getFirstAsync<{ json: string }>(
-      "SELECT json FROM meta WHERE key = ?",
-      "weatherCache",
-    );
-    const parsed: unknown = row ? JSON.parse(row.json) : null;
-    if (isWeatherSnapshot(parsed)) {
-      currentWeather = parsed;
-      notifyWeather();
-    }
-  } catch {}
-});
-
-export const weatherCache = {
-  get: () => currentWeather,
-  subscribe: (listener: () => void) => {
-    weatherListeners.add(listener);
-    return () => void weatherListeners.delete(listener);
-  },
-  set: (next: WeatherSnapshot | null) => {
-    currentWeather = next;
-    notifyWeather();
-    void db.then((conn) =>
-      next
-        ? conn.runAsync(
-            "INSERT OR REPLACE INTO meta (key, json) VALUES (?, ?)",
-            "weatherCache",
-            JSON.stringify(next),
-          )
-        : conn.runAsync("DELETE FROM meta WHERE key = ?", "weatherCache"),
-    );
-  },
-};
+export const weatherCache = metaCache<WeatherSnapshot>("weatherCache", isWeatherSnapshot);
+export const nudgeCache = metaCache<NudgeCache>("nudgeTexts", isNudgeCache);
 
 const local = createStore<Data>({
   load: async () => {
