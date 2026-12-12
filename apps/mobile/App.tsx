@@ -711,11 +711,13 @@ function Sync() {
     };
   }, [place, weatherStale, today]);
   useEffect(() => {
-    void syncNotifications("trackio-supp-", (at) =>
-      supplementNotices(docs, today, reminderAt, at, {
-        meal: t("supp.notifMealTitle"),
-        evening: t("supp.notifEveningTitle"),
-      }),
+    void store.ready.then(() =>
+      syncNotifications("trackio-supp-", (at) =>
+        supplementNotices(docs, today, reminderAt, at, {
+          meal: t("supp.notifMealTitle"),
+          evening: t("supp.notifEveningTitle"),
+        }),
+      ),
     );
   }, [docs, today, reminderAt]);
   const nudges = settings.nudges;
@@ -723,18 +725,24 @@ function Sync() {
   const written = useSyncExternalStore(nudgeCache.subscribe, nudgeCache.get);
   const texts = written?.day === today && written.tone === tone ? written.texts : undefined;
   useEffect(() => {
-    void syncNotifications("trackio-nudge-", (at) =>
-      nudgeNotices(docs, today, at, nudges ?? {}, t, texts ?? {}),
+    void store.ready.then(() =>
+      syncNotifications("trackio-nudge-", (at) =>
+        nudgeNotices(docs, today, at, nudges ?? {}, t, texts ?? {}),
+      ),
     );
   }, [docs, today, nudges, texts]);
   useEffect(() => {
     const key = `${today}:${tone}`;
     if (nudges?.off || texts || askedNudges === key) return;
     askedNudges = key;
-    void askAi(nudgePrompt(nudgeTriggers, tone, language))
-      .then((reply) =>
-        nudgeCache.set({ day: today, tone, texts: parseNudges(reply, nudgeTriggers) }),
-      )
+    void nudgeCache.ready
+      .then(() => {
+        const cached = nudgeCache.get();
+        if (cached?.day === today && cached.tone === tone) return undefined;
+        return askAi(nudgePrompt(nudgeTriggers, tone, language)).then((reply) =>
+          nudgeCache.set({ day: today, tone, texts: parseNudges(reply, nudgeTriggers) }),
+        );
+      })
       .catch(() => {});
   }, [today, tone, nudges?.off, texts]);
   return null;

@@ -96,7 +96,7 @@ const metaCache = <T>(key: string, valid: (value: unknown) => value is T) => {
   const notify = () => {
     for (const listener of listeners) listener();
   };
-  void db.then(async (conn) => {
+  const ready = db.then(async (conn) => {
     try {
       const row = await conn.getFirstAsync<{ json: string }>(
         "SELECT json FROM meta WHERE key = ?",
@@ -110,6 +110,7 @@ const metaCache = <T>(key: string, valid: (value: unknown) => value is T) => {
     } catch {}
   });
   return {
+    ready,
     get: () => current,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
