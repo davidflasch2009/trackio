@@ -144,6 +144,14 @@ import {
   type Challenge,
 } from "@trackio/core/challenges";
 import {
+  habitDayId,
+  habitDocs,
+  habitGoals,
+  habitLine,
+  habitsOn,
+  type Habit,
+} from "@trackio/core/habits";
+import {
   alcoholSummary,
   defaultDrink,
   drinkInfo,
@@ -497,10 +505,11 @@ function App() {
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const shownMeals = settings.meals.filter((m) => !m.removed);
-  const { meal: open, blood: bloodDoc, supplement } = panelDocs(docs, panel);
+  const { meal: open, blood: bloodDoc, supplement, habit } = panelDocs(docs, panel);
   const lastBowel = bowels.at(-1)?.data;
   const illnessAdvice = illnessAdviceText(t, illness);
   const challenges = challengesOn(docs, day);
+  const habits = habitsOn(docs, day);
   const healthParts = healthLine(t, language, units, health);
   const eat = (item: OpenLeftover, share: 1 | 0.5) =>
     undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
@@ -1079,6 +1088,24 @@ function App() {
                   <p className="truncate">{challengeLine(t, challenges)}</p>
                 </button>
               )}
+              <div className="min-w-0">
+                <button className="w-full text-left" onClick={() => setPanel("habits")}>
+                  <TileTitle>{t("habit.title")}</TileTitle>
+                  {habits.length === 0 && <p className="truncate">{t("habit.empty")}</p>}
+                </button>
+                {habits.length > 0 && (
+                  <ul>
+                    {habits.map((item) => (
+                      <HabitRow
+                        key={item.id}
+                        item={item}
+                        day={day}
+                        onOpen={() => setPanel({ habit: item.id })}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
               <button className="min-w-0 text-left" onClick={() => setPanel("ears")}>
                 <TileTitle>{t("ears.title")}</TileTitle>
                 <p className={`truncate ${earDose(health) >= 1 ? "text-danger" : ""}`}>
@@ -1420,6 +1447,31 @@ function App() {
         {panel === "challenges" && (
           <Sheet title={t("challenge.title")} onClose={close}>
             <Challenges docs={docs} day={day} />
+          </Sheet>
+        )}
+        {panel === "habits" && (
+          <Sheet title={t("habit.title")} onClose={close}>
+            <Habits
+              docs={docs}
+              day={day}
+              onOpen={(id, draft) => setPanel({ habit: id, ...(draft && { draft }) })}
+            />
+          </Sheet>
+        )}
+        {habit && (
+          <Sheet
+            title={habit.data.name}
+            back={t("habit.title")}
+            autosave
+            onClose={() => setPanel("habits")}
+          >
+            <HabitForm
+              key={habit.id}
+              doc={habit}
+              docs={docs}
+              day={day}
+              onDeleted={() => setPanel("habits")}
+            />
           </Sheet>
         )}
         {panel === "ears" && (
@@ -2408,6 +2460,231 @@ function HealthForm({
 
 const longDate = dayFormat(language, { day: "numeric", month: "long", year: "numeric" });
 const decimal = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
+const setHabitDay = (habit: string, day: string, count: number) =>
+  count > 0
+    ? void store.put({ kind: "habitDay", habit, day, count }, habitDayId(habit, day))
+    : void store.remove({ id: habitDayId(habit, day) });
+
+function HabitRow({
+  item,
+  day,
+  onOpen,
+}: {
+  item: ReturnType<typeof habitsOn>[number];
+  day: string;
+  onOpen: () => void;
+}) {
+  const { id, habit, today } = item;
+  const quit = habit.goal === "quit";
+  return (
+    <li className="flex items-center gap-1 border-b border-line">
+      {quit ? (
+        <button
+          className="-ml-2 grid size-11 shrink-0 place-items-center"
+          aria-label={t("habit.slip", { name: habit.name })}
+          onClick={() => setHabitDay(id, day, today + 1)}
+        >
+          <span className="grid size-7 place-items-center rounded-full bg-surface">
+            <Icon d="M12 5v14M5 12h14" size={16} />
+          </span>
+        </button>
+      ) : (
+        <button
+          className="-ml-2 grid size-11 shrink-0 place-items-center"
+          aria-pressed={today > 0}
+          aria-label={t("habit.done", { name: habit.name })}
+          onClick={() => setHabitDay(id, day, today ? 0 : 1)}
+        >
+          <span
+            className={`grid size-7 place-items-center rounded-full ${today ? "bg-accent text-white" : "border-[1.5px] border-line"}`}
+          >
+            {today > 0 && <Icon d="M5 12l5 5L20 7" size={16} />}
+          </span>
+        </button>
+      )}
+      <button className="flex min-w-0 flex-1 flex-col py-3 text-left" onClick={onOpen}>
+        <span className="truncate">{habit.name}</span>
+        <small
+          className={`truncate text-caption ${quit && !item.done ? "text-danger" : "text-dim"}`}
+        >
+          {habitLine(t, item)}
+        </small>
+      </button>
+      {quit && today > 0 && (
+        <button
+          className="flex min-h-11 shrink-0 items-center gap-1 px-2"
+          aria-label={t("habit.unslip", { name: habit.name })}
+          onClick={() => setHabitDay(id, day, today - 1)}
+        >
+          {today}
+          <Icon d="M5 12h14" size={16} />
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Habits({
+  docs,
+  day,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  onOpen: (id: string, draft?: Habit) => void;
+}) {
+  const list = habitsOn(docs, day);
+  return (
+    <>
+      {list.length ? (
+        <ul>
+          {list.map((item) => (
+            <HabitRow key={item.id} item={item} day={day} onOpen={() => onOpen(item.id)} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-dim">{t("habit.empty")}</p>
+      )}
+      <button
+        className={`mt-6 ${primary}`}
+        onClick={() =>
+          onOpen(`habit:${newId()}`, {
+            kind: "habit",
+            name: t("habit.new"),
+            goal: "build",
+            perWeek: 7,
+            from: day,
+          })
+        }
+      >
+        + {t("habit.add")}
+      </button>
+    </>
+  );
+}
+
+function HabitForm({
+  doc,
+  docs,
+  day,
+  onDeleted,
+}: {
+  doc: Doc<Habit>;
+  docs: Doc<Data>[];
+  day: string;
+  onDeleted: () => void;
+}) {
+  const [month, setMonth] = useState(shiftMonth(day, 0));
+  const h = doc.data;
+  const put = (patch: Partial<Habit>) => void store.put({ ...h, ...patch }, doc.id);
+  const item = habitsOn([doc, ...docs.filter((d) => d.id !== doc.id)], day).find(
+    (x) => x.id === doc.id,
+  );
+  const quit = h.goal === "quit";
+  const weeks = item?.weeks ?? [];
+  const top = Math.max(1, quit ? h.perWeek : Math.min(7, h.perWeek), ...weeks.map((w) => w.count));
+  const grid = monthGrid(month);
+  return (
+    <>
+      {item && <p>{habitLine(t, item)}</p>}
+      <p className="mt-6 mb-2 text-caption text-dim">{t("habit.trend")}</p>
+      <div className="flex h-16 items-end gap-2">
+        {weeks.map(({ start, count }) => {
+          const met = quit ? count <= h.perWeek : count >= Math.min(7, h.perWeek);
+          return (
+            <div key={start} className="flex flex-1 flex-col items-center gap-1">
+              <div
+                className={`w-full rounded ${met ? "bg-accent" : quit ? "bg-danger" : "bg-line"}`}
+                style={{ height: Math.max(4, (count / top) * 44) }}
+              />
+              <span className="text-caption text-dim">{count}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-8 mb-4 flex items-center justify-between">
+        <button
+          className="grid size-10 place-items-center rounded-full bg-surface text-dim"
+          aria-label={t("month.previous")}
+          onClick={() => setMonth(shiftMonth(month, -1))}
+        >
+          <Icon d="M15 5l-7 7 7 7" />
+        </button>
+        <span className="font-semibold">{monthName(month)}</span>
+        <button
+          className="grid size-10 place-items-center rounded-full bg-surface text-dim"
+          aria-label={t("month.next")}
+          onClick={() => setMonth(shiftMonth(month, 1))}
+        >
+          <Icon d="M9 5l7 7-7 7" />
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {grid.slice(0, 7).map((d) => (
+          <span key={d} className="text-caption text-dim">
+            {short(d)}
+          </span>
+        ))}
+        {grid.map((d) => {
+          const count = item?.days[d] ?? 0;
+          return (
+            <span
+              key={d}
+              className={`mx-auto grid size-8 place-items-center rounded-full text-caption ${count ? (quit ? "bg-danger text-white" : "bg-accent text-white") : d < h.from ? "text-dim" : ""} ${d.slice(0, 7) === month.slice(0, 7) ? "" : "opacity-40"}`}
+            >
+              {Number(d.slice(8))}
+            </span>
+          );
+        })}
+      </div>
+      <div className="mt-8">
+        <TextField
+          label={t("habit.name")}
+          value={h.name}
+          parse={(text) => text.trim()}
+          onChange={(name) => name && put({ name })}
+        />
+      </div>
+      <p className="mt-4 mb-2 text-caption text-dim">{t("habit.goal")}</p>
+      <Segmented
+        options={habitGoals}
+        value={h.goal}
+        label={(goal) => t(`habit.goal.${goal}`)}
+        onPick={(goal) => goal !== h.goal && put({ goal, perWeek: goal === "build" ? 7 : 0 })}
+      />
+      <p className="mt-4 mb-2 text-caption text-dim">{t(`habit.perWeek.${h.goal}`)}</p>
+      <Segmented
+        options={quit ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7]}
+        value={h.perWeek}
+        cols={7}
+        label={String}
+        onPick={(perWeek) => put({ perWeek })}
+      />
+      <button
+        className={`mt-6 ${chip(h.coach !== false)}`}
+        onClick={() => put({ coach: h.coach === false ? undefined : false })}
+      >
+        {t("habit.coach")}
+      </button>
+      <div className="mt-8">
+        <button
+          className="rounded-full bg-surface px-6 py-3 font-semibold text-danger"
+          onClick={() => {
+            const gone = habitDocs(store.docs(), doc.id);
+            for (const d of gone) void store.remove(d);
+            undo.offer(() => {
+              for (const d of gone) void store.put(d.data, d.id);
+            });
+            onDeleted();
+          }}
+        >
+          {t("habit.delete")}
+        </button>
+      </div>
+    </>
+  );
+}
 
 function Challenges({ docs, day }: { docs: Doc<Data>[]; day: string }) {
   const list = challengesOn(docs, day);

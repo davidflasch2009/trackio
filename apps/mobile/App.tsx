@@ -3793,10 +3793,14 @@ function HabitForm({
         <View style={{ marginTop: 20 }}>
           <Button
             label={t("habit.delete")}
-            kind="danger"
+            kind="remove"
             c={c}
             onPress={() => {
-              for (const d of habitDocs(store.docs(), doc.id)) void store.remove(d);
+              const gone = habitDocs(store.docs(), doc.id);
+              for (const d of gone) void store.remove(d);
+              undo.offer(() => {
+                for (const d of gone) void store.put(d.data, d.id);
+              });
               onDeleted();
             }}
           />
