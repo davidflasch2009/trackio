@@ -110,6 +110,14 @@ import {
   photosOf,
   type PhotoAngle,
 } from "@trackio/core/photos";
+import {
+  isOverdue,
+  todoCategories,
+  todoIcs,
+  todoNotices,
+  todosOf,
+  type TodoCategory,
+} from "@trackio/core/todos";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import {
@@ -906,6 +914,11 @@ function Sync() {
     );
   }, [docs, today, nudges, texts]);
   useEffect(() => {
+    void store.ready.then(() =>
+      syncNotifications("trackio-todo-", (at) => todoNotices(docs, at, t("todo.notifTitle"))),
+    );
+  }, [docs]);
+  useEffect(() => {
     const key = `${today}:${tone}`;
     if (nudges?.off || texts || askedNudges === key) return;
     askedNudges = key;
@@ -1486,6 +1499,8 @@ const HealthTab = memo(function HealthTab({
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
   const challenges = challengesOn(docs, day);
   const habits = habitsOn(docs, day);
+  const { open: openTodos } = todosOf(docs);
+  const nextTodo = openTodos[0];
   const { session: screenSession, nowMs: screenNow } = useScreenSession();
   const liveScreen = screenSession ? sessionState(screenSession, screenNow) : undefined;
   const todayWeather = day === today && weather?.day === today ? weather : undefined;
@@ -1688,6 +1703,20 @@ const HealthTab = memo(function HealthTab({
                   })
                 : formatScreenTime(screenTime.today.minutes)
               : t("screen.empty")}
+        </Text>
+      </Tap>
+      <Tap onPress={() => setPanel("todos")}>
+        <TileTitle c={c}>{t("todo.title")}</TileTitle>
+        <Text
+          numberOfLines={1}
+          style={[
+            font("body"),
+            nextTodo && isOverdue(nextTodo.data, today) ? { color: colors.danger } : ink,
+          ]}
+        >
+          {nextTodo
+            ? `${nextTodo.data.title}${nextTodo.data.day ? ` · ${date(nextTodo.data.day)}` : ""}`
+            : t("todo.empty")}
         </Text>
       </Tap>
     </ScrollView>
@@ -2449,6 +2478,9 @@ function Sheets({
           c={c}
           onLimit={(dailyScreenLimit) => save({ dailyScreenLimit })}
         />
+      </Sheet>
+      <Sheet open={panel === "todos"} title={t("todo.title")} c={c} full onClose={close}>
+        <TodosSheet docs={docs} day={day} today={today} c={c} />
       </Sheet>
       <Sheet open={panel === "cycle"} title={t("cycle.title")} c={c} onClose={close}>
         <Cycle
@@ -4623,6 +4655,236 @@ function Cycle({
         />
       </View>
       <Text style={dim}>{t("cycle.coachHint")}</Text>
+    </View>
+  );
+}
+
+function TodosSheet({
+  docs,
+  day,
+  today,
+  c,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  today: string;
+  c: Palette;
+}) {
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<TodoCategory>("health");
+  const [dueDay, setDueDay] = useState(day);
+  const [dueTime, setDueTime] = useState("");
+  const { open, done } = todosOf(docs);
+
+  const add = () => {
+    const clean = title.trim();
+    if (!clean) return;
+    const at = dueTime ? parseClock(dueTime) : undefined;
+    const validDay = /^\d{4}-\d{2}-\d{2}$/.test(dueDay.trim()) ? dueDay.trim() : undefined;
+    void store.put(
+      {
+        kind: "todo",
+        title: clean,
+        category,
+        ...(validDay ? { day: validDay } : {}),
+        ...(at ? { time: at } : {}),
+      },
+      `todo:${newId()}`,
+    );
+    setTitle("");
+    setDueTime("");
+  };
+
+  const shareIcs = async (id: string, todo: (typeof open)[number]["data"]) => {
+    const ics = todoIcs(id, todo);
+    if (!ics) return;
+    try {
+      const file = new File(Paths.cache, `trackio-${todo.day ?? "todo"}.ics`);
+      await file.write(ics);
+      await shareAsync(file.uri, { mimeType: "text/calendar", UTI: "com.apple.ical.ics" });
+    } catch {}
+  };
+
+  return (
+    <View style={{ gap: 20 }}>
+      <View style={{ gap: 10 }}>
+        <TextInput
+          accessibilityLabel={t("todo.what")}
+          placeholder={t("todo.whatPlaceholder")}
+          placeholderTextColor={c.dim}
+          value={title}
+          onChangeText={setTitle}
+          style={fieldStyle(c)}
+        />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {todoCategories.map((cat) => (
+            <Chip
+              key={cat}
+              label={t(`todo.category.${cat}`)}
+              pressed={category === cat}
+              c={c}
+              onPress={() => setCategory(cat)}
+            />
+          ))}
+        </View>
+        <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-end" }}>
+          <View style={{ flex: 1 }}>
+            <TextInput
+              accessibilityLabel={t("todo.date")}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={c.dim}
+              value={dueDay}
+              onChangeText={setDueDay}
+              style={fieldStyle(c)}
+            />
+          </View>
+          <View style={{ width: 96 }}>
+            <TextInput
+              accessibilityLabel={t("todo.time")}
+              placeholder="09:00"
+              placeholderTextColor={c.dim}
+              value={dueTime}
+              onChangeText={setDueTime}
+              style={fieldStyle(c)}
+            />
+          </View>
+          <Button
+            label={`+ ${t("todo.add")}`}
+            kind="primary"
+            disabled={!title.trim()}
+            c={c}
+            onPress={add}
+          />
+        </View>
+      </View>
+
+      {open.length > 0 ? (
+        <View>
+          {open.map(({ id, data }) => {
+            const overdue = isOverdue(data, today);
+            return (
+              <View
+                key={id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  borderBottomWidth: 1,
+                  borderColor: c.line,
+                  paddingVertical: 10,
+                }}
+              >
+                <Tap
+                  accessibilityLabel={t("todo.toggle", { title: data.title })}
+                  onPress={() => void store.put({ ...data, doneAt: Date.now() }, id)}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    borderWidth: 1,
+                    borderColor: c.line,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon d="M5 12l5 5L20 7" c={c.dim} size={16} />
+                </Tap>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={[font("body"), { color: c.ink, fontWeight: "500" }]}
+                  >
+                    {data.title}
+                  </Text>
+                  <Text style={[font("caption"), { color: overdue ? colors.danger : c.dim }]}>
+                    {t(`todo.category.${data.category}`)}
+                    {data.day ? ` · ${date(data.day)}` : ""}
+                    {data.time ? ` ${data.time}` : ""}
+                    {overdue ? ` · ${t("todo.overdue")}` : ""}
+                  </Text>
+                </View>
+                {data.day ? (
+                  <Tap
+                    accessibilityLabel={t("todo.calendar")}
+                    onPress={() => void shareIcs(id, data)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: c.surface,
+                    }}
+                  >
+                    <Text style={[font("caption"), { color: c.dim }]}>.ics</Text>
+                  </Tap>
+                ) : null}
+                <Tap
+                  accessibilityLabel={t("todo.remove", { title: data.title })}
+                  onPress={() => void store.remove({ id })}
+                  style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+                </Tap>
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <Text style={[font("body"), { color: c.dim }]}>{t("todo.empty")}</Text>
+      )}
+
+      {done.length > 0 ? (
+        <View style={{ gap: 6 }}>
+          <Text style={[font("body"), { color: c.dim }]}>{t("todo.done")}</Text>
+          {done.slice(0, 10).map(({ id, data }) => (
+            <View
+              key={id}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+                borderBottomWidth: 1,
+                borderColor: c.line,
+                paddingVertical: 8,
+                opacity: 0.6,
+              }}
+            >
+              <Tap
+                accessibilityLabel={t("todo.toggle", { title: data.title })}
+                onPress={() => {
+                  const { doneAt: _drop, ...rest } = data;
+                  void store.put(rest, id);
+                }}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: c.accent,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon d="M5 12l5 5L20 7" c="#ffffff" size={16} />
+              </Tap>
+              <Text
+                numberOfLines={1}
+                style={[
+                  font("body"),
+                  { color: c.ink, flex: 1, textDecorationLine: "line-through" },
+                ]}
+              >
+                {data.title}
+              </Text>
+              <Tap
+                accessibilityLabel={t("todo.remove", { title: data.title })}
+                onPress={() => void store.remove({ id })}
+                style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+              </Tap>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
