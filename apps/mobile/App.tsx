@@ -459,6 +459,13 @@ import {
   readDayScreenMinutes,
   usageStatsAvailable,
 } from "./usageStats";
+import {
+  connectHealthSync,
+  healthSyncSource,
+  isHealthSyncAvailable,
+  isHealthSyncConnected,
+  syncHealthDay,
+} from "./healthSync";
 let askedNudges = "";
 import {
   MobileActivityForm,
@@ -840,6 +847,22 @@ function Sync() {
           const next = withImportedScreenTime(screenTimeOn(store.docs(), today), minutes);
           if (next) void store.put(next, screenTimeId(today));
         })
+        .catch(() => {});
+    };
+    pull();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") pull();
+    });
+    return () => sub.remove();
+  }, [today]);
+  useEffect(() => {
+    if (!healthSyncSource) return undefined;
+    const pull = () => {
+      void store.ready
+        .then(() => isHealthSyncConnected())
+        .then((connected) =>
+          connected ? syncHealthDay(store, today, (sport) => t(`sport.${sport}`)) : false,
+        )
         .catch(() => {});
     };
     pull();
@@ -3680,12 +3703,104 @@ function HealthForm({
   const [sexTime, setSexTime] = useState(() => hhmm(clockOn(health.day, new Date())));
   const sexAt = parseClock(sexTime);
   const sex = health.sex ?? [];
+  const [healthAvailable, setHealthAvailable] = useState(false);
+  const [healthConnected, setHealthConnected] = useState(false);
+  const [healthSynced, setHealthSynced] = useState(false);
+  const sourceName =
+    healthSyncSource === "apple_health"
+      ? t("healthImport.apple")
+      : healthSyncSource === "health_connect"
+        ? t("healthImport.android")
+        : "";
+  useEffect(() => {
+    if (!healthSyncSource) return undefined;
+    let active = true;
+    const refresh = () => {
+      void isHealthSyncAvailable()
+        .then((avail) => {
+          if (!active) return false;
+          setHealthAvailable(avail);
+          return avail ? isHealthSyncConnected() : false;
+        })
+        .then((connected) => {
+          if (!active) return false;
+          setHealthConnected(connected);
+          return connected
+            ? syncHealthDay(store, health.day, (sport) => t(`sport.${sport}`))
+            : false;
+        })
+        .then((ok) => {
+          if (active && ok) setHealthSynced(true);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, [health.day]);
   const heading = (text: string) => (
     <Text style={[font("body"), { color: c.dim, marginTop: 20 }]}>{text}</Text>
   );
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <View style={{ gap: 12 }}>
+      {healthSyncSource && healthAvailable && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 8,
+            marginBottom: 4,
+          }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>{sourceName}</Text>
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {healthSynced
+              ? t("healthImport.synced", { source: sourceName })
+              : t("healthImport.hint", { source: sourceName })}
+          </Text>
+          <View style={{ alignItems: "flex-start" }}>
+            {healthConnected ? (
+              <Button
+                label={t("healthImport.sync")}
+                kind="secondary"
+                c={c}
+                onPress={() => {
+                  void syncHealthDay(store, health.day, (sport) => t(`sport.${sport}`)).then(
+                    (ok) => {
+                      if (ok) setHealthSynced(true);
+                    },
+                  );
+                }}
+              />
+            ) : (
+              <Button
+                label={t("healthImport.connect", { source: sourceName })}
+                kind="primary"
+                c={c}
+                onPress={() => {
+                  void connectHealthSync().then((ok) => {
+                    if (!ok) return;
+                    setHealthConnected(true);
+                    void syncHealthDay(store, health.day, (sport) => t(`sport.${sport}`)).then(
+                      (synced) => {
+                        if (synced) setHealthSynced(true);
+                      },
+                    );
+                  });
+                }}
+              />
+            )}
+          </View>
+        </View>
+      )}
       {tip && (
         <View
           style={{
