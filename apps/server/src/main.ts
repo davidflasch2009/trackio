@@ -4,6 +4,7 @@ import { Kysely, PGliteDialect, PostgresDialect } from "kysely";
 import pg from "pg";
 import { aiConfigFromEnv, openAi } from "./ai.ts";
 import { createApp } from "./app.ts";
+import { createMailer, mailConfigFromEnv } from "./mail.ts";
 
 const url = process.env.DATABASE_URL;
 const dialect = url
@@ -12,10 +13,13 @@ const dialect = url
 
 const ai = aiConfigFromEnv(process.env);
 const model = ai ? openAi(ai.url, { key: ai.key, model: ai.model }) : undefined;
+const mailCfg = mailConfigFromEnv(process.env);
+const mail = mailCfg ? createMailer(mailCfg) : undefined;
 
 const app = await createApp(
   new Kysely({ dialect }),
   model,
   ai && { model: ai.model, host: ai.host },
+  mail,
 );
 serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 3000) });

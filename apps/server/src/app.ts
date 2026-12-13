@@ -23,6 +23,7 @@ import { bearer } from "better-auth/plugins";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import type { Mailer } from "./mail.ts";
 import { sql, type Kysely } from "kysely";
 import { randomBytes } from "node:crypto";
 import { isChat, type AiInfo, type Model } from "./ai.ts";
@@ -217,10 +218,39 @@ const aiPerDay = 50;
 const aiAtOnce = 3;
 const quotaBytes = 100_000_000;
 
-export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiInfo) {
+export async function createApp(
+  db: Kysely<unknown>,
+  model?: Model,
+  aiInfo?: AiInfo,
+  mail?: Mailer,
+) {
   const options = {
     database: { db, type: "postgres" },
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      ...(mail && {
+        sendResetPassword: async ({ user, url, token }) => {
+          await mail({
+            to: user.email,
+            subject: "Reset your Trackio password",
+            text: `Open this link to reset your password:\n${url}\n\nOr paste this reset code in the app:\n${token}`,
+          });
+        },
+      }),
+    },
+    ...(mail && {
+      emailVerification: {
+        sendOnSignUp: true,
+        autoSignInAfterVerification: true,
+        sendVerificationEmail: async ({ user, url }) => {
+          await mail({
+            to: user.email,
+            subject: "Confirm your Trackio email",
+            text: `Confirm your email address by opening this link:\n${url}`,
+          });
+        },
+      },
+    }),
     user: { deleteUser: { enabled: true } },
     session: { expiresIn: 365 * 24 * 60 * 60 },
     advanced: { disableOriginCheck: true, disableCSRFCheck: true },

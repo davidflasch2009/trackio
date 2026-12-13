@@ -8394,9 +8394,31 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
   const [passphrase, setPassphrase] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetting, setResetting] = useState(() =>
+    new URLSearchParams(location.search).has("token"),
+  );
+  const [resetCode, setResetCode] = useState(
+    () => new URLSearchParams(location.search).get("token") ?? "",
+  );
+  const [newPassword, setNewPassword] = useState("");
+  const [notice, setNotice] = useState<Key>();
+  const [verifiedFor, setVerifiedFor] = useState<{ email: string; ok: boolean }>();
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Key>();
+  const verified =
+    state.session && verifiedFor?.email === state.session.email ? verifiedFor.ok : undefined;
+  useEffect(() => {
+    const emailNow = state.session?.email;
+    if (!emailNow) return undefined;
+    let active = true;
+    void account.emailVerified().then((ok) => {
+      if (active && ok !== undefined) setVerifiedFor({ email: emailNow, ok });
+    });
+    return () => {
+      active = false;
+    };
+  }, [account, state.session]);
   const act = (run: () => Promise<void>) => async () => {
     setBusy(true);
     setFailed(undefined);
@@ -8475,6 +8497,9 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
         <div className="flex flex-col gap-3">
           <p>
             <span className="font-semibold break-all">{state.session.email}</span>
+            {verified === true && (
+              <span className="block text-caption text-dim">{t("account.verified")}</span>
+            )}
             {state.syncedAt && (
               <span className="block text-dim">
                 {t("account.synced", {
@@ -8485,6 +8510,22 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
               </span>
             )}
           </p>
+          {verified === false && (
+            <div className="flex flex-col gap-2 rounded-2xl border border-line p-3">
+              <p className="text-caption text-dim">{t("account.unverified")}</p>
+              <button
+                type="button"
+                className={`${secondary} self-start`}
+                disabled={busy}
+                onClick={act(async () => {
+                  await account.sendVerificationEmail(state.session?.email, location.origin);
+                  setNotice("account.verifySent");
+                })}
+              >
+                {t("account.resendVerify")}
+              </button>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <h4 className="text-caption text-dim">{t("vault.title")}</h4>
             {account.encrypted() ? (
@@ -8603,9 +8644,66 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
             >
               {t("account.signUp")}
             </button>
+            <button
+              type="button"
+              className="self-center text-caption text-dim underline"
+              onClick={() => {
+                setResetting(!resetting);
+                setNotice(undefined);
+              }}
+            >
+              {t("account.forgot")}
+            </button>
           </div>
+          {resetting && (
+            <div className="mt-2 flex flex-col gap-3 rounded-2xl border border-line p-4">
+              <button
+                type="button"
+                className={`${secondary} self-start`}
+                disabled={busy || !email.trim()}
+                onClick={act(async () => {
+                  await account.requestPasswordReset(email, location.origin);
+                  setNotice("account.resetSent");
+                })}
+              >
+                {t("account.resetSend")}
+              </button>
+              <input
+                type="text"
+                className={field}
+                aria-label={t("account.resetCode")}
+                placeholder={t("account.resetCode")}
+                value={resetCode}
+                onChange={(event) => setResetCode(event.target.value)}
+              />
+              <input
+                type="password"
+                className={field}
+                aria-label={t("account.newPassword")}
+                placeholder={t("account.newPassword")}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                className={`${primary} self-start`}
+                disabled={busy || !resetCode.trim() || newPassword.length < 8}
+                onClick={act(async () => {
+                  await account.resetPassword(resetCode, newPassword);
+                  setResetCode("");
+                  setNewPassword("");
+                  setResetting(false);
+                  setNotice("account.resetDone");
+                })}
+              >
+                {t("account.resetSubmit")}
+              </button>
+            </div>
+          )}
         </form>
       ) : null}
+      {notice && <p className="mt-3 text-caption text-dim">{t(notice)}</p>}
       {error && (
         <p role="alert" className="mt-3 text-danger">
           {t(error)}
