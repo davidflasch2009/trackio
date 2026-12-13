@@ -50,11 +50,13 @@ import {
 } from "./workouts.ts";
 import { trainingAnalysis, trainingNudges } from "./trainingCoach.ts";
 import { weatherCue, type WeatherSnapshot } from "./weather.ts";
+import { journalOn } from "./journal.ts";
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const goal = { lose: "fat_loss", keep: "maintain", gain: "muscle_gain" } as const;
 const round = (value: number, digits = 0) => Number(value.toFixed(digits));
+const journalChars = 600;
 const t = translator("en");
 
 const gapNutrients = [
@@ -146,6 +148,16 @@ export const summary = (
   const progress = goalProgress(docs, day);
   const plan = activePlanOf(docs);
   const cycle = settings.cycleCoach ? cycleOn(docs, day) : undefined;
+  const journal =
+    settings.journalCoach === false
+      ? []
+      : Array.from({ length: 7 }, (_, i) => shiftDay(day, -i)).flatMap((date) => {
+          const entry = journalOn(docs, date)?.data;
+          const text = entry?.text?.trim().slice(0, journalChars);
+          return entry?.mood || text
+            ? [{ date, ...(entry?.mood && { mood_1_to_5: entry.mood }), ...(text && { text }) }]
+            : [];
+        });
   const foods = onDay(docs, day, "food");
   const eaten = eatenOn(docs, day);
   const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
@@ -567,6 +579,9 @@ export const summary = (
           return item;
         }),
       },
+    }),
+    ...(journal.length > 0 && {
+      journal_last_7d: { entries: journal },
     }),
     ...(habits.length > 0 && {
       habits: {

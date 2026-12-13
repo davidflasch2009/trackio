@@ -1571,6 +1571,14 @@ function App() {
                 label={(on) => t(on ? "urine.on" : "urine.off")}
                 onPick={(urineCheck) => save({ urineCheck })}
               />
+              <h3 className="mt-8 mb-1 text-dim">{t("journal.coach")}</h3>
+              <p className="mb-3 text-caption text-dim">{t("journal.coachHint")}</p>
+              <Segmented
+                options={[false, true]}
+                value={settings.journalCoach !== false}
+                label={(on) => t(on ? "urine.on" : "urine.off")}
+                onPick={(on) => save({ journalCoach: on ? undefined : false })}
+              />
               <h3 className="mt-8 mb-1 text-dim">{t("checkin.title")}</h3>
               <p className="mb-3 text-caption text-dim">{t("checkin.dayHint")}</p>
               <Segmented
