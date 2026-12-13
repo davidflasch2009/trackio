@@ -236,6 +236,7 @@ import {
 import { errorKey } from "@trackio/core/account";
 import {
   friendDay,
+  friendLine,
   friendErrors,
   friendTarget,
   inviteLink,
@@ -245,6 +246,7 @@ import {
   sharingOf,
   toggleShare,
   type Category,
+  type FeedEntry,
   type Friend,
   type FriendDay,
   type Friends,
@@ -1296,6 +1298,8 @@ function App() {
             {signedIn ? (
               <FriendList
                 account={configured}
+                today={today}
+                units={units}
                 prefill={invitedLink}
                 onAdded={() => (invitedLink = "")}
                 onOpen={({ id, name }) => setPanel({ friend: id, name })}
@@ -8279,6 +8283,7 @@ function useFriends(account: NonNullable<typeof configured>) {
 function FriendRows({
   people,
   caption,
+  details,
   open,
   onOpen,
   below,
@@ -8286,6 +8291,7 @@ function FriendRows({
 }: {
   people: Friend[];
   caption?: string | undefined;
+  details?: Record<string, string>;
   open?: string | null;
   onOpen?: (friend: Friend) => void;
   below?: ReactNode;
@@ -8302,8 +8308,15 @@ function FriendRows({
                 aria-expanded={open === undefined ? undefined : open === friend.id}
                 onClick={() => onOpen(friend)}
               >
-                <span className="truncate">{friend.name}</span>
-                <span className="text-dim">
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{friend.name}</span>
+                  {details?.[friend.id] && (
+                    <span className="truncate text-caption font-normal text-dim">
+                      {details[friend.id]}
+                    </span>
+                  )}
+                </span>
+                <span className="ml-auto text-dim">
                   <Icon d={open === friend.id ? "M6 15l6-6 6 6" : "M9 6l6 6-6 6"} size={16} />
                 </span>
               </button>
@@ -8448,14 +8461,45 @@ function FriendDayView({
   );
 }
 
+function useFeed(account: NonNullable<typeof configured>, today: string, units: Units, count = 0) {
+  const [feed, setFeed] = useState<FeedEntry[]>([]);
+  useEffect(() => {
+    let active = true;
+    if (count > 0)
+      account.feed(today).then(
+        (got) => active && setFeed(got),
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, [account, today, count]);
+  return Object.fromEntries(
+    feed.map((entry) => {
+      const view = friendDay(entry, today);
+      const parts = friendLine(t, language, units, view);
+      return [
+        entry.id,
+        parts.length > 0
+          ? parts.join(" · ")
+          : t(view.shared.length > 0 ? "share.empty" : "share.none"),
+      ];
+    }),
+  );
+}
+
 function FriendList({
   account,
+  today,
+  units,
   prefill,
   onAdded,
   onOpen,
   onSettings,
 }: {
   account: NonNullable<typeof configured>;
+  today: string;
+  units: Units;
   prefill: string;
   onAdded: () => void;
   onOpen: (friend: Friend) => void;
@@ -8463,6 +8507,7 @@ function FriendList({
 }) {
   const { friends, busy, failed, run } = useFriends(account);
   const [text, setText] = useState(prefill);
+  const details = useFeed(account, today, units, friends?.friends.length);
   const target = friendTarget(text);
   if (!friends) return failed ? <p className="text-danger">{t(failed)}</p> : null;
   if (friends.name === null)
@@ -8506,7 +8551,7 @@ function FriendList({
           <p className="text-dim">{t("friends.empty")}</p>
         ) : (
           <>
-            <FriendRows people={friends.friends} onOpen={onOpen} />
+            <FriendRows people={friends.friends} details={details} onOpen={onOpen} />
             <FriendRows people={friends.outgoing} caption={t("friends.requested")} />
           </>
         )}
