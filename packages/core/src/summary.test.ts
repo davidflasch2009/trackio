@@ -3,6 +3,7 @@ import type { Data } from "./diary.ts";
 import { profileId } from "./goals.ts";
 import type { Doc } from "./store.ts";
 import { nutrientGaps, summary, summaryMarkdown } from "./summary.ts";
+import { metric } from "./units.ts";
 
 const doc = (id: string, data: Data): Doc<Data> => ({ id, updatedAt: 1, data });
 const oats = { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } };
@@ -152,6 +153,11 @@ const extras = [
     day: "2026-12-04",
     count: 1,
   }),
+  doc("screentime:2026-12-04", {
+    kind: "screentime",
+    day: "2026-12-04",
+    entries: [{ minutes: 60, source: "manual" }],
+  }),
   doc("leftover1", {
     kind: "leftover",
     food: { name: "Pasta", per100g: { kcal: 360, protein: 12, carbs: 72, fat: 2 } },
@@ -178,6 +184,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   challenge: undefined,
   habit: "habits",
   habitDay: "habits",
+  screentime: "screen_time_last_7d",
   workout: "workouts_last_7d",
   drink: "alcohol_last_7d",
   leftover: "today_context",
@@ -553,4 +560,45 @@ test("summary leaves out habits the coach may not see", () => {
     },
   ]);
   expect(summary([quitHabit("private", false)], "2026-12-04", now)).not.toHaveProperty("habits");
+});
+
+test("summary includes screen time today and 7-day trend", () => {
+  const docs: Doc<Data>[] = [
+    doc("settings", {
+      kind: "settings",
+      theme: "auto",
+      accent: "#007aff",
+      nutrients: [],
+      units: metric,
+      meals: [],
+      urineCheck: false,
+      checkinDay: 0,
+      dailyScreenLimit: 120,
+    }),
+    doc("screentime:2026-11-26", {
+      kind: "screentime",
+      day: "2026-11-26",
+      entries: [{ minutes: 180, source: "manual" }],
+    }),
+    doc("screentime:2026-12-04", {
+      kind: "screentime",
+      day: "2026-12-04",
+      entries: [{ minutes: 140, source: "session", breaks: 2 }],
+    }),
+  ];
+  const s = summary(docs, "2026-12-04", now);
+  expect(s.today_context.screen_time).toEqual({
+    minutes: 140,
+    eye_breaks: 2,
+    daily_limit_minutes: 120,
+    limit_reached: true,
+  });
+  expect(s.screen_time_last_7d).toEqual({
+    days_logged: 1,
+    daily_avg_minutes: 140,
+    previous_7d_avg_minutes: 180,
+    trend: "down",
+    daily_limit_minutes: 120,
+    days_within_limit: 0,
+  });
 });

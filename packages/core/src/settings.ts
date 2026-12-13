@@ -20,6 +20,7 @@ export type Settings = {
   weatherLocation?: WeatherLocation | undefined;
   supplementReminderAt?: string | undefined;
   weeklyDrinkLimit?: number | undefined;
+  dailyScreenLimit?: number | undefined;
   cycleCoach?: boolean | undefined;
   nudges?: Nudges | undefined;
 };
