@@ -4,9 +4,12 @@ import {
   friendDay,
   friendLine,
   friendNotices,
+  friendsContext,
   friendTarget,
   inviteLink,
   noteBody,
+  openFriendDay,
+  sealFriendDocs,
   sharedWith,
   sharingOf,
   toggleShare,
@@ -16,6 +19,7 @@ import {
 import { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { metric } from "./units.ts";
+import { friendPublicKey, vaultKey } from "./vault.ts";
 
 test("friendTarget reads an invite link, a pasted name or nothing usable", () => {
   const invite = "0123456789abcdef0123456789abcdef";
@@ -100,6 +104,11 @@ test("friendLine sums a friend's day into short parts in the viewer's units", ()
     supplements: [],
     workouts: [{ id: "r", name: "Run", minutes: 31 }],
     drinks: 1.28,
+    health: undefined,
+    habits: [],
+    bowels: [],
+    urines: [],
+    bloods: [],
   };
   expect(friendLine(t, "en", metric, view)).toEqual([
     "300 kcal",
@@ -156,4 +165,80 @@ test("friendNotices tells about each note and request once, and nothing on the f
     requests: [],
     next: { at: 9, requests: [] },
   });
+});
+
+test("encrypted categories seal per friend, strip intimate fields, and open into friendDay and coach context", () => {
+  const day = "2026-12-13";
+  const aliceKey = vaultKey("alice pass", "alice@example.com");
+  const bobKey = vaultKey("bob pass", "bob@example.com");
+  const eveKey = vaultKey("eve pass", "eve@example.com");
+  const alicePub = friendPublicKey(aliceKey);
+  const bobPub = friendPublicKey(bobKey);
+
+  const docs: Doc<Data>[] = [
+    doc("health:2026-12-13", {
+      kind: "health",
+      day,
+      sleepHours: 7.5,
+      rested: 8,
+      steps: 8400,
+      status: "fit",
+      sex: ["22:00"],
+      sexNote: "private",
+    }),
+    doc("h1", { kind: "habit", name: "Meditate", goal: "build", perWeek: 7, from: "2026-12-01" }),
+    doc("hd1", { kind: "habitDay", habit: "h1", day, count: 1 }),
+    doc("b1", { kind: "bowel", day, time: "08:30", consistency: "normal", bristol: 4 }),
+    doc("u1", { kind: "urine", day, time: "09:00", amount: "normal", color: "clear" }),
+    doc("bl1", {
+      kind: "blood",
+      day,
+      lab: "Lab A",
+      results: [{ marker: "ferritin", value: 65, unit: "ng/mL" }],
+    }),
+  ];
+
+  const categories: Category[] = ["health", "habits", "digestion", "urine", "blood"];
+  const sealed = sealFriendDocs(docs, categories, aliceKey, bobPub, day);
+  expect(sealed).toHaveLength(6);
+  expect(JSON.stringify(sealed)).not.toContain("Meditate");
+  expect(JSON.stringify(sealed)).not.toContain("private");
+
+  const openedForBob = openFriendDay({ categories, docs: [], sealed, publicKey: alicePub }, bobKey);
+  const healthDoc = openedForBob.docs.find((d) => d.data.kind === "health");
+  expect(healthDoc?.data).not.toHaveProperty("sex");
+  expect(healthDoc?.data).not.toHaveProperty("sexNote");
+
+  const view = friendDay(openedForBob, day);
+  expect(view.health).toMatchObject({ sleepHours: 7.5, rested: 8, steps: 8400, status: "fit" });
+  expect(view.habits).toEqual([{ id: "hd1", name: "Meditate", goal: "build", count: 1 }]);
+  expect(view.bowels).toEqual([{ id: "b1", time: "08:30", consistency: "normal", bristol: 4 }]);
+  expect(view.urines).toEqual([{ id: "u1", time: "09:00", amount: "normal", color: "clear" }]);
+  expect(view.bloods).toEqual([
+    { id: "bl1", lab: "Lab A", results: [{ marker: "ferritin", value: 65, unit: "ng/mL" }] },
+  ]);
+
+  const t = translator("en");
+  expect(friendLine(t, "en", metric, view)).toEqual([
+    "7 h 30",
+    "8,400 steps",
+    "Meditate",
+    "1× digestion",
+    "1× urine",
+    "1 blood markers",
+  ]);
+
+  const ctx = friendsContext([{ id: "alice", name: "alice", ...openedForBob }], day, 1);
+  expect(ctx[0]?.shares).toEqual(categories);
+  expect(ctx[0]?.does_not_share).not.toContain("health");
+  expect(ctx[0]?.days[day]).toMatchObject({
+    health: { sleep_hours: 7.5, rested: 8, steps: 8400, status: "fit" },
+    habits: [{ name: "Meditate", goal: "build", count: 1 }],
+    digestion: [{ time: "08:30", consistency: "normal", bristol: 4 }],
+    urine: [{ time: "09:00", amount: "normal", color: "clear" }],
+    blood: [{ lab: "Lab A", results: [{ marker: "ferritin", value: 65, unit: "ng/mL" }] }],
+  });
+
+  const openedForEve = openFriendDay({ categories, docs: [], sealed, publicKey: alicePub }, eveKey);
+  expect(openedForEve.docs).toEqual([]);
 });

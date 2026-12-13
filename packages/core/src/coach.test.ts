@@ -624,11 +624,11 @@ test("the coach sees what friends share by day and is told what they keep privat
         "supplements",
         "workouts",
         "alcohol",
-        "sleep and health",
+        "health",
         "habits",
         "digestion",
         "urine",
-        "blood tests",
+        "blood",
       ],
       days: {
         [shiftDay(day, -1)]: {

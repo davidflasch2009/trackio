@@ -1,11 +1,33 @@
 import type { ServerAiInfo } from "./ai.ts";
 import { withoutSeq } from "./backup.ts";
-import type { Food } from "./diary.ts";
-import type { Cheer, FeedEntry, FriendDay, FriendNote, Friends, InboxNote } from "./friends.ts";
+import { dayOf, type Food } from "./diary.ts";
+import {
+  isEncryptedCategory,
+  openFriendDay,
+  sealFriendDocs,
+  sharedWith,
+  sharingId,
+  sharingOf,
+  type Cheer,
+  type FeedEntry,
+  type Friend,
+  type FriendDay,
+  type FriendNote,
+  type Friends,
+  type InboxNote,
+} from "./friends.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { page, startSync } from "./sync.ts";
-import { isSealed, isSensitive, seal, unseal, vaultKey } from "./vault.ts";
+import {
+  friendPublicKey,
+  isPublicKey,
+  isSealed,
+  isSensitive,
+  seal,
+  unseal,
+  vaultKey,
+} from "./vault.ts";
 
 export type Session = { email: string; token: string };
 export type Keep = {
@@ -74,6 +96,8 @@ export function createAccount<T>(
   let sync: ReturnType<typeof startSync<T>> | undefined;
   let ending: Promise<void> | undefined;
   let key: string | undefined;
+  let publishedKey: string | undefined;
+  const sealedFingerprints = new Map<string, string>();
   const syncable = (doc: Stored<T>) => !isSensitive(doc) || !!key;
   const opened = (docs: Stored<T>[], using = key): Stored<T>[] =>
     docs.flatMap((doc) => (!isSealed(doc) ? [doc] : using ? [unseal<T>(doc, using)] : []));
@@ -122,12 +146,69 @@ export function createAccount<T>(
     return res;
   };
 
+  const publishKey = async (token: string, using: string) => {
+    const publicKey = friendPublicKey(using);
+    if (publishedKey === `${token}:${publicKey}`) return;
+    await post("friends/key", { publicKey }, token);
+    publishedKey = `${token}:${publicKey}`;
+  };
+
+  const loadFriends = async (): Promise<Friends | null> => {
+    try {
+      return await (await get("friends")).json();
+    } catch {
+      return null;
+    }
+  };
+
+  const syncFriendShares = async (force = false, knownFriends?: Friend[]) => {
+    const session = state.session;
+    const using = key;
+    if (!session || !using) return;
+    await publishKey(session.token, using).catch(() => {});
+    const sharing = sharingOf(store.docs().find((doc) => doc.id === sharingId)?.data);
+    const hasEncryptedRule =
+      sharing.all.some(isEncryptedCategory) ||
+      Object.values(sharing.friends).some((list) => list.some(isEncryptedCategory));
+    if (!hasEncryptedRule && !force && sealedFingerprints.size === 0) return;
+    const list = knownFriends ?? (await loadFriends())?.friends;
+    if (!list) return;
+    const today = dayOf(new Date());
+    const allDocs = store.docs();
+    await Promise.all(
+      list.map(async (friend) => {
+        const allowed = sharedWith(sharing, friend.id).filter(isEncryptedCategory);
+        if (allowed.length === 0 || !friend.publicKey || !isPublicKey(friend.publicKey)) {
+          if (
+            sealedFingerprints.get(friend.id) !== "" &&
+            (force || sealedFingerprints.has(friend.id))
+          ) {
+            await post("friends/sealed", { friend: friend.id, docs: [] }, session.token).catch(
+              () => {},
+            );
+            sealedFingerprints.set(friend.id, "");
+          }
+          return;
+        }
+        const sealed = sealFriendDocs(allDocs, allowed, using, friend.publicKey, today);
+        const fp = `${friend.publicKey}|${allowed.join(",")}|${sealed.map((d) => `${d.id}:${d.updatedAt}:${d.category}`).join(",")}`;
+        if (!force && sealedFingerprints.get(friend.id) === fp) return;
+        await post("friends/sealed", { friend: friend.id, docs: sealed }, session.token).catch(
+          () => {},
+        );
+        sealedFingerprints.set(friend.id, fp);
+      }),
+    );
+  };
+
   const end = async () => {
     await sync?.stop();
     sync = undefined;
     set({ session: null });
     await keep.save(null);
     key = undefined;
+    publishedKey = undefined;
+    sealedFingerprints.clear();
     await keep.saveKey?.(null);
     await store.clear();
   };
@@ -136,10 +217,13 @@ export function createAccount<T>(
     await sync?.stop();
     await keep.save(session);
     set({ session });
+    if (key) void publishKey(session.token, key).catch(() => {});
     sync = startSync(
       store,
-      async (body) =>
-        opened(
+      async (body) => {
+        const hadSharing = body.docs.some((doc) => doc.id === sharingId);
+        const hadSensitive = body.docs.some((doc) => isSensitive(doc) || doc.deleted);
+        const got = opened(
           await (
             await post(
               "sync",
@@ -147,7 +231,10 @@ export function createAccount<T>(
               session.token,
             )
           ).json(),
-        ),
+        );
+        if (key && (hadSharing || hadSensitive)) void syncFriendShares(hadSharing);
+        return got;
+      },
       (error) => {
         if (error instanceof AccountError && error.status === 401) ending = end();
         else set(error ? { session, error: errorKey(error) } : { session, syncedAt: Date.now() });
@@ -186,6 +273,8 @@ export function createAccount<T>(
       if (token && currentServer) await post("auth/sign-out", {}, token).catch(() => {});
       await keep.save(null);
       key = undefined;
+      publishedKey = undefined;
+      sealedFingerprints.clear();
       await keep.saveKey?.(null);
       const savedValue = next === null ? null : next === "" ? "" : target!;
       await keep.saveServer?.(savedValue);
@@ -215,12 +304,16 @@ export function createAccount<T>(
       );
       set({ ...state });
       await sync?.run();
+      await syncFriendShares(true);
     },
     lock: async () => {
       key = undefined;
+      publishedKey = undefined;
+      sealedFingerprints.clear();
       await keep.saveKey?.(null);
       set({ ...state });
     },
+    syncFriendShares,
     state: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -295,13 +388,26 @@ export function createAccount<T>(
       change?: "name" | "invite" | "add" | "accept" | "remove" | "seen",
       body: object = {},
     ): Promise<Friends> => {
-      if (change) return (await post(`friends/${change}`, body, state.session?.token)).json();
-      return (await get("friends")).json();
+      const result: Friends = change
+        ? await (await post(`friends/${change}`, body, state.session?.token)).json()
+        : await (await get("friends")).json();
+      if (change === "remove" && "id" in body && typeof body.id === "string") {
+        sealedFingerprints.delete(body.id);
+      } else if (key) {
+        void syncFriendShares(false, result.friends);
+      }
+      return result;
     },
-    friendDay: async (id: string, day: string): Promise<FriendDay> =>
-      (await get(`friends/${encodeURIComponent(id)}/day/${day}`)).json(),
-    feed: async (day: string, days = 1): Promise<FeedEntry[]> =>
-      (await get(`friends/feed/${day}?days=${days}`)).json(),
+    friendDay: async (id: string, day: string): Promise<FriendDay> => {
+      const got: FriendDay = await (
+        await get(`friends/${encodeURIComponent(id)}/day/${day}`)
+      ).json();
+      return openFriendDay(got, key);
+    },
+    feed: async (day: string, days = 1): Promise<FeedEntry[]> => {
+      const entries: FeedEntry[] = await (await get(`friends/feed/${day}?days=${days}`)).json();
+      return entries.map((entry) => openFriendDay(entry, key));
+    },
     inbox: async (): Promise<InboxNote[]> => (await get("friends/notes")).json(),
     notes: async (
       friend: string,
