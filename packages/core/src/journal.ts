@@ -4,7 +4,7 @@ import type { Panel } from "./day.ts";
 import { profileOf } from "./goals.ts";
 import { habitsOn } from "./habits.ts";
 import { formatSleepHours, healthOn, sleepDuration } from "./health.ts";
-import type { Language, translator } from "./i18n.ts";
+import { dayFormat, type Language, type translator } from "./i18n.ts";
 import { screenSummary } from "./screentime.ts";
 import { mealName, mealsOn, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
@@ -22,6 +22,7 @@ export type Journal = {
   day: string;
   text?: string | undefined;
   mood?: (typeof moods)[number] | undefined;
+  intro?: string | undefined;
 };
 
 export const journalId = (day: string) => `journal:${day}`;
@@ -72,6 +73,20 @@ export type Moment = {
 
 type Translate = ReturnType<typeof translator>;
 
+const openers = [
+  { key: "journal.open.round", needs: ["day", "round"] },
+  { key: "journal.dayWake", needs: ["day", "wake"] },
+  { key: "journal.open.lifeBegan", needs: ["day", "wake"] },
+  { key: "journal.open.planet", needs: ["day", "wake"] },
+  { key: "journal.open.alarm", needs: ["day", "wake"] },
+  { key: "journal.open.sleptWake", needs: ["sleep", "wake"] },
+  { key: "journal.day", needs: ["day"] },
+  { key: "journal.open.morning", needs: ["wake"] },
+  { key: "journal.open.outside", needs: ["weather", "wake"] },
+  { key: "journal.open.place", needs: ["place"] },
+  { key: "journal.open.plain", needs: [] },
+] as const;
+
 const duration = (minutes: number) =>
   minutes < 60 ? `${Math.round(minutes)} min` : formatSleepHours(minutes / 60);
 
@@ -82,23 +97,40 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
   const slept = sleepDuration(health);
   const number = dayOnEarth(profileOf(docs).birthday, day);
   const weather = weatherOn(docs, day);
+  const plainNumber = (n: number) => new Intl.NumberFormat(language).format(n);
   const degrees = (c: number) =>
     unitNumber(language, units, "temperature", c, { maximumFractionDigits: 0 });
-  const intro = [
-    number !== undefined && health.wake
-      ? t("journal.dayWake", { day: number, time: health.wake })
-      : number !== undefined
-        ? t("journal.day", { day: number })
-        : health.wake && t("journal.wake", { time: health.wake }),
-    slept !== undefined && t("journal.slept", { hours: formatSleepHours(slept) }),
+  const weekday = dayFormat(language, { weekday: "long" })(day);
+  const has = {
+    day: number !== undefined,
+    wake: !!health.wake,
+    sleep: slept !== undefined,
+    weather: !!weather,
+    place: !!weather?.location,
+    round: number !== undefined && number % 1000 === 0,
+  };
+  const fitting = openers.filter(({ needs }) => needs.every((need) => has[need]));
+  const opener = has.round ? openers[0] : fitting[daysBetween("1970-01-01", day) % fitting.length];
+  const uses = (need: keyof typeof has) => opener?.needs.some((n) => n === need);
+  const vars = {
+    day: number ?? 0,
+    time: health.wake ?? "",
+    hours: slept === undefined ? "" : formatSleepHours(slept),
+    weekday,
+    place: weather?.location?.split(",")[0] ?? "",
+    condition: weather ? t(`weather.cond.${weather.condition}`) : "",
+    low: weather ? degrees(weather.lowC) : "",
+    high: weather ? degrees(weather.highC) : "",
+    unit: units.temperature,
+  };
+  const opening = [
+    opener && t(opener.key, vars),
+    health.wake && !uses("wake") && t("journal.wake", vars),
+    slept !== undefined && !uses("sleep") && t("journal.slept", vars),
     weather &&
-      t(weather.location ? "journal.weatherIn" : "journal.weather", {
-        place: weather.location?.split(",")[0] ?? "",
-        condition: t(`weather.cond.${weather.condition}`),
-        low: degrees(weather.lowC),
-        high: degrees(weather.highC),
-        unit: units.temperature,
-      }),
+      !uses("weather") &&
+      !uses("place") &&
+      t(weather.location ? "journal.weatherIn" : "journal.weather", vars),
   ]
     .filter(Boolean)
     .join(" ");
@@ -141,7 +173,14 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
     })),
     ...docs.flatMap(({ data }) =>
       data.kind === "drink" && data.day === day
-        ? [{ time: data.time, text: data.name, panel: "alcohol" as const }]
+        ? [
+            {
+              time: data.time,
+              text: data.name,
+              detail: `${unitText(language, units, "volume", data.volumeMl)} · ${plainNumber(data.abv)} %`,
+              panel: "alcohol" as const,
+            },
+          ]
         : [],
     ),
     ...doneOn.map(({ data }) => ({
@@ -218,7 +257,7 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
         ]
       : []),
   ];
-  return { intro, moments, meals, facts };
+  return { opening, moments, meals, facts };
 };
 
 export const yearAgo = (day: string) => {

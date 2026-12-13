@@ -81,6 +81,7 @@ test("the story of a day comes from what was tracked, in order", () => {
       grams: 100,
       food: { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } },
     }),
+    doc("d2", { kind: "drink", day, drinkType: "spirits", name: "Grappa", volumeMl: 40, abv: 40 }),
     doc("water", { kind: "water", day, ml: 500 }),
     doc("weather:2026-12-13", {
       kind: "weather",
@@ -94,16 +95,18 @@ test("the story of a day comes from what was tracked, in order", () => {
     doc("other", { kind: "weight", day: "2026-12-12", kg: 73, time: "07:00" }),
   ];
   const story = dayStory(t, "en", docs, day);
-  expect(story.intro).toBe(
-    "On day 11,149 of my life on Earth I woke up at 06:43. Slept 7 h 43. Weather in Vienna: Snow, −3 to 1 °C.",
-  );
   expect(story.moments.map((m) => [m.time, m.text])).toEqual([
     ["06:43", "Woke up"],
     ["07:20", "Weighed 72.1 kg"],
     ["08:05", "Digestion"],
     ["20:15", "Wine"],
+    [undefined, "Grappa"],
     ["22:50", "Went to bed"],
   ]);
+  expect(story.moments.find((m) => m.text === "Wine")).toMatchObject({
+    detail: "0.2 l · 12 %",
+    panel: "alcohol",
+  });
   expect(story.meals).toEqual([
     { text: "Breakfast", detail: "Oats · 370 kcal", panel: { meal: "breakfast", step: "list" } },
   ]);
@@ -112,7 +115,7 @@ test("the story of a day comes from what was tracked, in order", () => {
 
 test("an empty day has no story", () => {
   const story = dayStory(translator("de"), "de", [], "2026-12-13");
-  expect(story).toEqual({ intro: "", moments: [], meals: [], facts: [] });
+  expect(story).toEqual({ opening: "Ein neuer Sonntag.", moments: [], meals: [], facts: [] });
 });
 
 test("the journal line shows mood, day, wake time and the first line written", () => {
@@ -125,4 +128,40 @@ test("the journal line shows mood, day, wake time and the first line written", (
     doc(journalId(day), { kind: "journal", day, mood: 4, text: "Schnee!\nDann Tee." }),
   ];
   expect(journalLine(t, docs, day)).toBe("🙂 · Tag 11.149 · aufgewacht 06:43 · Schnee!");
+});
+
+const tracked = (day: string): Doc<Data>[] => [
+  doc(`health:${day}`, { kind: "health", day, bed: "23:00", wake: "06:43" }),
+  doc(`weather:${day}`, {
+    kind: "weather",
+    day,
+    location: "Vienna, Austria",
+    highC: 1.3,
+    lowC: -3,
+    precipitationMm: 4,
+    condition: "snow",
+  }),
+];
+
+test("the opening changes from day to day but keeps the wake time, sleep and weather", () => {
+  const t = translator("en");
+  const days = Array.from({ length: 14 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+  const docs = [doc("profile", withBirthday(profile, "1996-06-05")), ...days.flatMap(tracked)];
+  const openings = days.map((day) => dayStory(t, "en", docs, day).opening);
+  expect(days.map((day) => dayStory(t, "en", docs, day).opening)).toEqual(openings);
+  expect(new Set(openings.map((o) => o.split(".")[0])).size).toBeGreaterThanOrEqual(6);
+  for (const opening of openings) {
+    expect(opening).toMatch(/06:43/);
+    expect(opening).toMatch(/7 h 43/);
+    expect(opening).toMatch(/Snow/);
+  }
+  expect(openings.some((o) => o.includes("11,1"))).toBe(true);
+  expect(openings.some((o) => !o.includes("11,1"))).toBe(true);
+});
+
+test("a round day on Earth gets its own opening", () => {
+  const docs = [doc("profile", withBirthday(profile, "1996-06-05")), ...tracked("2026-07-17")];
+  expect(dayStory(translator("en"), "en", docs, "2026-07-17").opening).toMatch(
+    /^Day 11,000 on Earth – a round one! I woke up at 06:43/,
+  );
 });
