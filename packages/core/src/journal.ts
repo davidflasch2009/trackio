@@ -71,6 +71,9 @@ export type Moment = {
 
 type Translate = ReturnType<typeof translator>;
 
+const duration = (minutes: number) =>
+  minutes < 60 ? `${Math.round(minutes)} min` : formatSleepHours(minutes / 60);
+
 export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], day: string) => {
   const settings = settingsOf(docs);
   const { units } = settings;
@@ -114,7 +117,7 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
       return {
         time: clockOf(new Date(data.startedAt)),
         text: data.name,
-        detail: seconds ? formatSleepHours(seconds / 3600) : undefined,
+        detail: seconds ? duration(seconds / 60) : undefined,
         panel: { workout: id },
       };
     }),
@@ -187,7 +190,7 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
     ...(screen
       ? [
           {
-            text: `${t("screen.title")} ${formatSleepHours(screen / 60)}`,
+            text: `${t("screen.title")} ${duration(screen)}`,
             panel: "screentime" as const,
           },
         ]

@@ -8948,7 +8948,7 @@ function Journal({
           <Icon d={calendarIcon} />
         </button>
         <button
-          className="h-11 rounded-full bg-surface px-4 font-semibold"
+          className="h-11 rounded-full bg-surface px-4 font-semibold whitespace-nowrap"
           onClick={() => setDay(yearAgo(day))}
         >
           {t("journal.yearAgo")}
