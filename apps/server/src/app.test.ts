@@ -582,7 +582,7 @@ const keys = () => {
 
 test("friends get a push for requests and notes, and gone subscriptions are dropped", async () => {
   const pushed: { url: string; auth: string }[] = [];
-  const pushApp = await createApp(db, undefined, undefined, {
+  const pushApp = await createApp(db, undefined, undefined, undefined, {
     subject: "mailto:push@example.com",
     send: async (url, init) => {
       pushed.push({ url, auth: new Headers(init.headers).get("authorization") ?? "" });

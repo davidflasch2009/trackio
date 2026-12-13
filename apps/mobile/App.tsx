@@ -619,14 +619,14 @@ const symbols = {
 } as const satisfies Record<Tab, readonly [string, string]>;
 const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 const servingExamples = [
-  "serving.vegetables",
-  "serving.fruit",
-  "serving.potatoes",
-  "serving.grains",
-  "serving.meat",
-  "serving.cheese",
-  "serving.nuts",
-  "serving.fat",
+  { key: "serving.vegetables", image: require("./assets/servings/vegetables.jpg") },
+  { key: "serving.fruit", image: require("./assets/servings/fruit.jpg") },
+  { key: "serving.potatoes", image: require("./assets/servings/potatoes.jpg") },
+  { key: "serving.grains", image: require("./assets/servings/grains.jpg") },
+  { key: "serving.meat", image: require("./assets/servings/meat.jpg") },
+  { key: "serving.cheese", image: require("./assets/servings/cheese.jpg") },
+  { key: "serving.nuts", image: require("./assets/servings/nuts.jpg") },
+  { key: "serving.fat", image: require("./assets/servings/fat.jpg") },
 ] as const;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 export default function App() {
@@ -8434,24 +8434,30 @@ function Amount({
           )}
         </View>
       )}
-      <Sheet open={examples} title={t("serving.title")} c={c} onClose={() => setExamples(false)}>
+      <Sheet
+        open={examples}
+        title={t("serving.title")}
+        c={c}
+        full
+        onClose={() => setExamples(false)}
+      >
         <Text style={[font("body"), { color: c.dim, marginBottom: 16 }]}>{t("serving.intro")}</Text>
         <View style={{ borderRadius: 16, paddingHorizontal: 16, backgroundColor: c.surface }}>
-          {servingExamples.map((key, i) => (
-            <Text
+          {servingExamples.map(({ key, image }, i) => (
+            <View
               key={key}
-              style={[
-                font("body"),
-                {
-                  color: c.ink,
-                  paddingVertical: 12,
-                  borderTopWidth: i ? 1 : 0,
-                  borderColor: c.line,
-                },
-              ]}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingVertical: 12,
+                borderTopWidth: i ? 1 : 0,
+                borderColor: c.line,
+              }}
             >
-              {t(key)}
-            </Text>
+              <Image source={image} style={{ width: 64, height: 64, borderRadius: 12 }} />
+              <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{t(key)}</Text>
+            </View>
           ))}
         </View>
       </Sheet>
@@ -10737,9 +10743,27 @@ function Account({
   const [passphrase, setPassphrase] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [notice, setNotice] = useState<Key>();
+  const [verifiedFor, setVerifiedFor] = useState<{ email: string; ok: boolean }>();
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Key>();
+  const verified =
+    state.session && verifiedFor?.email === state.session.email ? verifiedFor.ok : undefined;
+  useEffect(() => {
+    const emailNow = state.session?.email;
+    if (!emailNow) return undefined;
+    let active = true;
+    void account.emailVerified().then((ok) => {
+      if (active && ok !== undefined) setVerifiedFor({ email: emailNow, ok });
+    });
+    return () => {
+      active = false;
+    };
+  }, [account, state.session]);
   const act = (run: () => Promise<void>) => async () => {
     setBusy(true);
     setFailed(undefined);
@@ -10833,6 +10857,9 @@ function Account({
             <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
               {state.session.email}
             </Text>
+            {verified === true ? (
+              <Text style={[font("caption"), { color: c.dim }]}>{t("account.verified")}</Text>
+            ) : null}
             {state.syncedAt && (
               <Text style={[font("body"), { color: c.dim }]}>
                 {t("account.synced", {
@@ -10843,6 +10870,31 @@ function Account({
               </Text>
             )}
           </View>
+          {verified === false ? (
+            <View
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: c.line,
+                padding: 12,
+                gap: 8,
+              }}
+            >
+              <Text style={[font("caption"), { color: c.dim }]}>{t("account.unverified")}</Text>
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  label={t("account.resendVerify")}
+                  kind="secondary"
+                  disabled={busy}
+                  c={c}
+                  onPress={act(async () => {
+                    await account.sendVerificationEmail(state.session?.email);
+                    setNotice("account.verifySent");
+                  })}
+                />
+              </View>
+            </View>
+          ) : null}
           <View style={{ gap: 8 }}>
             <Text style={[font("caption"), { color: c.dim }]}>{t("vault.title")}</Text>
             {account.encrypted() ? (
@@ -10958,9 +11010,79 @@ function Account({
               c={c}
               onPress={act(() => account.signUp(email, password))}
             />
+            <Button
+              label={t("account.forgot")}
+              kind="secondary"
+              disabled={busy}
+              c={c}
+              onPress={() => {
+                setResetting(!resetting);
+                setNotice(undefined);
+              }}
+            />
           </View>
+          {resetting ? (
+            <View
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: c.line,
+                padding: 14,
+                gap: 10,
+              }}
+            >
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  label={t("account.resetSend")}
+                  kind="secondary"
+                  disabled={busy || !email.trim()}
+                  c={c}
+                  onPress={act(async () => {
+                    await account.requestPasswordReset(email);
+                    setNotice("account.resetSent");
+                  })}
+                />
+              </View>
+              <TextInput
+                accessibilityLabel={t("account.resetCode")}
+                placeholder={t("account.resetCode")}
+                placeholderTextColor={c.dim}
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={resetCode}
+                onChangeText={setResetCode}
+                style={field}
+              />
+              <TextInput
+                accessibilityLabel={t("account.newPassword")}
+                placeholder={t("account.newPassword")}
+                placeholderTextColor={c.dim}
+                secureTextEntry
+                autoComplete="new-password"
+                value={newPassword}
+                onChangeText={setNewPassword}
+                style={field}
+              />
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  label={t("account.resetSubmit")}
+                  kind="primary"
+                  disabled={busy || !resetCode.trim() || newPassword.length < 8}
+                  c={c}
+                  onPress={act(async () => {
+                    await account.resetPassword(resetCode, newPassword);
+                    setResetCode("");
+                    setNewPassword("");
+                    setResetting(false);
+                    setNotice("account.resetDone");
+                  })}
+                />
+              </View>
+            </View>
+          ) : null}
         </>
       ) : null}
+      {notice ? <Text style={[font("caption"), { color: c.dim }]}>{t(notice)}</Text> : null}
       {error && <Text style={[font("body"), { color: colors.danger }]}>{t(error)}</Text>}
     </View>
   );

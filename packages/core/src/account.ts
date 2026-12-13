@@ -228,6 +228,42 @@ export function createAccount<T>(
     },
     signUp: enter("sign-up/email"),
     logIn: enter("sign-in/email"),
+    requestPasswordReset: async (email: string, redirectTo?: string) => {
+      await post("auth/request-password-reset", {
+        email: email.trim(),
+        ...(redirectTo && { redirectTo }),
+      });
+    },
+    resetPassword: async (token: string, newPassword: string) => {
+      await post("auth/reset-password", { token: token.trim(), newPassword });
+    },
+    sendVerificationEmail: async (email?: string, callbackURL?: string) => {
+      const target = (email ?? state.session?.email ?? "").trim();
+      if (!target) throw new AccountError(400);
+      await post(
+        "auth/send-verification-email",
+        { email: target, ...(callbackURL && { callbackURL }) },
+        state.session?.token,
+      );
+    },
+    emailVerified: async (): Promise<boolean | undefined> => {
+      if (!state.session) return undefined;
+      try {
+        const body: unknown = await (await get("auth/get-session")).json();
+        if (
+          typeof body === "object" &&
+          body !== null &&
+          "user" in body &&
+          typeof body.user === "object" &&
+          body.user !== null &&
+          "emailVerified" in body.user &&
+          typeof body.user.emailVerified === "boolean"
+        ) {
+          return body.user.emailVerified;
+        }
+      } catch {}
+      return undefined;
+    },
     sync: async () => {
       await sync?.run();
       await ending;

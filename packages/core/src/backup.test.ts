@@ -91,3 +91,32 @@ test("setServer switches, leaves, and resets server while keeping local docs rea
 
   await expect(account.setServer("ftp://bad")).rejects.toThrow();
 });
+
+test("account calls password reset and email verification endpoints", async () => {
+  const store = memory([]);
+  await store.ready;
+  const calls: { url: string; body: string }[] = [];
+  const account = createAccount(
+    store,
+    "https://trackio.example.com",
+    { load: async () => null, save: async () => {} },
+    async (url, init) => {
+      calls.push({ url, body: typeof init.body === "string" ? init.body : "" });
+      return new Response("{}", { status: 200 });
+    },
+  );
+  await account.ready;
+  await account.requestPasswordReset("me@example.com", "https://trackio.example.com");
+  await account.resetPassword("tok-123", "new-password-123");
+  await account.sendVerificationEmail("me@example.com");
+
+  expect(calls.map((c) => c.url)).toEqual([
+    "https://trackio.example.com/api/auth/request-password-reset",
+    "https://trackio.example.com/api/auth/reset-password",
+    "https://trackio.example.com/api/auth/send-verification-email",
+  ]);
+  expect(JSON.parse(calls[1]?.body ?? "")).toEqual({
+    token: "tok-123",
+    newPassword: "new-password-123",
+  });
+});
