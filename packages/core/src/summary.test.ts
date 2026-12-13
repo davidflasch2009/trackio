@@ -162,7 +162,7 @@ const extras = [
     kind: "todo",
     title: "Book blood test",
     category: "blood",
-    day: "2026-12-20",
+    due: "2026-12-20",
   }),
   doc("leftover1", {
     kind: "leftover",

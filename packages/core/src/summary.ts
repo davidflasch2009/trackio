@@ -557,12 +557,15 @@ export const summary = (
     }),
     ...(openTodos.length > 0 && {
       upcoming_todos: {
-        list: openTodos.map(({ data }) => ({
-          title: data.title,
-          category: data.category,
-          ...(data.day && { date: data.day }),
-          ...(data.time && { time: data.time }),
-        })),
+        list: openTodos.map(({ data }) => {
+          const item: { title: string; category: string; date?: string; time?: string } = {
+            title: data.title,
+            category: data.category,
+          };
+          if (data.due) item.date = data.due;
+          if (data.time) item.time = data.time;
+          return item;
+        }),
       },
     }),
     ...(habits.length > 0 && {

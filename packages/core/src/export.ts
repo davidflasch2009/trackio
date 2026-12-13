@@ -69,7 +69,9 @@ const dayOfData = (data: Data) =>
         ? data.from
         : data.kind === "leftover"
           ? data.createdDay
-          : undefined;
+          : data.kind === "todo"
+            ? data.due
+            : undefined;
 
 export const since = (today: string, count: number, period: (typeof periods)[number]) => {
   if (period === "days") return shiftDay(today, 1 - count);

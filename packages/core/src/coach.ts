@@ -575,7 +575,7 @@ export function createCoach(
               kind: "todo",
               title: action.title,
               category: action.category,
-              ...(action.day && { day: action.day }),
+              ...(action.day && { due: action.day }),
               ...(action.time && { time: action.time }),
             },
             `todo:${newId()}`,

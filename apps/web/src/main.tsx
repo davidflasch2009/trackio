@@ -1263,7 +1263,7 @@ function App() {
                   }`}
                 >
                   {nextTodo
-                    ? `${nextTodo.data.title}${nextTodo.data.day ? ` · ${date(nextTodo.data.day)}` : ""}`
+                    ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
                     : t("todo.empty")}
                 </p>
               </button>
@@ -3128,7 +3128,7 @@ function TodosSheet({ docs, day, today }: { docs: Doc<Data>[]; day: string; toda
         kind: "todo",
         title: clean,
         category,
-        ...(dueDay ? { day: dueDay } : {}),
+        ...(dueDay ? { due: dueDay } : {}),
         ...(at ? { time: at } : {}),
       },
       `todo:${newId()}`,
@@ -3144,7 +3144,7 @@ function TodosSheet({ docs, day, today }: { docs: Doc<Data>[]; day: string; toda
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `trackio-${todo.day ?? "todo"}.ics`;
+    link.download = `trackio-${todo.due ?? "todo"}.ics`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -3221,12 +3221,12 @@ function TodosSheet({ docs, day, today }: { docs: Doc<Data>[]; day: string; toda
                   <p className="truncate font-medium">{data.title}</p>
                   <p className={`text-caption ${overdue ? "text-danger" : "text-dim"}`}>
                     {t(`todo.category.${data.category}`)}
-                    {data.day ? ` · ${date(data.day)}` : ""}
+                    {data.due ? ` · ${date(data.due)}` : ""}
                     {data.time ? ` ${data.time}` : ""}
                     {overdue ? ` · ${t("todo.overdue")}` : ""}
                   </p>
                 </div>
-                {data.day && (
+                {data.due && (
                   <button
                     type="button"
                     aria-label={t("todo.calendar")}

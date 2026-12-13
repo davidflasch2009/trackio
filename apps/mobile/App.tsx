@@ -1715,7 +1715,7 @@ const HealthTab = memo(function HealthTab({
           ]}
         >
           {nextTodo
-            ? `${nextTodo.data.title}${nextTodo.data.day ? ` · ${date(nextTodo.data.day)}` : ""}`
+            ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
             : t("todo.empty")}
         </Text>
       </Tap>
@@ -4686,7 +4686,7 @@ function TodosSheet({
         kind: "todo",
         title: clean,
         category,
-        ...(validDay ? { day: validDay } : {}),
+        ...(validDay ? { due: validDay } : {}),
         ...(at ? { time: at } : {}),
       },
       `todo:${newId()}`,
@@ -4699,7 +4699,7 @@ function TodosSheet({
     const ics = todoIcs(id, todo);
     if (!ics) return;
     try {
-      const file = new File(Paths.cache, `trackio-${todo.day ?? "todo"}.ics`);
+      const file = new File(Paths.cache, `trackio-${todo.due ?? "todo"}.ics`);
       await file.write(ics);
       await shareAsync(file.uri, { mimeType: "text/calendar", UTI: "com.apple.ical.ics" });
     } catch {}
@@ -4798,12 +4798,12 @@ function TodosSheet({
                   </Text>
                   <Text style={[font("caption"), { color: overdue ? colors.danger : c.dim }]}>
                     {t(`todo.category.${data.category}`)}
-                    {data.day ? ` · ${date(data.day)}` : ""}
+                    {data.due ? ` · ${date(data.due)}` : ""}
                     {data.time ? ` ${data.time}` : ""}
                     {overdue ? ` · ${t("todo.overdue")}` : ""}
                   </Text>
                 </View>
-                {data.day ? (
+                {data.due ? (
                   <Tap
                     accessibilityLabel={t("todo.calendar")}
                     onPress={() => void shareIcs(id, data)}

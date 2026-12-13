@@ -12,15 +12,15 @@ test("todosOf splits open and done items and orders open by due date and time", 
       kind: "todo",
       title: "Blood test",
       category: "blood",
-      day: "2026-12-15",
+      due: "2026-12-15",
       time: "08:30",
     }),
-    doc("todo:3", { kind: "todo", title: "Refill D3", category: "supplement", day: "2026-12-14" }),
+    doc("todo:3", { kind: "todo", title: "Refill D3", category: "supplement", due: "2026-12-14" }),
     doc("todo:4", {
       kind: "todo",
       title: "Done checkup",
       category: "health",
-      day: "2026-12-10",
+      due: "2026-12-10",
       doneAt: 100,
     }),
   ];
@@ -38,17 +38,17 @@ test("todoNotices schedules future reminders for dated open todos", () => {
       kind: "todo",
       title: "Past",
       category: "general",
-      day: "2026-12-13",
+      due: "2026-12-13",
       time: "09:00",
     }),
     doc("todo:future", {
       kind: "todo",
       title: "Doctor",
       category: "health",
-      day: "2026-12-14",
+      due: "2026-12-14",
       time: "14:30",
     }),
-    doc("todo:allday", { kind: "todo", title: "Blood test", category: "blood", day: "2026-12-15" }),
+    doc("todo:allday", { kind: "todo", title: "Blood test", category: "blood", due: "2026-12-15" }),
   ];
   const notices = todoNotices(docs, now, "Reminder");
   expect(notices.map((n) => n.id)).toEqual([
@@ -65,7 +65,7 @@ test("todoIcs generates valid VEVENT for timed and all-day appointments", () => 
     kind: "todo",
     title: "Blood test, fasting",
     category: "blood",
-    day: "2026-12-20",
+    due: "2026-12-20",
     time: "08:15",
   });
   expect(timed).toContain("SUMMARY:Blood test\\, fasting");
@@ -76,7 +76,7 @@ test("todoIcs generates valid VEVENT for timed and all-day appointments", () => 
     kind: "todo",
     title: "Refill magnesium",
     category: "supplement",
-    day: "2026-12-22",
+    due: "2026-12-22",
   });
   expect(allDay).toContain("DTSTART;VALUE=DATE:20261222");
 });
