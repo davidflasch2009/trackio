@@ -437,6 +437,7 @@ import {
   screenTimeOn,
   sessionBreakNotices,
   sessionState,
+  withImportedScreenTime,
   type ScreenEntry,
   type ScreenSession,
 } from "@trackio/core/screentime";
@@ -452,6 +453,12 @@ import {
   workoutDraft,
 } from "./store";
 import { syncNotifications } from "./notifications";
+import {
+  hasUsageAccess,
+  openUsageAccessSettings,
+  readDayScreenMinutes,
+  usageStatsAvailable,
+} from "./usageStats";
 let askedNudges = "";
 import {
   MobileActivityForm,
@@ -822,6 +829,25 @@ function Sync() {
       ),
     );
   }, [screenSession]);
+  useEffect(() => {
+    if (!usageStatsAvailable) return undefined;
+    const pull = () => {
+      void store.ready
+        .then(() => hasUsageAccess())
+        .then((granted) => (granted ? readDayScreenMinutes(today) : null))
+        .then((minutes) => {
+          if (minutes === null) return;
+          const next = withImportedScreenTime(screenTimeOn(store.docs(), today), minutes);
+          if (next) void store.put(next, screenTimeId(today));
+        })
+        .catch(() => {});
+    };
+    pull();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") pull();
+    });
+    return () => sub.remove();
+  }, [today]);
   const tone = nudges?.tone ?? nudgeDefaults.tone;
   const written = useSyncExternalStore(nudgeCache.subscribe, nudgeCache.get);
   const texts = written?.day === today && written.tone === tone ? written.texts : undefined;
@@ -4419,6 +4445,7 @@ function ScreenTimeSheet({
   onLimit: (value: number | undefined) => void;
 }) {
   const [minutes, setMinutes] = useState<number | undefined>(30);
+  const [usageGranted, setUsageGranted] = useState(false);
   const { session, nowMs, setSession } = useScreenSession();
   const info = screenSummary(docs, day, dailyLimit);
   const current = screenTimeOn(docs, day);
@@ -4427,6 +4454,47 @@ function ScreenTimeSheet({
   const suggestions = screenSuggestions(docs, day);
   const showInstead = info.limitReached || !!live?.runningLong;
   const maxBar = Math.max(60, dailyLimit ?? 0, ...info.days.map((d) => d.minutes));
+
+  const syncAndroid = () => {
+    if (!usageStatsAvailable) return;
+    void hasUsageAccess()
+      .then((granted) => {
+        setUsageGranted(granted);
+        return granted ? readDayScreenMinutes(day) : null;
+      })
+      .then((imported) => {
+        if (imported === null) return;
+        const next = withImportedScreenTime(screenTimeOn(store.docs(), day), imported);
+        if (next) void store.put(next, screenTimeId(day));
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!usageStatsAvailable) return undefined;
+    let active = true;
+    const pull = () => {
+      void hasUsageAccess()
+        .then((granted) => {
+          if (active) setUsageGranted(granted);
+          return granted ? readDayScreenMinutes(day) : null;
+        })
+        .then((imported) => {
+          if (imported === null) return;
+          const next = withImportedScreenTime(screenTimeOn(store.docs(), day), imported);
+          if (next) void store.put(next, screenTimeId(day));
+        })
+        .catch(() => {});
+    };
+    pull();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") pull();
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, [day]);
 
   const saveEntries = (next: ScreenEntry[]) => {
     const id = screenTimeId(day);
@@ -4722,6 +4790,53 @@ function ScreenTimeSheet({
               );
             })}
           </View>
+        </View>
+      ) : null}
+
+      {usageStatsAvailable ? (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 16,
+            gap: 10,
+          }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+            {t("screen.androidTitle")}
+          </Text>
+          {usageGranted ? (
+            <>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {current.importedMinutes !== undefined
+                  ? t("screen.androidImported", {
+                      time: formatScreenTime(current.importedMinutes),
+                    })
+                  : t("screen.androidHint")}
+              </Text>
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  label={t("screen.androidSync")}
+                  kind="secondary"
+                  c={c}
+                  onPress={syncAndroid}
+                />
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={[font("caption"), { color: c.dim }]}>{t("screen.androidHint")}</Text>
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  label={t("screen.androidGrant")}
+                  kind="primary"
+                  c={c}
+                  onPress={openUsageAccessSettings}
+                />
+              </View>
+            </>
+          )}
         </View>
       ) : null}
 

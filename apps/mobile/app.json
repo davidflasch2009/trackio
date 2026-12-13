@@ -21,6 +21,7 @@
     },
     "plugins": [
       "./screens-gamma.js",
+      "./usage-stats.js",
       "expo-sqlite",
       "expo-localization",
       "expo-secure-store",

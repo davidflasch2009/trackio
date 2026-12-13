@@ -50,6 +50,21 @@ export const screenMinutes = ({
   return Math.max(Math.max(0, Math.round(importedMinutes ?? 0)), logged);
 };
 
+export const dayWindowMs = (day: string, nowMs: number) => {
+  const start = new Date(`${day}T00:00:00`).getTime();
+  if (!Number.isFinite(start) || start >= nowMs) return null;
+  const next = new Date(`${shiftDay(day, 1)}T00:00:00`).getTime();
+  const end = Math.min(next, nowMs);
+  return end > start ? { startMs: start, endMs: end } : null;
+};
+
+export const withImportedScreenTime = (current: ScreenTime, minutes: number): ScreenTime | null => {
+  const rounded = Math.max(0, Math.round(minutes));
+  if (rounded === 0 && current.importedMinutes === undefined) return null;
+  if (current.importedMinutes === rounded) return null;
+  return { ...current, importedMinutes: rounded };
+};
+
 export const formatScreenTime = (minutes: number) => {
   const total = Math.max(0, Math.round(minutes));
   if (total < 60) return `${total} min`;

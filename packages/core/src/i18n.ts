@@ -411,6 +411,11 @@ const en = {
   "screen.source.session": "Session",
   "screen.remove": "Remove {time} entry",
   "screen.trend": "Last 7 days",
+  "screen.androidTitle": "Android screen time",
+  "screen.androidHint": "Read daily screen time automatically from Android Usage Access.",
+  "screen.androidGrant": "Allow usage access",
+  "screen.androidSync": "Sync now",
+  "screen.androidImported": "Imported from Android: {time}",
   "nudge.title": "Push reminders",
   "nudge.hint":
     "Reminders fire from what you logged that day. Texts come from the coach when it is available.",
@@ -1856,6 +1861,12 @@ const de: Record<Key, Message> = {
   "screen.source.session": "Sitzung",
   "screen.remove": "Eintrag über {time} entfernen",
   "screen.trend": "Letzte 7 Tage",
+  "screen.androidTitle": "Android-Bildschirmzeit",
+  "screen.androidHint":
+    "Tägliche Bildschirmzeit automatisch über den Android-Nutzungszugriff lesen.",
+  "screen.androidGrant": "Nutzungszugriff erlauben",
+  "screen.androidSync": "Jetzt synchronisieren",
+  "screen.androidImported": "Von Android importiert: {time}",
   "nudge.title": "Push-Erinnerungen",
   "nudge.hint":
     "Erinnerungen richten sich danach, was du am Tag eingetragen hast. Die Texte schreibt der Coach, wenn er erreichbar ist.",
