@@ -6,6 +6,7 @@ const {
   withAppBuildGradle,
   withDangerousMod,
   withEntitlementsPlist,
+  withGradleProperties,
   withInfoPlist,
   withMainApplication,
   withXcodeProject,
@@ -610,6 +611,18 @@ module.exports = (config) => {
           action: [{ $: { "android:name": rationale } }],
         });
       }
+    }
+    return mod;
+  });
+
+  next = withGradleProperties(next, (mod) => {
+    const existing = mod.modResults.find(
+      (item) => item.type === "property" && item.key === "android.minSdkVersion",
+    );
+    if (!existing) {
+      mod.modResults.push({ type: "property", key: "android.minSdkVersion", value: "26" });
+    } else if (Number(existing.value) < 26) {
+      existing.value = "26";
     }
     return mod;
   });
