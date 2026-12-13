@@ -40,14 +40,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Trackio scans barcodes to look up food.",
-          "microphonePermission": "Trackio listens while you dictate to the coach."
+          "cameraPermission": "Trackio scans barcodes and takes photos and videos for your journal.",
+          "microphonePermission": "Trackio records voice notes for your journal and listens while you dictate to the coach."
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Trackio listens while you dictate to the coach.",
+          "microphonePermission": "Trackio records voice notes for your journal and listens while you dictate to the coach.",
           "speechRecognitionPermission": "Trackio turns what you say into text for the coach."
         }
       ],
@@ -63,7 +63,22 @@
           }
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Trackio records voice notes for your journal and listens while you dictate to the coach."
+        }
+      ],
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Trackio attaches the photos and videos you pick to your journal.",
+          "cameraPermission": "Trackio scans barcodes and takes photos and videos for your journal.",
+          "microphonePermission": "Trackio records voice notes for your journal and listens while you dictate to the coach."
+        }
+      ]
     ]
   }
 }
