@@ -456,3 +456,72 @@ test("friends find each other by name or invite link, accept, remove and never s
   await mia.deleteAccount("correct horse");
   expect((await luca.friends()).friends).toEqual([]);
 });
+
+test("a friend sees only the categories shared with them, on the asked day", async () => {
+  const noah = await friend("noah");
+  const ella = await friend("ella");
+  const stranger = await friend("stranger");
+  await noah.friends("name", { name: "noah" });
+  await ella.friends("name", { name: "ella" });
+  await stranger.friends("name", { name: "stranger" });
+  const { invite } = await ella.friends();
+  const noahId = (await ella.friends("add", { name: "noah" })).outgoing[0]!.id;
+  const ellaId = (await noah.friends("add", { invite })).friends[0]!.id;
+  const day = "2026-12-13";
+  const docs = [
+    { kind: "water", day, ml: 250 },
+    { kind: "water", day: "2026-12-12", ml: 500 },
+    { kind: "weight", day, kg: 70 },
+    { kind: "supplement", name: "Iron", stock: { count: 3, at: 1 } },
+    { kind: "intake", day, supplement: "iron", doses: 1, at: 1 },
+    { kind: "sealed", box: "00" },
+    {
+      kind: "sharing",
+      all: ["water", "supplements"],
+      friends: { [noahId]: ["water", "supplements", "weight"] },
+    },
+  ];
+  const ids = ["w1", "w2", "kg", "iron", "take", "secret", "sharing"];
+  await post(
+    "sync",
+    { since: 0, docs: docs.map((data, i) => ({ id: ids[i], updatedAt: 1, data })) },
+    ella.state().session?.token,
+  );
+  await post(
+    "sync",
+    { since: 0, docs: [{ id: "w1", updatedAt: 2, deleted: true }] },
+    ella.state().session?.token,
+  );
+
+  const seen = await noah.friendDay(ellaId, day);
+  expect(seen.categories).toEqual(["water", "weight", "supplements"]);
+  expect(seen.docs.map((doc) => doc.id).toSorted()).toEqual(["iron", "kg", "take"]);
+  expect(seen.docs.find((doc) => doc.id === "iron")?.data).toEqual({
+    kind: "supplement",
+    name: "Iron",
+  });
+
+  await post(
+    "sync",
+    {
+      since: 0,
+      docs: [
+        { id: "sharing", updatedAt: 3, data: { kind: "sharing", all: ["water"], friends: {} } },
+      ],
+    },
+    ella.state().session?.token,
+  );
+  await post(
+    "sync",
+    { since: 0, docs: [{ id: "w3", updatedAt: 3, data: { kind: "water", day, ml: 300 } }] },
+    ella.state().session?.token,
+  );
+  expect(await noah.friendDay(ellaId, day)).toMatchObject({
+    categories: ["water"],
+    docs: [{ id: "w3", data: { kind: "water", ml: 300 } }],
+  });
+  await expect(stranger.friendDay(ellaId, day)).rejects.toMatchObject({ status: 404 });
+  await expect(noah.friendDay(ellaId, "today")).rejects.toMatchObject({ status: 400 });
+  await noah.friends("remove", { id: ellaId });
+  await expect(noah.friendDay(ellaId, day)).rejects.toMatchObject({ status: 404 });
+});

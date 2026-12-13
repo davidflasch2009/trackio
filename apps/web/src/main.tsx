@@ -235,11 +235,20 @@ import {
 } from "@trackio/core/food";
 import { errorKey } from "@trackio/core/account";
 import {
+  friendDay,
   friendErrors,
   friendTarget,
   inviteLink,
+  shareable,
+  sharedWith,
+  sharingId,
+  sharingOf,
+  toggleShare,
+  type Category,
   type Friend,
+  type FriendDay,
   type Friends,
+  type Sharing,
 } from "@trackio/core/friends";
 import {
   activeAi,
@@ -1289,6 +1298,7 @@ function App() {
                 account={configured}
                 prefill={invitedLink}
                 onAdded={() => (invitedLink = "")}
+                onOpen={({ id, name }) => setPanel({ friend: id, name })}
                 onSettings={() => setPanel("profile")}
               />
             ) : (
@@ -1301,6 +1311,22 @@ function App() {
             )}
           </Sheet>
         )}
+        {configured && panel && typeof panel === "object" && "friend" in panel && (
+          <Sheet
+            title={panel.name}
+            back={t("friends.title")}
+            onBack={() => setPanel("friends")}
+            onClose={close}
+          >
+            <FriendDayView
+              key={panel.friend}
+              account={configured}
+              friend={{ id: panel.friend, name: panel.name }}
+              today={today}
+              units={units}
+            />
+          </Sheet>
+        )}
         {panel === "export" && (
           <Sheet title={t("export.title")} onClose={close}>
             <Export docs={docs} today={today} />
@@ -1309,7 +1335,7 @@ function App() {
         {panel === "profile" && (
           <Sheet title={t("profile.title")} autosave onClose={close}>
             {configured && <Account account={configured} today={today} />}
-            {configured && signedIn && <FriendSettings account={configured} />}
+            {configured && signedIn && <FriendSettings account={configured} docs={docs} />}
             <Goals
               key={Object.values(units).join()}
               docs={docs}
@@ -8253,22 +8279,172 @@ function useFriends(account: NonNullable<typeof configured>) {
 function FriendRows({
   people,
   caption,
+  open,
+  onOpen,
+  below,
   children,
 }: {
   people: Friend[];
   caption?: string | undefined;
+  open?: string | null;
+  onOpen?: (friend: Friend) => void;
+  below?: ReactNode;
   children?: (friend: Friend) => ReactNode;
 }) {
   return (
     <ul className="flex flex-col">
       {people.map((friend) => (
-        <li key={friend.id} className="flex min-h-14 items-center gap-3 border-b border-line py-2">
-          <span className="min-w-0 flex-1 truncate font-semibold">{friend.name}</span>
-          {caption && <span className="text-caption text-dim">{caption}</span>}
-          {children?.(friend)}
+        <li key={friend.id} className="border-b border-line py-2">
+          <div className="flex min-h-11 items-center gap-3">
+            {onOpen ? (
+              <button
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left font-semibold"
+                aria-expanded={open === undefined ? undefined : open === friend.id}
+                onClick={() => onOpen(friend)}
+              >
+                <span className="truncate">{friend.name}</span>
+                <span className="text-dim">
+                  <Icon d={open === friend.id ? "M6 15l6-6 6 6" : "M9 6l6 6-6 6"} size={16} />
+                </span>
+              </button>
+            ) : (
+              <span className="min-w-0 flex-1 truncate font-semibold">{friend.name}</span>
+            )}
+            {caption && <span className="text-caption text-dim">{caption}</span>}
+            {children?.(friend)}
+          </div>
+          {open === friend.id && below}
         </li>
       ))}
     </ul>
+  );
+}
+
+function ShareChips({
+  value,
+  same,
+  onPick,
+  onSame,
+}: {
+  value: Category[];
+  same?: boolean;
+  onPick: (value: Category[]) => void;
+  onSame?: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {onSame && (
+        <button type="button" className={chip(!!same)} aria-pressed={same} onClick={onSame}>
+          {t("share.default")}
+        </button>
+      )}
+      {shareable.map((category) => (
+        <button
+          key={category}
+          type="button"
+          className={chip(value.includes(category))}
+          aria-pressed={value.includes(category)}
+          onClick={() => onPick(toggleShare(value, category))}
+        >
+          {t(`share.${category}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FriendDayView({
+  account,
+  friend,
+  today,
+  units,
+}: {
+  account: NonNullable<typeof configured>;
+  friend: Friend;
+  today: string;
+  units: Units;
+}) {
+  const [day, setDay] = useState(today);
+  const [got, setGot] = useState<{ day: string; data?: FriendDay; failed?: Key }>();
+  useEffect(() => {
+    let active = true;
+    account.friendDay(friend.id, day).then(
+      (data) => active && setGot({ day, data }),
+      (error: unknown) => active && setGot({ day, failed: errorKey(error, friendErrors) }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [account, friend.id, day]);
+  const view = got?.day === day && got.data ? friendDay(got.data, day) : undefined;
+  const empty = <p className="text-dim">{t("share.empty")}</p>;
+  const lines: Record<Category, ReactNode> = view
+    ? {
+        meals:
+          view.foods.length > 0 ? (
+            <ul>
+              {view.foods.map((food) => (
+                <li key={food.id} className="flex gap-3">
+                  <span className="min-w-0 flex-1 truncate">{food.name}</span>
+                  <span className="text-dim tabular-nums">
+                    {unitText(language, units, "energy", food.kcal)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            empty
+          ),
+        water: view.water ? <p>{unitText(language, units, "volume", view.water)}</p> : empty,
+        weight:
+          view.weight === undefined ? (
+            empty
+          ) : (
+            <p>{unitText(language, units, "weight", view.weight)}</p>
+          ),
+        supplements: view.supplements.length > 0 ? <p>{view.supplements.join(", ")}</p> : empty,
+        workouts:
+          view.workouts.length > 0 ? (
+            <ul>
+              {view.workouts.map((workout) => (
+                <li key={workout.id}>{t("share.minutes", workout)}</li>
+              ))}
+            </ul>
+          ) : (
+            empty
+          ),
+        alcohol: view.drinks ? <p>{t("share.drinks", { drinks: decimal(view.drinks) })}</p> : empty,
+      }
+    : { meals: null, water: null, weight: null, supplements: null, workouts: null, alcohol: null };
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center gap-2">
+        <span className="mr-auto text-title text-dim">{date(day)}</span>
+        {([-1, 1] as const).map((by) => (
+          <button
+            key={by}
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-dim disabled:opacity-40"
+            aria-label={t(by < 0 ? "day.previous" : "day.next")}
+            disabled={by > 0 && day >= today}
+            onClick={() => setDay((d) => shiftDay(d, by))}
+          >
+            <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+          </button>
+        ))}
+      </div>
+      {got?.day === day && got.failed && <p className="text-danger">{t(got.failed)}</p>}
+      {view?.shared.length === 0 && <p className="text-dim">{t("share.nothing", friend)}</p>}
+      {view?.shared.map((category) => (
+        <section key={category}>
+          <h3 className="mb-1 text-dim">
+            {category === "meals" && view.foods.length > 0
+              ? `${t("share.meals")} · ${unitText(language, units, "energy", view.kcal)}`
+              : t(`share.${category}`)}
+          </h3>
+          {lines[category]}
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -8276,11 +8452,13 @@ function FriendList({
   account,
   prefill,
   onAdded,
+  onOpen,
   onSettings,
 }: {
   account: NonNullable<typeof configured>;
   prefill: string;
   onAdded: () => void;
+  onOpen: (friend: Friend) => void;
   onSettings: () => void;
 }) {
   const { friends, busy, failed, run } = useFriends(account);
@@ -8328,7 +8506,7 @@ function FriendList({
           <p className="text-dim">{t("friends.empty")}</p>
         ) : (
           <>
-            <FriendRows people={friends.friends} />
+            <FriendRows people={friends.friends} onOpen={onOpen} />
             <FriendRows people={friends.outgoing} caption={t("friends.requested")} />
           </>
         )}
@@ -8368,11 +8546,24 @@ function FriendList({
   );
 }
 
-function FriendSettings({ account }: { account: NonNullable<typeof configured> }) {
+function FriendSettings({
+  account,
+  docs,
+}: {
+  account: NonNullable<typeof configured>;
+  docs: Doc<Data>[];
+}) {
   const { friends, busy, failed, run } = useFriends(account);
   const [name, setName] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   if (!friends) return null;
+  const sharing = sharingOf(docs.find((doc) => doc.data.kind === "sharing")?.data);
+  const share = (next: Partial<Sharing>) => void store.put({ ...sharing, ...next }, sharingId);
+  const shareWith = (id: string, list?: Category[]) => {
+    const { [id]: _, ...others } = sharing.friends;
+    share({ friends: list ? { ...others, [id]: list } : others });
+  };
   const shown = name ?? friends.name ?? "";
   const link = inviteLink(location.origin, friends.invite);
   return (
@@ -8437,11 +8628,33 @@ function FriendSettings({ account }: { account: NonNullable<typeof configured> }
           </div>
         </div>
       )}
+      {friends.name !== null && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-caption text-dim">{t("share.title")}</h4>
+          <ShareChips value={sharing.all} onPick={(all) => share({ all })} />
+          <p className="text-caption text-dim">{t("share.hint")}</p>
+          <p className="text-caption text-dim">{t("share.encrypted")}</p>
+        </div>
+      )}
       {(["friends", "outgoing"] as const).map((kind) => (
         <FriendRows
           key={kind}
           people={friends[kind]}
           caption={kind === "outgoing" ? t("friends.requested") : undefined}
+          open={open}
+          {...(kind === "friends" && {
+            onOpen: ({ id }: Friend) => setOpen(open === id ? null : id),
+            below: open && (
+              <div className="pt-2 pb-2">
+                <ShareChips
+                  value={sharedWith(sharing, open)}
+                  same={!sharing.friends[open]}
+                  onSame={() => shareWith(open)}
+                  onPick={(list) => shareWith(open, list)}
+                />
+              </div>
+            ),
+          })}
         >
           {({ id }) => (
             <button

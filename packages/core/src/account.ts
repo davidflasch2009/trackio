@@ -1,6 +1,6 @@
 import type { ServerAiInfo } from "./ai.ts";
 import type { Food } from "./diary.ts";
-import type { Friends } from "./friends.ts";
+import type { FriendDay, Friends } from "./friends.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { page, startSync } from "./sync.ts";
@@ -83,6 +83,16 @@ export function createAccount<T>(
         ...(token && { authorization: `Bearer ${token}` }),
       },
       body: JSON.stringify(body),
+    }).catch(() => {
+      throw new AccountError(0);
+    });
+    if (!res.ok) throw new AccountError(res.status);
+    return res;
+  };
+
+  const get = async (path: string) => {
+    const res = await request(`${server}/api/${path}`, {
+      headers: { authorization: `Bearer ${state.session?.token}` },
     }).catch(() => {
       throw new AccountError(0);
     });
@@ -198,16 +208,11 @@ export function createAccount<T>(
       change?: "name" | "invite" | "add" | "accept" | "remove",
       body: object = {},
     ): Promise<Friends> => {
-      const token = state.session?.token;
-      if (change) return (await post(`friends/${change}`, body, token)).json();
-      const res = await request(`${server}/api/friends`, {
-        headers: { authorization: `Bearer ${token}` },
-      }).catch(() => {
-        throw new AccountError(0);
-      });
-      if (!res.ok) throw new AccountError(res.status);
-      return res.json();
+      if (change) return (await post(`friends/${change}`, body, state.session?.token)).json();
+      return (await get("friends")).json();
     },
+    friendDay: async (id: string, day: string): Promise<FriendDay> =>
+      (await get(`friends/${encodeURIComponent(id)}/day/${day}`)).json(),
     editProduct: async ({ name, per100g, source = "" }: Food) => {
       await post(
         `products/${encodeURIComponent(source.replace(/^trackio:/, ""))}`,

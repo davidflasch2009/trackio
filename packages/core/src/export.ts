@@ -51,6 +51,7 @@ const groupOf: Record<Data["kind"], ExportGroup> = {
   profile: "profile",
   override: "profile",
   settings: "profile",
+  sharing: "profile",
 };
 
 export const periods = ["days", "months", "years"] as const;

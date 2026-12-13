@@ -59,11 +59,20 @@ import {
 } from "react";
 import { errorKey } from "@trackio/core/account";
 import {
+  friendDay,
   friendErrors,
   friendTarget,
   inviteLink,
+  shareable,
+  sharedWith,
+  sharingId,
+  sharingOf,
+  toggleShare,
+  type Category,
   type Friend,
+  type FriendDay,
   type Friends,
+  type Sharing,
 } from "@trackio/core/friends";
 import {
   activeAi,
@@ -2119,6 +2128,7 @@ function Sheets({
   const { meal: open, blood: bloodDoc, supplement, habit } = panelDocs(docs, panel);
   const marker = panel && typeof panel === "object" && "marker" in panel ? panel : undefined;
   const details = panel && typeof panel === "object" && "details" in panel ? panel : undefined;
+  const friendPanel = panel && typeof panel === "object" && "friend" in panel ? panel : undefined;
   const close = () => setPanel(null);
   const titleOf = (p: MealPanel) => mealTitle(t, settings, p);
   const save = (patch: Partial<Settings>) => void store.put({ ...settings, ...patch }, settingsId);
@@ -2179,7 +2189,12 @@ function Sheets({
       {configured && (
         <Sheet open={panel === "friends"} title={t("friends.title")} c={c} onClose={close}>
           {signedIn ? (
-            <FriendList account={configured} c={c} onSettings={() => setPanel("profile")} />
+            <FriendList
+              account={configured}
+              c={c}
+              onOpen={({ id, name }) => setPanel({ friend: id, name })}
+              onSettings={() => setPanel("profile")}
+            />
           ) : (
             <View style={{ gap: 16 }}>
               <Text style={[font("body"), dim]}>{t("friends.signedOut")}</Text>
@@ -2192,6 +2207,27 @@ function Sheets({
                 }}
               />
             </View>
+          )}
+        </Sheet>
+      )}
+      {configured && (
+        <Sheet
+          open={!!friendPanel}
+          title={friendPanel?.name ?? ""}
+          back={t("friends.title")}
+          onBack={() => setPanel("friends")}
+          c={c}
+          onClose={close}
+        >
+          {friendPanel && (
+            <FriendDayView
+              key={friendPanel.friend}
+              account={configured}
+              friend={{ id: friendPanel.friend, name: friendPanel.name }}
+              today={today}
+              units={units}
+              c={c}
+            />
           )}
         </Sheet>
       )}
@@ -10498,42 +10534,189 @@ function useFriends(account: NonNullable<typeof configured>) {
 function FriendRows({
   people,
   caption,
+  open,
+  onOpen,
+  below,
   c,
   children,
 }: {
   people: Friend[];
   caption?: string | undefined;
+  open?: string | null;
+  onOpen?: (friend: Friend) => void;
+  below?: ReactNode;
   c: Palette;
   children?: (friend: Friend) => ReactNode;
 }) {
   return people.map((friend) => (
-    <View
-      key={friend.id}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        minHeight: 56,
-        borderBottomWidth: 1,
-        borderColor: c.line,
-      }}
-    >
-      <Text numberOfLines={1} style={[font("body"), { flex: 1, color: c.ink, fontWeight: "600" }]}>
-        {friend.name}
-      </Text>
-      {caption && <Text style={[font("caption"), { color: c.dim }]}>{caption}</Text>}
-      {children?.(friend)}
+    <View key={friend.id} style={{ borderBottomWidth: 1, borderColor: c.line, paddingBottom: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56 }}>
+        <Tap
+          accessibilityRole="button"
+          accessibilityState={open === undefined ? undefined : { expanded: open === friend.id }}
+          disabled={!onOpen}
+          onPress={() => onOpen?.(friend)}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
+        >
+          <Text
+            numberOfLines={1}
+            style={[font("body"), { flexShrink: 1, color: c.ink, fontWeight: "600" }]}
+          >
+            {friend.name}
+          </Text>
+          {onOpen && (
+            <Icon c={c.dim} d={open === friend.id ? "M6 15l6-6 6 6" : "M9 6l6 6-6 6"} size={16} />
+          )}
+        </Tap>
+        {caption && <Text style={[font("caption"), { color: c.dim }]}>{caption}</Text>}
+        {children?.(friend)}
+      </View>
+      {open === friend.id && below}
     </View>
   ));
+}
+
+function ShareChips({
+  value,
+  same,
+  c,
+  onPick,
+  onSame,
+}: {
+  value: Category[];
+  same?: boolean;
+  c: Palette;
+  onPick: (value: Category[]) => void;
+  onSame?: () => void;
+}) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {onSame && <Chip label={t("share.default")} pressed={!!same} c={c} onPress={onSame} />}
+      {shareable.map((category) => (
+        <Chip
+          key={category}
+          label={t(`share.${category}`)}
+          pressed={value.includes(category)}
+          c={c}
+          onPress={() => onPick(toggleShare(value, category))}
+        />
+      ))}
+    </View>
+  );
+}
+
+function FriendDayView({
+  account,
+  friend,
+  today,
+  units,
+  c,
+}: {
+  account: NonNullable<typeof configured>;
+  friend: Friend;
+  today: string;
+  units: Units;
+  c: Palette;
+}) {
+  const [day, setDay] = useState(today);
+  const [got, setGot] = useState<{ day: string; data?: FriendDay; failed?: Key }>();
+  useEffect(() => {
+    let active = true;
+    account.friendDay(friend.id, day).then(
+      (data) => active && setGot({ day, data }),
+      (error: unknown) => active && setGot({ day, failed: errorKey(error, friendErrors) }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [account, friend.id, day]);
+  const view = got?.day === day && got.data ? friendDay(got.data, day) : undefined;
+  const ink = [font("body"), { color: c.ink }];
+  const dim = [font("body"), { color: c.dim }];
+  const empty = <Text style={dim}>{t("share.empty")}</Text>;
+  const line = (text: string) => <Text style={ink}>{text}</Text>;
+  const lines: Record<Category, ReactNode> = view
+    ? {
+        meals:
+          view.foods.length > 0
+            ? view.foods.map((food) => (
+                <View key={food.id} style={{ flexDirection: "row", gap: 12 }}>
+                  <Text numberOfLines={1} style={[ink, { flex: 1 }]}>
+                    {food.name}
+                  </Text>
+                  <Text style={dim}>{unitText(language, units, "energy", food.kcal)}</Text>
+                </View>
+              ))
+            : empty,
+        water: view.water ? line(unitText(language, units, "volume", view.water)) : empty,
+        weight:
+          view.weight === undefined
+            ? empty
+            : line(unitText(language, units, "weight", view.weight)),
+        supplements: view.supplements.length > 0 ? line(view.supplements.join(", ")) : empty,
+        workouts:
+          view.workouts.length > 0
+            ? view.workouts.map((workout) => (
+                <Text key={workout.id} style={ink}>
+                  {t("share.minutes", workout)}
+                </Text>
+              ))
+            : empty,
+        alcohol: view.drinks ? line(t("share.drinks", { drinks: decimal(view.drinks) })) : empty,
+      }
+    : { meals: null, water: null, weight: null, supplements: null, workouts: null, alcohol: null };
+  return (
+    <View style={{ gap: 24 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={[font("title"), { flex: 1, color: c.dim }]}>{date(day)}</Text>
+        {([-1, 1] as const).map((by) => (
+          <Tap
+            key={by}
+            accessibilityRole="button"
+            accessibilityLabel={t(by < 0 ? "day.previous" : "day.next")}
+            disabled={by > 0 && day >= today}
+            onPress={() => setDay((d) => shiftDay(d, by))}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: c.surface,
+              opacity: by > 0 && day >= today ? 0.4 : 1,
+            }}
+          >
+            <Icon c={c.dim} d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+          </Tap>
+        ))}
+      </View>
+      {got?.day === day && got.failed && (
+        <Text style={[font("body"), { color: colors.danger }]}>{t(got.failed)}</Text>
+      )}
+      {view?.shared.length === 0 && <Text style={dim}>{t("share.nothing", friend)}</Text>}
+      {view?.shared.map((category) => (
+        <View key={category} style={{ gap: 4 }}>
+          <Text style={dim}>
+            {category === "meals" && view.foods.length > 0
+              ? `${t("share.meals")} · ${unitText(language, units, "energy", view.kcal)}`
+              : t(`share.${category}`)}
+          </Text>
+          {lines[category]}
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function FriendList({
   account,
   c,
+  onOpen,
   onSettings,
 }: {
   account: NonNullable<typeof configured>;
   c: Palette;
+  onOpen: (friend: Friend) => void;
   onSettings: () => void;
 }) {
   const { friends, busy, failed, run } = useFriends(account);
@@ -10578,7 +10761,7 @@ function FriendList({
         <Text style={[font("body"), dim]}>{t("friends.empty")}</Text>
       ) : (
         <View>
-          <FriendRows people={friends.friends} c={c} />
+          <FriendRows people={friends.friends} onOpen={onOpen} c={c} />
           <FriendRows people={friends.outgoing} caption={t("friends.requested")} c={c} />
         </View>
       )}
@@ -10613,8 +10796,16 @@ function FriendList({
 
 function FriendSettings({ account, c }: { account: NonNullable<typeof configured>; c: Palette }) {
   const { friends, busy, failed, run } = useFriends(account);
+  const docs = useDocs();
   const [name, setName] = useState<string>();
+  const [open, setOpen] = useState<string | null>(null);
   if (!friends) return null;
+  const sharing = sharingOf(docs.find((doc) => doc.data.kind === "sharing")?.data);
+  const share = (next: Partial<Sharing>) => void store.put({ ...sharing, ...next }, sharingId);
+  const shareWith = (id: string, list?: Category[]) => {
+    const { [id]: _, ...others } = sharing.friends;
+    share({ friends: list ? { ...others, [id]: list } : others });
+  };
   const shown = name ?? friends.name ?? "";
   const dim = { color: c.dim };
   const link = inviteLink(server ?? "", friends.invite);
@@ -10669,12 +10860,33 @@ function FriendSettings({ account, c }: { account: NonNullable<typeof configured
           </View>
         </>
       )}
+      {friends.name !== null && (
+        <View style={{ gap: 8, marginTop: 12 }}>
+          <Text style={[font("caption"), dim]}>{t("share.title")}</Text>
+          <ShareChips value={sharing.all} c={c} onPick={(all) => share({ all })} />
+          <Text style={[font("caption"), dim]}>{t("share.hint")}</Text>
+          <Text style={[font("caption"), dim]}>{t("share.encrypted")}</Text>
+        </View>
+      )}
       <View>
         {(["friends", "outgoing"] as const).map((kind) => (
           <FriendRows
             key={kind}
             people={friends[kind]}
             caption={kind === "outgoing" ? t("friends.requested") : undefined}
+            open={open}
+            {...(kind === "friends" && {
+              onOpen: ({ id }: Friend) => setOpen(open === id ? null : id),
+              below: open && (
+                <ShareChips
+                  value={sharedWith(sharing, open)}
+                  same={!sharing.friends[open]}
+                  c={c}
+                  onSame={() => shareWith(open)}
+                  onPick={(list) => shareWith(open, list)}
+                />
+              ),
+            })}
             c={c}
           >
             {({ id }) => (

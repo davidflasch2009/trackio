@@ -1,5 +1,15 @@
 import { chatLimit } from "@trackio/core/ai";
-import { isFriendName, maxFriends, maxRequests, type Friend } from "@trackio/core/friends";
+import type { Data } from "@trackio/core/diary";
+import {
+  isFriendName,
+  kindsOf,
+  maxFriends,
+  maxRequests,
+  sharedWith,
+  sharingId,
+  sharingOf,
+  type Friend,
+} from "@trackio/core/friends";
 import { all, main } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
 import { batch, page, type SyncRequest } from "@trackio/core/sync";
@@ -165,6 +175,9 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
     )
   `.execute(db);
   await sql`create index if not exists friends_to on friends (to_id)`.execute(db);
+  await sql`
+    create index if not exists docs_day on docs (user_id, (doc -> 'data' ->> 'day'))
+  `.execute(db);
   const auth = betterAuth(options);
   const sessionOf = (req: Request) => auth.api.getSession({ headers: withoutCookie(req.headers) });
   const asked = new Map<string, number>();
@@ -265,6 +278,55 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       "/api/friends",
       friendRoute(async () => undefined),
     )
+    .get("/api/friends/:id/day/:day", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const me = session.user.id;
+      const { id: other, day } = c.req.param();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.body(null, 400);
+      const friends = await sql`
+        select 1 from friends
+        where accepted
+          and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
+      `.execute(db);
+      if (friends.rows.length === 0) return c.body(null, 404);
+      const rules = await sql<{ data: unknown }>`
+        select doc -> 'data' as data from docs
+        where user_id = ${other} and id = ${sharingId} and not doc ? 'deleted'
+      `.execute(db);
+      const categories = sharedWith(sharingOf(rules.rows[0]?.data), me);
+      const kinds = JSON.stringify(categories.map((category) => kindsOf[category]));
+      const docs = await sql<{ id: string; updatedAt: string | number; data: Data }>`
+        select id, updated_at as "updatedAt", doc -> 'data' as data from docs
+        where user_id = ${other} and not doc ? 'deleted'
+          and doc -> 'data' ->> 'day' = ${day}
+          and doc -> 'data' ->> 'kind' in (select jsonb_array_elements_text(${kinds}::jsonb))
+      `.execute(db);
+      const taken = JSON.stringify(
+        docs.rows.flatMap(({ data }) => (data.kind === "intake" ? [data.supplement] : [])),
+      );
+      const supplements = await sql<{ id: string; name: unknown }>`
+        select id, doc -> 'data' ->> 'name' as name from docs
+        where user_id = ${other} and not doc ? 'deleted'
+          and doc -> 'data' ->> 'kind' = 'supplement'
+          and id in (select jsonb_array_elements_text(${taken}::jsonb))
+      `.execute(db);
+      return c.json({
+        categories,
+        docs: [
+          ...docs.rows.map(({ id, updatedAt, data }) => ({
+            id,
+            updatedAt: Number(updatedAt),
+            data,
+          })),
+          ...supplements.rows.map(({ id, name }) => ({
+            id,
+            updatedAt: 0,
+            data: { kind: "supplement", name: String(name) },
+          })),
+        ],
+      });
+    })
     .post(
       "/api/friends/name",
       friendRoute(async (tx, me, body) => {
