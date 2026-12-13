@@ -618,14 +618,14 @@ const symbols = {
 } as const satisfies Record<Tab, readonly [string, string]>;
 const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 const servingExamples = [
-  "serving.vegetables",
-  "serving.fruit",
-  "serving.potatoes",
-  "serving.grains",
-  "serving.meat",
-  "serving.cheese",
-  "serving.nuts",
-  "serving.fat",
+  { key: "serving.vegetables", image: require("./assets/servings/vegetables.jpg") },
+  { key: "serving.fruit", image: require("./assets/servings/fruit.jpg") },
+  { key: "serving.potatoes", image: require("./assets/servings/potatoes.jpg") },
+  { key: "serving.grains", image: require("./assets/servings/grains.jpg") },
+  { key: "serving.meat", image: require("./assets/servings/meat.jpg") },
+  { key: "serving.cheese", image: require("./assets/servings/cheese.jpg") },
+  { key: "serving.nuts", image: require("./assets/servings/nuts.jpg") },
+  { key: "serving.fat", image: require("./assets/servings/fat.jpg") },
 ] as const;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 export default function App() {
@@ -8381,24 +8381,30 @@ function Amount({
           )}
         </View>
       )}
-      <Sheet open={examples} title={t("serving.title")} c={c} onClose={() => setExamples(false)}>
+      <Sheet
+        open={examples}
+        title={t("serving.title")}
+        c={c}
+        full
+        onClose={() => setExamples(false)}
+      >
         <Text style={[font("body"), { color: c.dim, marginBottom: 16 }]}>{t("serving.intro")}</Text>
         <View style={{ borderRadius: 16, paddingHorizontal: 16, backgroundColor: c.surface }}>
-          {servingExamples.map((key, i) => (
-            <Text
+          {servingExamples.map(({ key, image }, i) => (
+            <View
               key={key}
-              style={[
-                font("body"),
-                {
-                  color: c.ink,
-                  paddingVertical: 12,
-                  borderTopWidth: i ? 1 : 0,
-                  borderColor: c.line,
-                },
-              ]}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingVertical: 12,
+                borderTopWidth: i ? 1 : 0,
+                borderColor: c.line,
+              }}
             >
-              {t(key)}
-            </Text>
+              <Image source={image} style={{ width: 64, height: 64, borderRadius: 12 }} />
+              <Text style={[font("body"), { color: c.ink, flex: 1 }]}>{t(key)}</Text>
+            </View>
           ))}
         </View>
       </Sheet>
