@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import { ScrollView, Text, TextInput, View, type TextStyle } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
+import Svg, { G, Path } from "react-native-svg";
 import { numberText, parseAmount, type Data } from "@trackio/core/diary";
 import {
   allExercises,
@@ -22,6 +22,7 @@ import {
 } from "@trackio/core/exercises";
 import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
+import { bodyMap, bodyMirror, bodyViewBox } from "@trackio/core/bodyMap";
 import { colors } from "@trackio/core/theme";
 import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
 import {
@@ -86,6 +87,7 @@ import {
   type WorkoutTemplate,
   jointSpots,
   type WorkoutCheck,
+  type MuscleVolume,
 } from "@trackio/core/workouts";
 import { ratings } from "@trackio/core/health";
 import { trainingNudges, trainingNudgeText } from "@trackio/core/trainingCoach";
@@ -121,7 +123,6 @@ import {
   toggleHiit,
   type HiitConfig,
   type HiitRun,
-  muscleSetMap,
   muscleZone,
   prependWarmupSets,
   trainingScore,
@@ -2304,7 +2305,6 @@ export function MobileWorkoutProgress({
   const trained = trainedExercises(docs, language);
   const bySport = weeklySportBreakdown(docs, today, 7);
   const score = trainingScore(docs, today, language);
-  const muscleMap = muscleSetMap(docs, today, language, 7);
   const activitySports = loggedActivitySports(docs);
   const [pickedSport, setPickedSport] = useState<Sport | undefined>(() => activitySports[0]);
   const activeSport =
@@ -2385,7 +2385,9 @@ export function MobileWorkoutProgress({
         </View>
       )}
 
-      {muscles.length > 0 && <MobileBodyMap counts={muscleMap} t={t} c={c} />}
+      {muscles.length > 0 && (
+        <MobileBodyMap muscles={muscles} t={t} c={c} onOpenExercise={onOpenExercise} />
+      )}
 
       {bySport.length > 0 && (
         <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 8 }}>
@@ -3675,15 +3677,22 @@ const muscleFill = (sets: number, c: Palette) => {
 };
 
 function MobileBodyMap({
-  counts,
+  muscles,
   t,
   c,
+  onOpenExercise,
 }: {
-  counts: Partial<Record<MuscleGroup, number>>;
+  muscles: MuscleVolume[];
   t: Say;
   c: Palette;
+  onOpenExercise: (exerciseId: string) => void;
 }) {
-  const fillOf = (m: MuscleGroup) => muscleFill(counts[m] ?? 0, c);
+  const [picked, setPicked] = useState<MuscleGroup>();
+  const setsOf = (m: MuscleGroup) => muscles.find((v) => v.muscle === m)?.sets ?? 0;
+  const pick =
+    picked &&
+    (muscles.find((v) => v.muscle === picked) ?? { muscle: picked, sets: 0, exercises: [] });
+  const zone = muscleZone(pick?.sets ?? 0);
 
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 14, gap: 12 }}>
@@ -3722,93 +3731,104 @@ function MobileBodyMap({
         </View>
       </View>
 
-      <View style={{ flexDirection: "row", justifyContent: "space-around", gap: 12 }}>
-        <View style={{ alignItems: "center", gap: 4 }}>
-          <Svg width={110} height={196} viewBox="0 0 120 220">
-            <Circle cx={60} cy={18} r={11} fill={c.line} fillOpacity={0.6} />
-            <Rect x={54} y={29} width={12} height={8} rx={3} fill={c.line} fillOpacity={0.6} />
-
-            <G {...fillOf("shoulders")}>
-              <Ellipse cx={32} cy={48} rx={10} ry={8} />
-              <Ellipse cx={88} cy={48} rx={10} ry={8} />
-            </G>
-            <G {...fillOf("chest")}>
-              <Rect x={40} y={40} width={19} height={22} rx={6} />
-              <Rect x={61} y={40} width={19} height={22} rx={6} />
-            </G>
-            <G {...fillOf("biceps")}>
-              <Rect x={22} y={56} width={11} height={28} rx={5} />
-              <Rect x={87} y={56} width={11} height={28} rx={5} />
-            </G>
-            <G {...fillOf("forearms")}>
-              <Rect x={19} y={86} width={10} height={28} rx={4.5} />
-              <Rect x={91} y={86} width={10} height={28} rx={4.5} />
-            </G>
-            <G {...fillOf("abs")}>
-              <Rect x={44} y={65} width={32} height={39} rx={7} />
-            </G>
-            <G {...fillOf("abductors")}>
-              <Rect x={37} y={106} width={8} height={20} rx={4} />
-              <Rect x={75} y={106} width={8} height={20} rx={4} />
-            </G>
-            <G {...fillOf("adductors")}>
-              <Rect x={55} y={110} width={4.5} height={32} rx={2} />
-              <Rect x={60.5} y={110} width={4.5} height={32} rx={2} />
-            </G>
-            <G {...fillOf("quads")}>
-              <Rect x={41} y={108} width={14} height={50} rx={6} />
-              <Rect x={65} y={108} width={14} height={50} rx={6} />
-            </G>
-            <G {...fillOf("calves")}>
-              <Rect x={43} y={162} width={12} height={44} rx={5.5} />
-              <Rect x={65} y={162} width={12} height={44} rx={5.5} />
-            </G>
-          </Svg>
-          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.front")}</Text>
-        </View>
-
-        <View style={{ alignItems: "center", gap: 4 }}>
-          <Svg width={110} height={196} viewBox="0 0 120 220">
-            <Circle cx={60} cy={18} r={11} fill={c.line} fillOpacity={0.6} />
-            <Rect x={54} y={29} width={12} height={8} rx={3} fill={c.line} fillOpacity={0.6} />
-
-            <G {...fillOf("traps")}>
-              <Path d="M44 37 L76 37 L84 48 L60 55 L36 48 Z" />
-            </G>
-            <G {...fillOf("rear_delts")}>
-              <Ellipse cx={31} cy={49} rx={9} ry={7} />
-              <Ellipse cx={89} cy={49} rx={9} ry={7} />
-            </G>
-            <G {...fillOf("back")}>
-              <Rect x={40} y={51} width={40} height={31} rx={7} />
-            </G>
-            <G {...fillOf("triceps")}>
-              <Rect x={22} y={57} width={11} height={27} rx={5} />
-              <Rect x={87} y={57} width={11} height={27} rx={5} />
-            </G>
-            <G {...fillOf("forearms")}>
-              <Rect x={19} y={86} width={10} height={28} rx={4.5} />
-              <Rect x={91} y={86} width={10} height={28} rx={4.5} />
-            </G>
-            <G {...fillOf("lower_back")}>
-              <Rect x={45} y={84} width={30} height={19} rx={5} />
-            </G>
-            <G {...fillOf("glutes")}>
-              <Rect x={40} y={105} width={19} height={24} rx={8} />
-              <Rect x={61} y={105} width={19} height={24} rx={8} />
-            </G>
-            <G {...fillOf("hamstrings")}>
-              <Rect x={41} y={131} width={15} height={30} rx={6} />
-              <Rect x={64} y={131} width={15} height={30} rx={6} />
-            </G>
-            <G {...fillOf("calves")}>
-              <Rect x={43} y={164} width={12} height={42} rx={5.5} />
-              <Rect x={65} y={164} width={12} height={42} rx={5.5} />
-            </G>
-          </Svg>
-          <Text style={[font("caption"), { color: c.dim }]}>{t("workout.back")}</Text>
-        </View>
+      <View
+        style={{ flexDirection: "row", gap: 8, alignSelf: "center", maxWidth: 448, width: "100%" }}
+      >
+        {(["front", "back"] as const).map((view) => {
+          const v = bodyMap[view];
+          return (
+            <View key={view} style={{ flex: 1, alignItems: "center", gap: 4 }}>
+              <Svg
+                viewBox={bodyViewBox(v)}
+                style={{ width: "100%", aspectRatio: 680 / 1340 }}
+                accessibilityLabel={t(`workout.${view}`)}
+              >
+                <Path d={v.outline} fill={c.bg} stroke={c.line} strokeWidth={3} />
+                {v.common.map((d) => (
+                  <Path key={d} d={d} fill={c.bg} />
+                ))}
+                {[undefined, bodyMirror(v)].map((transform) => (
+                  <G key={transform ?? "left"} transform={transform} strokeLinejoin="round">
+                    {v.neutral.map((d) => (
+                      <Path key={d} d={d} fill={c.bg} />
+                    ))}
+                    {v.muscles.map(([m, paths]) => (
+                      <G
+                        key={m}
+                        {...muscleFill(setsOf(m), c)}
+                        stroke={m === picked ? c.ink : c.surface}
+                        strokeWidth={m === picked ? 5 : 2}
+                        onPress={() => setPicked(m === picked ? undefined : m)}
+                      >
+                        {paths.map((d) => (
+                          <Path key={d} d={d} />
+                        ))}
+                      </G>
+                    ))}
+                  </G>
+                ))}
+              </Svg>
+              <Text style={[font("caption"), { color: c.dim }]}>{t(`workout.${view}`)}</Text>
+            </View>
+          );
+        })}
       </View>
+
+      {pick ? (
+        <View style={{ gap: 4, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 10 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              {t(`exercise.muscle.${pick.muscle}`)}
+            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {zone !== "none" && (
+                <Text
+                  style={[
+                    font("caption"),
+                    { color: zone === "high" ? colors.danger : c.accent, fontWeight: "600" },
+                  ]}
+                >
+                  {t(`workout.zone.${zone}`)}
+                </Text>
+              )}
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("workout.setsCount", { count: pick.sets })}
+              </Text>
+            </View>
+          </View>
+          {pick.exercises.map((e) => (
+            <Tap
+              key={e.exerciseId}
+              onPress={() => onOpenExercise(e.exerciseId)}
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <Text numberOfLines={1} style={[font("body"), { color: c.ink, flex: 1 }]}>
+                {e.name}
+              </Text>
+              <Text style={[font("caption"), { color: c.dim }]}>
+                {t("workout.setsCount", { count: e.sets })}
+              </Text>
+            </Tap>
+          ))}
+        </View>
+      ) : (
+        <Text style={[font("caption"), { color: c.dim, textAlign: "center" }]}>
+          {t("workout.bodyMapHint")}
+        </Text>
+      )}
     </View>
   );
 }

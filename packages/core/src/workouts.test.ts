@@ -566,6 +566,9 @@ test("weeklyMuscleSets counts work sets per muscle", () => {
   const muscles = weeklyMuscleSets(pushDocs, "2026-12-07", "en", 7);
   expect(muscles.find((m) => m.muscle === "chest")?.sets).toBe(4);
   expect(muscles.find((m) => m.muscle === "triceps")?.sets).toBe(4);
+  expect(muscles.find((m) => m.muscle === "chest")?.exercises).toEqual([
+    { exerciseId: "ex_bankdruecken", name: bench.name, sets: 4 },
+  ]);
 });
 
 test("draftFromWorkout keeps timing and repeatWorkout starts fresh", () => {
