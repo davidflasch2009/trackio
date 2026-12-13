@@ -12,6 +12,7 @@ export const sensitiveKinds = [
   "habit",
   "habitDay",
   "screentime",
+  "photo",
 ] as const;
 
 const kindOf = (data: unknown) =>

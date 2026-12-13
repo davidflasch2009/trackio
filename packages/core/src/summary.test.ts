@@ -185,6 +185,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   habit: "habits",
   habitDay: "habits",
   screentime: "screen_time_last_7d",
+  photo: undefined,
   workout: "workouts_last_7d",
   drink: "alcohol_last_7d",
   leftover: "today_context",
