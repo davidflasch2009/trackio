@@ -8,6 +8,7 @@ export type Friend = { id: string; name: string };
 export type Friends = {
   name: string | null;
   invite: string;
+  unread: number;
   friends: Friend[];
   incoming: Friend[];
   outgoing: Friend[];

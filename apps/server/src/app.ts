@@ -71,10 +71,12 @@ const text = (body: unknown, key: "name" | "invite" | "id") => {
 };
 
 const friendsOf = async (tx: Kysely<unknown>, me: string) => {
-  const own = await sql<{ name: string | null; invite: string }>`
+  const own = await sql<{ name: string | null; invite: string; unread: number }>`
     insert into friend_names (user_id, invite) values (${me}, ${newInvite()})
     on conflict (user_id) do update set user_id = excluded.user_id
-    returning name, invite
+    returning name, invite,
+      (select count(*)::int from friend_notes where to_id = ${me} and at > friend_names.seen_at)
+        as unread
   `.execute(tx);
   const rows = await sql<Friend & { kind: "friends" | "incoming" | "outgoing" }>`
     select n.user_id as id, n.name,
@@ -275,6 +277,9 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
     )
   `.execute(db);
   await sql`create index if not exists friend_notes_to on friend_notes (to_id, at)`.execute(db);
+  await sql`alter table friend_names add column if not exists seen_at bigint not null default 0`.execute(
+    db,
+  );
   await sql`
     create index if not exists friend_notes_pair on friend_notes (from_id, to_id, day)
   `.execute(db);
@@ -473,6 +478,15 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
         `.execute(tx);
         if (taken.rows.length > 0) return 422;
         await sql`update friend_names set name = ${name} where user_id = ${me}`.execute(tx);
+        return undefined;
+      }),
+    )
+    .post(
+      "/api/friends/seen",
+      friendRoute(async (tx, me) => {
+        await sql`update friend_names set seen_at = ${Date.now()} where user_id = ${me}`.execute(
+          tx,
+        );
         return undefined;
       }),
     )

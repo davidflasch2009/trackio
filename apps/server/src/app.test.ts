@@ -557,6 +557,9 @@ test("friends comment on and cheer for a day, only with each other, and can take
   expect(await ben.notes(avaId, "2026-12-12")).toEqual([]);
   expect(await ava.inbox()).toMatchObject([{ name: "ben", day, text: "That pasta looks great!" }]);
   expect(await cy.inbox()).toEqual([]);
+  expect((await ava.friends()).unread).toBe(1);
+  expect((await ava.friends("seen")).unread).toBe(0);
+  expect((await ben.friends()).unread).toBe(1);
 
   await expect(ava.deleteNote(talk[0]!.id)).rejects.toMatchObject({ status: 404 });
   await ben.deleteNote(talk[0]!.id);

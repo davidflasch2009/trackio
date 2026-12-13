@@ -640,7 +640,12 @@ export default function App() {
 
 type SetDay = (next: string | ((day: string) => string)) => void;
 type TabProps = { top: number; bottom: number; c: Palette; setPanel: (panel: Panel) => void };
-type DatedProps = TabProps & { day: string; setDay: SetDay; swipe: PanResponderInstance };
+type DatedProps = TabProps & {
+  day: string;
+  setDay: SetDay;
+  swipe: PanResponderInstance;
+  unread: number;
+};
 const noAi: ServerAiInfo = { available: false };
 const useNow = () => new Date(useSyncExternalStore(subscribeClock, minuteOf) * 60_000);
 const useDocs = () => useSyncExternalStore(store.subscribe, store.docs);
@@ -666,6 +671,7 @@ function Day() {
   const c = useMemo(() => ({ ...palettes[scheme], accent, scheme }), [scheme, accent]);
   const insets = useSafeAreaInsets();
   const [panel, setPanel] = useState<Panel>(null);
+  const unread = useUnread(signedIn, panel === "friends");
   const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>(noAi);
   const serverAi = signedIn ? fetchedAi : noAi;
   const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
@@ -699,7 +705,7 @@ function Day() {
   const barBottom = Math.max(insets.bottom - 12, 8);
   const screen = (shown: string, inset: EdgeInsets) => {
     const tab = { top: inset.top, bottom: inset.bottom, c, setPanel };
-    const dated = { ...tab, day, setDay, swipe };
+    const dated = { ...tab, day, setDay, swipe, unread };
     return (
       <>
         {shown === "diet" && <DietTab {...dated} />}
@@ -939,6 +945,7 @@ function DayHeader({
   day,
   today,
   days,
+  unread,
   c,
   setDay,
   setPanel,
@@ -946,6 +953,7 @@ function DayHeader({
   day: string;
   today: string;
   days: { day: string; kcal: number; goal: number }[];
+  unread: number;
   c: Palette;
   setDay: SetDay;
   setPanel: (panel: Panel) => void;
@@ -970,8 +978,34 @@ function DayHeader({
           />
         </Round>
         {configured && (
-          <Round label={t("friends.title")} c={c} onPress={() => setPanel("friends")}>
+          <Round
+            label={
+              unread > 0
+                ? `${t("friends.title")}, ${t("friends.unread", { count: unread })}`
+                : t("friends.title")
+            }
+            c={c}
+            onPress={() => setPanel("friends")}
+          >
             <Icon c={c.ink} d={friendsIcon} />
+            {unread > 0 && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 4,
+                  right: 2,
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  paddingHorizontal: 4,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: c.accent,
+                }}
+              >
+                <Text style={{ color: "#fff", fontSize: 11, fontWeight: "600" }}>{unread}</Text>
+              </View>
+            )}
           </Round>
         )}
       </View>
@@ -1018,6 +1052,7 @@ const DietTab = memo(function DietTab({
   setDay,
   setPanel,
   swipe,
+  unread,
 }: DatedProps) {
   const {
     docs,
@@ -1057,7 +1092,15 @@ const DietTab = memo(function DietTab({
     gap: 24,
   };
   const header = (
-    <DayHeader day={day} today={today} days={days} c={c} setDay={setDay} setPanel={setPanel} />
+    <DayHeader
+      day={day}
+      today={today}
+      days={days}
+      unread={unread}
+      c={c}
+      setDay={setDay}
+      setPanel={setPanel}
+    />
   );
   const stat = (label: string, kcal: number) => (
     <View accessible style={{ width: 88, alignItems: "center", gap: 2 }}>
@@ -1477,6 +1520,7 @@ const HealthTab = memo(function HealthTab({
   setDay,
   setPanel,
   swipe,
+  unread,
 }: DatedProps) {
   const {
     docs,
@@ -1518,7 +1562,15 @@ const HealthTab = memo(function HealthTab({
     gap: 24,
   };
   const header = (
-    <DayHeader day={day} today={today} days={days} c={c} setDay={setDay} setPanel={setPanel} />
+    <DayHeader
+      day={day}
+      today={today}
+      days={days}
+      unread={unread}
+      c={c}
+      setDay={setDay}
+      setPanel={setPanel}
+    />
   );
   return (
     <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
@@ -12031,4 +12083,29 @@ function FriendSettings({ account, c }: { account: NonNullable<typeof configured
       </View>
     </View>
   );
+}
+
+function useUnread(signedIn: boolean, open: boolean) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!configured || !signedIn) return undefined;
+    const account = configured;
+    let active = true;
+    const poll = () => {
+      if (AppState.currentState !== "active") return;
+      account.friends(open ? "seen" : undefined).then(
+        (got) => active && setCount(got.unread + got.incoming.length),
+        () => {},
+      );
+    };
+    poll();
+    const timer = setInterval(poll, 120_000);
+    const sub = AppState.addEventListener("change", poll);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [signedIn, open]);
+  return signedIn ? count : 0;
 }

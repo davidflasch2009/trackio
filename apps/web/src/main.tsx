@@ -535,6 +535,7 @@ function App() {
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
   const [panel, setPanel] = useState<Panel>(invitedLink ? "friends" : null);
+  const unread = useUnread(signedIn, panel === "friends");
   const [screenSession, setScreenSession] = useState<ScreenSession | null>(() => {
     try {
       const raw = localStorage.getItem("trackio:screenSession");
@@ -677,12 +678,23 @@ function App() {
         {configured && (
           <button
             className="mr-auto grid size-11 shrink-0 place-items-center rounded-full text-dim aria-[current]:text-accent"
-            aria-label={t("friends.title")}
+            aria-label={
+              unread > 0
+                ? `${t("friends.title")}, ${t("friends.unread", { count: unread })}`
+                : t("friends.title")
+            }
             aria-current={panel === "friends" ? "true" : undefined}
             title={t("friends.title")}
             onClick={() => setPanel("friends")}
           >
-            <Icon d={friendsIcon} />
+            <span className="relative">
+              <Icon d={friendsIcon} />
+              {unread > 0 && (
+                <span className="absolute -top-2 -right-2.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[0.6875rem] leading-none font-semibold text-white">
+                  {unread}
+                </span>
+              )}
+            </span>
           </button>
         )}
         {day !== today && (
@@ -9468,4 +9480,29 @@ function FriendSettings({
       ))}
     </section>
   );
+}
+
+function useUnread(signedIn: boolean, open: boolean) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!configured || !signedIn) return undefined;
+    const account = configured;
+    let active = true;
+    const poll = () => {
+      if (document.visibilityState !== "visible") return;
+      account.friends(open ? "seen" : undefined).then(
+        (got) => active && setCount(got.unread + got.incoming.length),
+        () => {},
+      );
+    };
+    poll();
+    const timer = setInterval(poll, 120_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [signedIn, open]);
+  return signedIn ? count : 0;
 }

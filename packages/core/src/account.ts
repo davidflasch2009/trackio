@@ -256,7 +256,7 @@ export function createAccount<T>(
       return typeof body.content === "string" ? body.content : "";
     },
     friends: async (
-      change?: "name" | "invite" | "add" | "accept" | "remove",
+      change?: "name" | "invite" | "add" | "accept" | "remove" | "seen",
       body: object = {},
     ): Promise<Friends> => {
       if (change) return (await post(`friends/${change}`, body, state.session?.token)).json();
