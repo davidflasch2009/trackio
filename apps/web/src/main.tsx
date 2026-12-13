@@ -24,6 +24,19 @@ import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
 import {
+  birthdayText,
+  dayStory,
+  editedLate,
+  journalId,
+  journalLine,
+  journalOn,
+  moodFaces,
+  moods,
+  parseBirthday,
+  yearAgo,
+  type Journal as JournalEntry,
+} from "@trackio/core/journal";
+import {
   clockOn,
   pickDay,
   timeOn,
@@ -86,6 +99,7 @@ import {
   kcalOn,
   profileId,
   profileOf,
+  withBirthday,
   sexes,
   targetKg,
   targetDimension,
@@ -589,9 +603,9 @@ function App() {
     return () => window.clearInterval(id);
   }, [screenSession]);
   const liveScreen = screenSession ? sessionState(screenSession, sessionNow) : undefined;
-  const [tab, setTab] = useState<Tab>("diet");
+  const [tab, setTab] = useState<Tab>("diary");
   const [mini, setMini] = useState(railStartsMini);
-  const dated = tab === "diet" || tab === "health";
+  const dated = tab === "diary" || tab === "health";
   const [onboarding, setOnboarding] = useState(false);
   const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>({ available: false });
   const serverAi: ServerAiInfo = signedIn ? fetchedAi : { available: false };
@@ -817,7 +831,7 @@ function App() {
             setDay((d) => shiftDay(d, dx > 0 ? -1 : 1));
         }}
       >
-        {tab === "diet" && (
+        {tab === "diary" && (
           <>
             <div className="narrow:contents wide:grid wide:grid-rows-[auto_1fr] wide:overflow-y-auto">
               {dayHeader}
@@ -1122,6 +1136,10 @@ function App() {
                   <span className="relative mt-4 block h-8 border-b-[1.5px] border-dashed border-line wide:mt-3 wide:h-6">
                     {trend && <Line points={trend.points} />}
                   </span>
+                </button>
+                <button className="min-w-0 text-left" onClick={() => setPanel("journal")}>
+                  <TileTitle>{t("journal.title")}</TileTitle>
+                  <p className="truncate">{journalLine(t, docs, day)}</p>
                 </button>
                 <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
                   <h2 className="mb-1 truncate text-dim">{t("checkin.title")}</h2>
@@ -1641,6 +1659,11 @@ function App() {
               onMeal={(details) => setPanel({ details })}
               onAdd={() => setPanel({ meal: panel.details, step: "add" })}
             />
+          </Sheet>
+        )}
+        {panel === "journal" && (
+          <Sheet title={t("journal.title")} onClose={close}>
+            <Journal docs={docs} day={day} today={today} setDay={setDay} onOpen={setPanel} />
           </Sheet>
         )}
         {panel === "weight" && (
@@ -7064,6 +7087,15 @@ function Goals({
         />
       </div>
       <div className="mt-3">
+        <TextField
+          label={t("body.birthday")}
+          placeholder={birthdayText(language, "1990-12-31")}
+          value={profile.birthday && birthdayText(language, profile.birthday)}
+          parse={(text) => parseBirthday(text, dayOf(new Date()))}
+          onChange={(birthday) => void store.put(withBirthday(profile, birthday), profileId)}
+        />
+      </div>
+      <div className="mt-3">
         <Segmented
           options={sexes}
           value={profile.sex}
@@ -8861,6 +8893,162 @@ function Sheet({
         {children}
       </section>
     </div>
+  );
+}
+
+const fullDate = dayFormat(language, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+function Journal({
+  docs,
+  day,
+  today,
+  setDay,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  today: string;
+  setDay: (day: string) => void;
+  onOpen: (panel: Panel) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const entry = journalOn(docs, day);
+  const { intro, moments, meals, facts } = dayStory(t, language, docs, day);
+  const edited = editedLate(entry);
+  const put = (patch: Partial<JournalEntry>) =>
+    void store.put({ kind: "journal", day, ...entry?.data, ...patch }, journalId(day));
+  if (picking)
+    return (
+      <Calendar
+        docs={docs}
+        day={day}
+        today={today}
+        onPick={(d) => {
+          setDay(d);
+          setPicking(false);
+        }}
+      />
+    );
+  const round = "grid size-11 shrink-0 place-items-center rounded-full bg-surface";
+  const heading = "mt-8 mb-3 text-dim";
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <button
+          className={round}
+          aria-label={t("day.calendar")}
+          title={t("day.calendar")}
+          onClick={() => setPicking(true)}
+        >
+          <Icon d={calendarIcon} />
+        </button>
+        <button
+          className="h-11 rounded-full bg-surface px-4 font-semibold"
+          onClick={() => setDay(yearAgo(day))}
+        >
+          {t("journal.yearAgo")}
+        </button>
+        <span className="flex-1" />
+        {([-1, 1] as const).map((by) => (
+          <button
+            key={by}
+            className={round}
+            aria-label={t(by < 0 ? "day.previous" : "day.next")}
+            onClick={() => setDay(shiftDay(day, by))}
+          >
+            <Icon d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+          </button>
+        ))}
+      </div>
+      <p className="mt-6 text-dim">{fullDate(day)}</p>
+      {intro && <p className="mt-2 text-title">{intro}</p>}
+      {!profileOf(docs).birthday && (
+        <button className="mt-2 text-left text-accent" onClick={() => onOpen("profile")}>
+          {t("journal.birthday")}
+        </button>
+      )}
+      <h3 className={heading}>{t("journal.mood")}</h3>
+      <Segmented
+        options={moods}
+        value={entry?.data.mood}
+        label={(mood) => moodFaces[mood]}
+        cols={moods.length}
+        name={t("journal.mood")}
+        onPick={(mood) => put({ mood: mood === entry?.data.mood ? undefined : mood })}
+      />
+      <textarea
+        key={day}
+        className={`${field} mt-3 min-h-32 text-body text-ink`}
+        aria-label={t("journal.text")}
+        placeholder={t("journal.text")}
+        defaultValue={entry?.data.text}
+        onChange={(event) => put({ text: event.target.value || undefined })}
+      />
+      {edited && (
+        <p className="mt-2 text-caption text-dim">
+          {t("journal.edited", { date: longDate(dayOf(new Date(edited))) })}
+        </p>
+      )}
+      {!moments.length && !meals.length && !facts.length && (
+        <p className="mt-8 text-dim">{t("journal.empty")}</p>
+      )}
+      {moments.length > 0 && (
+        <>
+          <h3 className={heading}>{t("journal.moments")}</h3>
+          <ol>
+            {moments.map(({ time, text, detail, panel }) => (
+              <li key={`${time}:${text}`}>
+                <button
+                  className="flex w-full items-baseline gap-3 py-2 text-left disabled:cursor-default"
+                  disabled={!panel}
+                  onClick={() => panel && onOpen(panel)}
+                >
+                  <span className="w-12 shrink-0 text-caption text-dim tabular-nums">
+                    {time && hhmm(time)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {text}
+                    {detail && <span className="block text-caption text-dim">{detail}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      {meals.length > 0 && (
+        <>
+          <h3 className={heading}>{t("journal.eaten")}</h3>
+          {meals.map(({ text, detail, panel }) => (
+            <button
+              key={text}
+              className="block w-full py-2 text-left"
+              onClick={() => onOpen(panel)}
+            >
+              {text}
+              <span className="block text-caption text-dim">{detail}</span>
+            </button>
+          ))}
+        </>
+      )}
+      {facts.length > 0 && (
+        <>
+          <h3 className={heading}>{t("journal.also")}</h3>
+          <div className="flex flex-wrap gap-2">
+            {facts.map(({ text, panel }) => (
+              <button key={text} className={chip(false)} onClick={() => panel && onOpen(panel)}>
+                {text}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   );
 }
 
