@@ -1,6 +1,7 @@
 import { AccountError, type Chat, type ChatMessage } from "./account.ts";
 import { chatLimit, CustomAiError } from "./ai.ts";
 import { clockOf, dayOf, shiftDay, type Data, type Entry } from "./diary.ts";
+import { friendsContext, type FeedEntry } from "./friends.ts";
 import { leftoverOf } from "./leftovers.ts";
 import { targetDimension, targets } from "./goals.ts";
 import { dayFormat, translator, weekdayKeys, type Key, type Language } from "./i18n.ts";
@@ -149,6 +150,7 @@ export const coachChat = (
   session = firstSession,
   weather?: WeatherSnapshot | null,
   photos?: string[],
+  friends?: FeedEntry[],
 ): Chat => {
   const day = dayOf(now);
   const settings = settingsOf(docs);
@@ -182,6 +184,7 @@ export const coachChat = (
 - Screen time: check today_context.screen_time and screen_time_last_7d (minutes, eye breaks, daily limit, 7-day average, trend) and connect long screen time to sleep, recovery, or habits matter-of-factly without lecturing.
 - Cooked weight, food notes and leftovers: when the user writes a food note about cooked vs. dry weight or splitting a batch across days (e.g. "cooked pasta, eat a third today and the rest tomorrow"), check whether grams are dry or cooked (typical cooked/dry factors: pasta ~2.4x, rice ~2.6x, oats ~3x, legumes ~2.5x, meat ~0.75x), ask briefly what else went into the pot (oil, sauce, cheese) if not stated, and propose logging today's share; put the grams of the rest in "leftover" of that food action (same food and weight basis as "grams"), so it is saved as an open leftover. When today_context.open_leftovers lists open leftovers, factor them into meal ideas so nothing goes to waste.
 - Blood values, supplements and doctor's advice: when suggesting foods or supplements, combine latest_blood_test (out_of_range, trends, doctor_advice, earlier_doctor_advice, cues), nutrient_gaps_14d, active_supplements, workouts_last_7d, sleep_summary, and today's health status, and always name the reason and numbers from the user's own data (for example: no extra vitamin D when blood vitamin D is already high; iron-rich meals when ferritin is low). Doctor's advice always wins over your own idea: never tell the user to stop or change what a doctor recommended, and remind the user that you do not replace a doctor when discussing blood values, supplements for medical reasons, or symptoms. Food first: before suggesting a pill or a product to buy, name natural whole foods that cover the need (for example garlic, oily fish, nuts, legumes, eggs, leafy greens or sunlight for vitamin D); suggest a supplement only when food cannot realistically cover it or a doctor advised it. No diagnoses, no medication doses.
+- Friends: when "Friends (JSON)" is below, it holds what the user's friends share with them for the last 7 days, by date. Use it when the user asks about a friend or wants to eat or do what a friend had or did: find the entry and answer from it (for a dish, explain how to cook it). Categories in a friend's does_not_share are private: say plainly that the friend does not share them and never guess. Never mention a friend the user did not ask about unless it clearly helps.
 - When the user says they ate or drank something, or you suggest a concrete dish, answer in at least one sentence, then propose logging it on the last line, exactly like:
 <actions>[{"type":"food","meal":"dinner","name":"${example[language]}","grams":250,"kcal":210,"protein":20,"carbs":25,"fat":3}]</actions>
   When the user plans tomorrow, the same with its date:
@@ -204,7 +207,7 @@ Saved workouts: ${
   }.
 Today so far: ${eaten.calories_kcal} of ${daily.calories_kcal} kcal eaten, ${eaten.open_calories_kcal} kcal and ${eaten.open_protein_g} g protein open, ${water} of ${daily.water_ml} ml water.
 User data (JSON): ${JSON.stringify(data)}
-Remember: whenever you suggest a dish, a goal change, a workout or a plan, or the user reports food or drink, end with the <actions> line. Only food and water the user reports are logged by themselves (auto); you never change anything else.`;
+${friends?.length ? `Friends (JSON): ${JSON.stringify(friendsContext(friends, day))}\n` : ""}Remember: whenever you suggest a dish, a goal change, a workout or a plan, or the user reports food or drink, end with the <actions> line. Only food and water the user reports are logged by themselves (auto); you never change anything else.`;
   let left = chatLimit.text - system.length;
   const recent = messagesOf(docs, session)
     .slice(-history)
@@ -460,6 +463,7 @@ export function createCoach(
   send: (chat: Chat) => Promise<string>,
   language: Language,
   getWeather?: () => WeatherSnapshot | null | undefined,
+  getFriends?: () => Promise<FeedEntry[]>,
 ) {
   let state: CoachState = { pending: false };
   let photos: { id: string; images: string[] } | undefined;
@@ -492,8 +496,11 @@ export function createCoach(
       }
       const newest = messagesOf(store.docs(), session).at(-1)?.id;
       const images = newest && newest === photos?.id ? photos.images : undefined;
+      const friends = await getFriends?.().catch(() => undefined);
       const reply = parseReply(
-        await send(coachChat(store.docs(), new Date(), language, session, getWeather?.(), images)),
+        await send(
+          coachChat(store.docs(), new Date(), language, session, getWeather?.(), images, friends),
+        ),
         store.docs(),
       );
       if (!reply.text && !reply.actions) throw new AccountError(502);

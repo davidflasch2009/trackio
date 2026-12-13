@@ -1,5 +1,5 @@
 import { chatLimit } from "@trackio/core/ai";
-import type { Data } from "@trackio/core/diary";
+import { shiftDay, type Data } from "@trackio/core/diary";
 import {
   isFriendName,
   kindsOf,
@@ -150,7 +150,13 @@ const conversation = (db: Kysely<unknown>, me: string, other: string, day: strin
     .execute(db)
     .then(({ rows }) => rows);
 
-const sharedDays = async (db: Kysely<unknown>, me: string, users: string[], day: string) => {
+const sharedDays = async (
+  db: Kysely<unknown>,
+  me: string,
+  users: string[],
+  day: string,
+  from = day,
+) => {
   const rules = await sql<{ user: string; data: unknown }>`
     select user_id as "user", doc -> 'data' as data from docs
     where id = ${sharingId} and not doc ? 'deleted'
@@ -170,7 +176,7 @@ const sharedDays = async (db: Kysely<unknown>, me: string, users: string[], day:
     from docs d
     join jsonb_to_recordset(${allowed}::jsonb) as r ("user" text, kinds jsonb) on d.user_id = r."user"
     where not d.doc ? 'deleted'
-      and d.doc -> 'data' ->> 'day' = ${day}
+      and d.doc -> 'data' ->> 'day' between ${from} and ${day}
       and r.kinds ? (d.doc -> 'data' ->> 'kind')
   `.execute(db);
   const taken = JSON.stringify(
@@ -444,13 +450,16 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       if (!session) return c.body(null, 401);
       const me = session.user.id;
       const { day } = c.req.param();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.body(null, 400);
+      const span = Number(c.req.query("days") ?? 1);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isInteger(span) || span < 1 || span > 14)
+        return c.body(null, 400);
       const { friends } = await friendsOf(db, me);
       const days = await sharedDays(
         db,
         me,
         friends.map(({ id }) => id),
         day,
+        shiftDay(day, 1 - span),
       );
       return c.json(friends.map((friend) => Object.assign(friend, days.get(friend.id))));
     })

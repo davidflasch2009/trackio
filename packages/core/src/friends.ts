@@ -1,5 +1,5 @@
 import { alcoholGrams, drinksOn, standardDrinks } from "./alcohol.ts";
-import { nutrientsOf, onDay, total, waterMl, type Data, type Entry } from "./diary.ts";
+import { nutrientsOf, onDay, shiftDay, total, waterMl, type Data, type Entry } from "./diary.ts";
 import type { Key, Language, translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { unitText, type Units } from "./units.ts";
@@ -95,6 +95,7 @@ export const friendDay = ({ categories: shared, docs }: FriendDay, day: string) 
     shared,
     foods: of("food").map(({ id, data }) => ({
       id,
+      meal: data.meal,
       name: data.food.name,
       grams: data.grams,
       kcal: nutrientsOf(data.food, data.grams).kcal,
@@ -176,3 +177,35 @@ export const noteErrors = { 404: "friends.unknown", 429: "comment.limit" } satis
   number,
   Key
 >;
+
+const encrypted = ["sleep and health", "habits", "digestion", "urine", "blood tests"];
+
+export const friendsContext = (feed: FeedEntry[], today: string, span = 7) =>
+  feed.slice(0, 20).map((entry) => ({
+    name: entry.name,
+    shares: entry.categories,
+    does_not_share: [...shareable.filter((c) => !entry.categories.includes(c)), ...encrypted],
+    days: Object.fromEntries(
+      Array.from({ length: span }, (_, i) => shiftDay(today, -i)).flatMap((day) => {
+        const view = friendDay(entry, day);
+        const logged = {
+          ...(view.foods.length > 0 && {
+            meals: view.foods.slice(0, 12).map(({ meal, name, grams, kcal }) => ({
+              meal,
+              name,
+              grams,
+              kcal: Math.round(kcal),
+            })),
+          }),
+          ...(view.water > 0 && { water_ml: view.water }),
+          ...(view.weight !== undefined && { weight_kg: view.weight }),
+          ...(view.supplements.length > 0 && { supplements: view.supplements }),
+          ...(view.workouts.length > 0 && {
+            workouts: view.workouts.map(({ name, minutes }) => ({ name, minutes })),
+          }),
+          ...(view.drinks > 0 && { standard_drinks: Math.round(view.drinks * 10) / 10 }),
+        };
+        return Object.keys(logged).length > 0 ? [[day, logged]] : [];
+      }),
+    ),
+  }));

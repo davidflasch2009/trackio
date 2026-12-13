@@ -77,7 +77,7 @@ test("friendDay sums what a friend shared on that day", () => {
   );
   expect(view).toMatchObject({
     shared: ["meals", "water", "supplements"],
-    foods: [{ id: "a", name: "Pasta", grams: 200, kcal: 300 }],
+    foods: [{ id: "a", meal: "lunch", name: "Pasta", grams: 200, kcal: 300 }],
     kcal: 300,
     water: 250,
     weight: undefined,
@@ -91,7 +91,7 @@ test("friendLine sums a friend's day into short parts in the viewer's units", ()
   const t = translator("en");
   const view = {
     shared: ["meals", "water", "workouts", "alcohol"] as Category[],
-    foods: [{ id: "a", name: "Pasta", grams: 200, kcal: 300 }],
+    foods: [{ id: "a", meal: "lunch", name: "Pasta", grams: 200, kcal: 300 }],
     kcal: 300,
     water: 1500,
     weight: undefined,

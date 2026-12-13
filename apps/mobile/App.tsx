@@ -489,7 +489,13 @@ import {
 } from "./workout";
 
 const askAi = askWith(aiConfig.get, configured);
-const coaching = createCoach(store, askAi, language, () => weatherCache.get());
+const coaching = createCoach(
+  store,
+  askAi,
+  language,
+  () => weatherCache.get(),
+  async () => (configured?.state().session ? configured.feed(dayOf(new Date()), 7) : []),
+);
 const weekday = dayFormat(language, { weekday: "long" });
 const date = dayFormat(language, { day: "numeric", month: "long" });
 const short = dayFormat(language, { weekday: "short" });
