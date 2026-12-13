@@ -153,6 +153,11 @@ const extras = [
     day: "2026-12-04",
     count: 1,
   }),
+  doc("screentime:2026-12-04", {
+    kind: "screentime",
+    day: "2026-12-04",
+    entries: [{ minutes: 60, source: "manual" }],
+  }),
   doc("leftover1", {
     kind: "leftover",
     food: { name: "Pasta", per100g: { kcal: 360, protein: 12, carbs: 72, fat: 2 } },
