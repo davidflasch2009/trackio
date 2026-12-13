@@ -1,3 +1,4 @@
+import { createECDH, randomBytes } from "node:crypto";
 import { chatLimit } from "@trackio/core/ai";
 import { PGlite } from "@electric-sql/pglite";
 import { createAccount, type Session } from "@trackio/core/account";
@@ -568,4 +569,76 @@ test("friends comment on and cheer for a day, only with each other, and can take
   await ben.friends("remove", { id: avaId });
   expect(await ben.inbox()).toEqual([]);
   await expect(ben.notes(avaId, day)).rejects.toMatchObject({ status: 404 });
+});
+
+const keys = () => {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  return {
+    p256dh: ecdh.getPublicKey().toString("base64url"),
+    auth: randomBytes(16).toString("base64url"),
+  };
+};
+
+test("friends get a push for requests and notes, and gone subscriptions are dropped", async () => {
+  const pushed: { url: string; auth: string }[] = [];
+  const pushApp = await createApp(db, undefined, undefined, {
+    subject: "mailto:push@example.com",
+    send: async (url, init) => {
+      pushed.push({ url, auth: new Headers(init.headers).get("authorization") ?? "" });
+      return { status: url.endsWith("/gone") ? 410 : 201 };
+    },
+  });
+  const pushPost = (path: string, body: object, token?: string | null) =>
+    pushApp.request(`http://localhost/api/${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(body),
+    });
+  const dana = (await device(await signUp("dana@push.example"), undefined, pushApp)).account;
+  const eli = (await device(await signUp("eli@push.example"), undefined, pushApp)).account;
+  await dana.friends("name", { name: "dana" });
+  await eli.friends("name", { name: "eli" });
+  const token = eli.state().session?.token;
+  expect(
+    (await pushPost("push/subscribe", { endpoint: "https://evil.example/x", ...keys() }, token))
+      .status,
+  ).toBe(400);
+  expect(
+    (await pushPost("push/subscribe", { endpoint: "https://fcm.googleapis.com/x", ...keys() }))
+      .status,
+  ).toBe(401);
+  const endpoint = "https://fcm.googleapis.com/fcm/send/eli";
+  expect(
+    (await pushPost("push/subscribe", { endpoint, ...keys(), language: "de" }, token)).status,
+  ).toBe(204);
+  const { key } = await (await pushApp.request("http://localhost/api/push/key")).json();
+  expect(key).toMatch(/^[\w-]{87}$/);
+
+  const { outgoing } = await dana.friends("add", { name: "eli" });
+  await expect.poll(() => pushed.length).toBe(1);
+  expect(pushed[0]).toMatchObject({ url: endpoint, auth: expect.stringContaining(`k=${key}`) });
+  await eli.friends("accept", { id: (await eli.friends()).incoming[0]!.id });
+  await dana.notes(outgoing[0]!.id, "2026-12-13", { cheer: "cheer" });
+  await expect.poll(() => pushed.length).toBe(2);
+  await dana.friends("add", { name: "eli" });
+
+  await pushPost("push/unsubscribe", { endpoint }, token);
+  await pushPost(
+    "push/subscribe",
+    { endpoint: "https://fcm.googleapis.com/gone", ...keys() },
+    token,
+  );
+  await dana.notes(outgoing[0]!.id, "2026-12-13", { text: "Run tomorrow?" });
+  await expect.poll(() => pushed.at(-1)?.url).toBe("https://fcm.googleapis.com/gone");
+  await expect
+    .poll(
+      async () =>
+        (await sql<{ n: number }>`select count(*)::int as n from push_subs`.execute(db)).rows[0]?.n,
+    )
+    .toBe(0);
+  expect(pushed.map(({ url }) => url.split("/").at(-1))).toEqual(["eli", "eli", "gone"]);
 });

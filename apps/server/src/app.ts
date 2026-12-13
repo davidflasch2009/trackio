@@ -10,10 +10,12 @@ import {
   sharedWith,
   sharingId,
   sharingOf,
+  type Cheer,
   type Friend,
   type FriendNote,
   type InboxNote,
 } from "@trackio/core/friends";
+import { languages, translator } from "@trackio/core/i18n";
 import { all, main } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
 import { batch, page, type SyncRequest } from "@trackio/core/sync";
@@ -26,6 +28,14 @@ import { cors } from "hono/cors";
 import { sql, type Kysely } from "kysely";
 import { randomBytes } from "node:crypto";
 import { isChat, type AiInfo, type Model } from "./ai.ts";
+import {
+  isSubscription,
+  newVapid,
+  sendPush,
+  type Send,
+  type Subscription,
+  type Vapid,
+} from "./push.ts";
 
 const isRequest = (body: unknown): body is SyncRequest<unknown> =>
   typeof body === "object" &&
@@ -64,7 +74,7 @@ const sharedFood = (body: unknown, id: string) => {
 
 const newInvite = () => randomBytes(16).toString("hex");
 
-const text = (body: unknown, key: "name" | "invite" | "id") => {
+const text = (body: unknown, key: "name" | "invite" | "id" | "endpoint" | "language") => {
   const value: unknown =
     typeof body === "object" && body !== null ? new Map(Object.entries(body)).get(key) : undefined;
   return typeof value === "string" ? value : undefined;
@@ -215,11 +225,24 @@ const sharedDays = async (
   );
 };
 
+const pairOf = async (tx: Kysely<unknown>, me: string, other: string) =>
+  (
+    await sql<{ accepted: boolean }>`
+      select accepted from friends
+      where (from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me})
+    `.execute(tx)
+  ).rows[0]?.accepted;
+
 const aiPerDay = 50;
 const aiAtOnce = 3;
 const quotaBytes = 100_000_000;
 
-export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiInfo) {
+export async function createApp(
+  db: Kysely<unknown>,
+  model?: Model,
+  aiInfo?: AiInfo,
+  push: { subject: string; send?: Send } = { subject: "mailto:push@trackio.invalid" },
+) {
   const options = {
     database: { db, type: "postgres" },
     emailAndPassword: { enabled: true },
@@ -277,6 +300,27 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
     )
   `.execute(db);
   await sql`create index if not exists friend_notes_to on friend_notes (to_id, at)`.execute(db);
+  await sql`
+    create table if not exists push_keys (id int primary key, public text not null, private text not null)
+  `.execute(db);
+  const fresh = newVapid();
+  await sql`
+    insert into push_keys values (1, ${fresh.publicKey}, ${fresh.privateKey}) on conflict do nothing
+  `.execute(db);
+  const vapid = (
+    await sql<Vapid>`
+      select public as "publicKey", private as "privateKey" from push_keys where id = 1
+    `.execute(db)
+  ).rows[0]!;
+  await sql`
+    create table if not exists push_subs (
+      endpoint text primary key,
+      user_id text not null references "user" (id) on delete cascade,
+      p256dh text not null,
+      auth text not null,
+      language text not null
+    )
+  `.execute(db);
   await sql`alter table friend_names add column if not exists seen_at bigint not null default 0`.execute(
     db,
   );
@@ -291,6 +335,53 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
   const asked = new Map<string, number>();
   let askedOn = "";
   const busy = new Set<string>();
+  const notify = (
+    to: string,
+    from: string,
+    what:
+      | { kind: "request" | "accepted" }
+      | { kind: "note"; text: string | null; cheer: Cheer | null },
+  ) =>
+    void (async () => {
+      const sender = await sql<{ name: string }>`
+        select name from friend_names where user_id = ${from}
+      `.execute(db);
+      const name = sender.rows[0]?.name ?? "";
+      const subs = await sql<Subscription & { language: string }>`
+        select endpoint, p256dh, auth, language from push_subs where user_id = ${to}
+      `.execute(db);
+      await Promise.all(
+        subs.rows.map(async (sub) => {
+          const t = translator(languages.find((l) => l === sub.language) ?? "en");
+          const message =
+            what.kind === "note"
+              ? { title: name, body: what.cheer ? t(`cheer.${what.cheer}`) : (what.text ?? "") }
+              : { title: t("friends.title"), body: t(`push.${what.kind}`, { name }) };
+          const status = await sendPush(
+            sub,
+            { ...message, url: "/?friends" },
+            vapid,
+            push.subject,
+            push.send ?? fetch,
+          ).catch(() => 0);
+          if (status === 404 || status === 410)
+            await sql`delete from push_subs where endpoint = ${sub.endpoint}`.execute(db);
+        }),
+      );
+    })().catch(() => {});
+  const befriendAndTell = async (
+    tx: Kysely<unknown>,
+    me: string,
+    other: string,
+    agreed: boolean,
+  ) => {
+    const before = await pairOf(tx, me, other);
+    const status = await befriend(tx, me, other, agreed);
+    const after = await pairOf(tx, me, other);
+    if (!status && after === true && before !== true) notify(other, me, { kind: "accepted" });
+    if (!status && after === false && before === undefined) notify(other, me, { kind: "request" });
+    return status;
+  };
   const friendRoute =
     (
       change: (
@@ -386,6 +477,36 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       "/api/friends",
       friendRoute(async () => undefined),
     )
+    .get("/api/push/key", (c) => c.json({ key: vapid.publicKey }))
+    .post("/api/push/subscribe", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const me = session.user.id;
+      const body: unknown = await c.req.json().catch(() => null);
+      if (!isSubscription(body)) return c.body(null, 400);
+      const language = languages.find((l) => l === text(body, "language")) ?? "en";
+      const others = await sql<{ n: number }>`
+        select count(*)::int as n from push_subs where user_id = ${me} and endpoint <> ${body.endpoint}
+      `.execute(db);
+      if (others.rows[0]!.n >= 10) return c.body(null, 429);
+      await sql`
+        insert into push_subs (endpoint, user_id, p256dh, auth, language)
+        values (${body.endpoint}, ${me}, ${body.p256dh}, ${body.auth}, ${language})
+        on conflict (endpoint) do update set
+          user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
+          language = excluded.language
+      `.execute(db);
+      return c.body(null, 204);
+    })
+    .post("/api/push/unsubscribe", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const endpoint = text(await c.req.json().catch(() => null), "endpoint") ?? "";
+      await sql`
+        delete from push_subs where endpoint = ${endpoint} and user_id = ${session.user.id}
+      `.execute(db);
+      return c.body(null, 204);
+    })
     .get("/api/friends/notes", async (c) => {
       const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);
@@ -428,6 +549,7 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
         return true;
       });
       if (!added) return c.body(null, 429);
+      notify(other, me, { kind: "note", text: note.text, cheer: note.cheer });
       return c.json(await conversation(db, me, other, note.day));
     })
     .post("/api/friends/notes/:note/delete", async (c) => {
@@ -513,7 +635,7 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
           where name is not null and (name = ${name ?? null} or invite = ${invite ?? null})
         `.execute(tx);
         const other = found.rows[0]?.user_id;
-        return other ? befriend(tx, me, other, invite !== undefined) : 404;
+        return other ? befriendAndTell(tx, me, other, invite !== undefined) : 404;
       }),
     )
     .post(
@@ -523,7 +645,7 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
         const request = await sql`
           select 1 from friends where from_id = ${other} and to_id = ${me}
         `.execute(tx);
-        return request.rows.length > 0 ? befriend(tx, me, other, true) : 404;
+        return request.rows.length > 0 ? befriendAndTell(tx, me, other, true) : 404;
       }),
     )
     .post(
