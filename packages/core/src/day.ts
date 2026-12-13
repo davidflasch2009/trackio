@@ -43,7 +43,7 @@ import type { Sport } from "./workouts.ts";
 type Translate = ReturnType<typeof translator>;
 
 export const tabs = [
-  ["diet", "M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17.5 21V3c-2 1-3.5 3.5-3.5 7v3h3.5"],
+  ["diary", "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 10.5h4"],
   [
     "health",
     "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z",
@@ -98,6 +98,7 @@ export type Panel =
   | { habit: string; draft?: Habit }
   | "screentime"
   | "todos"
+  | "journal"
   | "checkin"
   | "checkinHistory"
   | "exerciseLibrary"

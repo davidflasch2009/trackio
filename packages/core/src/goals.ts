@@ -71,6 +71,7 @@ export type Profile = {
   kind: "profile";
   height?: number | undefined;
   born?: number | undefined;
+  birthday?: string | undefined;
   sex?: (typeof sexes)[number] | undefined;
   activity: (typeof activities)[number];
   aim: (typeof aims)[number];
@@ -83,6 +84,12 @@ export type Profile = {
   training?: Training;
   phases?: { aim: (typeof aims)[number]; from?: string | undefined }[];
 };
+
+export const withBirthday = (profile: Profile, birthday: string | undefined): Profile => ({
+  ...profile,
+  birthday,
+  ...(birthday && { born: Number(birthday.slice(0, 4)) }),
+});
 
 export const withAim = (profile: Profile, aim: (typeof aims)[number], day: string): Profile =>
   aim === profile.aim
