@@ -1091,6 +1091,7 @@ const en = {
   "push.hint": "Get a notification on this device for new messages and friend requests.",
   "push.on": "Turn on",
   "push.off": "Turn off",
+  "push.service": "Trackio can't send to this browser's push service.",
   "push.denied": "Notifications for Trackio are blocked in this browser's settings.",
   "push.unsupported":
     "This browser can't show notifications. On iPhone, add Trackio to the home screen first.",
@@ -2636,6 +2637,7 @@ const de: Record<Key, Message> = {
     "Auf diesem Gerät bei neuen Nachrichten und Freundschaftsanfragen benachrichtigt werden.",
   "push.on": "Einschalten",
   "push.off": "Ausschalten",
+  "push.service": "Trackio kann an den Push-Dienst dieses Browsers nicht senden.",
   "push.denied": "Benachrichtigungen für Trackio sind in den Browser-Einstellungen blockiert.",
   "push.unsupported":
     "Dieser Browser kann keine Benachrichtigungen zeigen. Auf dem iPhone füge Trackio zuerst zum Home-Bildschirm hinzu.",

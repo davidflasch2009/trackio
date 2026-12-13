@@ -9562,7 +9562,7 @@ function PushSettings({ account }: { account: NonNullable<typeof configured> }) 
         setOn(true);
       }
     } catch (error) {
-      setFailed(errorKey(error));
+      setFailed(errorKey(error, { 400: "push.service" }));
     }
     setBusy(false);
   };

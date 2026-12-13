@@ -12,7 +12,8 @@ export type Subscription = { endpoint: string; p256dh: string; auth: string };
 export type Send = (url: string, init: RequestInit) => Promise<{ status: number }>;
 
 const pushHosts = [
-  "fcm.googleapis.com",
+  ".googleapis.com",
+  ".google.com",
   "updates.push.services.mozilla.com",
   ".push.apple.com",
   ".notify.windows.com",

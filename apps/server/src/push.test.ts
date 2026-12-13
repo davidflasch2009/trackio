@@ -107,6 +107,10 @@ test("only https endpoints of known push services are accepted", () => {
   const keys = { p256dh: "B".repeat(87), auth: "a".repeat(22) };
   expect(isSubscription({ endpoint: "https://fcm.googleapis.com/fcm/send/1", ...keys })).toBe(true);
   expect(isSubscription({ endpoint: "https://web.push.apple.com/QA", ...keys })).toBe(true);
+  expect(isSubscription({ endpoint: "https://jmt17.google.com/fcm/send/e_o9", ...keys })).toBe(
+    true,
+  );
+  expect(isSubscription({ endpoint: "https://evilgoogle.com/fcm/send/e_o9", ...keys })).toBe(false);
   expect(
     isSubscription({ endpoint: "https://updates.push.services.mozilla.com/wpush/v2/x", ...keys }),
   ).toBe(true);
