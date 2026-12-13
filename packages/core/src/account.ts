@@ -1,6 +1,7 @@
 import type { ServerAiInfo } from "./ai.ts";
 import { withoutSeq } from "./backup.ts";
 import { dayOf, type Food } from "./diary.ts";
+import { barcodeOf } from "./food.ts";
 import {
   isEncryptedCategory,
   openFriendDay,
@@ -442,6 +443,11 @@ export function createAccount<T>(
         { name, per100g },
         state.session?.token,
       );
+    },
+    publishOffProduct: async ({ name, per100g, source = "" }: Food) => {
+      const code = source.startsWith("barcode:") ? barcodeOf(source.slice(8)) : undefined;
+      if (!code || !state.session) return;
+      await post("off/products", { code, name, per100g }, state.session.token);
     },
     deleteAccount: async (password: string) => {
       await post("auth/delete-user", { password }, state.session?.token);

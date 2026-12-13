@@ -1,5 +1,6 @@
 import { chatLimit } from "@trackio/core/ai";
-import { shiftDay, type Data } from "@trackio/core/diary";
+import { shiftDay, type Data, type Food } from "@trackio/core/diary";
+import { barcodeOf } from "@trackio/core/food";
 import {
   isEncryptedCategory,
   isFriendName,
@@ -20,7 +21,7 @@ import {
   type InboxNote,
 } from "@trackio/core/friends";
 import { languages, translator } from "@trackio/core/i18n";
-import { all, main } from "@trackio/core/nutrients";
+import { all, main, type Nutrients } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
 import { batch, page, type SyncRequest } from "@trackio/core/sync";
 import { isPublicKey } from "@trackio/core/vault";
@@ -34,6 +35,7 @@ import type { Mailer } from "./mail.ts";
 import { sql, type Kysely } from "kysely";
 import { randomBytes } from "node:crypto";
 import { isChat, type AiInfo, type Model } from "./ai.ts";
+import type { OffWriter } from "./off.ts";
 import {
   isSubscription,
   newVapid,
@@ -62,7 +64,7 @@ const withoutCookie = (headers: Headers) => {
 const lock = (tx: Kysely<unknown>, user: string) =>
   sql`select pg_advisory_xact_lock(hashtext(${user}))`.execute(tx);
 
-const sharedFood = (body: unknown, id: string) => {
+const validFood = (body: unknown): Food | undefined => {
   if (typeof body !== "object" || body === null || !("name" in body) || !("per100g" in body))
     return undefined;
   const { name, per100g } = body;
@@ -74,15 +76,26 @@ const sharedFood = (body: unknown, id: string) => {
     return typeof value === "number" && Number.isFinite(value) && value >= 0;
   };
   if (!main.every(valid)) return undefined;
-  const kept = Object.fromEntries(all.filter(valid).map((n) => [n, values.get(n)]));
-  return { name: name.trim(), per100g: kept, source: `trackio:${id}` };
+  const kept: Nutrients = {
+    kcal: Number(values.get("kcal")),
+    protein: Number(values.get("protein")),
+    carbs: Number(values.get("carbs")),
+    fat: Number(values.get("fat")),
+  };
+  for (const n of all) if (valid(n)) kept[n] = Number(values.get(n));
+  return { name: name.trim(), per100g: kept };
+};
+
+const sharedFood = (body: unknown, id: string) => {
+  const food = validFood(body);
+  return food ? { ...food, source: `trackio:${id}` } : undefined;
 };
 
 const newInvite = () => randomBytes(16).toString("hex");
 
 const text = (
   body: unknown,
-  key: "name" | "invite" | "id" | "endpoint" | "language" | "publicKey" | "friend",
+  key: "name" | "invite" | "id" | "endpoint" | "language" | "publicKey" | "friend" | "code",
 ) => {
   const value: unknown =
     typeof body === "object" && body !== null ? new Map(Object.entries(body)).get(key) : undefined;
@@ -277,6 +290,7 @@ const pairOf = async (tx: Kysely<unknown>, me: string, other: string) =>
 
 const aiPerDay = 50;
 const aiAtOnce = 3;
+const offPerDay = 20;
 const quotaBytes = 100_000_000;
 
 export async function createApp(
@@ -285,6 +299,7 @@ export async function createApp(
   aiInfo?: AiInfo,
   mail?: Mailer,
   push: { subject: string; send?: Send } = { subject: "mailto:push@trackio.invalid" },
+  off?: OffWriter,
 ) {
   const options = {
     database: { db, type: "postgres" },
@@ -418,6 +433,8 @@ export async function createApp(
   const asked = new Map<string, number>();
   let askedOn = "";
   const busy = new Set<string>();
+  const offWrites = new Map<string, number>();
+  let offWritesOn = "";
   const notify = (
     to: string,
     from: string,
@@ -797,6 +814,31 @@ export async function createApp(
         return undefined;
       }),
     )
+    .post("/api/off/products", async (c) => {
+      if (!off) return c.body(null, 404);
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const body: unknown = await c.req.json().catch(() => null);
+      const code = barcodeOf(text(body, "code") ?? "");
+      const food = validFood(body);
+      if (!code || !food) return c.body(null, 400);
+      const user = session.user.id;
+      const today = new Date().toISOString().slice(0, 10);
+      if (today !== offWritesOn) {
+        offWrites.clear();
+        offWritesOn = today;
+      }
+      const count = offWrites.get(user) ?? 0;
+      if (count >= offPerDay) return c.body(null, 429);
+      offWrites.set(user, count + 1);
+      try {
+        await off(code, food);
+      } catch {
+        offWrites.set(user, Math.max(0, (offWrites.get(user) ?? 1) - 1));
+        return c.body(null, 502);
+      }
+      return c.body(null, 204);
+    })
     .post("/api/products/:id", async (c) => {
       const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);

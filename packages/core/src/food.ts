@@ -211,3 +211,20 @@ export const searchOnline = async (
 
 export const offFood = async (hit: OffHit, request: Request = fetch) =>
   parseOffFood(hit, await get(productUrl(hit.source.slice(4), foodFields), request));
+
+export const offProductParams = (code: string, food: Food): Record<string, string> => {
+  const params: Record<string, string> = {
+    code,
+    product_name: food.name.trim(),
+    nutrition_data_per: "100g",
+  };
+  for (const n of all) {
+    const info = nutrients[n];
+    const value = food.per100g[n];
+    if ("off" in info && value !== undefined && Number.isFinite(value)) {
+      params[`nutriment_${info.off}`] = String(value);
+      params[`nutriment_${info.off}_unit`] = info.unit;
+    }
+  }
+  return params;
+};

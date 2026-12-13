@@ -1934,14 +1934,15 @@ function App() {
               <NewFood
                 name={open.name}
                 units={units}
-                onDone={(food) =>
+                onDone={(food) => {
+                  void configured?.publishOffProduct(food).catch(() => {});
                   setPanel({
                     meal: open.meal,
                     step: "amount",
                     food: shareFood(store, food),
                     ...(open.back && { back: open.back }),
-                  })
-                }
+                  });
+                }}
               />
             )}
             {open.step === "edit" && (
@@ -6068,8 +6069,10 @@ function NewFood({
           {t("food.editFailed")}
         </p>
       )}
-      {server && !code && (
-        <p className="text-caption text-dim">{t(editing ? "food.editHint" : "food.shared")}</p>
+      {server && (
+        <p className="text-caption text-dim">
+          {t(editing ? "food.editHint" : code ? "food.sharedOff" : "food.shared")}
+        </p>
       )}
     </form>
   );

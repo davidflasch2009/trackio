@@ -95,6 +95,7 @@ const en = {
     "Nutrition data: BLS 4.0, Max Rubner-Institut (CC BY 4.0), and Open Food Facts (ODbL).",
   "food.shared":
     "Foods without a barcode are shared with everyone on Trackio once you are signed in.",
+  "food.sharedOff": "Foods with a barcode are shared on Open Food Facts once you are signed in.",
   "food.new": "New food",
   "food.edit": "Edit food",
   "food.editHint":
@@ -1648,6 +1649,8 @@ const de: Record<Key, Message> = {
   "food.sources": "Nährwerte: BLS 4.0, Max Rubner-Institut (CC BY 4.0) und Open Food Facts (ODbL).",
   "food.shared":
     "Lebensmittel ohne Barcode werden mit allen auf Trackio geteilt, sobald du angemeldet bist.",
+  "food.sharedOff":
+    "Lebensmittel mit Barcode werden auf Open Food Facts geteilt, sobald du angemeldet bist.",
   "food.new": "Neues Lebensmittel",
   "food.edit": "Lebensmittel bearbeiten",
   "food.editHint": "Änderungen sehen alle auf Trackio. Bereits Eingetragenes behält seine Werte.",
