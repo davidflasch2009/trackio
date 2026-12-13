@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import {
+  dayWindowMs,
   eyeBreakEveryMin,
   eyeBreakSeconds,
   formatClock,
@@ -12,6 +13,7 @@ import {
   screenTimeId,
   sessionBreakNotices,
   sessionState,
+  withImportedScreenTime,
 } from "./screentime.ts";
 import type { Doc } from "./store.ts";
 
@@ -161,4 +163,27 @@ test("screenSuggestions prioritizes unfinished build habits before general alter
     { kind: "walk" },
     { kind: "stretch" },
   ]);
+});
+
+test("dayWindowMs bounds local days to now and skips future days", () => {
+  const midday = new Date("2026-12-13T12:30:00").getTime();
+  const todayWindow = dayWindowMs("2026-12-13", midday);
+  expect(todayWindow).toEqual({
+    startMs: new Date("2026-12-13T00:00:00").getTime(),
+    endMs: midday,
+  });
+  const pastWindow = dayWindowMs("2026-12-12", midday);
+  expect(pastWindow).toEqual({
+    startMs: new Date("2026-12-12T00:00:00").getTime(),
+    endMs: new Date("2026-12-13T00:00:00").getTime(),
+  });
+  expect(dayWindowMs("2026-12-14", midday)).toBeNull();
+});
+
+test("withImportedScreenTime updates only when imported minutes change", () => {
+  const base = { kind: "screentime" as const, day: "2026-12-13" };
+  expect(withImportedScreenTime(base, 0)).toBeNull();
+  const updated = withImportedScreenTime(base, 74.6);
+  expect(updated).toEqual({ kind: "screentime", day: "2026-12-13", importedMinutes: 75 });
+  expect(withImportedScreenTime(updated!, 75)).toBeNull();
 });
