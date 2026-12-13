@@ -23,6 +23,7 @@ import { createRoot } from "react-dom/client";
 import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
+import { healthInsights } from "@trackio/core/insights";
 import {
   birthdayText,
   dayStory,
@@ -653,6 +654,7 @@ function App() {
   const { open: openTodos } = todosOf(docs);
   const nextTodo = openTodos[0];
   const healthParts = healthLine(t, language, units, health);
+  const insights = healthInsights(t, language, docs, day);
   const eat = (item: OpenLeftover, share: 1 | 0.5) =>
     undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
   const ringSize = isNarrow ? 156 : 240;
@@ -970,31 +972,6 @@ function App() {
                   </div>
                 </div>
               )}
-              {dueBlood && dueBlood.data.nextCheck && (
-                <div className="mx-4 mt-8 rounded-2xl border border-line p-4 wide:mx-16 wide:first:mt-16">
-                  <h2 className="font-semibold">{t("blood.dueTitle")}</h2>
-                  <p className="text-caption text-dim">
-                    {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
-                  </p>
-                  {dueBlood.data.advice && <p className="mt-2">{dueBlood.data.advice}</p>}
-                  <div className="mt-4 flex flex-wrap justify-end gap-3">
-                    <button className={secondary} onClick={() => setPanel({ blood: dueBlood.id })}>
-                      {t("blood.openTest")}
-                    </button>
-                    <button
-                      className={primary}
-                      onClick={() =>
-                        setPanel({
-                          blood: `blood:${newId()}`,
-                          draft: { kind: "blood", day, results: [] },
-                        })
-                      }
-                    >
-                      + {t("blood.new")}
-                    </button>
-                  </div>
-                </div>
-              )}
               {leftovers.length > 0 && (
                 <div className="mx-4 mt-6 rounded-2xl border border-line p-4 wide:mx-16 wide:mt-8">
                   <p className="text-caption text-dim">{t("leftover.title")}</p>
@@ -1148,6 +1125,115 @@ function App() {
                   <TileTitle>{t("journal.title")}</TileTitle>
                   <p className="truncate">{journalLine(t, docs, day)}</p>
                 </button>
+                <div>
+                  <h2 className="mb-3 text-dim">{t("diary.more")}</h2>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-6 wide:grid-cols-1">
+                    <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
+                      <TileTitle>{t("bowel.title")}</TileTitle>
+                      <p className="truncate">
+                        {lastBowel
+                          ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                          : t("bowel.none")}
+                      </p>
+                    </button>
+                    <button className="min-w-0 text-left" onClick={() => setPanel("health")}>
+                      <TileTitle>{t("health.title")}</TileTitle>
+                      <p className="truncate">
+                        {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
+                      </p>
+                    </button>
+                    <button className="min-w-0 text-left" onClick={() => setPanel("supplements")}>
+                      <TileTitle>{t("supp.title")}</TileTitle>
+                      <p className="truncate">
+                        {supplements.length
+                          ? t("supp.taken", {
+                              taken: supplements.filter((s) => s.taken).length,
+                              count: supplements.length,
+                            })
+                          : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
+                      </p>
+                    </button>
+                    {showCycle && (
+                      <button className="min-w-0 text-left" onClick={() => setPanel("cycle")}>
+                        <TileTitle>{t("cycle.title")}</TileTitle>
+                        <p className="truncate">{cycleLine(t, cycle)}</p>
+                      </button>
+                    )}
+                    <button className="min-w-0 text-left" onClick={() => setPanel("alcohol")}>
+                      <TileTitle>{t("alcohol.title")}</TileTitle>
+                      <p className={`truncate ${alcohol.limitReached ? "text-danger" : ""}`}>
+                        {alcohol.limitReached && alcohol.weeklyLimit !== undefined
+                          ? t("alcohol.tileLimit", {
+                              drinks: decimal(alcohol.week.standardDrinks),
+                              limit: decimal(alcohol.weeklyLimit),
+                            })
+                          : t("alcohol.tileSummary", {
+                              drinks: decimal(alcohol.week.standardDrinks),
+                              free: alcohol.week.alcoholFreeDays,
+                            })}
+                      </p>
+                    </button>
+                    <button className="min-w-0 text-left" onClick={() => setPanel("ears")}>
+                      <TileTitle>{t("ears.title")}</TileTitle>
+                      <p className={`truncate ${earDose(health) >= 1 ? "text-danger" : ""}`}>
+                        {health.sound?.length
+                          ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+                          : t("ears.none")}
+                      </p>
+                    </button>
+                    <button className="min-w-0 text-left" onClick={() => setPanel("screentime")}>
+                      <TileTitle>{t("screen.title")}</TileTitle>
+                      <p
+                        className={`truncate ${
+                          liveScreen?.breakNeeded || screenTime.limitReached ? "text-danger" : ""
+                        }`}
+                      >
+                        {liveScreen
+                          ? liveScreen.breakNeeded
+                            ? t("screen.breakDueTitle")
+                            : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
+                          : screenTime.today.minutes > 0
+                            ? screenTime.dailyLimit !== undefined
+                              ? t("screen.tileGoal", {
+                                  time: formatScreenTime(screenTime.today.minutes),
+                                  limit: formatScreenTime(screenTime.dailyLimit),
+                                })
+                              : formatScreenTime(screenTime.today.minutes)
+                            : t("screen.empty")}
+                      </p>
+                    </button>
+                    <button className="min-w-0 text-left" onClick={() => setPanel("todos")}>
+                      <TileTitle>{t("todo.title")}</TileTitle>
+                      <p
+                        className={`truncate ${
+                          nextTodo && isOverdue(nextTodo.data, today) ? "text-danger" : ""
+                        }`}
+                      >
+                        {nextTodo
+                          ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
+                          : t("todo.empty")}
+                      </p>
+                    </button>
+                    <div className="col-span-2 min-w-0">
+                      <button className="w-full text-left" onClick={() => setPanel("habits")}>
+                        <TileTitle>{t("habit.title")}</TileTitle>
+                        {habits.length === 0 && <p className="truncate">{t("habit.empty")}</p>}
+                      </button>
+                      {habits.length > 0 && (
+                        <ul>
+                          {habits.map((item) => (
+                            <HabitRow
+                              key={item.id}
+                              item={item}
+                              day={day}
+                              onOpen={() => setPanel({ habit: item.id })}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
                 <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
                   <h2 className="mb-1 truncate text-dim">{t("checkin.title")}</h2>
                   <p className="truncate">
@@ -1163,159 +1249,118 @@ function App() {
         {tab === "health" && (
           <div className={`pb-16 wide:overflow-y-auto ${panel ? "" : "wide:col-span-2"}`}>
             {dayHeader}
-            {illnessAdvice && (
-              <button
-                className="mx-4 mt-8 block w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line p-4 text-left wide:mx-16"
-                onClick={() => setPanel("health")}
-              >
-                <p className="text-caption text-dim">
-                  {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
-                </p>
-                <p className="mt-1">{illnessAdvice}</p>
-              </button>
-            )}
-            {dailySleepTip && (
-              <button
-                className="mx-4 mt-8 block w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line p-4 text-left wide:mx-16"
-                onClick={() => setPanel("health")}
-              >
-                <p className="text-caption text-dim">{t("sleep.tipTitle")}</p>
-                <p className="mt-1">{sleepTipText(t, dailySleepTip)}</p>
-              </button>
-            )}
-            {todayWeather && (
-              <div className="mx-4 mt-4 max-w-2xl rounded-2xl border border-line p-4 wide:mx-16">
-                <p className="text-caption text-dim">
-                  {t("weather.title")} · {placeName(t, todayWeather.location)}
-                </p>
-                <p className="mt-1 font-medium">
-                  {weatherSummaryLine(t, language, units, todayWeather)}
-                </p>
-                {todayWeatherCue && (
-                  <p className="mt-1 text-dim">{weatherCueText(t, todayWeatherCue)}</p>
+            <div className="wide:grid wide:grid-cols-2 wide:items-start">
+              <div>
+                {illnessAdvice && (
+                  <button
+                    className="mx-4 mt-8 block w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line p-4 text-left wide:mx-16 wide:w-[calc(100%-8rem)]"
+                    onClick={() => setPanel("health")}
+                  >
+                    <p className="text-caption text-dim">
+                      {t(illness.phase === "sick" ? "sick.bannerSick" : "sick.bannerRecovery")}
+                    </p>
+                    <p className="mt-1">{illnessAdvice}</p>
+                  </button>
                 )}
-              </div>
-            )}
-            <section className="mt-8 grid gap-8 px-4 wide:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-x-16 wide:px-16">
-              <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
-                <TileTitle>{t("bowel.title")}</TileTitle>
-                <p className="truncate">
-                  {lastBowel
-                    ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-                    : t("bowel.none")}
-                </p>
-              </button>
-              <button className="min-w-0 text-left" onClick={() => setPanel("health")}>
-                <TileTitle>{t("health.title")}</TileTitle>
-                <p className="truncate">
-                  {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
-                </p>
-              </button>
-              <button className="min-w-0 text-left" onClick={() => setPanel("supplements")}>
-                <TileTitle>{t("supp.title")}</TileTitle>
-                <p className="truncate">
-                  {supplements.length
-                    ? t("supp.taken", {
-                        taken: supplements.filter((s) => s.taken).length,
-                        count: supplements.length,
-                      })
-                    : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-                </p>
-              </button>
-              <button className="min-w-0 text-left" onClick={() => setPanel("blood")}>
-                <TileTitle>{t("blood.title")}</TileTitle>
-                <p className="truncate">
-                  {lastBlood
-                    ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
-                    : t("health.empty")}
-                </p>
-              </button>
-              {showCycle && (
-                <button className="min-w-0 text-left" onClick={() => setPanel("cycle")}>
-                  <TileTitle>{t("cycle.title")}</TileTitle>
-                  <p className="truncate">{cycleLine(t, cycle)}</p>
-                </button>
-              )}
-              <button className="min-w-0 text-left" onClick={() => setPanel("alcohol")}>
-                <TileTitle>{t("alcohol.title")}</TileTitle>
-                <p className={`truncate ${alcohol.limitReached ? "text-danger" : ""}`}>
-                  {alcohol.limitReached && alcohol.weeklyLimit !== undefined
-                    ? t("alcohol.tileLimit", {
-                        drinks: decimal(alcohol.week.standardDrinks),
-                        limit: decimal(alcohol.weeklyLimit),
-                      })
-                    : t("alcohol.tileSummary", {
-                        drinks: decimal(alcohol.week.standardDrinks),
-                        free: alcohol.week.alcoholFreeDays,
-                      })}
-                </p>
-              </button>
-              {challenges.length > 0 && (
-                <button className="min-w-0 text-left" onClick={() => setPanel("challenges")}>
-                  <TileTitle>{t("challenge.title")}</TileTitle>
-                  <p className="truncate">{challengeLine(t, challenges)}</p>
-                </button>
-              )}
-              <div className="min-w-0">
-                <button className="w-full text-left" onClick={() => setPanel("habits")}>
-                  <TileTitle>{t("habit.title")}</TileTitle>
-                  {habits.length === 0 && <p className="truncate">{t("habit.empty")}</p>}
-                </button>
-                {habits.length > 0 && (
-                  <ul>
-                    {habits.map((item) => (
-                      <HabitRow
-                        key={item.id}
-                        item={item}
-                        day={day}
-                        onOpen={() => setPanel({ habit: item.id })}
-                      />
-                    ))}
-                  </ul>
+                {dailySleepTip && (
+                  <button
+                    className="mx-4 mt-8 block w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line p-4 text-left wide:mx-16 wide:w-[calc(100%-8rem)]"
+                    onClick={() => setPanel("health")}
+                  >
+                    <p className="text-caption text-dim">{t("sleep.tipTitle")}</p>
+                    <p className="mt-1">{sleepTipText(t, dailySleepTip)}</p>
+                  </button>
                 )}
-              </div>
-              <button className="min-w-0 text-left" onClick={() => setPanel("ears")}>
-                <TileTitle>{t("ears.title")}</TileTitle>
-                <p className={`truncate ${earDose(health) >= 1 ? "text-danger" : ""}`}>
-                  {health.sound?.length
-                    ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
-                    : t("ears.none")}
-                </p>
-              </button>
-              <button className="min-w-0 text-left" onClick={() => setPanel("screentime")}>
-                <TileTitle>{t("screen.title")}</TileTitle>
-                <p
-                  className={`truncate ${
-                    liveScreen?.breakNeeded || screenTime.limitReached ? "text-danger" : ""
-                  }`}
-                >
-                  {liveScreen
-                    ? liveScreen.breakNeeded
-                      ? t("screen.breakDueTitle")
-                      : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
-                    : screenTime.today.minutes > 0
-                      ? screenTime.dailyLimit !== undefined
-                        ? t("screen.tileGoal", {
-                            time: formatScreenTime(screenTime.today.minutes),
-                            limit: formatScreenTime(screenTime.dailyLimit),
+                {todayWeather && (
+                  <div className="mx-4 mt-4 max-w-2xl rounded-2xl border border-line p-4 wide:mx-16">
+                    <p className="text-caption text-dim">
+                      {t("weather.title")} · {placeName(t, todayWeather.location)}
+                    </p>
+                    <p className="mt-1 font-medium">
+                      {weatherSummaryLine(t, language, units, todayWeather)}
+                    </p>
+                    {todayWeatherCue && (
+                      <p className="mt-1 text-dim">{weatherCueText(t, todayWeatherCue)}</p>
+                    )}
+                  </div>
+                )}
+                {dueBlood && dueBlood.data.nextCheck && (
+                  <div className="mx-4 mt-8 rounded-2xl border border-line p-4 max-w-2xl wide:mx-16">
+                    <h2 className="font-semibold">{t("blood.dueTitle")}</h2>
+                    <p className="text-caption text-dim">
+                      {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
+                    </p>
+                    {dueBlood.data.advice && <p className="mt-2">{dueBlood.data.advice}</p>}
+                    <div className="mt-4 flex flex-wrap justify-end gap-3">
+                      <button
+                        className={secondary}
+                        onClick={() => setPanel({ blood: dueBlood.id })}
+                      >
+                        {t("blood.openTest")}
+                      </button>
+                      <button
+                        className={primary}
+                        onClick={() =>
+                          setPanel({
+                            blood: `blood:${newId()}`,
+                            draft: { kind: "blood", day, results: [] },
                           })
-                        : formatScreenTime(screenTime.today.minutes)
-                      : t("screen.empty")}
-                </p>
-              </button>
-              <button className="min-w-0 text-left" onClick={() => setPanel("todos")}>
-                <TileTitle>{t("todo.title")}</TileTitle>
-                <p
-                  className={`truncate ${
-                    nextTodo && isOverdue(nextTodo.data, today) ? "text-danger" : ""
-                  }`}
-                >
-                  {nextTodo
-                    ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
-                    : t("todo.empty")}
-                </p>
-              </button>
-            </section>
+                        }
+                      >
+                        + {t("blood.new")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {insights.cards.map((card) => (
+                  <div
+                    key={card.title}
+                    className="mx-4 mt-4 max-w-2xl rounded-2xl border border-line p-4 wide:mx-16"
+                  >
+                    <p className="text-caption text-dim">{card.title}</p>
+                    <p className="mt-1">{card.text}</p>
+                  </div>
+                ))}
+              </div>
+              <div>
+                {(insights.trends.length > 0 || insights.goal) && (
+                  <section className="mt-8 max-w-2xl px-4 wide:px-16">
+                    <h2 className="mb-1 text-dim">{t("insight.trends")}</h2>
+                    <ul>
+                      {[...insights.trends, ...(insights.goal ? [insights.goal] : [])].map(
+                        (row) => (
+                          <li key={row.title}>
+                            <button
+                              className="flex min-h-11 w-full items-baseline justify-between gap-4 border-b border-line py-2 text-left"
+                              onClick={() => row.panel && setPanel(row.panel)}
+                            >
+                              <span className="truncate">{row.title}</span>
+                              <span className="shrink-0 text-dim">{row.text}</span>
+                            </button>
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  </section>
+                )}
+                <section className="mt-8 grid gap-8 px-4 wide:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-x-16 wide:px-16">
+                  <button className="min-w-0 text-left" onClick={() => setPanel("blood")}>
+                    <TileTitle>{t("blood.title")}</TileTitle>
+                    <p className="truncate">
+                      {lastBlood
+                        ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
+                        : t("health.empty")}
+                    </p>
+                  </button>
+                  {challenges.length > 0 && (
+                    <button className="min-w-0 text-left" onClick={() => setPanel("challenges")}>
+                      <TileTitle>{t("challenge.title")}</TileTitle>
+                      <p className="truncate">{challengeLine(t, challenges)}</p>
+                    </button>
+                  )}
+                </section>
+              </div>
+            </div>
           </div>
         )}
         {tab === "coach" && (

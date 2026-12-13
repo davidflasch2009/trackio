@@ -36,6 +36,7 @@ import * as SecureStore from "expo-secure-store";
 import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
+import { healthInsights } from "@trackio/core/insights";
 import {
   birthdayText,
   dayStory,
@@ -1067,6 +1068,8 @@ function DayHeader({
   );
 }
 
+const half = { flexBasis: "45%", flexGrow: 1, minWidth: 0 } as const;
+
 const DiaryTab = memo(function DiaryTab({
   day,
   top,
@@ -1088,9 +1091,16 @@ const DiaryTab = memo(function DiaryTab({
     planned,
     weight,
     trend,
-    dueBlood,
     illness,
     suppReminders,
+    alcohol,
+    screenTime,
+    cycle,
+    showCycle,
+    lastUrine,
+    health,
+    supplements,
+    bowels,
     leftovers,
     goals,
     week: { days },
@@ -1100,6 +1110,13 @@ const DiaryTab = memo(function DiaryTab({
     lastCheckin,
   } = useDay(day);
   const { units } = settings;
+  const habits = habitsOn(docs, day);
+  const { open: openTodos } = todosOf(docs);
+  const nextTodo = openTodos[0];
+  const { session: screenSession, nowMs: screenNow } = useScreenSession();
+  const liveScreen = screenSession ? sessionState(screenSession, screenNow) : undefined;
+  const lastBowel = bowels.at(-1)?.data;
+  const healthParts = healthLine(t, language, units, health);
   const inMeal = (meal: string) => foods.filter((doc) => doc.data.meal === meal);
   const nameOf = (meal: string) => mealName(t, settings, meal);
   const illnessAdvice = illnessAdviceText(t, illness);
@@ -1313,52 +1330,6 @@ const DiaryTab = memo(function DiaryTab({
           </View>
         </View>
       )}
-      {dueBlood && dueBlood.data.nextCheck && (
-        <View
-          style={{
-            padding: 16,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: c.line,
-          }}
-        >
-          <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
-            {t("blood.dueTitle")}
-          </Text>
-          <Text style={[font("caption"), dim]}>
-            {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
-          </Text>
-          {dueBlood.data.advice && (
-            <Text style={[font("body"), ink, { marginTop: 8 }]}>{dueBlood.data.advice}</Text>
-          )}
-          <View
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              justifyContent: "flex-end",
-              gap: 12,
-              marginTop: 16,
-            }}
-          >
-            <Button
-              label={t("blood.openTest")}
-              kind="secondary"
-              c={c}
-              onPress={() => setPanel({ blood: dueBlood.id })}
-            />
-            <Button
-              label={`+ ${t("blood.new")}`}
-              c={c}
-              onPress={() =>
-                setPanel({
-                  blood: `blood:${newId()}`,
-                  draft: { kind: "blood", day, results: [] },
-                })
-              }
-            />
-          </View>
-        </View>
-      )}
       {leftovers.length > 0 && (
         <View
           style={{
@@ -1530,6 +1501,139 @@ const DiaryTab = memo(function DiaryTab({
         </Text>
       </Tap>
 
+      <View>
+        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("diary.more")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 24, columnGap: 16 }}>
+          <Tap onPress={() => setPanel("health")} style={half}>
+            <TileTitle c={c}>{t("health.title")}</TileTitle>
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
+            </Text>
+          </Tap>
+          <Tap onPress={() => setPanel("digestion")} style={half}>
+            <TileTitle c={c}>{t("bowel.title")}</TileTitle>
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {lastBowel
+                ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                : t("bowel.none")}
+            </Text>
+          </Tap>
+          {settings.urineCheck && (
+            <Tap onPress={() => setPanel("urine")} style={half}>
+              <TileTitle c={c}>{t("urine.title")}</TileTitle>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {lastUrine
+                  ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
+                  : t("health.empty")}
+              </Text>
+            </Tap>
+          )}
+          <Tap onPress={() => setPanel("supplements")} style={half}>
+            <TileTitle c={c}>{t("supp.title")}</TileTitle>
+            <Text numberOfLines={1} style={[font("body"), ink]}>
+              {supplements.length
+                ? t("supp.taken", {
+                    taken: supplements.filter((s) => s.taken).length,
+                    count: supplements.length,
+                  })
+                : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
+            </Text>
+          </Tap>
+          {showCycle && (
+            <Tap onPress={() => setPanel("cycle")} style={half}>
+              <TileTitle c={c}>{t("cycle.title")}</TileTitle>
+              <Text numberOfLines={1} style={[font("body"), ink]}>
+                {cycleLine(t, cycle)}
+              </Text>
+            </Tap>
+          )}
+          <Tap onPress={() => setPanel("alcohol")} style={half}>
+            <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
+            <Text
+              numberOfLines={1}
+              style={[font("body"), alcohol.limitReached ? { color: colors.danger } : ink]}
+            >
+              {alcohol.limitReached && alcohol.weeklyLimit !== undefined
+                ? t("alcohol.tileLimit", {
+                    drinks: decimal(alcohol.week.standardDrinks),
+                    limit: decimal(alcohol.weeklyLimit),
+                  })
+                : t("alcohol.tileSummary", {
+                    drinks: decimal(alcohol.week.standardDrinks),
+                    free: alcohol.week.alcoholFreeDays,
+                  })}
+            </Text>
+          </Tap>
+          <View style={{ width: "100%" }}>
+            <Tap onPress={() => setPanel("habits")} style={half}>
+              <TileTitle c={c}>{t("habit.title")}</TileTitle>
+              {habits.length === 0 && (
+                <Text numberOfLines={1} style={[font("body"), ink]}>
+                  {t("habit.empty")}
+                </Text>
+              )}
+            </Tap>
+            {habits.map((item) => (
+              <HabitRow
+                key={item.id}
+                item={item}
+                day={day}
+                c={c}
+                onOpen={() => setPanel({ habit: item.id })}
+              />
+            ))}
+          </View>
+          <Tap onPress={() => setPanel("ears")} style={half}>
+            <TileTitle c={c}>{t("ears.title")}</TileTitle>
+            <Text
+              numberOfLines={1}
+              style={[font("body"), earDose(health) >= 1 ? { color: colors.danger } : ink]}
+            >
+              {health.sound?.length
+                ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+                : t("ears.none")}
+            </Text>
+          </Tap>
+          <Tap onPress={() => setPanel("screentime")} style={half}>
+            <TileTitle c={c}>{t("screen.title")}</TileTitle>
+            <Text
+              numberOfLines={1}
+              style={[
+                font("body"),
+                liveScreen?.breakNeeded || screenTime.limitReached ? { color: colors.danger } : ink,
+              ]}
+            >
+              {liveScreen
+                ? liveScreen.breakNeeded
+                  ? t("screen.breakDueTitle")
+                  : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
+                : screenTime.today.minutes > 0
+                  ? screenTime.dailyLimit !== undefined
+                    ? t("screen.tileGoal", {
+                        time: formatScreenTime(screenTime.today.minutes),
+                        limit: formatScreenTime(screenTime.dailyLimit),
+                      })
+                    : formatScreenTime(screenTime.today.minutes)
+                  : t("screen.empty")}
+            </Text>
+          </Tap>
+          <Tap onPress={() => setPanel("todos")} style={half}>
+            <TileTitle c={c}>{t("todo.title")}</TileTitle>
+            <Text
+              numberOfLines={1}
+              style={[
+                font("body"),
+                nextTodo && isOverdue(nextTodo.data, today) ? { color: colors.danger } : ink,
+              ]}
+            >
+              {nextTodo
+                ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
+                : t("todo.empty")}
+            </Text>
+          </Tap>
+        </View>
+      </View>
+
       <Tap onPress={() => setPanel("checkinHistory")}>
         <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
           {t("checkin.title")}
@@ -1556,33 +1660,20 @@ const HealthTab = memo(function HealthTab({
     docs,
     today,
     settings,
-    alcohol,
-    screenTime,
-    cycle,
-    showCycle,
-    bowels,
-    lastUrine,
     lastBlood,
     flagged,
-    health,
+    dueBlood,
     illness,
     sleepTip: dailySleepTip,
-    supplements,
     week: { days },
   } = useDay(day);
   const weather = useSyncExternalStore(weatherCache.subscribe, weatherCache.get);
   const challenges = challengesOn(docs, day);
-  const habits = habitsOn(docs, day);
-  const { open: openTodos } = todosOf(docs);
-  const nextTodo = openTodos[0];
-  const { session: screenSession, nowMs: screenNow } = useScreenSession();
-  const liveScreen = screenSession ? sessionState(screenSession, screenNow) : undefined;
   const todayWeather = day === today && weather?.day === today ? weather : undefined;
   const todayWeatherCue = todayWeather ? weatherCue(todayWeather) : undefined;
-  const lastBowel = bowels.at(-1)?.data;
   const { units } = settings;
   const illnessAdvice = illnessAdviceText(t, illness);
-  const healthParts = healthLine(t, language, settings.units, health);
+  const insights = healthInsights(t, language, docs, day);
   const ink = { color: c.ink };
   const dim = { color: c.dim };
   const page = {
@@ -1658,72 +1749,93 @@ const HealthTab = memo(function HealthTab({
           ) : null}
         </View>
       )}
-      <Tap onPress={() => setPanel("health")}>
-        <TileTitle c={c}>{t("health.title")}</TileTitle>
-        <Text numberOfLines={1} style={[font("body"), ink]}>
-          {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
-        </Text>
-      </Tap>
-      <Tap onPress={() => setPanel("digestion")}>
-        <TileTitle c={c}>{t("bowel.title")}</TileTitle>
-        <Text numberOfLines={1} style={[font("body"), ink]}>
-          {lastBowel
-            ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-            : t("bowel.none")}
-        </Text>
-      </Tap>
-      {settings.urineCheck && (
-        <Tap onPress={() => setPanel("urine")}>
-          <TileTitle c={c}>{t("urine.title")}</TileTitle>
-          <Text numberOfLines={1} style={[font("body"), ink]}>
-            {lastUrine
-              ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
-              : t("health.empty")}
+      {dueBlood && dueBlood.data.nextCheck && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          <Text accessibilityRole="header" style={[font("body"), ink, { fontWeight: "600" }]}>
+            {t("blood.dueTitle")}
           </Text>
-        </Tap>
+          <Text style={[font("caption"), dim]}>
+            {t("blood.dueOn", { date: longDate(dueBlood.data.nextCheck) })}
+          </Text>
+          {dueBlood.data.advice && (
+            <Text style={[font("body"), ink, { marginTop: 8 }]}>{dueBlood.data.advice}</Text>
+          )}
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
+            <Button
+              label={t("blood.openTest")}
+              kind="secondary"
+              c={c}
+              onPress={() => setPanel({ blood: dueBlood.id })}
+            />
+            <Button
+              label={`+ ${t("blood.new")}`}
+              c={c}
+              onPress={() =>
+                setPanel({
+                  blood: `blood:${newId()}`,
+                  draft: { kind: "blood", day, results: [] },
+                })
+              }
+            />
+          </View>
+        </View>
       )}
-      <Tap onPress={() => setPanel("supplements")}>
-        <TileTitle c={c}>{t("supp.title")}</TileTitle>
-        <Text numberOfLines={1} style={[font("body"), ink]}>
-          {supplements.length
-            ? t("supp.taken", {
-                taken: supplements.filter((s) => s.taken).length,
-                count: supplements.length,
-              })
-            : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-        </Text>
-      </Tap>
+
+      {insights.cards.map((card) => (
+        <View
+          key={card.title}
+          style={{ padding: 16, borderRadius: 16, borderWidth: 1, borderColor: c.line, gap: 4 }}
+        >
+          <Text style={[font("caption"), dim]}>{card.title}</Text>
+          <Text style={[font("body"), ink]}>{card.text}</Text>
+        </View>
+      ))}
+      {(insights.trends.length > 0 || insights.goal) && (
+        <View>
+          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("insight.trends")}</Text>
+          {[...insights.trends, ...(insights.goal ? [insights.goal] : [])].map((row) => (
+            <Tap
+              key={row.title}
+              onPress={() => row.panel && setPanel(row.panel)}
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 16,
+                borderBottomWidth: 1,
+                borderColor: c.line,
+              }}
+            >
+              <Text numberOfLines={1} style={[font("body"), ink, { flexShrink: 1 }]}>
+                {row.title}
+              </Text>
+              <Text style={[font("body"), dim]}>{row.text}</Text>
+            </Tap>
+          ))}
+        </View>
+      )}
       <Tap onPress={() => setPanel("blood")}>
         <TileTitle c={c}>{t("blood.title")}</TileTitle>
         <Text numberOfLines={1} style={[font("body"), ink]}>
           {lastBlood
             ? `${t("blood.last", { date: date(lastBlood.data.day) })}${flagged ? ` · ${t("blood.flagged", { count: flagged })}` : ""}`
             : t("health.empty")}
-        </Text>
-      </Tap>
-      {showCycle && (
-        <Tap onPress={() => setPanel("cycle")}>
-          <TileTitle c={c}>{t("cycle.title")}</TileTitle>
-          <Text numberOfLines={1} style={[font("body"), ink]}>
-            {cycleLine(t, cycle)}
-          </Text>
-        </Tap>
-      )}
-      <Tap onPress={() => setPanel("alcohol")}>
-        <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
-        <Text
-          numberOfLines={1}
-          style={[font("body"), alcohol.limitReached ? { color: colors.danger } : ink]}
-        >
-          {alcohol.limitReached && alcohol.weeklyLimit !== undefined
-            ? t("alcohol.tileLimit", {
-                drinks: decimal(alcohol.week.standardDrinks),
-                limit: decimal(alcohol.weeklyLimit),
-              })
-            : t("alcohol.tileSummary", {
-                drinks: decimal(alcohol.week.standardDrinks),
-                free: alcohol.week.alcoholFreeDays,
-              })}
         </Text>
       </Tap>
       {challenges.length > 0 && (
@@ -1734,73 +1846,6 @@ const HealthTab = memo(function HealthTab({
           </Text>
         </Tap>
       )}
-      <View>
-        <Tap onPress={() => setPanel("habits")}>
-          <TileTitle c={c}>{t("habit.title")}</TileTitle>
-          {habits.length === 0 && (
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {t("habit.empty")}
-            </Text>
-          )}
-        </Tap>
-        {habits.map((item) => (
-          <HabitRow
-            key={item.id}
-            item={item}
-            day={day}
-            c={c}
-            onOpen={() => setPanel({ habit: item.id })}
-          />
-        ))}
-      </View>
-      <Tap onPress={() => setPanel("ears")}>
-        <TileTitle c={c}>{t("ears.title")}</TileTitle>
-        <Text
-          numberOfLines={1}
-          style={[font("body"), earDose(health) >= 1 ? { color: colors.danger } : ink]}
-        >
-          {health.sound?.length
-            ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
-            : t("ears.none")}
-        </Text>
-      </Tap>
-      <Tap onPress={() => setPanel("screentime")}>
-        <TileTitle c={c}>{t("screen.title")}</TileTitle>
-        <Text
-          numberOfLines={1}
-          style={[
-            font("body"),
-            liveScreen?.breakNeeded || screenTime.limitReached ? { color: colors.danger } : ink,
-          ]}
-        >
-          {liveScreen
-            ? liveScreen.breakNeeded
-              ? t("screen.breakDueTitle")
-              : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
-            : screenTime.today.minutes > 0
-              ? screenTime.dailyLimit !== undefined
-                ? t("screen.tileGoal", {
-                    time: formatScreenTime(screenTime.today.minutes),
-                    limit: formatScreenTime(screenTime.dailyLimit),
-                  })
-                : formatScreenTime(screenTime.today.minutes)
-              : t("screen.empty")}
-        </Text>
-      </Tap>
-      <Tap onPress={() => setPanel("todos")}>
-        <TileTitle c={c}>{t("todo.title")}</TileTitle>
-        <Text
-          numberOfLines={1}
-          style={[
-            font("body"),
-            nextTodo && isOverdue(nextTodo.data, today) ? { color: colors.danger } : ink,
-          ]}
-        >
-          {nextTodo
-            ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
-            : t("todo.empty")}
-        </Text>
-      </Tap>
     </ScrollView>
   );
 });
