@@ -11443,7 +11443,8 @@ function Journal({
       .catch(() => {});
   }, [place, day, today]);
   const entry = journalOn(docs, day);
-  const { intro, moments, meals, facts } = dayStory(t, language, docs, day);
+  const [editing, setEditing] = useState(false);
+  const { opening, moments, meals, facts } = dayStory(t, language, docs, day);
   const edited = editedLate(entry);
   const put = (patch: Partial<JournalEntry>) =>
     void store.put({ kind: "journal", day, ...entry?.data, ...patch }, journalId(day));
@@ -11491,7 +11492,43 @@ function Journal({
         ))}
       </View>
       <Text style={[font("body"), dim, { marginTop: 24 }]}>{fullDate(day)}</Text>
-      {!!intro && <Text style={[font("title"), ink, { marginTop: 8 }]}>{intro}</Text>}
+      {editing ? (
+        <>
+          <TextInput
+            key={day}
+            accessibilityLabel={t("journal.introEdit")}
+            multiline
+            defaultValue={entry?.data.intro ?? opening}
+            onChangeText={(text) => put({ intro: text.trim() ? text : undefined })}
+            style={[
+              fieldStyle(c),
+              font("title"),
+              { marginTop: 8, minHeight: 96, textAlignVertical: "top" },
+            ]}
+          />
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+            <Button
+              label={t("journal.introAuto")}
+              kind="secondary"
+              c={c}
+              onPress={() => {
+                put({ intro: undefined });
+                setEditing(false);
+              }}
+            />
+            <Button label={t("journal.introDone")} c={c} onPress={() => setEditing(false)} />
+          </View>
+        </>
+      ) : (
+        <Tap
+          accessibilityLabel={`${entry?.data.intro ?? opening}, ${t("journal.introEdit")}`}
+          onPress={() => setEditing(true)}
+          style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", marginTop: 8 }}
+        >
+          <Text style={[font("title"), ink, { flex: 1 }]}>{entry?.data.intro ?? opening}</Text>
+          <Icon c={c.dim} d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4Z" size={18} />
+        </Tap>
+      )}
       {!profileOf(docs).birthday && (
         <Tap onPress={() => onOpen("profile")}>
           <Text style={[font("body"), { color: c.accent, marginTop: 8 }]}>

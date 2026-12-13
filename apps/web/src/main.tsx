@@ -8912,6 +8912,7 @@ function Sheet({
 }
 
 const weatherTried = new Set<string>();
+const pencilIcon = "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4Z";
 
 const fullDate = dayFormat(language, {
   weekday: "long",
@@ -8945,7 +8946,8 @@ function Journal({
       .catch(() => {});
   }, [place, day, today]);
   const entry = journalOn(docs, day);
-  const { intro, moments, meals, facts } = dayStory(t, language, docs, day);
+  const [editing, setEditing] = useState(false);
+  const { opening, moments, meals, facts } = dayStory(t, language, docs, day);
   const edited = editedLate(entry);
   const put = (patch: Partial<JournalEntry>) =>
     void store.put({ kind: "journal", day, ...entry?.data, ...patch }, journalId(day));
@@ -8992,7 +8994,44 @@ function Journal({
         <span className="truncate">{fullDate(day)}</span>
         <Icon d={calendarIcon} />
       </button>
-      {intro && <p className="mt-1 text-title">{intro}</p>}
+      {editing ? (
+        <>
+          <textarea
+            key={day}
+            className={`${field} mt-2 min-h-24 text-title text-ink`}
+            aria-label={t("journal.introEdit")}
+            defaultValue={entry?.data.intro ?? opening}
+            onChange={(event) =>
+              put({ intro: event.target.value.trim() ? event.target.value : undefined })
+            }
+          />
+          <div className="mt-2 flex gap-2">
+            <button
+              className={chip(false)}
+              onClick={() => {
+                put({ intro: undefined });
+                setEditing(false);
+              }}
+            >
+              {t("journal.introAuto")}
+            </button>
+            <button className={chip(true)} onClick={() => setEditing(false)}>
+              {t("journal.introDone")}
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          className="mt-1 block text-left text-title"
+          aria-label={`${entry?.data.intro ?? opening}, ${t("journal.introEdit")}`}
+          onClick={() => setEditing(true)}
+        >
+          {entry?.data.intro ?? opening}{" "}
+          <span className="inline-block align-middle text-dim">
+            <Icon d={pencilIcon} size={16} />
+          </span>
+        </button>
+      )}
       {!profileOf(docs).birthday && (
         <button className="mt-2 text-left text-accent" onClick={() => onOpen("profile")}>
           {t("journal.birthday")}
