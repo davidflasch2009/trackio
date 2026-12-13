@@ -16,6 +16,7 @@ import type { ProgressPhoto } from "./photos.ts";
 import type { Recipe } from "./recipes.ts";
 import type { ScreenTime } from "./screentime.ts";
 import type { Settings } from "./settings.ts";
+import type { Todo } from "./todos.ts";
 import type { Note } from "./notes.ts";
 import type { Intake, Supplement } from "./supplements.ts";
 import { newId, type Doc, type Store } from "./store.ts";
@@ -90,6 +91,7 @@ export type Data =
   | HabitDay
   | ScreenTime
   | ProgressPhoto
+  | Todo
   | Message
   | Session
   | Override

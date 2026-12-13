@@ -158,6 +158,12 @@ const extras = [
     day: "2026-12-04",
     entries: [{ minutes: 60, source: "manual" }],
   }),
+  doc("todo:1", {
+    kind: "todo",
+    title: "Book blood test",
+    category: "blood",
+    due: "2026-12-20",
+  }),
   doc("leftover1", {
     kind: "leftover",
     food: { name: "Pasta", per100g: { kcal: 360, protein: 12, carbs: 72, fat: 2 } },
@@ -186,6 +192,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   habitDay: "habits",
   screentime: "screen_time_last_7d",
   photo: undefined,
+  todo: "upcoming_todos",
   workout: "workouts_last_7d",
   drink: "alcohol_last_7d",
   leftover: "today_context",

@@ -13,6 +13,7 @@ import { allExercises, searchExercises, type ResolvedExercise } from "./exercise
 import type { WeatherSnapshot } from "./weather.ts";
 import { activatePlan, templatesOf, type TemplateExercise } from "./workouts.ts";
 import { isForm, timings } from "./supplements.ts";
+import { isTodoCategory, type TodoCategory } from "./todos.ts";
 
 export type Action =
   | {
@@ -37,6 +38,7 @@ export type Action =
       timing: (typeof timings)[number];
     }
   | { type: "remember"; text: string }
+  | { type: "todo"; title: string; category: TodoCategory; day?: string; time?: string }
   | { type: "goal"; target: Target; value: number; until?: string | undefined }
   | ({ type: "workout" } & CoachWorkout)
   | { type: "plan"; name: string; workouts: CoachWorkout[]; schedule: (number | null)[] };
@@ -183,6 +185,8 @@ export const coachChat = (
 - Habits: habits lists the habits the user builds or quits with today's and this week's count and the streak. Cheer streaks, treat a slip as one data point that does not undo the history, never shame, and connect habits to sleep, food, mood or training only when the data shows it.
 - Screen time: check today_context.screen_time and screen_time_last_7d (minutes, eye breaks, daily limit, 7-day average, trend) and connect long screen time to sleep, recovery, or habits matter-of-factly without lecturing.
 - Recovery & fitness trackers: when today_context.sleep_and_health or recovery_and_readiness_7d includes resting HR, HRV, sleep stages, SpO2, VO2max, stress, or body temperature, factor recovery and readiness into training and sleep advice without diagnosing.
+- Todos & appointments: upcoming_todos lists open todos and appointments. When the user asks to be reminded of something or to schedule an appointment ("remind me to book a blood test next month"), propose a todo action on the last line:
+  {"type":"todo","title":"Book blood test","category":"blood","day":"YYYY-MM-DD","time":"HH:MM"} (category is "health", "blood", "supplement", "workout", or "general"; day and time are optional).
 - Cooked weight, food notes and leftovers: when the user writes a food note about cooked vs. dry weight or splitting a batch across days (e.g. "cooked pasta, eat a third today and the rest tomorrow"), check whether grams are dry or cooked (typical cooked/dry factors: pasta ~2.4x, rice ~2.6x, oats ~3x, legumes ~2.5x, meat ~0.75x), ask briefly what else went into the pot (oil, sauce, cheese) if not stated, and propose logging today's share; put the grams of the rest in "leftover" of that food action (same food and weight basis as "grams"), so it is saved as an open leftover. When today_context.open_leftovers lists open leftovers, factor them into meal ideas so nothing goes to waste.
 - Blood values, supplements and doctor's advice: when suggesting foods or supplements, combine latest_blood_test (out_of_range, trends, doctor_advice, earlier_doctor_advice, cues), nutrient_gaps_14d, active_supplements, workouts_last_7d, sleep_summary, and today's health status, and always name the reason and numbers from the user's own data (for example: no extra vitamin D when blood vitamin D is already high; iron-rich meals when ferritin is low). Doctor's advice always wins over your own idea: never tell the user to stop or change what a doctor recommended, and remind the user that you do not replace a doctor when discussing blood values, supplements for medical reasons, or symptoms. Food first: before suggesting a pill or a product to buy, name natural whole foods that cover the need (for example garlic, oily fish, nuts, legumes, eggs, leafy greens or sunlight for vitamin D); suggest a supplement only when food cannot realistically cover it or a doctor advised it. No diagnoses, no medication doses.
 - Friends: when "Friends (JSON)" is below, it holds what the user's friends share with them for the last 7 days, by date. Use it when the user asks about a friend or wants to eat or do what a friend had or did: find the entry and answer from it (for a dish, explain how to cook it). Categories in a friend's does_not_share are private: say plainly that the friend does not share them and never guess. Never mention a friend the user did not ask about unless it clearly helps.
@@ -287,6 +291,15 @@ const actionOf = (
     const text = nameOf(v.text, 200);
     return text ? { type: "remember", text } : undefined;
   }
+  if (v.type === "todo") {
+    const title = nameOf(v.title, 140);
+    const category = isTodoCategory(v.category) ? v.category : "general";
+    const time =
+      typeof v.time === "string" && /^\d{2}:\d{2}$/.test(v.time.trim()) ? v.time.trim() : undefined;
+    return title
+      ? { type: "todo", title, category, ...(day && { day }), ...(time && { time }) }
+      : undefined;
+  }
   if (v.type === "supplement") {
     const name = nameOf(v.name, 80);
     const form = typeof v.form === "string" && isForm(v.form) ? v.form : "capsule";
@@ -381,6 +394,10 @@ export const actionText = (action: Action, settings: Settings, language: Languag
     return `${action.name} · ${say("coach.workoutsCount", { count: action.workouts.length })} · ${days.join(", ")}${missing(action.workouts)}`;
   }
   if (action.type === "remember") return action.text;
+  if (action.type === "todo") {
+    const on = action.day ? ` · ${date(action.day)}${action.time ? ` ${action.time}` : ""}` : "";
+    return `${say("todo.title")} · ${action.title}${on}`;
+  }
   if (action.type === "supplement")
     return `${say("supp.title")} · ${action.name} · ${action.dose} ${isForm(action.form) ? say(`supp.${action.form}`, { count: action.dose }) : action.form} · ${say(`supp.${action.timing}`)}`;
   const on = action.type !== "goal" && action.day ? ` · ${date(action.day)}` : "";
@@ -407,7 +424,10 @@ export const actionVerb = (action: Action, done: boolean): Key =>
       ? done
         ? "coach.applied"
         : "coach.apply"
-      : action.type === "workout" || action.type === "plan" || action.type === "supplement"
+      : action.type === "workout" ||
+          action.type === "plan" ||
+          action.type === "supplement" ||
+          action.type === "todo"
         ? done
           ? "coach.created"
           : "coach.create"
@@ -549,6 +569,17 @@ export function createCoach(
             await put(leftoverOf(entry, action.leftover));
         } else if (action.type === "remember")
           await put({ kind: "memory", text: action.text, at: now.getTime() }, `memory:${newId()}`);
+        else if (action.type === "todo")
+          await put(
+            {
+              kind: "todo",
+              title: action.title,
+              category: action.category,
+              ...(action.day && { due: action.day }),
+              ...(action.time && { time: action.time }),
+            },
+            `todo:${newId()}`,
+          );
         else if (action.type === "supplement")
           await put(
             {

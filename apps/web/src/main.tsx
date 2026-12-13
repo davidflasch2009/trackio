@@ -287,6 +287,13 @@ import {
   type PhotoAngle,
 } from "@trackio/core/photos";
 import { removeImportedHealthData, type HealthSource } from "@trackio/core/healthImport";
+import {
+  isOverdue,
+  todoCategories,
+  todoIcs,
+  todosOf,
+  type TodoCategory,
+} from "@trackio/core/todos";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -610,6 +617,8 @@ function App() {
   const illnessAdvice = illnessAdviceText(t, illness);
   const challenges = challengesOn(docs, day);
   const habits = habitsOn(docs, day);
+  const { open: openTodos } = todosOf(docs);
+  const nextTodo = openTodos[0];
   const healthParts = healthLine(t, language, units, health);
   const eat = (item: OpenLeftover, share: 1 | 0.5) =>
     undo.add(eatLeftover(item, share, day, mealsOn(settings, foods)));
@@ -1246,6 +1255,18 @@ function App() {
                       : t("screen.empty")}
                 </p>
               </button>
+              <button className="min-w-0 text-left" onClick={() => setPanel("todos")}>
+                <TileTitle>{t("todo.title")}</TileTitle>
+                <p
+                  className={`truncate ${
+                    nextTodo && isOverdue(nextTodo.data, today) ? "text-danger" : ""
+                  }`}
+                >
+                  {nextTodo
+                    ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
+                    : t("todo.empty")}
+                </p>
+              </button>
             </section>
           </div>
         )}
@@ -1667,6 +1688,11 @@ function App() {
               nowMs={sessionNow}
               onSession={updateScreenSession}
             />
+          </Sheet>
+        )}
+        {panel === "todos" && (
+          <Sheet title={t("todo.title")} onClose={close}>
+            <TodosSheet docs={docs} day={day} today={today} />
           </Sheet>
         )}
         {panel === "cycle" && (
@@ -3085,6 +3111,181 @@ function Ears({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Uni
 
 const chip = (pressed: boolean) =>
   `rounded-full px-3 py-1.5 text-caption font-medium ${pressed ? "bg-ink text-bg" : "bg-surface text-ink"}`;
+
+function TodosSheet({ docs, day, today }: { docs: Doc<Data>[]; day: string; today: string }) {
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<TodoCategory>("health");
+  const [dueDay, setDueDay] = useState(day);
+  const [dueTime, setDueTime] = useState("");
+  const { open, done } = todosOf(docs);
+
+  const add = () => {
+    const clean = title.trim();
+    if (!clean) return;
+    const at = dueTime ? parseClock(dueTime) : undefined;
+    void store.put(
+      {
+        kind: "todo",
+        title: clean,
+        category,
+        ...(dueDay ? { due: dueDay } : {}),
+        ...(at ? { time: at } : {}),
+      },
+      `todo:${newId()}`,
+    );
+    setTitle("");
+    setDueTime("");
+  };
+
+  const downloadIcs = (id: string, todo: (typeof open)[number]["data"]) => {
+    const ics = todoIcs(id, todo);
+    if (!ics) return;
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `trackio-${todo.due ?? "todo"}.ics`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          add();
+        }}
+      >
+        <input
+          type="text"
+          className={field}
+          aria-label={t("todo.what")}
+          placeholder={t("todo.whatPlaceholder")}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+        <div className="flex flex-wrap gap-2">
+          {todoCategories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={chip(category === cat)}
+              onClick={() => setCategory(cat)}
+            >
+              {t(`todo.category.${cat}`)}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-1 flex-col gap-1 text-caption text-dim">
+            {t("todo.date")}
+            <input
+              type="date"
+              className={`${field} text-body text-ink`}
+              value={dueDay}
+              onChange={(event) => setDueDay(event.target.value)}
+            />
+          </label>
+          <label className="flex w-32 flex-col gap-1 text-caption text-dim">
+            {t("todo.time")}
+            <input
+              type="time"
+              className={`${field} text-body text-ink`}
+              value={dueTime}
+              onChange={(event) => setDueTime(event.target.value)}
+            />
+          </label>
+          <button className={primary} disabled={!title.trim()}>
+            + {t("todo.add")}
+          </button>
+        </div>
+      </form>
+
+      {open.length > 0 ? (
+        <ul>
+          {open.map(({ id, data }) => {
+            const overdue = isOverdue(data, today);
+            return (
+              <li key={id} className="flex items-center gap-2 border-b border-line py-2">
+                <button
+                  type="button"
+                  aria-label={t("todo.toggle", { title: data.title })}
+                  className="grid size-10 shrink-0 place-items-center rounded-full border border-line text-dim"
+                  onClick={() => void store.put({ ...data, doneAt: Date.now() }, id)}
+                >
+                  <Icon d="M5 12l5 5L20 7" size={16} />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{data.title}</p>
+                  <p className={`text-caption ${overdue ? "text-danger" : "text-dim"}`}>
+                    {t(`todo.category.${data.category}`)}
+                    {data.due ? ` · ${date(data.due)}` : ""}
+                    {data.time ? ` ${data.time}` : ""}
+                    {overdue ? ` · ${t("todo.overdue")}` : ""}
+                  </p>
+                </div>
+                {data.due && (
+                  <button
+                    type="button"
+                    aria-label={t("todo.calendar")}
+                    className="rounded-full bg-surface px-3 py-1.5 text-caption text-dim"
+                    onClick={() => downloadIcs(id, data)}
+                  >
+                    .ics
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label={t("todo.remove", { title: data.title })}
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  onClick={() => void store.remove({ id })}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-dim">{t("todo.empty")}</p>
+      )}
+
+      {done.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-dim">{t("todo.done")}</h3>
+          <ul>
+            {done.slice(0, 10).map(({ id, data }) => (
+              <li key={id} className="flex items-center gap-2 border-b border-line py-2 opacity-60">
+                <button
+                  type="button"
+                  aria-label={t("todo.toggle", { title: data.title })}
+                  className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-white"
+                  onClick={() => {
+                    const { doneAt: _drop, ...rest } = data;
+                    void store.put(rest, id);
+                  }}
+                >
+                  <Icon d="M5 12l5 5L20 7" size={16} />
+                </button>
+                <span className="min-w-0 flex-1 truncate line-through">{data.title}</span>
+                <button
+                  type="button"
+                  aria-label={t("todo.remove", { title: data.title })}
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  onClick={() => void store.remove({ id })}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
 
 function ScreenTimeSheet({
   docs,

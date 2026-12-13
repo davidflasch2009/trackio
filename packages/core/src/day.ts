@@ -97,6 +97,7 @@ export type Panel =
   | "habits"
   | { habit: string; draft?: Habit }
   | "screentime"
+  | "todos"
   | "checkin"
   | "checkinHistory"
   | "exerciseLibrary"

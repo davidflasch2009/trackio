@@ -22,6 +22,7 @@ import {
 import { habitsOn } from "./habits.ts";
 import { trackerSummary7d } from "./healthImport.ts";
 import { screenSummary } from "./screentime.ts";
+import { todosOf } from "./todos.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { memoriesOf } from "./memory.ts";
@@ -207,6 +208,7 @@ export const summary = (
     }),
   );
   const habits = habitsOn(docs, day).filter(({ habit }) => habit.coach !== false);
+  const openTodos = todosOf(docs).open.slice(0, 15);
   const training = weeklyWorkoutSummary(docs, day);
   const bySport = weeklySportBreakdown(docs, day, 7);
   const trainInfo = trainingAnalysis(docs, day);
@@ -550,6 +552,19 @@ export const summary = (
         ...(screenTime.dailyLimit !== undefined && {
           daily_limit_minutes: screenTime.dailyLimit,
           days_within_limit: screenTime.daysWithinLimit,
+        }),
+      },
+    }),
+    ...(openTodos.length > 0 && {
+      upcoming_todos: {
+        list: openTodos.map(({ data }) => {
+          const item: { title: string; category: string; date?: string; time?: string } = {
+            title: data.title,
+            category: data.category,
+          };
+          if (data.due) item.date = data.due;
+          if (data.time) item.time = data.time;
+          return item;
         }),
       },
     }),

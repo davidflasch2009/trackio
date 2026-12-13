@@ -43,6 +43,7 @@ const groupOf: Record<Data["kind"], ExportGroup> = {
   habit: "checkins",
   habitDay: "checkins",
   screentime: "health",
+  todo: "checkins",
   note: "notes",
   message: "coach",
   memory: "coach",
@@ -68,7 +69,9 @@ const dayOfData = (data: Data) =>
         ? data.from
         : data.kind === "leftover"
           ? data.createdDay
-          : undefined;
+          : data.kind === "todo"
+            ? data.due
+            : undefined;
 
 export const since = (today: string, count: number, period: (typeof periods)[number]) => {
   if (period === "days") return shiftDay(today, 1 - count);
