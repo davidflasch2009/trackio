@@ -161,6 +161,19 @@ import {
   type DrinkType,
 } from "@trackio/core/alcohol";
 import {
+  formatClock,
+  formatScreenTime,
+  screenLimitPresets,
+  screenPresets,
+  screenSuggestions,
+  screenSummary,
+  screenTimeId,
+  screenTimeOn,
+  sessionState,
+  type ScreenEntry,
+  type ScreenSession,
+} from "@trackio/core/screentime";
+import {
   bloodCueText,
   bloodSummary,
   bloodTests,
@@ -454,6 +467,7 @@ function App() {
     eaten,
     planned,
     alcohol,
+    screenTime,
     cycle,
     showCycle,
     weight,
@@ -481,6 +495,48 @@ function App() {
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
   const [panel, setPanel] = useState<Panel>(invitedLink ? "friends" : null);
+  const [screenSession, setScreenSession] = useState<ScreenSession | null>(() => {
+    try {
+      const raw = localStorage.getItem("trackio:screenSession");
+      if (!raw) return null;
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !("startedAt" in parsed) ||
+        typeof parsed.startedAt !== "number" ||
+        !("breaksDone" in parsed) ||
+        typeof parsed.breaksDone !== "number"
+      )
+        return null;
+      const breakStartedAt =
+        "breakStartedAt" in parsed && typeof parsed.breakStartedAt === "number"
+          ? parsed.breakStartedAt
+          : undefined;
+      return {
+        startedAt: parsed.startedAt,
+        breaksDone: parsed.breaksDone,
+        ...(breakStartedAt !== undefined && { breakStartedAt }),
+      };
+    } catch {
+      return null;
+    }
+  });
+  const [sessionNow, setSessionNow] = useState(() => Date.now());
+  const updateScreenSession = (next: ScreenSession | null) => {
+    setScreenSession(next);
+    setSessionNow(Date.now());
+    try {
+      if (next) localStorage.setItem("trackio:screenSession", JSON.stringify(next));
+      else localStorage.removeItem("trackio:screenSession");
+    } catch {}
+  };
+  useEffect(() => {
+    if (!screenSession) return undefined;
+    const id = window.setInterval(() => setSessionNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [screenSession]);
+  const liveScreen = screenSession ? sessionState(screenSession, sessionNow) : undefined;
   const [tab, setTab] = useState<Tab>("diet");
   const [mini, setMini] = useState(railStartsMini);
   const dated = tab === "diet" || tab === "health";
@@ -1136,6 +1192,27 @@ function App() {
                     : t("ears.none")}
                 </p>
               </button>
+              <button className="min-w-0 text-left" onClick={() => setPanel("screentime")}>
+                <TileTitle>{t("screen.title")}</TileTitle>
+                <p
+                  className={`truncate ${
+                    liveScreen?.breakNeeded || screenTime.limitReached ? "text-danger" : ""
+                  }`}
+                >
+                  {liveScreen
+                    ? liveScreen.breakNeeded
+                      ? t("screen.breakDueTitle")
+                      : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
+                    : screenTime.today.minutes > 0
+                      ? screenTime.dailyLimit !== undefined
+                        ? t("screen.tileGoal", {
+                            time: formatScreenTime(screenTime.today.minutes),
+                            limit: formatScreenTime(screenTime.dailyLimit),
+                          })
+                        : formatScreenTime(screenTime.today.minutes)
+                      : t("screen.empty")}
+                </p>
+              </button>
             </section>
           </div>
         )}
@@ -1519,6 +1596,21 @@ function App() {
         {panel === "ears" && (
           <Sheet title={t("ears.title")} onClose={close}>
             <Ears docs={docs} day={day} units={units} />
+          </Sheet>
+        )}
+        {panel === "screentime" && (
+          <Sheet title={t("screen.title")} onClose={close}>
+            <ScreenTimeSheet
+              docs={docs}
+              day={day}
+              today={today}
+              units={units}
+              dailyLimit={settings.dailyScreenLimit}
+              onLimit={(dailyScreenLimit) => save({ dailyScreenLimit })}
+              session={screenSession}
+              nowMs={sessionNow}
+              onSession={updateScreenSession}
+            />
           </Sheet>
         )}
         {panel === "cycle" && (
@@ -2882,6 +2974,385 @@ function Ears({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Uni
 
 const chip = (pressed: boolean) =>
   `rounded-full px-3 py-1.5 text-caption font-medium ${pressed ? "bg-ink text-bg" : "bg-surface text-ink"}`;
+
+function ScreenTimeSheet({
+  docs,
+  day,
+  today,
+  units,
+  dailyLimit,
+  onLimit,
+  session,
+  nowMs,
+  onSession,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  today: string;
+  units: Units;
+  dailyLimit: number | undefined;
+  onLimit: (value: number | undefined) => void;
+  session: ScreenSession | null;
+  nowMs: number;
+  onSession: (next: ScreenSession | null) => void;
+}) {
+  const [minutes, setMinutes] = useState<number | undefined>(30);
+  const info = screenSummary(docs, day, dailyLimit);
+  const current = screenTimeOn(docs, day);
+  const entries = current.entries ?? [];
+  const live = session ? sessionState(session, nowMs) : undefined;
+  const suggestions = screenSuggestions(docs, day);
+  const showInstead = info.limitReached || !!live?.runningLong;
+  const maxBar = Math.max(60, dailyLimit ?? 0, ...info.days.map((d) => d.minutes));
+
+  const saveEntries = (next: ScreenEntry[]) => {
+    const id = screenTimeId(day);
+    if (next.length === 0 && current.importedMinutes === undefined) void store.remove({ id });
+    else void store.put({ ...current, entries: next.length ? next : undefined }, id);
+  };
+
+  const logEntry = (mins: number, source: ScreenEntry["source"], breaks?: number) => {
+    const rounded = Math.round(mins);
+    if (rounded <= 0) return;
+    saveEntries([
+      ...entries,
+      {
+        minutes: rounded,
+        ...timeOn(day, new Date()),
+        source,
+        ...(breaks ? { breaks } : {}),
+      },
+    ]);
+  };
+
+  const stopSession = (saveLog: boolean) => {
+    if (!session || !live) return;
+    const mins = Math.max(1, Math.round(live.elapsedSec / 60));
+    if (saveLog && live.elapsedSec >= 30) logEntry(mins, "session", session.breaksDone);
+    onSession(null);
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {info.limitReached && info.dailyLimit !== undefined && (
+        <div className="rounded-2xl border border-danger/40 px-4 py-3 text-danger">
+          <p>
+            {t("screen.limitReached", {
+              time: formatScreenTime(info.today.minutes),
+              limit: formatScreenTime(info.dailyLimit),
+            })}
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">
+            {day === today ? t("screen.today") : weekday(day)}
+          </p>
+          <p className={`mt-1 text-title font-semibold ${info.limitReached ? "text-danger" : ""}`}>
+            {formatScreenTime(info.today.minutes)}
+          </p>
+          {info.dailyLimit !== undefined && (
+            <p className="mt-0.5 text-caption text-dim">
+              {t("screen.goal")}: {formatScreenTime(info.dailyLimit)}
+            </p>
+          )}
+        </div>
+        <div className="rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">{t("screen.trend")}</p>
+          <p className="mt-1 text-title font-semibold">
+            {info.weekAvg !== undefined ? formatScreenTime(info.weekAvg) : "–"}
+          </p>
+          {info.trend && (
+            <p className="mt-0.5 text-caption text-dim">{t(`screen.trend.${info.trend}`)}</p>
+          )}
+          {info.dailyLimit !== undefined && info.loggedDays > 0 && (
+            <p className="mt-0.5 text-caption text-dim">
+              {t("screen.withinLimit", { days: info.daysWithinLimit, total: info.loggedDays })}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <section className="rounded-2xl border border-line p-4">
+        <h3 className="font-semibold">{t("screen.session")}</h3>
+        <p className="mt-1 text-caption text-dim">{t("screen.sessionHint")}</p>
+        {!session || !live ? (
+          <button
+            type="button"
+            className={`mt-4 ${primary}`}
+            onClick={() => onSession({ startedAt: Date.now(), breaksDone: 0 })}
+          >
+            {t("screen.sessionStart")}
+          </button>
+        ) : (
+          <div className="mt-4 flex flex-col gap-3">
+            <div className="flex items-baseline justify-between">
+              <span className="text-day font-bold tracking-[-0.03em]">
+                {formatClock(live.elapsedSec)}
+              </span>
+              <span className="text-caption text-dim">
+                {session.breaksDone > 0
+                  ? t("screen.breaksDone", { count: session.breaksDone })
+                  : t("screen.nextBreak", { clock: formatClock(live.nextBreakInSec) })}
+              </span>
+            </div>
+            {session.breaksDone > 0 &&
+              !live.breakNeeded &&
+              !live.breakActive &&
+              !live.breakDone && (
+                <p className="text-caption text-dim">
+                  {t("screen.nextBreak", { clock: formatClock(live.nextBreakInSec) })}
+                </p>
+              )}
+            {live.breakNeeded && (
+              <div className="rounded-xl bg-surface p-3">
+                <p className="font-medium text-danger">{t("screen.breakDueTitle")}</p>
+                <p className="mt-0.5 text-caption text-dim">{t("screen.breakDueBody")}</p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    className={primary}
+                    onClick={() => onSession({ ...session, breakStartedAt: Date.now() })}
+                  >
+                    {t("screen.breakStart")}
+                  </button>
+                  <button
+                    type="button"
+                    className={secondary}
+                    onClick={() =>
+                      onSession({
+                        ...session,
+                        breaksDone: live.breaksDue,
+                        breakStartedAt: undefined,
+                      })
+                    }
+                  >
+                    {t("screen.breakSkip")}
+                  </button>
+                </div>
+              </div>
+            )}
+            {live.breakActive && (
+              <div className="rounded-xl bg-surface p-3">
+                <p className="font-semibold text-accent">
+                  {t("screen.breakCountdown", { seconds: live.breakLeftSec })}
+                </p>
+                <button
+                  type="button"
+                  className={`mt-3 ${secondary}`}
+                  onClick={() =>
+                    onSession({
+                      ...session,
+                      breaksDone: Math.max(session.breaksDone + 1, live.breaksDue),
+                      breakStartedAt: undefined,
+                    })
+                  }
+                >
+                  {t("screen.breakSkip")}
+                </button>
+              </div>
+            )}
+            {live.breakDone && (
+              <div className="rounded-xl bg-surface p-3">
+                <p className="font-semibold text-accent">{t("screen.breakDueTitle")}</p>
+                <button
+                  type="button"
+                  className={`mt-3 ${primary}`}
+                  onClick={() =>
+                    onSession({
+                      ...session,
+                      breaksDone: Math.max(session.breaksDone + 1, live.breaksDue),
+                      breakStartedAt: undefined,
+                    })
+                  }
+                >
+                  {t("screen.breakFinish")}
+                </button>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button type="button" className={primary} onClick={() => stopSession(true)}>
+                {t("screen.sessionStop")}
+              </button>
+              <button type="button" className={secondary} onClick={() => stopSession(false)}>
+                {t("screen.sessionDiscard")}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {showInstead && (
+        <section className="rounded-2xl border border-line p-4">
+          <h3 className="font-semibold">{t("screen.insteadTitle")}</h3>
+          <p className="mt-1 text-caption text-dim">{t("screen.insteadHint")}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {suggestions.map((item) => {
+              if (item.kind === "habit") {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={secondary}
+                    onClick={() => setHabitDay(item.id, day, 1)}
+                  >
+                    {t("screen.instead.habit", { name: item.name })}
+                  </button>
+                );
+              }
+              if (item.kind === "water") {
+                return (
+                  <button
+                    key="water"
+                    type="button"
+                    className={secondary}
+                    onClick={() =>
+                      void store.put(
+                        { kind: "water", day, ml: lastWaterMl(docs), ...timeOn(day, new Date()) },
+                        `water:${newId()}`,
+                      )
+                    }
+                  >
+                    + {t("screen.instead.water")}
+                  </button>
+                );
+              }
+              return (
+                <span key={item.kind} className="rounded-full bg-surface px-3 py-2 text-caption">
+                  {t(`screen.instead.${item.kind}`)}
+                </span>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-dim">{t("screen.quickLog")}</h3>
+        <div className="flex flex-wrap gap-2">
+          {screenPresets.map((mins) => (
+            <button
+              key={mins}
+              type="button"
+              className={secondary}
+              onClick={() => logEntry(mins, "manual")}
+            >
+              + {formatScreenTime(mins)}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-dim">{t("screen.custom")}</h3>
+        <div className="flex items-end gap-3">
+          <div className="w-36">
+            <NumberField
+              label={t("screen.minutes")}
+              units={units}
+              value={minutes}
+              onChange={setMinutes}
+            />
+          </div>
+          <button
+            type="button"
+            className={secondary}
+            disabled={!minutes || minutes <= 0}
+            onClick={() => {
+              if (!minutes || minutes <= 0) return;
+              logEntry(minutes, "manual");
+            }}
+          >
+            {t("screen.log")}
+          </button>
+        </div>
+      </section>
+
+      {entries.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-dim">{t("screen.entries")}</h3>
+          <ul>
+            {entries.map((entry, idx) => (
+              <li
+                key={`${entry.source}-${entry.minutes}-${entry.time ?? ""}-${
+                  entries
+                    .slice(0, idx)
+                    .filter(
+                      (other) =>
+                        other.source === entry.source &&
+                        other.minutes === entry.minutes &&
+                        other.time === entry.time,
+                    ).length
+                }`}
+                className="flex items-center gap-3 border-b border-line py-1"
+              >
+                <span className="flex-1">
+                  {formatScreenTime(entry.minutes)} · {t(`screen.source.${entry.source}`)}
+                  {entry.time ? ` · ${entry.time}` : ""}
+                  {entry.breaks ? ` · ${t("screen.breaksDone", { count: entry.breaks })}` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-dim"
+                  aria-label={t("screen.remove", { time: formatScreenTime(entry.minutes) })}
+                  onClick={() => saveEntries(entries.filter((_, i) => i !== idx))}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-dim">{t("screen.trend")}</h3>
+        <div className="flex h-24 items-end gap-2 pt-2">
+          {info.days.map(({ day: d, minutes: mins }) => {
+            const pct = Math.min(100, Math.round((mins / maxBar) * 100));
+            const over = info.dailyLimit !== undefined && mins > info.dailyLimit;
+            return (
+              <div key={d} className="flex flex-1 flex-col items-center gap-1">
+                <div className="flex h-16 w-full items-end">
+                  <div
+                    className={`w-full rounded-t ${
+                      over ? "bg-danger" : mins > 0 ? "bg-accent" : "bg-surface"
+                    }`}
+                    style={{ height: `${Math.max(mins > 0 ? 8 : 2, pct)}%` }}
+                  />
+                </div>
+                <span className="text-caption text-dim">{weekday(d).slice(0, 2)}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-dim">{t("screen.goal")}</h3>
+        <div className="flex flex-wrap gap-2">
+          {screenLimitPresets.map((mins) => (
+            <button
+              key={mins}
+              type="button"
+              className={chip(dailyLimit === mins)}
+              onClick={() => onLimit(dailyLimit === mins ? undefined : mins)}
+            >
+              {formatScreenTime(mins)}
+            </button>
+          ))}
+          {dailyLimit !== undefined && (
+            <button type="button" className={chip(false)} onClick={() => onLimit(undefined)}>
+              {t("screen.goalClear")}
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
 
 function Cycle({
   docs,
