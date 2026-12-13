@@ -5,6 +5,7 @@ import {
   friendLine,
   friendTarget,
   inviteLink,
+  noteBody,
   sharedWith,
   sharingOf,
   toggleShare,
@@ -107,4 +108,21 @@ test("friendLine sums a friend's day into short parts in the viewer's units", ()
   expect(
     friendLine(t, "en", metric, { ...view, foods: [], water: 0, workouts: [], drinks: 0 }),
   ).toEqual([]);
+});
+
+test("noteBody accepts a trimmed text or a known cheer for a valid day", () => {
+  expect(noteBody({ day: "2026-12-13", text: "  Nice!  " })).toEqual({
+    day: "2026-12-13",
+    text: "Nice!",
+    cheer: null,
+  });
+  expect(noteBody({ day: "2026-12-13", cheer: "water", text: "x" })).toEqual({
+    day: "2026-12-13",
+    text: null,
+    cheer: "water",
+  });
+  expect(noteBody({ day: "2026-12-13", cheer: "spam" })).toBeUndefined();
+  expect(noteBody({ day: "2026-12-13", text: "x".repeat(501) })).toBeUndefined();
+  expect(noteBody({ day: "today", text: "hi" })).toBeUndefined();
+  expect(noteBody(null)).toBeUndefined();
 });

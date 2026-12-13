@@ -144,3 +144,30 @@ export const friendLine = (
         drinks: view.drinks.toLocaleString(language, { maximumFractionDigits: 1 }),
       }),
   ].filter((part) => typeof part === "string");
+
+export const cheers = ["cheer", "water", "move", "proud"] as const;
+export type Cheer = (typeof cheers)[number];
+export const maxNoteLength = 500;
+export const notesPerDay = 100;
+export type FriendNote = {
+  id: string;
+  from: string;
+  to: string;
+  day: string;
+  text: string | null;
+  cheer: Cheer | null;
+  at: number;
+};
+export type InboxNote = FriendNote & { name: string };
+
+export const noteBody = (body: unknown) => {
+  const value = (key: string): unknown =>
+    typeof body === "object" && body !== null ? new Map(Object.entries(body)).get(key) : undefined;
+  const day = value("day");
+  const text = value("text");
+  const cheer = cheers.find((c) => c === value("cheer"));
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  if (cheer) return { day, text: null, cheer };
+  if (typeof text !== "string" || !text.trim() || text.length > maxNoteLength) return undefined;
+  return { day, text: text.trim(), cheer: null };
+};

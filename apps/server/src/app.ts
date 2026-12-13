@@ -5,10 +5,14 @@ import {
   kindsOf,
   maxFriends,
   maxRequests,
+  noteBody,
+  notesPerDay,
   sharedWith,
   sharingId,
   sharingOf,
   type Friend,
+  type FriendNote,
+  type InboxNote,
 } from "@trackio/core/friends";
 import { all, main } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
@@ -125,6 +129,27 @@ const befriend = async (tx: Kysely<unknown>, me: string, other: string, agreed: 
   return undefined;
 };
 
+const areFriends = async (db: Kysely<unknown>, me: string, other: string) =>
+  (
+    await sql`
+      select 1 from friends
+      where accepted
+        and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
+    `.execute(db)
+  ).rows.length > 0;
+
+const noteColumns = sql`id::text as id, from_id as "from", to_id as "to", day, text, cheer, at::float8 as at`;
+
+const conversation = (db: Kysely<unknown>, me: string, other: string, day: string) =>
+  sql<FriendNote>`
+    select ${noteColumns} from friend_notes
+    where day = ${day}
+      and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
+    order by at, id
+  `
+    .execute(db)
+    .then(({ rows }) => rows);
+
 const sharedDays = async (db: Kysely<unknown>, me: string, users: string[], day: string) => {
   const rules = await sql<{ user: string; data: unknown }>`
     select user_id as "user", doc -> 'data' as data from docs
@@ -233,6 +258,21 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
   `.execute(db);
   await sql`create index if not exists friends_to on friends (to_id)`.execute(db);
   await sql`
+    create table if not exists friend_notes (
+      id bigserial primary key,
+      from_id text not null references "user" (id) on delete cascade,
+      to_id text not null references "user" (id) on delete cascade,
+      day text not null,
+      text text,
+      cheer text,
+      at bigint not null
+    )
+  `.execute(db);
+  await sql`create index if not exists friend_notes_to on friend_notes (to_id, at)`.execute(db);
+  await sql`
+    create index if not exists friend_notes_pair on friend_notes (from_id, to_id, day)
+  `.execute(db);
+  await sql`
     create index if not exists docs_day on docs (user_id, (doc -> 'data' ->> 'day'))
   `.execute(db);
   const auth = betterAuth(options);
@@ -335,18 +375,68 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
       "/api/friends",
       friendRoute(async () => undefined),
     )
+    .get("/api/friends/notes", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const notes = await sql<InboxNote>`
+        select ${noteColumns}, n.name from friend_notes
+        join friend_names n on n.user_id = friend_notes.from_id
+        where to_id = ${session.user.id}
+        order by at desc, friend_notes.id desc
+        limit 50
+      `.execute(db);
+      return c.json(notes.rows);
+    })
+    .get("/api/friends/:id/notes/:day", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const { id: other, day } = c.req.param();
+      if (!(await areFriends(db, session.user.id, other))) return c.body(null, 404);
+      return c.json(await conversation(db, session.user.id, other, day));
+    })
+    .post("/api/friends/:id/notes", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const me = session.user.id;
+      const other = c.req.param("id");
+      const note = noteBody(await c.req.json().catch(() => null));
+      if (!note) return c.body(null, 400);
+      if (!(await areFriends(db, me, other))) return c.body(null, 404);
+      const now = Date.now();
+      const added = await db.transaction().execute(async (tx) => {
+        await lock(tx, `notes:${me}`);
+        const sent = await sql<{ n: number }>`
+          select count(*)::int as n from friend_notes
+          where from_id = ${me} and at > ${now - 24 * 60 * 60 * 1000}
+        `.execute(tx);
+        if (sent.rows[0]!.n >= notesPerDay) return false;
+        await sql`
+          insert into friend_notes (from_id, to_id, day, text, cheer, at)
+          values (${me}, ${other}, ${note.day}, ${note.text}, ${note.cheer}, ${now})
+        `.execute(tx);
+        return true;
+      });
+      if (!added) return c.body(null, 429);
+      return c.json(await conversation(db, me, other, note.day));
+    })
+    .post("/api/friends/notes/:note/delete", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const note = c.req.param("note");
+      if (!/^\d{1,18}$/.test(note)) return c.body(null, 400);
+      const removed = await sql`
+        delete from friend_notes where id = ${note}::bigint and from_id = ${session.user.id}
+        returning 1
+      `.execute(db);
+      return c.body(null, removed.rows.length > 0 ? 204 : 404);
+    })
     .get("/api/friends/:id/day/:day", async (c) => {
       const session = await sessionOf(c.req.raw);
       if (!session) return c.body(null, 401);
       const me = session.user.id;
       const { id: other, day } = c.req.param();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.body(null, 400);
-      const friends = await sql`
-        select 1 from friends
-        where accepted
-          and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
-      `.execute(db);
-      if (friends.rows.length === 0) return c.body(null, 404);
+      if (!(await areFriends(db, me, other))) return c.body(null, 404);
       return c.json((await sharedDays(db, me, [other], day)).get(other));
     })
     .get("/api/friends/feed/:day", async (c) => {
@@ -419,6 +509,10 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
         const other = text(body, "id") ?? "";
         await sql`
           delete from friends
+          where (from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me})
+        `.execute(tx);
+        await sql`
+          delete from friend_notes
           where (from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me})
         `.execute(tx);
         return undefined;
