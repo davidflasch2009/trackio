@@ -23,6 +23,32 @@ export type Journal = {
   text?: string | undefined;
   mood?: (typeof moods)[number] | undefined;
   intro?: string | undefined;
+  media?: Media[] | undefined;
+};
+
+export const mediaKinds = ["image", "video", "audio"] as const;
+export type Media = {
+  id: string;
+  kind: (typeof mediaKinds)[number];
+  mime: string;
+  at: number;
+  seconds?: number | undefined;
+};
+
+export const maxMediaBytes = 50 * 1024 * 1024;
+
+export const mediaKindOf = (mime: string) => mediaKinds.find((kind) => mime.startsWith(`${kind}/`));
+
+export const withMedia = (entry: Journal | undefined, day: string, media: Media): Journal => ({
+  kind: "journal",
+  day,
+  ...entry,
+  media: [...(entry?.media ?? []), media],
+});
+
+export const withoutMedia = (entry: Journal, id: string): Journal => {
+  const media = entry.media?.filter((item) => item.id !== id);
+  return { ...entry, media: media?.length ? media : undefined };
 };
 
 export const journalId = (day: string) => `journal:${day}`;

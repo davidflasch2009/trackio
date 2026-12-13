@@ -8,10 +8,14 @@ import {
   editedLate,
   journalId,
   journalLine,
+  mediaKindOf,
+  withMedia,
+  withoutMedia,
   parseBirthday,
   yearAgo,
   type Journal,
 } from "./journal.ts";
+import { localFiles } from "./export.ts";
 import type { Doc } from "./store.ts";
 
 const doc = (id: string, data: Data, updatedAt = 1): Doc<Data> => ({ id, updatedAt, data });
@@ -164,4 +168,31 @@ test("a round day on Earth gets its own opening", () => {
   expect(dayStory(translator("en"), "en", docs, "2026-07-17").opening).toMatch(
     /^Day 11,000 on Earth – a round one! I woke up at 06:43/,
   );
+});
+
+test("media are added to and removed from an withBoth, the files are listed for export", () => {
+  const photo = { id: "media:a", kind: "image", mime: "image/jpeg", at: 1 } as const;
+  const voice = { id: "media:b", kind: "audio", mime: "audio/mp4", at: 2, seconds: 12 } as const;
+  const withBoth = withMedia(withMedia(undefined, "2026-12-13", photo), "2026-12-13", voice);
+  expect(withBoth).toEqual({ kind: "journal", day: "2026-12-13", media: [photo, voice] });
+  expect(withoutMedia(withoutMedia(withBoth, "media:a"), "media:b")).toEqual({
+    kind: "journal",
+    day: "2026-12-13",
+    media: undefined,
+  });
+  expect(
+    localFiles([
+      doc(journalId("2026-12-13"), withBoth),
+      doc("photo:x", { kind: "photo", day: "2026-12-13", angle: "front" }),
+      doc("w", { kind: "water", day: "2026-12-13", ml: 250 }),
+    ]),
+  ).toEqual([
+    { id: "media:a", mime: "image/jpeg" },
+    { id: "media:b", mime: "audio/mp4" },
+    { id: "photo:x", mime: "image/jpeg" },
+  ]);
+  expect([mediaKindOf("video/quicktime"), mediaKindOf("application/pdf")]).toEqual([
+    "video",
+    undefined,
+  ]);
 });
