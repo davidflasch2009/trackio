@@ -19,6 +19,7 @@ import {
 } from "@trackio/core/exercises";
 import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
 import { newId, type Doc } from "@trackio/core/store";
+import { bodyMap, bodyMirror, bodyViewBox } from "@trackio/core/bodyMap";
 import { importTrainioBackup } from "@trackio/core/trainio";
 import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
 import {
@@ -83,6 +84,7 @@ import {
   type WorkoutTemplate,
   jointSpots,
   type WorkoutCheck,
+  type MuscleVolume,
 } from "@trackio/core/workouts";
 import { ratings } from "@trackio/core/health";
 import { trainingNudges, trainingNudgeText } from "@trackio/core/trainingCoach";
@@ -115,7 +117,6 @@ import {
   toggleHiit,
   type HiitConfig,
   type HiitRun,
-  muscleSetMap,
   muscleZone,
   muscleZoneOpacity,
   plateHeight,
@@ -1912,7 +1913,6 @@ export function WorkoutProgress({
   const trained = trainedExercises(docs, language);
   const bySport = weeklySportBreakdown(docs, today, 7);
   const score = trainingScore(docs, today, language);
-  const muscleMap = muscleSetMap(docs, today, language, 7);
   const activitySports = loggedActivitySports(docs);
   const [pickedSport, setPickedSport] = useState<Sport | undefined>(() => activitySports[0]);
   const activeSport =
@@ -1969,7 +1969,7 @@ export function WorkoutProgress({
         </section>
       )}
 
-      {muscles.length > 0 && <WebBodyMap counts={muscleMap} t={t} />}
+      {muscles.length > 0 && <WebBodyMap muscles={muscles} t={t} onOpenExercise={onOpenExercise} />}
 
       {bySport.length > 0 && (
         <section className="space-y-2.5 rounded-2xl bg-surface p-4">
@@ -3054,9 +3054,21 @@ const muscleFill = (sets: number) => {
   };
 };
 
-function WebBodyMap({ counts, t }: { counts: Partial<Record<MuscleGroup, number>>; t: Say }) {
-  const fillOf = (m: MuscleGroup) => muscleFill(counts[m] ?? 0);
-  const labelOf = (m: MuscleGroup) => `${t(`exercise.muscle.${m}`)}: ${counts[m] ?? 0}`;
+function WebBodyMap({
+  muscles,
+  t,
+  onOpenExercise,
+}: {
+  muscles: MuscleVolume[];
+  t: Say;
+  onOpenExercise: (exerciseId: string) => void;
+}) {
+  const [picked, setPicked] = useState<MuscleGroup>();
+  const setsOf = (m: MuscleGroup) => muscles.find((v) => v.muscle === m)?.sets ?? 0;
+  const pick =
+    picked &&
+    (muscles.find((v) => v.muscle === picked) ?? { muscle: picked, sets: 0, exercises: [] });
+  const zone = muscleZone(pick?.sets ?? 0);
 
   return (
     <section className="space-y-3 rounded-2xl bg-surface p-4">
@@ -3080,121 +3092,84 @@ function WebBodyMap({ counts, t }: { counts: Partial<Record<MuscleGroup, number>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <figure className="flex flex-col items-center gap-1.5">
-          <svg
-            viewBox="0 0 120 220"
-            className="h-48 w-full max-w-32"
-            role="img"
-            aria-label={t("workout.front")}
-          >
-            <circle cx="60" cy="18" r="11" fill="var(--line)" fillOpacity={0.6} />
-            <rect x="54" y="29" width="12" height="8" rx="3" fill="var(--line)" fillOpacity={0.6} />
-
-            <g {...fillOf("shoulders")}>
-              <title>{labelOf("shoulders")}</title>
-              <ellipse cx="32" cy="48" rx="10" ry="8" />
-              <ellipse cx="88" cy="48" rx="10" ry="8" />
-            </g>
-            <g {...fillOf("chest")}>
-              <title>{labelOf("chest")}</title>
-              <rect x="40" y="40" width="19" height="22" rx="6" />
-              <rect x="61" y="40" width="19" height="22" rx="6" />
-            </g>
-            <g {...fillOf("biceps")}>
-              <title>{labelOf("biceps")}</title>
-              <rect x="22" y="56" width="11" height="28" rx="5" />
-              <rect x="87" y="56" width="11" height="28" rx="5" />
-            </g>
-            <g {...fillOf("forearms")}>
-              <title>{labelOf("forearms")}</title>
-              <rect x="19" y="86" width="10" height="28" rx="4.5" />
-              <rect x="91" y="86" width="10" height="28" rx="4.5" />
-            </g>
-            <g {...fillOf("abs")}>
-              <title>{labelOf("abs")}</title>
-              <rect x="44" y="65" width="32" height="39" rx="7" />
-            </g>
-            <g {...fillOf("abductors")}>
-              <title>{labelOf("abductors")}</title>
-              <rect x="37" y="106" width="8" height="20" rx="4" />
-              <rect x="75" y="106" width="8" height="20" rx="4" />
-            </g>
-            <g {...fillOf("adductors")}>
-              <title>{labelOf("adductors")}</title>
-              <rect x="55" y="110" width="4.5" height="32" rx="2" />
-              <rect x="60.5" y="110" width="4.5" height="32" rx="2" />
-            </g>
-            <g {...fillOf("quads")}>
-              <title>{labelOf("quads")}</title>
-              <rect x="41" y="108" width="14" height="50" rx="6" />
-              <rect x="65" y="108" width="14" height="50" rx="6" />
-            </g>
-            <g {...fillOf("calves")}>
-              <title>{labelOf("calves")}</title>
-              <rect x="43" y="162" width="12" height="44" rx="5.5" />
-              <rect x="65" y="162" width="12" height="44" rx="5.5" />
-            </g>
-          </svg>
-          <figcaption className="text-caption text-dim">{t("workout.front")}</figcaption>
-        </figure>
-
-        <figure className="flex flex-col items-center gap-1.5">
-          <svg
-            viewBox="0 0 120 220"
-            className="h-48 w-full max-w-32"
-            role="img"
-            aria-label={t("workout.back")}
-          >
-            <circle cx="60" cy="18" r="11" fill="var(--line)" fillOpacity={0.6} />
-            <rect x="54" y="29" width="12" height="8" rx="3" fill="var(--line)" fillOpacity={0.6} />
-
-            <g {...fillOf("traps")}>
-              <title>{labelOf("traps")}</title>
-              <path d="M44 37 L76 37 L84 48 L60 55 L36 48 Z" />
-            </g>
-            <g {...fillOf("rear_delts")}>
-              <title>{labelOf("rear_delts")}</title>
-              <ellipse cx="31" cy="49" rx="9" ry="7" />
-              <ellipse cx="89" cy="49" rx="9" ry="7" />
-            </g>
-            <g {...fillOf("back")}>
-              <title>{labelOf("back")}</title>
-              <rect x="40" y="51" width="40" height="31" rx="7" />
-            </g>
-            <g {...fillOf("triceps")}>
-              <title>{labelOf("triceps")}</title>
-              <rect x="22" y="57" width="11" height="27" rx="5" />
-              <rect x="87" y="57" width="11" height="27" rx="5" />
-            </g>
-            <g {...fillOf("forearms")}>
-              <title>{labelOf("forearms")}</title>
-              <rect x="19" y="86" width="10" height="28" rx="4.5" />
-              <rect x="91" y="86" width="10" height="28" rx="4.5" />
-            </g>
-            <g {...fillOf("lower_back")}>
-              <title>{labelOf("lower_back")}</title>
-              <rect x="45" y="84" width="30" height="19" rx="5" />
-            </g>
-            <g {...fillOf("glutes")}>
-              <title>{labelOf("glutes")}</title>
-              <rect x="40" y="105" width="19" height="24" rx="8" />
-              <rect x="61" y="105" width="19" height="24" rx="8" />
-            </g>
-            <g {...fillOf("hamstrings")}>
-              <title>{labelOf("hamstrings")}</title>
-              <rect x="41" y="131" width="15" height="30" rx="6" />
-              <rect x="64" y="131" width="15" height="30" rx="6" />
-            </g>
-            <g {...fillOf("calves")}>
-              <title>{labelOf("calves")}</title>
-              <rect x="43" y="164" width="12" height="42" rx="5.5" />
-              <rect x="65" y="164" width="12" height="42" rx="5.5" />
-            </g>
-          </svg>
-          <figcaption className="text-caption text-dim">{t("workout.back")}</figcaption>
-        </figure>
+      <div className="mx-auto grid max-w-md grid-cols-2 gap-2">
+        {(["front", "back"] as const).map((view) => {
+          const v = bodyMap[view];
+          return (
+            <figure key={view} className="flex flex-col items-center gap-1.5">
+              <svg
+                viewBox={bodyViewBox(v)}
+                className="h-auto w-full"
+                role="img"
+                aria-label={t(`workout.${view}`)}
+              >
+                <path d={v.outline} fill="var(--bg)" stroke="var(--line)" strokeWidth={3} />
+                {v.common.map((d) => (
+                  <path key={d} d={d} fill="var(--bg)" />
+                ))}
+                {[undefined, bodyMirror(v)].map((transform) => (
+                  <g key={transform ?? "left"} transform={transform} strokeLinejoin="round">
+                    {v.neutral.map((d) => (
+                      <path key={d} d={d} fill="var(--bg)" />
+                    ))}
+                    {v.muscles.map(([m, paths]) => (
+                      <g
+                        key={m}
+                        {...muscleFill(setsOf(m))}
+                        stroke={m === picked ? "var(--ink)" : "var(--surface)"}
+                        strokeWidth={m === picked ? 5 : 2}
+                        className="cursor-pointer"
+                        onClick={() => setPicked(m === picked ? undefined : m)}
+                      >
+                        <title>{`${t(`exercise.muscle.${m}`)}: ${t("workout.setsCount", { count: setsOf(m) })}`}</title>
+                        {paths.map((d) => (
+                          <path key={d} d={d} />
+                        ))}
+                      </g>
+                    ))}
+                  </g>
+                ))}
+              </svg>
+              <figcaption className="text-caption text-dim">{t(`workout.${view}`)}</figcaption>
+            </figure>
+          );
+        })}
       </div>
+
+      {pick ? (
+        <div className="space-y-2 border-t border-line pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold">{t(`exercise.muscle.${pick.muscle}`)}</span>
+            <div className="flex items-center gap-2 text-caption">
+              {zone !== "none" && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${zone === "optimal" ? "bg-accent/15 text-accent" : "bg-bg text-dim"}`}
+                >
+                  {t(`workout.zone.${zone}`)}
+                </span>
+              )}
+              <span className="text-dim">{t("workout.setsCount", { count: pick.sets })}</span>
+            </div>
+          </div>
+          <div className="divide-y divide-line">
+            {pick.exercises.map((e) => (
+              <button
+                key={e.exerciseId}
+                type="button"
+                onClick={() => onOpenExercise(e.exerciseId)}
+                className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-body"
+              >
+                <span className="min-w-0 truncate">{e.name}</span>
+                <span className="shrink-0 text-caption text-dim">
+                  {t("workout.setsCount", { count: e.sets })}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-center text-caption text-dim">{t("workout.bodyMapHint")}</p>
+      )}
     </section>
   );
 }

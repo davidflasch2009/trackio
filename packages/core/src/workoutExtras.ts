@@ -1,5 +1,4 @@
 import { dayOf, shiftDay, type Data } from "./diary.ts";
-import type { MuscleGroup } from "./exercises.ts";
 import { goalsOf, profileOf } from "./goals.ts";
 import type { Language } from "./i18n.ts";
 import type { Doc } from "./store.ts";
@@ -352,17 +351,4 @@ export const trainingScore = (
     sessions28d: recent28.length,
     prs28d,
   };
-};
-
-export const muscleSetMap = (
-  docs: Doc<Data>[],
-  today: string,
-  language: Language,
-  days = 7,
-): Partial<Record<MuscleGroup, number>> => {
-  const out: Partial<Record<MuscleGroup, number>> = {};
-  for (const item of weeklyMuscleSets(docs, today, language, days)) {
-    out[item.muscle] = item.sets;
-  }
-  return out;
 };

@@ -1233,6 +1233,7 @@ export type WeeklyVolumePoint = {
 export type MuscleVolume = {
   muscle: MuscleGroup;
   sets: number;
+  exercises: { exerciseId: string; name: string; sets: number }[];
 };
 
 export const e1rm = (weightKg: number, reps: number) => {
@@ -1565,19 +1566,27 @@ export const weeklyMuscleSets = (
   days = 7,
 ): MuscleVolume[] => {
   const from = shiftDay(today, -(days - 1));
-  const counts = new Map<MuscleGroup, number>();
+  const counts = new Map<MuscleGroup, MuscleVolume>();
   for (const { data } of workoutsOf(docs)) {
     if (data.day < from || data.day > today) continue;
     for (const entry of data.entries ?? []) {
       const working = entry.sets.filter(isWorkSet).length;
       if (working === 0) continue;
       const ex = exerciseById(docs, entry.exerciseId, language);
-      for (const muscle of ex?.muscles ?? []) {
-        counts.set(muscle, (counts.get(muscle) ?? 0) + working);
+      if (!ex) continue;
+      for (const muscle of ex.muscles) {
+        const volume = counts.get(muscle) ?? { muscle, sets: 0, exercises: [] };
+        volume.sets += working;
+        const done = volume.exercises.find((e) => e.exerciseId === ex.id);
+        if (done) done.sets += working;
+        else volume.exercises.push({ exerciseId: ex.id, name: ex.name, sets: working });
+        counts.set(muscle, volume);
       }
     }
   }
-  return [...counts.entries()]
-    .map(([muscle, sets]) => ({ muscle, sets }))
-    .sort((a, b) => b.sets - a.sets);
+  const volumes = [...counts.values()];
+  for (const v of volumes) v.exercises.sort(byMostSets);
+  return volumes.sort(byMostSets);
 };
+
+const byMostSets = (a: { sets: number }, b: { sets: number }) => b.sets - a.sets;
