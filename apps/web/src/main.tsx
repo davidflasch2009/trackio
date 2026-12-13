@@ -322,7 +322,11 @@ import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio"
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
   deviceLocation,
+  fetchDayWeather,
   fetchWeather,
+  weatherId,
+  weatherOn,
+  weatherToSave,
   searchCities,
   weatherCue,
   placeName,
@@ -627,7 +631,10 @@ function App() {
     let active = true;
     void fetchWeather(place, today)
       .then((snap) => {
-        if (active && snap) weatherCache.set(snap);
+        if (!active || !snap) return;
+        weatherCache.set(snap);
+        const saved = weatherToSave(store.docs(), snap);
+        if (saved) void store.put(saved, weatherId(saved.day));
       })
       .catch(() => {});
     return () => {
@@ -8904,6 +8911,8 @@ function Sheet({
   );
 }
 
+const weatherTried = new Set<string>();
+
 const fullDate = dayFormat(language, {
   weekday: "long",
   day: "numeric",
@@ -8925,6 +8934,16 @@ function Journal({
   onOpen: (panel: Panel) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const place = settingsOf(docs).weatherLocation;
+  useEffect(() => {
+    if (!place || day >= today || weatherOn(store.docs(), day) || weatherTried.has(day)) return;
+    weatherTried.add(day);
+    void fetchDayWeather(place, day, today)
+      .then((weather) => {
+        if (weather && !weatherOn(store.docs(), day)) void store.put(weather, weatherId(day));
+      })
+      .catch(() => {});
+  }, [place, day, today]);
   const entry = journalOn(docs, day);
   const { intro, moments, meals, facts } = dayStory(t, language, docs, day);
   const edited = editedLate(entry);
@@ -8948,14 +8967,6 @@ function Journal({
     <>
       <div className="flex items-center gap-2">
         <button
-          className={round}
-          aria-label={t("day.calendar")}
-          title={t("day.calendar")}
-          onClick={() => setPicking(true)}
-        >
-          <Icon d={calendarIcon} />
-        </button>
-        <button
           className="h-11 rounded-full bg-surface px-4 font-semibold whitespace-nowrap"
           onClick={() => setDay(yearAgo(day))}
         >
@@ -8973,8 +8984,15 @@ function Journal({
           </button>
         ))}
       </div>
-      <p className="mt-6 text-dim">{fullDate(day)}</p>
-      {intro && <p className="mt-2 text-title">{intro}</p>}
+      <button
+        className="mt-4 flex min-h-11 max-w-full items-center gap-2 text-left text-dim"
+        aria-label={`${fullDate(day)}, ${t("day.calendar")}`}
+        onClick={() => setPicking(true)}
+      >
+        <span className="truncate">{fullDate(day)}</span>
+        <Icon d={calendarIcon} />
+      </button>
+      {intro && <p className="mt-1 text-title">{intro}</p>}
       {!profileOf(docs).birthday && (
         <button className="mt-2 text-left text-accent" onClick={() => onOpen("profile")}>
           {t("journal.birthday")}

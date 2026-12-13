@@ -82,10 +82,21 @@ test("the story of a day comes from what was tracked, in order", () => {
       food: { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } },
     }),
     doc("water", { kind: "water", day, ml: 500 }),
+    doc("weather:2026-12-13", {
+      kind: "weather",
+      day,
+      location: "Vienna, Austria",
+      highC: 1.3,
+      lowC: -3,
+      precipitationMm: 4,
+      condition: "snow",
+    }),
     doc("other", { kind: "weight", day: "2026-12-12", kg: 73, time: "07:00" }),
   ];
   const story = dayStory(t, "en", docs, day);
-  expect(story.intro).toBe("On day 11,149 of my life on Earth I woke up at 06:43. Slept 7 h 43.");
+  expect(story.intro).toBe(
+    "On day 11,149 of my life on Earth I woke up at 06:43. Slept 7 h 43. Weather in Vienna: Snow, −3 to 1 °C.",
+  );
   expect(story.moments.map((m) => [m.time, m.text])).toEqual([
     ["06:43", "Woke up"],
     ["07:20", "Weighed 72.1 kg"],

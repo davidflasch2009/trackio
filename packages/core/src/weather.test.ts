@@ -3,6 +3,7 @@ import { translator } from "./i18n.ts";
 import { imperial, metric } from "./units.ts";
 import {
   deviceLocation,
+  fetchDayWeather,
   fetchWeather,
   isWeatherSnapshot,
   parseForecast,
@@ -13,6 +14,7 @@ import {
   weatherCueText,
   weatherDue,
   weatherSummaryLine,
+  weatherToSave,
   type WeatherSnapshot,
 } from "./weather.ts";
 
@@ -147,4 +149,66 @@ test("searchCities and fetchWeather handle Open-Meteo responses and failures cle
   expect(urls.at(-1)).toContain("timezone=Europe%2FVienna");
   expect(await searchCities("a", "en", okFetch)).toEqual([]);
   expect(await fetchWeather(cities[0]!, "2026-12-07", 5000, failFetch)).toBeUndefined();
+});
+
+test("today's weather is saved as the day's doc only when it changed", () => {
+  const snap = parseForecast(
+    forecast,
+    { name: "Vienna, Austria", lat: 48.21, lon: 16.37 },
+    "2026-12-07",
+    1,
+  );
+  const saved = weatherToSave([], snap!);
+  expect(saved).toEqual({
+    kind: "weather",
+    day: "2026-12-07",
+    location: "Vienna, Austria",
+    highC: 11.2,
+    lowC: 5.1,
+    precipitationMm: 6.4,
+    condition: snap?.condition,
+  });
+  const docs = [{ id: "weather:2026-12-07", updatedAt: 1, data: saved! }];
+  expect(weatherToSave(docs, { ...snap!, fetchedAt: 2, tempC: 3 })).toBeUndefined();
+  expect(weatherToSave(docs, { ...snap!, highC: 12 })?.highC).toBe(12);
+});
+
+const asked: string[] = [];
+const day =
+  (json: object): typeof fetch =>
+  async (input) => {
+    if (typeof input === "string") asked.push(input);
+    return new Response(JSON.stringify(json));
+  };
+const daily = (time: string) => ({
+  daily: {
+    time: [time],
+    weather_code: [71],
+    temperature_2m_max: [1.26],
+    temperature_2m_min: [-3.04],
+    precipitation_sum: [4],
+  },
+});
+
+test("a past day's weather comes from the forecast API for 90 days, then from the archive", async () => {
+  const place = { lat: 48.21, lon: 16.37 };
+  expect(
+    await fetchDayWeather(place, "2026-11-01", "2026-12-13", day(daily("2026-11-01"))),
+  ).toEqual({
+    kind: "weather",
+    day: "2026-11-01",
+    highC: 1.3,
+    lowC: -3,
+    precipitationMm: 4,
+    condition: "snow",
+  });
+  expect(asked.at(-1)).toMatch(
+    /^https:\/\/api\.open-meteo\.com.*start_date=2026-11-01&end_date=2026-11-01/,
+  );
+  await fetchDayWeather(place, "2025-06-01", "2026-12-13", day(daily("2025-06-01")));
+  expect(asked.at(-1)).toMatch(/^https:\/\/archive-api\.open-meteo\.com/);
+  expect(
+    await fetchDayWeather(place, "2025-06-01", "2026-12-13", day(daily("2025-06-02"))),
+  ).toBeUndefined();
+  expect(await fetchDayWeather(place, "2025-06-01", "2026-12-13", failFetch)).toBeUndefined();
 });
