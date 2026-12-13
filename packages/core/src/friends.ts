@@ -171,3 +171,8 @@ export const noteBody = (body: unknown) => {
   if (typeof text !== "string" || !text.trim() || text.length > maxNoteLength) return undefined;
   return { day, text: text.trim(), cheer: null };
 };
+
+export const noteErrors = { 404: "friends.unknown", 429: "comment.limit" } satisfies Record<
+  number,
+  Key
+>;
