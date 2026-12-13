@@ -92,7 +92,8 @@ export const friendDay = ({ categories: shared, docs }: FriendDay, day: string) 
   );
   return {
     shared,
-    foods: of("food").map(({ data }) => ({
+    foods: of("food").map(({ id, data }) => ({
+      id,
       name: data.food.name,
       grams: data.grams,
       kcal: nutrientsOf(data.food, data.grams).kcal,
@@ -107,7 +108,13 @@ export const friendDay = ({ categories: shared, docs }: FriendDay, day: string) 
     ),
     workouts: docs.flatMap((doc) =>
       doc.data.kind === "workout" && doc.data.day === day
-        ? [{ name: doc.data.name, minutes: Math.round((doc.data.durationSec ?? 0) / 60) }]
+        ? [
+            {
+              id: doc.id,
+              name: doc.data.name,
+              minutes: Math.round((doc.data.durationSec ?? 0) / 60),
+            },
+          ]
         : [],
     ),
     drinks: drinksOn(docs, day).reduce(

@@ -72,7 +72,7 @@ test("friendDay sums what a friend shared on that day", () => {
   );
   expect(view).toMatchObject({
     shared: ["meals", "water", "supplements"],
-    foods: [{ name: "Pasta", grams: 200, kcal: 300 }],
+    foods: [{ id: "a", name: "Pasta", grams: 200, kcal: 300 }],
     kcal: 300,
     water: 250,
     weight: undefined,
