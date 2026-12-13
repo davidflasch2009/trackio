@@ -169,21 +169,23 @@ export const undo = createUndo(store);
 
 export const server = process.env.EXPO_PUBLIC_SERVER_URL || undefined;
 
-export const account = server
-  ? createAccount(store, server, {
-      load: async (): Promise<Session | null> =>
-        JSON.parse((await SecureStore.getItemAsync("session")) ?? "null"),
-      save: (session) =>
-        session
-          ? SecureStore.setItemAsync("session", JSON.stringify(session))
-          : SecureStore.deleteItemAsync("session"),
-      loadKey: () => SecureStore.getItemAsync("vault"),
-      saveKey: (key) =>
-        key ? SecureStore.setItemAsync("vault", key) : SecureStore.deleteItemAsync("vault"),
-    })
-  : undefined;
+export const account = createAccount(store, server, {
+  load: async (): Promise<Session | null> =>
+    JSON.parse((await SecureStore.getItemAsync("session")) ?? "null"),
+  save: (session) =>
+    session
+      ? SecureStore.setItemAsync("session", JSON.stringify(session))
+      : SecureStore.deleteItemAsync("session"),
+  loadKey: () => SecureStore.getItemAsync("vault"),
+  saveKey: (key) =>
+    key ? SecureStore.setItemAsync("vault", key) : SecureStore.deleteItemAsync("vault"),
+  loadServer: () => SecureStore.getItemAsync("server"),
+  saveServer: (next) =>
+    next === null
+      ? SecureStore.deleteItemAsync("server")
+      : SecureStore.setItemAsync("server", next),
+});
 
-if (account)
-  AppState.addEventListener("change", (state) => {
-    if (state === "active") void account.sync();
-  });
+AppState.addEventListener("change", (state) => {
+  if (state === "active") void account.sync();
+});
