@@ -1081,6 +1081,7 @@ const en = {
   "data.hint":
     "Save everything on this device to a file, or import a Trackio or Trainio backup. Newer entries win.",
   "data.export": "Export",
+  "data.fullBackup": "Full backup (move device)",
   "data.import": "Import",
   "data.imported": { one: "{count} entry imported.", other: "{count} entries imported." },
   "data.trainioImported":
@@ -1112,6 +1113,13 @@ const en = {
   "account.invalid": "Check the email; the password needs 8 characters.",
   "account.offline": "No connection to the server.",
   "account.failed": "Something went wrong. Try again.",
+  "account.server": "Server",
+  "account.serverPlaceholder": "https://trackio.example.com",
+  "account.serverSave": "Use server",
+  "account.serverReset": "Use default",
+  "account.serverLeave": "Leave server",
+  "account.serverNone": "Local only (no server)",
+  "account.serverInvalid": "Enter a valid http:// or https:// URL.",
   "account.unsynced": "Some changes are not synced yet. Go online and try again.",
   "account.full": "Your account is full. Export your data and delete old entries.",
   "workout.start": "Start workout",
@@ -2547,6 +2555,7 @@ const de: Record<Key, Message> = {
   "data.hint":
     "Speichere alles auf diesem Gerät in eine Datei oder importiere ein Trackio- oder Trainio-Backup. Neuere Einträge gewinnen.",
   "data.export": "Exportieren",
+  "data.fullBackup": "Vollsicherung (Gerät wechseln)",
   "data.import": "Importieren",
   "data.imported": { one: "{count} Eintrag importiert.", other: "{count} Einträge importiert." },
   "data.trainioImported":
@@ -2578,6 +2587,13 @@ const de: Record<Key, Message> = {
   "account.invalid": "Prüfe die E-Mail; das Passwort braucht 8 Zeichen.",
   "account.offline": "Keine Verbindung zum Server.",
   "account.failed": "Etwas ist schiefgelaufen. Versuch es nochmal.",
+  "account.server": "Server",
+  "account.serverPlaceholder": "https://trackio.example.com",
+  "account.serverSave": "Server nutzen",
+  "account.serverReset": "Standard nutzen",
+  "account.serverLeave": "Server verlassen",
+  "account.serverNone": "Nur lokal (kein Server)",
+  "account.serverInvalid": "Gib eine gültige http://- oder https://-Adresse ein.",
   "account.unsynced":
     "Manche Änderungen sind noch nicht synchronisiert. Geh online und versuch es nochmal.",
   "account.full": "Dein Konto ist voll. Exportiere deine Daten und lösche alte Einträge.",
