@@ -294,6 +294,14 @@ import {
   todosOf,
   type TodoCategory,
 } from "@trackio/core/todos";
+import servingVegetables from "./assets/servings/vegetables.jpg";
+import servingFruit from "./assets/servings/fruit.jpg";
+import servingPotatoes from "./assets/servings/potatoes.jpg";
+import servingGrains from "./assets/servings/grains.jpg";
+import servingMeat from "./assets/servings/meat.jpg";
+import servingCheese from "./assets/servings/cheese.jpg";
+import servingNuts from "./assets/servings/nuts.jpg";
+import servingFat from "./assets/servings/fat.jpg";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -6052,6 +6060,17 @@ function NewFood({
   );
 }
 
+const servingExamples = [
+  { key: "serving.vegetables", image: servingVegetables },
+  { key: "serving.fruit", image: servingFruit },
+  { key: "serving.potatoes", image: servingPotatoes },
+  { key: "serving.grains", image: servingGrains },
+  { key: "serving.meat", image: servingMeat },
+  { key: "serving.cheese", image: servingCheese },
+  { key: "serving.nuts", image: servingNuts },
+  { key: "serving.fat", image: servingFat },
+] as const;
+
 function Amount({
   food,
   settings,
@@ -6192,6 +6211,23 @@ function Amount({
         }
         onPick={(amount) => setText(unitInput(units, d, amount))}
       />
+      <details className="rounded-2xl bg-surface px-4 py-3">
+        <summary className="cursor-pointer font-medium">{t("serving.title")}</summary>
+        <p className="mt-2 text-caption text-dim">{t("serving.intro")}</p>
+        <ul className="mt-3 divide-y divide-line">
+          {servingExamples.map(({ key, image }) => (
+            <li key={key} className="flex items-center gap-3 py-2.5">
+              <img
+                src={image}
+                alt=""
+                loading="lazy"
+                className="size-16 shrink-0 rounded-xl object-cover"
+              />
+              <span className="text-caption">{t(key)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
       <label className="mt-2 flex flex-col gap-1 text-caption text-dim">
         {t("leftover.note")}
         <input
