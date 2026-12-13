@@ -2767,14 +2767,15 @@ function Sheets({
             name={open.name}
             units={units}
             c={c}
-            onDone={(food) =>
+            onDone={(food) => {
+              void configured?.publishOffProduct(food).catch(() => {});
               setPanel({
                 meal: open.meal,
                 step: "amount",
                 food: shareFood(store, food),
                 ...(open.back && { back: open.back }),
-              })
-            }
+              });
+            }}
           />
         )}
         {open?.step === "edit" && (
@@ -8103,9 +8104,9 @@ function NewFood({
       {state === "failed" && (
         <Text style={[font("body"), { color: colors.danger }]}>{t("food.editFailed")}</Text>
       )}
-      {server && !code && (
+      {server && (
         <Text style={[font("caption"), { color: c.dim }]}>
-          {t(editing ? "food.editHint" : "food.shared")}
+          {t(editing ? "food.editHint" : code ? "food.sharedOff" : "food.shared")}
         </Text>
       )}
     </View>

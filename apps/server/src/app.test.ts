@@ -642,3 +642,69 @@ test("friends get a push for requests and notes, and gone subscriptions are drop
     .toBe(0);
   expect(pushed.map(({ url }) => url.split("/").at(-1))).toEqual(["eli", "eli", "gone"]);
 });
+
+test("barcode products write to Open Food Facts when configured, with auth, validation and a daily limit", async () => {
+  const per100g = { kcal: 46, protein: 1, carbs: 7, fat: 1.5 };
+  const food = { name: "Haferdrink", per100g, source: "barcode:40084107" };
+  const unconfigured = await device(await signUp("off-none@example.com"));
+  expect(
+    (
+      await post(
+        "off/products",
+        { code: "40084107", name: "Haferdrink", per100g },
+        unconfigured.session()?.token,
+      )
+    ).status,
+  ).toBe(404);
+  await unconfigured.account.logOut();
+
+  const written: { code: string; name: string; per100g: object }[] = [];
+  let fail = false;
+  const offApp = await createApp(
+    db,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    async (code, item) => {
+      if (fail) throw new Error("off down");
+      written.push({ code, name: item.name, per100g: item.per100g });
+    },
+  );
+  const offPost = (body: object, token?: string | null) =>
+    offApp.request("http://localhost/api/off/products", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(body),
+    });
+
+  const user = await device(await signUp("off-user@example.com"), undefined, offApp);
+  const token = user.session()?.token;
+
+  await user.account.publishOffProduct(food);
+  await user.account.publishOffProduct({ name: "No barcode", per100g });
+  expect(written).toEqual([{ code: "40084107", name: "Haferdrink", per100g }]);
+
+  expect((await offPost({ code: "40084107", name: "Haferdrink", per100g })).status).toBe(401);
+  expect((await offPost({ code: "123", name: "Haferdrink", per100g }, token)).status).toBe(400);
+  expect((await offPost({ code: "40084107", name: " ", per100g }, token)).status).toBe(400);
+
+  fail = true;
+  expect((await offPost({ code: "40084107", name: "Haferdrink", per100g }, token)).status).toBe(
+    502,
+  );
+  fail = false;
+
+  const statuses = await Promise.all(
+    Array.from(
+      { length: 20 },
+      async () => (await offPost({ code: "40084107", name: "Haferdrink", per100g }, token)).status,
+    ),
+  );
+  expect(statuses.filter((status) => status === 204)).toHaveLength(19);
+  expect(statuses.filter((status) => status === 429)).toHaveLength(1);
+  await user.account.logOut();
+});

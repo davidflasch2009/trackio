@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   offFood,
+  offProductParams,
   quickAmounts,
   parseOffFood,
   parseOffHits,
@@ -213,4 +214,38 @@ test("quickAmounts offer a known serving first, millilitres for drinks", () => {
   expect(quickAmounts(food)).toEqual([50, 100, 150, 200]);
   expect(quickAmounts({ ...food, serving: 330, liquid: true })).toEqual([330, 250, 500]);
   expect(quickAmounts({ ...food, serving: 100 })).toEqual([100, 50, 150, 200]);
+});
+
+test("offProductParams maps nutrients with OFF keys and units and skips OFF-less ones", () => {
+  expect(
+    offProductParams("40084107", {
+      name: " Haferdrink ",
+      per100g: {
+        kcal: 46,
+        protein: 1,
+        carbs: 7,
+        fat: 1.5,
+        calcium: 120,
+        vitaminD: 0.75,
+        water: 89,
+      },
+      source: "barcode:40084107",
+    }),
+  ).toEqual({
+    code: "40084107",
+    product_name: "Haferdrink",
+    nutrition_data_per: "100g",
+    "nutriment_energy-kcal": "46",
+    "nutriment_energy-kcal_unit": "kcal",
+    nutriment_proteins: "1",
+    nutriment_proteins_unit: "g",
+    nutriment_carbohydrates: "7",
+    nutriment_carbohydrates_unit: "g",
+    nutriment_fat: "1.5",
+    nutriment_fat_unit: "g",
+    nutriment_calcium: "120",
+    nutriment_calcium_unit: "mg",
+    "nutriment_vitamin-d": "0.75",
+    "nutriment_vitamin-d_unit": "µg",
+  });
 });
