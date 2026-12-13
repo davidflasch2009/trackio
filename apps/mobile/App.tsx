@@ -44,11 +44,16 @@ import {
   journalId,
   journalLine,
   journalOn,
+  maxMediaBytes,
+  mediaKindOf,
   moodFaces,
   moods,
   parseBirthday,
+  withMedia,
+  withoutMedia,
   yearAgo,
   type Journal as JournalEntry,
+  type Media,
 } from "@trackio/core/journal";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -133,7 +138,7 @@ import {
   todosOf,
   type TodoCategory,
 } from "@trackio/core/todos";
-import { importJson, toJson } from "@trackio/core/backup";
+import { importJson, mimeOf, toJson, type Files } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import {
   exportFile,
@@ -141,6 +146,7 @@ import {
   exportOf,
   exportRange,
   formats,
+  localFiles,
   periods,
   phaseStart,
   type ExportGroup,
@@ -192,6 +198,21 @@ import {
   type WeatherSnapshot,
 } from "@trackio/core/weather";
 import { getDocumentAsync } from "expo-document-picker";
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioPlayerStatus,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from "expo-audio";
+import {
+  launchCameraAsync,
+  launchImageLibraryAsync,
+  type ImagePickerAsset,
+} from "expo-image-picker";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { hide as hideSplash, preventAutoHideAsync } from "expo-splash-screen";
@@ -8952,6 +8973,49 @@ const progressPhotoFile = (id: string) => {
   return new File(dir, `${id.replace(/[^a-zA-Z0-9_-]/g, "_")}.jpg`);
 };
 
+const extensions: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/heic": "heic",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "aac",
+  "audio/mpeg": "mp3",
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+};
+
+const localFile = (id: string, mime: string) => {
+  if (id.startsWith("photo:")) return progressPhotoFile(id);
+  const dir = new Directory(Paths.document, "journal-media");
+  if (!dir.exists) dir.create({ intermediates: true });
+  return new File(dir, `${id.replace(/[^a-zA-Z0-9_-]/g, "_")}.${extensions[mime] ?? "bin"}`);
+};
+
+const filesFor = async (docs: Doc<Data>[]): Promise<Files> =>
+  Object.fromEntries(
+    (
+      await Promise.all(
+        localFiles(docs).map(async ({ id, mime }) => {
+          const file = localFile(id, mime);
+          return file.exists ? [[id, `data:${mime};base64,${await file.base64()}`] as const] : [];
+        }),
+      )
+    ).flat(),
+  );
+
+const restoreFiles = (files: Files) =>
+  Promise.all(
+    Object.entries(files).map(async ([id, dataUrl]) => {
+      const file = localFile(id, mimeOf(dataUrl));
+      if (file.exists) file.delete();
+      await file.write(dataUrl.slice(dataUrl.indexOf(",") + 1), { encoding: "base64" });
+    }),
+  );
+
 function ProgressPhotos({
   docs,
   day,
@@ -10435,13 +10499,9 @@ function Export({
   const ready = picked.length > 0 && (range !== "since" || !!span.from);
   const label = [font("body"), { color: c.dim, marginTop: 24, marginBottom: 8 }];
   const share = async () => {
-    const { name, text, mimeType, UTI } = exportFile(
-      exportOf(store.docs(), picked, span),
-      format,
-      span,
-      today,
-      t,
-    );
+    const exported = exportOf(store.docs(), picked, span);
+    const files = format === "json" ? await filesFor(exported.flatMap((group) => group.docs)) : {};
+    const { name, text, mimeType, UTI } = exportFile(exported, format, span, today, t, files);
     const file = new File(Paths.cache, name);
     await file.write(text);
     await shareAsync(file.uri, { mimeType, UTI });
@@ -10473,6 +10533,9 @@ function Export({
           onPick={setFormat}
           c={c}
         />
+        <Text style={[font("caption"), { color: c.dim, marginTop: 8 }]}>
+          {t("export.filesJsonOnly")}
+        </Text>
         <Text style={label}>{t("export.range")}</Text>
         <Segmented
           options={["all", "last", "since"] as const}
@@ -10749,7 +10812,7 @@ function Backup({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
         `trackio-${today}.json`,
         "application/json",
       );
-      await file.write(toJson(store.all()));
+      await file.write(toJson(store.all(), await filesFor(store.docs())));
       setNote({ text: t("data.saved", { name: file.name }) });
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ERR_PICKER_CANCELLED")
@@ -10783,7 +10846,8 @@ function Backup({ docs, today, c }: { docs: Doc<Data>[]; today: string; c: Palet
               : t("data.trainioNone"),
         });
       } else {
-        const count = await importJson(store, text);
+        const { count, files } = await importJson(store, text);
+        await restoreFiles(files);
         setNote({ text: t("data.imported", { count }) });
       }
     } catch {
@@ -11454,6 +11518,214 @@ function Sheet({
 
 const weatherTried = new Set<string>();
 
+const forgetFileLater = (id: string, mime: string) =>
+  setTimeout(() => {
+    const file = localFile(id, mime);
+    if (!localFiles(store.docs()).some((item) => item.id === id) && file.exists) file.delete();
+  }, 6000);
+
+function VideoItem({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri);
+  return (
+    <VideoView
+      player={player}
+      nativeControls
+      contentFit="contain"
+      style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12, backgroundColor: "#000" }}
+    />
+  );
+}
+
+function AudioItem({ uri, seconds, c }: { uri: string; seconds?: number | undefined; c: Palette }) {
+  const player = useAudioPlayer(uri);
+  const status = useAudioPlayerStatus(player);
+  return (
+    <Tap
+      accessibilityLabel={t("journal.record")}
+      onPress={() => {
+        if (status.playing) player.pause();
+        else {
+          if (status.didJustFinish || status.currentTime >= status.duration) void player.seekTo(0);
+          player.play();
+        }
+      }}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 48,
+        paddingHorizontal: 12,
+        paddingRight: 48,
+        borderRadius: 12,
+        backgroundColor: c.surface,
+      }}
+    >
+      <Icon c={c.ink} d={status.playing ? "M8 5v14M16 5v14" : "M7 5l12 7-12 7Z"} size={20} />
+      <Text style={[font("body"), { color: c.ink }]}>{t("journal.record")}</Text>
+      {seconds !== undefined && (
+        <Text style={[font("caption"), { color: c.dim }]}>{formatClock(seconds)}</Text>
+      )}
+    </Tap>
+  );
+}
+
+function JournalMedia({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Palette }) {
+  const entry = journalOn(docs, day);
+  const media = entry?.data.media ?? [];
+  const [note, setNote] = useState<string>();
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recording = useAudioRecorderState(recorder);
+  const save = async (uri: string, mime: string, seconds?: number) => {
+    const kind = mediaKindOf(mime);
+    if (!kind) return;
+    const source = new File(uri);
+    if (source.size > maxMediaBytes) {
+      setNote(t("journal.mediaTooBig"));
+      return;
+    }
+    let from = uri;
+    let stored = mime;
+    if (kind === "image") {
+      const image = await ImageManipulator.manipulate(uri).renderAsync();
+      const scale = Math.min(1, 1080 / Math.max(image.width, image.height));
+      const sized =
+        scale < 1
+          ? await ImageManipulator.manipulate(image)
+              .resize({
+                width: Math.round(image.width * scale),
+                height: Math.round(image.height * scale),
+              })
+              .renderAsync()
+          : image;
+      from = (await sized.saveAsync({ compress: 0.78, format: SaveFormat.JPEG })).uri;
+      stored = "image/jpeg";
+    }
+    const id = `media:${newId()}`;
+    const dest = localFile(id, stored);
+    if (dest.exists) dest.delete();
+    await new File(from).copy(dest);
+    const item: Media = {
+      id,
+      kind,
+      mime: stored,
+      at: Date.now(),
+      ...(seconds !== undefined && { seconds }),
+    };
+    await store.put(withMedia(journalOn(store.docs(), day)?.data, day, item), journalId(day));
+  };
+  const saveAssets = async (assets: ImagePickerAsset[]) => {
+    setNote(undefined);
+    await assets.reduce(
+      (done, asset) =>
+        done.then(() =>
+          save(
+            asset.uri,
+            asset.mimeType ?? (asset.type === "video" ? "video/mp4" : "image/jpeg"),
+            asset.duration ? Math.round(asset.duration / 1000) : undefined,
+          ).catch(() => setNote(t("data.failed"))),
+        ),
+      Promise.resolve(),
+    );
+  };
+  const pick = async () => {
+    const picked = await launchImageLibraryAsync({
+      mediaTypes: ["images", "videos"],
+      allowsMultipleSelection: true,
+    });
+    if (!picked.canceled) await saveAssets(picked.assets);
+  };
+  const shoot = async () => {
+    const shot = await launchCameraAsync({ mediaTypes: ["images", "videos"] }).catch(
+      () => undefined,
+    );
+    if (shot && !shot.canceled) await saveAssets(shot.assets);
+  };
+  const record = async () => {
+    setNote(undefined);
+    if (recording.isRecording) {
+      const seconds = Math.round(recording.durationMillis / 1000);
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false });
+      if (recorder.uri)
+        await save(recorder.uri, "audio/mp4", seconds).catch(() => setNote(t("data.failed")));
+      return;
+    }
+    if (!(await requestRecordingPermissionsAsync()).granted) {
+      setNote(t("journal.micDenied"));
+      return;
+    }
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+  };
+  const remove = (item: Media) => {
+    if (!entry) return;
+    undo.change(entry, withoutMedia(entry.data, item.id));
+    forgetFileLater(item.id, item.mime);
+  };
+  return (
+    <View style={{ marginTop: 24, gap: 12 }}>
+      {media.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {media.map((item) => {
+            const file = localFile(item.id, item.mime);
+            return (
+              <View
+                key={item.id}
+                style={
+                  item.kind === "image" ? { width: "48.5%", aspectRatio: 1 } : { width: "100%" }
+                }
+              >
+                {!file.exists ? (
+                  <Text
+                    style={[
+                      font("caption"),
+                      { color: c.dim, padding: 12, borderRadius: 12, backgroundColor: c.surface },
+                    ]}
+                  >
+                    {t("journal.mediaMissing")}
+                  </Text>
+                ) : item.kind === "image" ? (
+                  <Image source={{ uri: file.uri }} style={{ flex: 1, borderRadius: 12 }} />
+                ) : item.kind === "video" ? (
+                  <VideoItem uri={file.uri} />
+                ) : (
+                  <AudioItem uri={file.uri} seconds={item.seconds} c={c} />
+                )}
+                <View style={{ position: "absolute", top: 4, right: 4 }}>
+                  <Round label={t("journal.removeMedia")} c={c} onPress={() => remove(item)}>
+                    <Icon c={c.ink} d="M6 6l12 12M18 6 6 18" size={16} />
+                  </Round>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Button
+          label={`+ ${t("journal.addMedia")}`}
+          kind="secondary"
+          c={c}
+          onPress={() => void pick()}
+        />
+        <Button label={t("journal.camera")} kind="secondary" c={c} onPress={() => void shoot()} />
+        <Button
+          label={
+            recording.isRecording
+              ? `■ ${t("journal.stop")} · ${formatClock(Math.round(recording.durationMillis / 1000))}`
+              : `+ ${t("journal.record")}`
+          }
+          kind={recording.isRecording ? "primary" : "secondary"}
+          c={c}
+          onPress={() => void record()}
+        />
+      </View>
+      <Text style={[font("caption"), { color: c.dim }]}>{note ?? t("journal.mediaLocal")}</Text>
+    </View>
+  );
+}
+
 const fullDate = dayFormat(language, {
   weekday: "long",
   day: "numeric",
@@ -11606,6 +11878,7 @@ function Journal({
           {t("journal.edited", { date: longDate(dayOf(new Date(edited))) })}
         </Text>
       )}
+      <JournalMedia docs={docs} day={day} c={c} />
       {!moments.length && !meals.length && !facts.length && (
         <Text style={[font("body"), dim, { marginTop: 32 }]}>{t("journal.empty")}</Text>
       )}
