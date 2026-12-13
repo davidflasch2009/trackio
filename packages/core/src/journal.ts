@@ -10,7 +10,8 @@ import { mealName, mealsOn, settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { dueSupplements } from "./supplements.ts";
 import { todosOf } from "./todos.ts";
-import { unitText } from "./units.ts";
+import { unitNumber, unitText } from "./units.ts";
+import { weatherOn } from "./weather.ts";
 import { workoutsOn } from "./workouts.ts";
 
 export const moods = [1, 2, 3, 4, 5] as const;
@@ -80,6 +81,9 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
   const health = healthOn(docs, day);
   const slept = sleepDuration(health);
   const number = dayOnEarth(profileOf(docs).birthday, day);
+  const weather = weatherOn(docs, day);
+  const degrees = (c: number) =>
+    unitNumber(language, units, "temperature", c, { maximumFractionDigits: 0 });
   const intro = [
     number !== undefined && health.wake
       ? t("journal.dayWake", { day: number, time: health.wake })
@@ -87,6 +91,14 @@ export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], da
         ? t("journal.day", { day: number })
         : health.wake && t("journal.wake", { time: health.wake }),
     slept !== undefined && t("journal.slept", { hours: formatSleepHours(slept) }),
+    weather &&
+      t(weather.location ? "journal.weatherIn" : "journal.weather", {
+        place: weather.location?.split(",")[0] ?? "",
+        condition: t(`weather.cond.${weather.condition}`),
+        low: degrees(weather.lowC),
+        high: degrees(weather.highC),
+        unit: units.temperature,
+      }),
   ]
     .filter(Boolean)
     .join(" ");

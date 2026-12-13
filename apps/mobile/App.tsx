@@ -176,7 +176,11 @@ import { summary, summaryMarkdown } from "@trackio/core/summary";
 import { isNewer, latestRelease, type Release } from "@trackio/core/release";
 import {
   deviceLocation,
+  fetchDayWeather,
   fetchWeather,
+  weatherId,
+  weatherOn,
+  weatherToSave,
   searchCities,
   weatherCue,
   placeName,
@@ -857,7 +861,10 @@ function Sync() {
     let active = true;
     void fetchWeather(place, today)
       .then((snap) => {
-        if (active && snap) weatherCache.set(snap);
+        if (!active || !snap) return;
+        weatherCache.set(snap);
+        const saved = weatherToSave(store.docs(), snap);
+        if (saved) void store.put(saved, weatherId(saved.day));
       })
       .catch(() => {});
     return () => {
@@ -11400,6 +11407,8 @@ function Sheet({
   );
 }
 
+const weatherTried = new Set<string>();
+
 const fullDate = dayFormat(language, {
   weekday: "long",
   day: "numeric",
@@ -11423,6 +11432,16 @@ function Journal({
   onOpen: (panel: Panel) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const place = settingsOf(docs).weatherLocation;
+  useEffect(() => {
+    if (!place || day >= today || weatherOn(store.docs(), day) || weatherTried.has(day)) return;
+    weatherTried.add(day);
+    void fetchDayWeather(place, day, today)
+      .then((weather) => {
+        if (weather && !weatherOn(store.docs(), day)) void store.put(weather, weatherId(day));
+      })
+      .catch(() => {});
+  }, [place, day, today]);
   const entry = journalOn(docs, day);
   const { intro, moments, meals, facts } = dayStory(t, language, docs, day);
   const edited = editedLate(entry);

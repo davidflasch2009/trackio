@@ -1,4 +1,5 @@
-import { dayOf } from "./diary.ts";
+import { dayOf, shiftDay, type Data } from "./diary.ts";
+import type { Doc } from "./store.ts";
 import type { Language, translator } from "./i18n.ts";
 import { unitNumber, type Units } from "./units.ts";
 
@@ -231,4 +232,84 @@ export const fetchWeather = async (
   const res = await fetcher(url);
   if (!res.ok) return undefined;
   return parseForecast(await res.json(), location, day, now);
+};
+
+export type DayWeather = {
+  kind: "weather";
+  day: string;
+  location?: string | undefined;
+  highC: number;
+  lowC: number;
+  precipitationMm: number;
+  condition: WeatherCondition;
+};
+
+export const weatherId = (day: string) => `weather:${day}`;
+
+export const weatherOn = (docs: Doc<Data>[], day: string) =>
+  docs.find(
+    (doc): doc is Doc<DayWeather> => doc.id === weatherId(day) && doc.data.kind === "weather",
+  )?.data;
+
+const dayWeather = (
+  day: string,
+  location: string | undefined,
+  highC: number,
+  lowC: number,
+  precipitationMm: number,
+  condition: WeatherCondition,
+): DayWeather => ({
+  kind: "weather",
+  day,
+  ...(location && { location }),
+  highC: Math.round(highC * 10) / 10,
+  lowC: Math.round(lowC * 10) / 10,
+  precipitationMm: Math.round(precipitationMm * 10) / 10,
+  condition,
+});
+
+export const weatherToSave = (docs: Doc<Data>[], s: WeatherSnapshot) => {
+  const next = dayWeather(s.day, s.location, s.highC, s.lowC, s.precipitationMm, s.condition);
+  const saved = weatherOn(docs, s.day);
+  const same =
+    saved &&
+    saved.location === next.location &&
+    saved.highC === next.highC &&
+    saved.lowC === next.lowC &&
+    saved.precipitationMm === next.precipitationMm &&
+    saved.condition === next.condition;
+  return same ? undefined : next;
+};
+
+export const parseDayWeather = (json: unknown, day: string, location: WeatherLocation) => {
+  if (typeof json !== "object" || json === null || !("daily" in json)) return undefined;
+  const daily: Record<string, unknown> =
+    typeof json.daily === "object" && json.daily !== null ? { ...json.daily } : {};
+  const highC = arrNum(daily.temperature_2m_max, 0);
+  const lowC = arrNum(daily.temperature_2m_min, 0);
+  const code = arrNum(daily.weather_code, 0);
+  const time = Array.isArray(daily.time) ? daily.time[0] : undefined;
+  if (time !== day || highC === undefined || lowC === undefined || code === undefined)
+    return undefined;
+  const rain = arrNum(daily.precipitation_sum, 0) ?? 0;
+  return dayWeather(day, location.name, highC, lowC, rain, weatherConditionOf(code));
+};
+
+export const recentDays = 90;
+
+export const fetchDayWeather = async (
+  location: WeatherLocation,
+  day: string,
+  today: string,
+  fetcher: typeof fetch = fetch,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+) => {
+  const api =
+    day >= shiftDay(today, -recentDays)
+      ? "api.open-meteo.com/v1/forecast"
+      : "archive-api.open-meteo.com/v1/archive";
+  const url = `https://${api}?latitude=${location.lat}&longitude=${location.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&start_date=${day}&end_date=${day}&timezone=${encodeURIComponent(timeZone)}`;
+  const res = await fetcher(url);
+  if (!res.ok) return undefined;
+  return parseDayWeather(await res.json(), day, location);
 };
