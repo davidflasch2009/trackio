@@ -127,23 +127,21 @@ export const undo = createUndo(store);
 const url: unknown = import.meta.env.VITE_SERVER_URL;
 export const server = typeof url === "string" && url ? url : undefined;
 
-export const account = server
-  ? createAccount(store, server, {
-      load: async (): Promise<Session | null> =>
-        JSON.parse(localStorage.getItem("session") ?? "null"),
-      save: async (session) =>
-        session
-          ? localStorage.setItem("session", JSON.stringify(session))
-          : localStorage.removeItem("session"),
-      loadKey: async () => localStorage.getItem("vault"),
-      saveKey: async (key) =>
-        key ? localStorage.setItem("vault", key) : localStorage.removeItem("vault"),
-    })
-  : undefined;
+export const account = createAccount(store, server, {
+  load: async (): Promise<Session | null> => JSON.parse(localStorage.getItem("session") ?? "null"),
+  save: async (session) =>
+    session
+      ? localStorage.setItem("session", JSON.stringify(session))
+      : localStorage.removeItem("session"),
+  loadKey: async () => localStorage.getItem("vault"),
+  saveKey: async (key) =>
+    key ? localStorage.setItem("vault", key) : localStorage.removeItem("vault"),
+  loadServer: async () => localStorage.getItem("server"),
+  saveServer: async (next) =>
+    next === null ? localStorage.removeItem("server") : localStorage.setItem("server", next),
+});
 
-if (account) {
-  addEventListener("online", () => void account.sync());
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") void account.sync();
-  });
-}
+addEventListener("online", () => void account.sync());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void account.sync();
+});
