@@ -1,6 +1,6 @@
 import type { ServerAiInfo } from "./ai.ts";
 import type { Food } from "./diary.ts";
-import type { FriendDay, Friends } from "./friends.ts";
+import type { FeedEntry, FriendDay, Friends } from "./friends.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { page, startSync } from "./sync.ts";
@@ -213,6 +213,7 @@ export function createAccount<T>(
     },
     friendDay: async (id: string, day: string): Promise<FriendDay> =>
       (await get(`friends/${encodeURIComponent(id)}/day/${day}`)).json(),
+    feed: async (day: string): Promise<FeedEntry[]> => (await get(`friends/feed/${day}`)).json(),
     editProduct: async ({ name, per100g, source = "" }: Food) => {
       await post(
         `products/${encodeURIComponent(source.replace(/^trackio:/, ""))}`,

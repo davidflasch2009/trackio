@@ -1,7 +1,8 @@
 import { alcoholGrams, drinksOn, standardDrinks } from "./alcohol.ts";
 import { nutrientsOf, onDay, total, waterMl, type Data, type Entry } from "./diary.ts";
-import type { Key } from "./i18n.ts";
+import type { Key, Language, translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
+import { unitText, type Units } from "./units.ts";
 
 export type Friend = { id: string; name: string };
 export type Friends = {
@@ -123,3 +124,23 @@ export const friendDay = ({ categories: shared, docs }: FriendDay, day: string) 
     ),
   };
 };
+
+export type FeedEntry = Friend & FriendDay;
+
+export const friendLine = (
+  t: ReturnType<typeof translator>,
+  language: Language,
+  units: Units,
+  view: ReturnType<typeof friendDay>,
+) =>
+  [
+    view.foods.length > 0 && unitText(language, units, "energy", view.kcal),
+    view.water > 0 && unitText(language, units, "volume", view.water),
+    view.weight !== undefined && unitText(language, units, "weight", view.weight),
+    ...view.workouts.map((workout) => t("share.minutes", workout)),
+    ...view.supplements,
+    view.drinks > 0 &&
+      t("share.drinks", {
+        drinks: view.drinks.toLocaleString(language, { maximumFractionDigits: 1 }),
+      }),
+  ].filter((part) => typeof part === "string");

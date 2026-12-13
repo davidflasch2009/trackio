@@ -125,6 +125,63 @@ const befriend = async (tx: Kysely<unknown>, me: string, other: string, agreed: 
   return undefined;
 };
 
+const sharedDays = async (db: Kysely<unknown>, me: string, users: string[], day: string) => {
+  const rules = await sql<{ user: string; data: unknown }>`
+    select user_id as "user", doc -> 'data' as data from docs
+    where id = ${sharingId} and not doc ? 'deleted'
+      and user_id in (select jsonb_array_elements_text(${JSON.stringify(users)}::jsonb))
+  `.execute(db);
+  const shared = new Map(
+    users.map((user) => [
+      user,
+      sharedWith(sharingOf(rules.rows.find((row) => row.user === user)?.data), me),
+    ]),
+  );
+  const allowed = JSON.stringify(
+    [...shared].map(([user, categories]) => ({ user, kinds: categories.map((c) => kindsOf[c]) })),
+  );
+  const docs = await sql<{ user: string; id: string; updatedAt: string | number; data: Data }>`
+    select d.user_id as "user", d.id, d.updated_at as "updatedAt", d.doc -> 'data' as data
+    from docs d
+    join jsonb_to_recordset(${allowed}::jsonb) as r ("user" text, kinds jsonb) on d.user_id = r."user"
+    where not d.doc ? 'deleted'
+      and d.doc -> 'data' ->> 'day' = ${day}
+      and r.kinds ? (d.doc -> 'data' ->> 'kind')
+  `.execute(db);
+  const taken = JSON.stringify(
+    docs.rows.flatMap(({ user, data }) =>
+      data.kind === "intake" ? [{ user, id: data.supplement }] : [],
+    ),
+  );
+  const supplements = await sql<{ user: string; id: string; name: unknown }>`
+    select d.user_id as "user", d.id, d.doc -> 'data' ->> 'name' as name
+    from docs d
+    join jsonb_to_recordset(${taken}::jsonb) as t ("user" text, id text)
+      on d.user_id = t."user" and d.id = t.id
+    where not d.doc ? 'deleted' and d.doc -> 'data' ->> 'kind' = 'supplement'
+  `.execute(db);
+  return new Map(
+    [...shared].map(([user, categories]) => [
+      user,
+      {
+        categories,
+        docs: [
+          ...docs.rows.flatMap((doc) =>
+            doc.user === user
+              ? [{ id: doc.id, updatedAt: Number(doc.updatedAt), data: doc.data }]
+              : [],
+          ),
+          ...supplements.rows.flatMap((doc) =>
+            doc.user === user
+              ? [{ id: doc.id, updatedAt: 0, data: { kind: "supplement", name: String(doc.name) } }]
+              : [],
+          ),
+        ],
+      },
+    ]),
+  );
+};
+
 const aiPerDay = 50;
 const aiAtOnce = 3;
 const quotaBytes = 100_000_000;
@@ -290,42 +347,22 @@ export async function createApp(db: Kysely<unknown>, model?: Model, aiInfo?: AiI
           and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
       `.execute(db);
       if (friends.rows.length === 0) return c.body(null, 404);
-      const rules = await sql<{ data: unknown }>`
-        select doc -> 'data' as data from docs
-        where user_id = ${other} and id = ${sharingId} and not doc ? 'deleted'
-      `.execute(db);
-      const categories = sharedWith(sharingOf(rules.rows[0]?.data), me);
-      const kinds = JSON.stringify(categories.map((category) => kindsOf[category]));
-      const docs = await sql<{ id: string; updatedAt: string | number; data: Data }>`
-        select id, updated_at as "updatedAt", doc -> 'data' as data from docs
-        where user_id = ${other} and not doc ? 'deleted'
-          and doc -> 'data' ->> 'day' = ${day}
-          and doc -> 'data' ->> 'kind' in (select jsonb_array_elements_text(${kinds}::jsonb))
-      `.execute(db);
-      const taken = JSON.stringify(
-        docs.rows.flatMap(({ data }) => (data.kind === "intake" ? [data.supplement] : [])),
+      return c.json((await sharedDays(db, me, [other], day)).get(other));
+    })
+    .get("/api/friends/feed/:day", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const me = session.user.id;
+      const { day } = c.req.param();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.body(null, 400);
+      const { friends } = await friendsOf(db, me);
+      const days = await sharedDays(
+        db,
+        me,
+        friends.map(({ id }) => id),
+        day,
       );
-      const supplements = await sql<{ id: string; name: unknown }>`
-        select id, doc -> 'data' ->> 'name' as name from docs
-        where user_id = ${other} and not doc ? 'deleted'
-          and doc -> 'data' ->> 'kind' = 'supplement'
-          and id in (select jsonb_array_elements_text(${taken}::jsonb))
-      `.execute(db);
-      return c.json({
-        categories,
-        docs: [
-          ...docs.rows.map(({ id, updatedAt, data }) => ({
-            id,
-            updatedAt: Number(updatedAt),
-            data,
-          })),
-          ...supplements.rows.map(({ id, name }) => ({
-            id,
-            updatedAt: 0,
-            data: { kind: "supplement", name: String(name) },
-          })),
-        ],
-      });
+      return c.json(friends.map((friend) => Object.assign(friend, days.get(friend.id))));
     })
     .post(
       "/api/friends/name",

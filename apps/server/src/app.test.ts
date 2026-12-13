@@ -520,6 +520,10 @@ test("a friend sees only the categories shared with them, on the asked day", asy
     categories: ["water"],
     docs: [{ id: "w3", data: { kind: "water", ml: 300 } }],
   });
+  expect(await noah.feed(day)).toMatchObject([
+    { id: ellaId, name: "ella", categories: ["water"], docs: [{ id: "w3" }] },
+  ]);
+  expect(await stranger.feed(day)).toEqual([]);
   await expect(stranger.friendDay(ellaId, day)).rejects.toMatchObject({ status: 404 });
   await expect(noah.friendDay(ellaId, "today")).rejects.toMatchObject({ status: 400 });
   await noah.friends("remove", { id: ellaId });
