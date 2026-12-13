@@ -21,5 +21,6 @@ const app = await createApp(
   model,
   ai && { model: ai.model, host: ai.host },
   mail,
+  { subject: process.env.BETTER_AUTH_URL ?? "mailto:push@trackio.invalid" },
 );
 serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 3000) });

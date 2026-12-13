@@ -487,8 +487,10 @@ const railStartsMini = () => {
 
 const noSubscribe = () => () => {};
 
-const invited = new URLSearchParams(location.search).get("friend");
-if (invited) window.history.replaceState(null, "", location.pathname + location.hash);
+const opened = new URLSearchParams(location.search);
+const invited = opened.get("friend");
+const openFriends = !!invited || opened.has("friends");
+if (openFriends) window.history.replaceState(null, "", location.pathname + location.hash);
 let invitedLink = invited ? inviteLink(location.origin, invited) : "";
 
 function App() {
@@ -542,7 +544,8 @@ function App() {
   } = dayView(docs, day, now);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
-  const [panel, setPanel] = useState<Panel>(invitedLink ? "friends" : null);
+  const [panel, setPanel] = useState<Panel>(openFriends ? "friends" : null);
+  const unread = useUnread(signedIn, panel === "friends");
   const [screenSession, setScreenSession] = useState<ScreenSession | null>(() => {
     try {
       const raw = localStorage.getItem("trackio:screenSession");
@@ -685,12 +688,23 @@ function App() {
         {configured && (
           <button
             className="mr-auto grid size-11 shrink-0 place-items-center rounded-full text-dim aria-[current]:text-accent"
-            aria-label={t("friends.title")}
+            aria-label={
+              unread > 0
+                ? `${t("friends.title")}, ${t("friends.unread", { count: unread })}`
+                : t("friends.title")
+            }
             aria-current={panel === "friends" ? "true" : undefined}
             title={t("friends.title")}
             onClick={() => setPanel("friends")}
           >
-            <Icon d={friendsIcon} />
+            <span className="relative">
+              <Icon d={friendsIcon} />
+              {unread > 0 && (
+                <span className="absolute -top-2 -right-2.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[0.6875rem] leading-none font-semibold text-white">
+                  {unread}
+                </span>
+              )}
+            </span>
           </button>
         )}
         {day !== today && (
@@ -9569,6 +9583,7 @@ function FriendSettings({
           <p className="text-caption text-dim">{t("share.encrypted")}</p>
         </div>
       )}
+      {friends.name !== null && <PushSettings account={account} />}
       {(["friends", "outgoing"] as const).map((kind) => (
         <FriendRows
           key={kind}
@@ -9601,5 +9616,108 @@ function FriendSettings({
         </FriendRows>
       ))}
     </section>
+  );
+}
+
+function useUnread(signedIn: boolean, open: boolean) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!configured || !signedIn) return undefined;
+    const account = configured;
+    let active = true;
+    const poll = () => {
+      if (document.visibilityState !== "visible") return;
+      account.friends(open ? "seen" : undefined).then(
+        (got) => active && setCount(got.unread + got.incoming.length),
+        () => {},
+      );
+    };
+    poll();
+    const timer = setInterval(poll, 120_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [signedIn, open]);
+  return signedIn ? count : 0;
+}
+
+const pushable =
+  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+const keyBytes = (key: string) =>
+  Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+function PushSettings({ account }: { account: NonNullable<typeof configured> }) {
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  useEffect(() => {
+    if (!pushable) return undefined;
+    let active = true;
+    navigator.serviceWorker
+      .getRegistration("/")
+      .then(async (registration) => !!(await registration?.pushManager.getSubscription()))
+      .then(
+        (subscribed) => active && setOn(subscribed),
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const toggle = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      const existing = await registration.pushManager.getSubscription();
+      if (on && existing) {
+        await account.push("unsubscribe", { endpoint: existing.endpoint });
+        await existing.unsubscribe();
+        setOn(false);
+      } else if ((await Notification.requestPermission()) !== "granted") setFailed("push.denied");
+      else {
+        const subscription =
+          existing ??
+          (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: keyBytes(await account.pushKey()),
+          }));
+        const { keys } = subscription.toJSON();
+        await account.push("subscribe", {
+          endpoint: subscription.endpoint,
+          p256dh: keys?.p256dh ?? "",
+          auth: keys?.auth ?? "",
+          language,
+        });
+        setOn(true);
+      }
+    } catch (error) {
+      setFailed(errorKey(error, { 400: "push.service" }));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-caption text-dim">{t("push.title")}</h4>
+      {pushable ? (
+        <>
+          <p className="text-caption text-dim">{t("push.hint")}</p>
+          <button
+            className={`${secondary} self-start`}
+            disabled={busy}
+            onClick={() => void toggle()}
+          >
+            {t(on ? "push.off" : "push.on")}
+          </button>
+        </>
+      ) : (
+        <p className="text-caption text-dim">{t("push.unsupported")}</p>
+      )}
+      {failed && <p className="text-danger">{t(failed)}</p>}
+    </div>
   );
 }

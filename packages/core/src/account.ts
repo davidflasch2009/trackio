@@ -292,7 +292,7 @@ export function createAccount<T>(
       return typeof body.content === "string" ? body.content : "";
     },
     friends: async (
-      change?: "name" | "invite" | "add" | "accept" | "remove",
+      change?: "name" | "invite" | "add" | "accept" | "remove" | "seen",
       body: object = {},
     ): Promise<Friends> => {
       if (change) return (await post(`friends/${change}`, body, state.session?.token)).json();
@@ -314,6 +314,21 @@ export function createAccount<T>(
     },
     deleteNote: async (id: string) => {
       await post(`friends/notes/${id}/delete`, {}, state.session?.token);
+    },
+    pushKey: async (): Promise<string> => {
+      const body: unknown = await (await get("push/key")).json();
+      return typeof body === "object" &&
+        body !== null &&
+        "key" in body &&
+        typeof body.key === "string"
+        ? body.key
+        : "";
+    },
+    push: async (
+      change: "subscribe" | "unsubscribe",
+      subscription: { endpoint: string; p256dh?: string; auth?: string; language?: string },
+    ) => {
+      await post(`push/${change}`, subscription, state.session?.token);
     },
     editProduct: async ({ name, per100g, source = "" }: Food) => {
       await post(
