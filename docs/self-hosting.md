@@ -17,6 +17,8 @@ docker run -d --name trackio \
 
 Set `DATABASE_URL=postgres://user:pass@host:5432/trackio` to use Postgres instead of PGlite.
 
+For password reset and email confirmation emails, set either `RESEND_API_KEY` or `BREVO_API_KEY` (and optionally `MAIL_FROM`, e.g. `Trackio <noreply@example.com>`) in the server environment.
+
 ## NixOS
 
 `nix/trackio.nix` is the complete NixOS host configuration (Postgres, Caddy TLS, systemd service, and `/etc/trackio.env` for `BETTER_AUTH_SECRET`).
