@@ -1,15 +1,14 @@
 import { friendNotices, type Noticed } from "@trackio/core/friends";
 import { requireOptionalNativeModule } from "expo";
+import * as BackgroundTask from "expo-background-task";
 import * as SecureStore from "expo-secure-store";
+import * as TaskManager from "expo-task-manager";
 import { notifyNow } from "./notifications";
 import { account } from "./store";
 import { t } from "./ui";
 
 const task = "friends-check";
 const noticedKey = "friendsNoticed";
-const available =
-  !!requireOptionalNativeModule("ExpoBackgroundTask") &&
-  !!requireOptionalNativeModule("ExpoTaskManager");
 
 const noticed = (): Noticed | null => {
   try {
@@ -42,22 +41,17 @@ export const checkFriends = async (quiet = false) => {
   await SecureStore.setItemAsync(noticedKey, JSON.stringify(next));
 };
 
-if (available)
-  void Promise.all([import("expo-task-manager"), import("expo-background-task")]).then(
-    ([TaskManager, BackgroundTask]) =>
-      TaskManager.defineTask(task, async () => {
-        try {
-          await checkFriends();
-          return BackgroundTask.BackgroundTaskResult.Success;
-        } catch {
-          return BackgroundTask.BackgroundTaskResult.Failed;
-        }
-      }),
-  );
+TaskManager.defineTask(task, async () => {
+  try {
+    await checkFriends();
+    return BackgroundTask.BackgroundTaskResult.Success;
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
+});
 
 export const watchFriends = async (on: boolean) => {
-  if (!available) return;
-  const BackgroundTask = await import("expo-background-task");
+  if (!requireOptionalNativeModule("ExpoBackgroundTask")) return;
   if (on) await BackgroundTask.registerTaskAsync(task, { minimumInterval: 15 });
   else await BackgroundTask.unregisterTaskAsync(task).catch(() => {});
 };
