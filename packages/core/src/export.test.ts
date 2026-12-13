@@ -104,7 +104,7 @@ test("markdown carries the range and every chosen group; json imports like a bac
     clear: async () => {},
   });
   await store.ready;
-  expect(await importJson(store, file("json"))).toBe(1);
+  expect((await importJson(store, file("json"))).count).toBe(1);
   expect(store.docs()[0]?.data).toEqual({ kind: "weight", day: "2026-12-05", kg: 80 });
 });
 

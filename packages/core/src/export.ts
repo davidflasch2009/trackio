@@ -1,4 +1,4 @@
-import { toJson } from "./backup.ts";
+import { toJson, type Files } from "./backup.ts";
 import { dayOf, shiftDay, type Data } from "./diary.ts";
 import { profileOf, type aims } from "./goals.ts";
 import type { Key } from "./i18n.ts";
@@ -134,6 +134,15 @@ export const exportOf = (docs: Doc<Data>[], chosen: readonly ExportGroup[], { fr
 
 type Exported = ReturnType<typeof exportOf>;
 
+export const localFiles = (docs: Doc<Data>[]) =>
+  docs.flatMap(({ id, data }) =>
+    data.kind === "photo"
+      ? [{ id, mime: "image/jpeg" }]
+      : data.kind === "journal"
+        ? (data.media ?? []).map(({ id: file, mime }) => ({ id: file, mime }))
+        : [],
+  );
+
 const text = (key: string, item: unknown): string =>
   key === "food" && typeof item === "object" && item !== null && "name" in item
     ? String(item.name)
@@ -203,12 +212,16 @@ export const exportFile = (
   span: Span,
   today: string,
   say: (key: Key) => string,
+  files: Files = {},
 ) => ({
   name: `trackio-export-${today}.${format}`,
   ...types[format],
   text:
     format === "json"
-      ? toJson(exported.flatMap(({ docs }) => docs))
+      ? toJson(
+          exported.flatMap(({ docs }) => docs),
+          files,
+        )
       : format === "csv"
         ? toCsv(exported)
         : toMarkdown(exported, span, say),

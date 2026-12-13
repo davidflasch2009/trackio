@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { createAccount, normalizeServerUrl } from "./account.ts";
-import { importJson, toJson } from "./backup.ts";
+import { importJson, mimeOf, toJson } from "./backup.ts";
 import { createStore } from "./store.ts";
 
 const memory = (initial: unknown[]) =>
@@ -15,8 +15,8 @@ test("an export imports on another device, tombstones without content, newest wi
   const to = memory([{ id: "c", updatedAt: 9, seq: 2, data: { kind: "water", ml: 100 } }]);
   await Promise.all([from.ready, to.ready]);
 
-  expect(await importJson(to, toJson(from.all()))).toBe(2);
-  expect(await importJson(to, toJson(from.all()))).toBe(0);
+  expect((await importJson(to, toJson(from.all()))).count).toBe(2);
+  expect((await importJson(to, toJson(from.all()))).count).toBe(0);
 
   expect(to.all()).toEqual([
     { id: "c", updatedAt: 9, seq: 2, data: { kind: "water", ml: 100 } },
@@ -39,7 +39,30 @@ test("importJson rejects files that are not a trackio export", async () => {
     '{"format":"trackio","docs":[{"id":"a","updatedAt":1.5,"data":{}}]}',
   ];
   await Promise.all(bad.map((text) => expect(importJson(store, text), text).rejects.toThrow()));
-  expect(await importJson(store, '{"format":"trackio","docs":[]}')).toBe(0);
+  expect(await importJson(store, '{"format":"trackio","docs":[]}')).toEqual({
+    count: 0,
+    files: {},
+  });
+});
+
+test("local files travel with an export, anything that is not a data URL stays behind", async () => {
+  const from = memory([{ id: "journal:2026-12-13", updatedAt: 1, data: { kind: "journal" } }]);
+  const to = memory([]);
+  await Promise.all([from.ready, to.ready]);
+  const photo = "data:image/jpeg;base64,/9j/4AAQ";
+  const voice = "data:audio/mp4;base64,AAAAIGZ0eXA=";
+  expect(JSON.parse(toJson(from.all()))).not.toHaveProperty("files");
+  const text = toJson(from.all(), { "media:a": photo, "media:b": voice });
+  expect(await importJson(to, text)).toEqual({
+    count: 1,
+    files: { "media:a": photo, "media:b": voice },
+  });
+  const tampered = JSON.stringify({
+    ...JSON.parse(text),
+    files: { "media:a": photo, "media:c": "https://evil.example/x", "media:d": 4 },
+  });
+  expect((await importJson(to, tampered)).files).toEqual({ "media:a": photo });
+  expect(mimeOf(voice)).toBe("audio/mp4");
 });
 
 test("normalizeServerUrl accepts http(s) URLs and strips trailing slashes", () => {
