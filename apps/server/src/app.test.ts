@@ -80,6 +80,9 @@ const device = async (
   };
 };
 
+const friend = async (name: string) =>
+  (await device(await signUp(`${name}@friends.example`))).account;
+
 const search = async (q: string) =>
   (await app.request(`http://localhost/api/products?${new URLSearchParams({ q })}`)).json();
 
@@ -410,4 +413,46 @@ test("sensitive docs sync only sealed and open on another device with the right 
   await b.account.logOut();
   expect(b.account.encrypted()).toBe(false);
   await a.account.logOut();
+});
+
+test("friends find each other by name or invite link, accept, remove and never see emails", async () => {
+  const luca = await friend("luca");
+  const luna = await friend("luna");
+  const mia = await friend("mia");
+  const fresh = await luca.friends();
+  expect(fresh).toMatchObject({ name: null, friends: [], incoming: [], outgoing: [] });
+  expect(fresh.invite).toMatch(/^[a-f0-9]{32}$/);
+  await expect(luca.friends("add", { name: "luna" })).rejects.toMatchObject({ status: 403 });
+  await expect(luca.friends("name", { name: "Luca" })).rejects.toMatchObject({ status: 400 });
+  await luca.friends("name", { name: "luca" });
+  await expect(luna.friends("name", { name: "luca" })).rejects.toMatchObject({ status: 422 });
+  await luna.friends("name", { name: "luna" });
+  await mia.friends("name", { name: "mia" });
+
+  await expect(luca.friends("add", { name: "nobody" })).rejects.toMatchObject({ status: 404 });
+  await expect(luca.friends("add", { name: "luca" })).rejects.toMatchObject({ status: 404 });
+  const asked = await luca.friends("add", { name: "luna" });
+  expect(asked.outgoing.map((f) => f.name)).toEqual(["luna"]);
+  const lunaSees = await luna.friends();
+  expect(lunaSees.incoming.map((f) => f.name)).toEqual(["luca"]);
+  expect(JSON.stringify(lunaSees)).not.toContain("@");
+  const accepted = await luna.friends("accept", { id: lunaSees.incoming[0]!.id });
+  expect(accepted).toMatchObject({ friends: [{ name: "luca" }], incoming: [] });
+  expect(await luca.friends()).toMatchObject({ friends: [{ name: "luna" }], outgoing: [] });
+
+  const { invite } = await mia.friends();
+  await mia.friends("invite");
+  await expect(luca.friends("add", { invite })).rejects.toMatchObject({ status: 404 });
+  const linked = await luca.friends("add", { invite: (await mia.friends()).invite });
+  expect(linked.friends.map((f) => f.name)).toEqual(["luna", "mia"]);
+  await expect(luca.friends("accept", { id: "nobody" })).rejects.toMatchObject({ status: 404 });
+
+  await luna.friends("remove", { id: accepted.friends[0]!.id });
+  expect((await luca.friends()).friends.map((f) => f.name)).toEqual(["mia"]);
+  await luca.friends("add", { name: "luna" });
+  await luca.friends("remove", { id: (await luca.friends()).outgoing[0]!.id });
+  expect((await luna.friends()).incoming).toEqual([]);
+
+  await mia.deleteAccount("correct horse");
+  expect((await luca.friends()).friends).toEqual([]);
 });

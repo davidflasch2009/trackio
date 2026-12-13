@@ -1,5 +1,6 @@
 import type { ServerAiInfo } from "./ai.ts";
 import type { Food } from "./diary.ts";
+import type { Friends } from "./friends.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { page, startSync } from "./sync.ts";
@@ -40,8 +41,8 @@ export class AccountError extends Error {
   }
 }
 
-export const errorKey = (error: unknown): Key =>
-  (error instanceof AccountError && keys[error.status]) || "account.failed";
+export const errorKey = (error: unknown, own: Record<number, Key> = {}): Key =>
+  (error instanceof AccountError && (own[error.status] ?? keys[error.status])) || "account.failed";
 
 export function createAccount<T>(
   store: Store<T>,
@@ -192,6 +193,20 @@ export function createAccount<T>(
       const body: unknown = await (await post("ai", { messages }, state.session?.token)).json();
       if (typeof body !== "object" || body === null || !("content" in body)) return "";
       return typeof body.content === "string" ? body.content : "";
+    },
+    friends: async (
+      change?: "name" | "invite" | "add" | "accept" | "remove",
+      body: object = {},
+    ): Promise<Friends> => {
+      const token = state.session?.token;
+      if (change) return (await post(`friends/${change}`, body, token)).json();
+      const res = await request(`${server}/api/friends`, {
+        headers: { authorization: `Bearer ${token}` },
+      }).catch(() => {
+        throw new AccountError(0);
+      });
+      if (!res.ok) throw new AccountError(res.status);
+      return res.json();
     },
     editProduct: async ({ name, per100g, source = "" }: Food) => {
       await post(
