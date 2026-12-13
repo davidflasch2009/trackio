@@ -207,6 +207,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   session: undefined,
   override: "user_baseline_profile",
   note: "user_baseline_profile",
+  journal: undefined,
   memory: "user_baseline_profile",
 };
 

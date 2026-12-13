@@ -7,6 +7,7 @@ import {
   dayStory,
   editedLate,
   journalId,
+  journalLine,
   parseBirthday,
   yearAgo,
   type Journal,
@@ -35,12 +36,13 @@ test("a birthday is a real date before today, typed the German, US or ISO way", 
   expect(withBirthday(profile, "1996-06-05")).toMatchObject({ birthday: "1996-06-05", born: 1996 });
 });
 
+const entry = (at: Date): Doc<Journal> => ({
+  id: journalId("2026-12-01"),
+  updatedAt: at.getTime(),
+  data: { kind: "journal", day: "2026-12-01", text: "Snow" },
+});
+
 test("an entry changed more than a week after its day is marked, earlier changes are not", () => {
-  const entry = (at: Date): Doc<Journal> => ({
-    id: journalId("2026-12-01"),
-    updatedAt: at.getTime(),
-    data: { kind: "journal", day: "2026-12-01", text: "Snow" },
-  });
   expect(editedLate(entry(new Date(2026, 10, 30, 9)))).toBeUndefined();
   expect(editedLate(entry(new Date(2026, 11, 1, 23)))).toBeUndefined();
   expect(editedLate(entry(new Date(2026, 11, 8, 23, 59)))).toBeUndefined();
@@ -77,7 +79,7 @@ test("the story of a day comes from what was tracked, in order", () => {
       day,
       meal: "breakfast",
       grams: 100,
-      food: { name: "Oats", per100g: { kcal: 370 } },
+      food: { name: "Oats", per100g: { kcal: 370, protein: 13, carbs: 59, fat: 7 } },
     }),
     doc("water", { kind: "water", day, ml: 500 }),
     doc("other", { kind: "weight", day: "2026-12-12", kg: 73, time: "07:00" }),
@@ -100,4 +102,16 @@ test("the story of a day comes from what was tracked, in order", () => {
 test("an empty day has no story", () => {
   const story = dayStory(translator("de"), "de", [], "2026-12-13");
   expect(story).toEqual({ intro: "", moments: [], meals: [], facts: [] });
+});
+
+test("the journal line shows mood, day, wake time and the first line written", () => {
+  const t = translator("de");
+  const day = "2026-12-13";
+  expect(journalLine(t, [], day)).toBe("Schreib über deinen Tag");
+  const docs = [
+    doc("profile", withBirthday(profile, "1996-06-05")),
+    doc("health:2026-12-13", { kind: "health", day, wake: "06:43" }),
+    doc(journalId(day), { kind: "journal", day, mood: 4, text: "Schnee!\nDann Tee." }),
+  ];
+  expect(journalLine(t, docs, day)).toBe("🙂 · Tag 11.149 · aufgewacht 06:43 · Schnee!");
 });

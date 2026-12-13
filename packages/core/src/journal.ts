@@ -14,7 +14,7 @@ import { unitText } from "./units.ts";
 import { workoutsOn } from "./workouts.ts";
 
 export const moods = [1, 2, 3, 4, 5] as const;
-export const moodFaces = ["😣", "😕", "😐", "🙂", "😄"] as const;
+export const moodFaces = { 1: "😣", 2: "😕", 3: "😐", 4: "🙂", 5: "😄" } as const;
 
 export type Journal = {
   kind: "journal";
@@ -41,7 +41,8 @@ export const editedLate = (doc: Doc<Journal> | undefined) =>
     ? doc.updatedAt
     : undefined;
 
-const birthdayPattern = /^(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\.(\d{1,2})\.(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4}))$/;
+const birthdayPattern =
+  /^(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\.(\d{1,2})\.(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4}))$/;
 
 export const parseBirthday = (text: string, today: string) => {
   const m = birthdayPattern.exec(text.trim());
@@ -61,16 +62,16 @@ export const birthdayText = (language: Language, day: string) => {
   return language === "de" ? `${date}.${month}.${year}` : `${month}/${date}/${year}`;
 };
 
-export type Moment = { time?: string | undefined; text: string; detail?: string; panel?: Panel };
+export type Moment = {
+  time?: string | undefined;
+  text: string;
+  detail?: string | undefined;
+  panel?: Panel;
+};
 
 type Translate = ReturnType<typeof translator>;
 
-export const dayStory = (
-  t: Translate,
-  language: Language,
-  docs: Doc<Data>[],
-  day: string,
-) => {
+export const dayStory = (t: Translate, language: Language, docs: Doc<Data>[], day: string) => {
   const settings = settingsOf(docs);
   const { units } = settings;
   const health = healthOn(docs, day);
@@ -97,7 +98,7 @@ export const dayStory = (
           {
             time: health.wake,
             text: t("journal.woke"),
-            ...(slept !== undefined && { detail: t("health.slept", { hours: slept.toFixed(1) }) }),
+            detail: slept === undefined ? undefined : formatSleepHours(slept),
             panel: "health" as const,
           },
         ]
@@ -113,7 +114,7 @@ export const dayStory = (
       return {
         time: clockOf(new Date(data.startedAt)),
         text: data.name,
-        ...(seconds && { detail: formatSleepHours(seconds / 3600) }),
+        detail: seconds ? formatSleepHours(seconds / 3600) : undefined,
         panel: { workout: id },
       };
     }),
@@ -144,7 +145,10 @@ export const dayStory = (
   const meals = mealsOn(settings, foods).flatMap((meal) => {
     const eaten = foods.filter(({ data }) => data.meal === meal);
     if (!eaten.length) return [];
-    const kcal = eaten.reduce((sum, { data }) => sum + (data.food.per100g.kcal * data.grams) / 100, 0);
+    const kcal = eaten.reduce(
+      (sum, { data }) => sum + (data.food.per100g.kcal * data.grams) / 100,
+      0,
+    );
     return [
       {
         text: mealName(t, settings, meal),
@@ -160,7 +164,9 @@ export const dayStory = (
   const screen = screenSummary(docs, day).today.minutes;
   const cycle = cycleOn(docs, day);
   const facts: Moment[] = [
-    ...(water ? [{ text: unitText(language, units, "volume", water), panel: "water" as const }] : []),
+    ...(water
+      ? [{ text: unitText(language, units, "volume", water), panel: "water" as const }]
+      : []),
     ...(health.steps !== undefined
       ? [{ text: t("health.stepCount", { steps: health.steps }), panel: "health" as const }]
       : []),
@@ -203,5 +209,20 @@ export const dayStory = (
 export const yearAgo = (day: string) => {
   const date = new Date(`${day}T00:00`);
   date.setFullYear(date.getFullYear() - 1);
-  return dayOf(date.getDate() === Number(day.slice(8)) ? date : new Date(date.getFullYear(), 1, 28));
+  return dayOf(
+    date.getDate() === Number(day.slice(8)) ? date : new Date(date.getFullYear(), 1, 28),
+  );
+};
+
+export const journalLine = (t: Translate, docs: Doc<Data>[], day: string) => {
+  const entry = journalOn(docs, day)?.data;
+  const number = dayOnEarth(profileOf(docs).birthday, day);
+  const wake = healthOn(docs, day).wake;
+  const parts = [
+    entry?.mood && moodFaces[entry.mood],
+    number !== undefined && t("journal.short", { day: number }),
+    wake && t("journal.wokeAt", { time: wake }),
+    entry?.text?.trim().split("\n")[0],
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : t("journal.write");
 };
