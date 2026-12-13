@@ -102,6 +102,14 @@ import {
   type Attachment,
 } from "@trackio/core/coach";
 import { notesOf, spans, untilOf } from "@trackio/core/notes";
+import {
+  defaultComparePair,
+  photoAngles,
+  photoComparison,
+  photoKg,
+  photosOf,
+  type PhotoAngle,
+} from "@trackio/core/photos";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import {
@@ -8446,6 +8454,221 @@ function Weight({
         </>
       ) : (
         <Text style={[font("body"), { color: c.dim, marginTop: 12 }]}>{t("weight.empty")}</Text>
+      )}
+      <ProgressPhotos docs={docs} day={day} units={units} c={c} />
+    </View>
+  );
+}
+
+const progressPhotoFile = (id: string) => {
+  const dir = new Directory(Paths.document, "progress-photos");
+  if (!dir.exists) dir.create({ intermediates: true });
+  return new File(dir, `${id.replace(/[^a-zA-Z0-9_-]/g, "_")}.jpg`);
+};
+
+function ProgressPhotos({
+  docs,
+  day,
+  units,
+  c,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  units: Units;
+  c: Palette;
+}) {
+  const [angle, setAngle] = useState<PhotoAngle>("front");
+  const list = photosOf(docs, angle);
+  const pair = defaultComparePair(list);
+  const [beforeId, setBeforeId] = useState<string>();
+  const [afterId, setAfterId] = useState<string>();
+
+  const before = list.find((p) => p.id === beforeId) ?? pair?.before;
+  const after = list.find((p) => p.id === afterId) ?? pair?.after;
+  const cmp = before && after ? photoComparison(docs, before.data, after.data) : null;
+
+  const cycle = (currentId: string, set: (id: string) => void) => {
+    const idx = list.findIndex((p) => p.id === currentId);
+    const next = list[(idx + 1) % list.length];
+    if (next) set(next.id);
+  };
+
+  const addPhoto = async () => {
+    const picked = await getDocumentAsync({ type: "image/*", copyToCacheDirectory: true });
+    if (picked.canceled || !picked.assets[0]?.uri) return;
+    try {
+      const image = await ImageManipulator.manipulate(picked.assets[0].uri).renderAsync();
+      const scale = Math.min(1, 1080 / Math.max(image.width, image.height));
+      const sized =
+        scale < 1
+          ? await ImageManipulator.manipulate(image)
+              .resize({
+                width: Math.round(image.width * scale),
+                height: Math.round(image.height * scale),
+              })
+              .renderAsync()
+          : image;
+      const saved = await sized.saveAsync({ compress: 0.78, format: SaveFormat.JPEG });
+      const id = `photo:${newId()}`;
+      const dest = progressPhotoFile(id);
+      if (dest.exists) dest.delete();
+      await new File(saved.uri).copy(dest);
+      const kg = latestWeight(docs, day)?.kg;
+      await store.put({ kind: "photo", day, angle, ...(kg !== undefined ? { kg } : {}) }, id);
+    } catch {}
+  };
+
+  return (
+    <View
+      style={{ marginTop: 24, paddingTop: 20, borderTopWidth: 1, borderColor: c.line, gap: 14 }}
+    >
+      <View style={{ gap: 2 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("photos.title")}</Text>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("photos.hint")}</Text>
+      </View>
+      <Segmented
+        options={photoAngles}
+        value={angle}
+        cols={3}
+        label={(a) => t(`photos.angle.${a}`)}
+        onPick={(next) => {
+          setAngle(next);
+          setBeforeId(undefined);
+          setAfterId(undefined);
+        }}
+        c={c}
+      />
+      <View style={{ alignItems: "flex-start" }}>
+        <Button
+          label={`+ ${t("photos.add")}`}
+          kind="secondary"
+          c={c}
+          onPress={() => void addPhoto()}
+        />
+      </View>
+      {before && after && cmp ? (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 14,
+            gap: 10,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "baseline",
+            }}
+          >
+            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              {t("photos.compare")}
+            </Text>
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t("photos.daysApart", { days: Math.abs(cmp.days) })}
+              {cmp.kgDelta !== undefined
+                ? ` · ${cmp.kgDelta > 0 ? "+" : ""}${unitText(language, units, "weight", cmp.kgDelta)}`
+                : ""}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            {[
+              { label: t("photos.before"), item: before, set: setBeforeId },
+              { label: t("photos.after"), item: after, set: setAfterId },
+            ].map(({ label, item, set }) => {
+              const file = progressPhotoFile(item.id);
+              const kg = photoKg(docs, item.data);
+              return (
+                <Tap key={label} style={{ flex: 1, gap: 6 }} onPress={() => cycle(item.id, set)}>
+                  {file.exists ? (
+                    <Image
+                      source={{ uri: file.uri }}
+                      style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 12 }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: "100%",
+                        aspectRatio: 3 / 4,
+                        borderRadius: 12,
+                        backgroundColor: c.surface,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={[font("caption"), { color: c.dim }]}>–</Text>
+                    </View>
+                  )}
+                  <Text style={[font("caption"), { color: c.dim }]}>
+                    {label} · {date(item.data.day)}
+                    {kg !== undefined ? ` · ${unitText(language, units, "weight", kg)}` : ""}
+                  </Text>
+                </Tap>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+      {list.length > 0 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {list.map((item) => {
+            const file = progressPhotoFile(item.id);
+            const kg = photoKg(docs, item.data);
+            return (
+              <View key={item.id} style={{ width: "31%", gap: 4 }}>
+                <View style={{ position: "relative" }}>
+                  {file.exists ? (
+                    <Image
+                      source={{ uri: file.uri }}
+                      style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 12 }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: "100%",
+                        aspectRatio: 3 / 4,
+                        borderRadius: 12,
+                        backgroundColor: c.surface,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={[font("caption"), { color: c.dim }]}>–</Text>
+                    </View>
+                  )}
+                  <Tap
+                    accessibilityLabel={t("photos.remove")}
+                    onPress={() => {
+                      if (file.exists) file.delete();
+                      void store.remove({ id: item.id });
+                    }}
+                    style={{
+                      position: "absolute",
+                      top: 4,
+                      right: 4,
+                      width: 28,
+                      height: 28,
+                      borderRadius: 14,
+                      backgroundColor: c.bg,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Icon d="M6 6l12 12M18 6 6 18" c={c.ink} size={14} />
+                  </Tap>
+                </View>
+                <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                  {date(item.data.day)}
+                  {kg !== undefined ? ` · ${unitText(language, units, "weight", kg)}` : ""}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <Text style={[font("caption"), { color: c.dim }]}>{t("photos.empty")}</Text>
       )}
     </View>
   );

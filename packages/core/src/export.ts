@@ -27,6 +27,7 @@ const groupOf: Record<Data["kind"], ExportGroup> = {
   leftover: "food",
   drink: "alcohol",
   weight: "weight",
+  photo: "weight",
   health: "health",
   bowel: "digestion",
   urine: "digestion",
