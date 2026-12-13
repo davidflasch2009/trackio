@@ -12,6 +12,7 @@ import type { Health } from "./health.ts";
 import { dayFormat, translator, type Language } from "./i18n.ts";
 import type { Leftover } from "./leftovers.ts";
 import type { Recipe } from "./recipes.ts";
+import type { ScreenTime } from "./screentime.ts";
 import type { Settings } from "./settings.ts";
 import type { Note } from "./notes.ts";
 import type { Intake, Supplement } from "./supplements.ts";
@@ -85,6 +86,7 @@ export type Data =
   | Challenge
   | Habit
   | HabitDay
+  | ScreenTime
   | Message
   | Session
   | Override

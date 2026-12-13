@@ -20,6 +20,7 @@ import {
   sleptHours,
 } from "./health.ts";
 import { habitsOn } from "./habits.ts";
+import { screenSummary } from "./screentime.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
 import { memoriesOf } from "./memory.ts";
@@ -146,6 +147,7 @@ export const summary = (
   const foods = onDay(docs, day, "food");
   const eaten = eatenOn(docs, day);
   const alcohol = alcoholSummary(docs, day, settings.weeklyDrinkLimit);
+  const screenTime = screenSummary(docs, day, settings.dailyScreenLimit);
   const leftovers = openLeftovers(docs, day);
   const latest = latestWeight(docs, day);
   const trend = weekTrend(docs, day);
@@ -332,6 +334,16 @@ export const summary = (
           calories_kcal: alcohol.today.kcal,
         },
       }),
+      ...(screenTime.today.minutes > 0 && {
+        screen_time: {
+          minutes: screenTime.today.minutes,
+          ...(screenTime.today.breaks > 0 && { eye_breaks: screenTime.today.breaks }),
+          ...(screenTime.dailyLimit !== undefined && {
+            daily_limit_minutes: screenTime.dailyLimit,
+            limit_reached: screenTime.limitReached,
+          }),
+        },
+      }),
       ...(leftovers.length > 0 && {
         open_leftovers: leftovers.map(({ doc: { data }, grams, cookedGrams, kcal }) => {
           const item: {
@@ -511,6 +523,20 @@ export const summary = (
         ...(alcohol.weeklyLimit !== undefined && {
           weekly_limit_drinks: alcohol.weeklyLimit,
           limit_reached: alcohol.limitReached,
+        }),
+      },
+    }),
+    ...((screenTime.loggedDays > 0 || screenTime.dailyLimit !== undefined) && {
+      screen_time_last_7d: {
+        days_logged: screenTime.loggedDays,
+        ...(screenTime.weekAvg !== undefined && { daily_avg_minutes: screenTime.weekAvg }),
+        ...(screenTime.prevWeekAvg !== undefined && {
+          previous_7d_avg_minutes: screenTime.prevWeekAvg,
+        }),
+        ...(screenTime.trend && { trend: screenTime.trend }),
+        ...(screenTime.dailyLimit !== undefined && {
+          daily_limit_minutes: screenTime.dailyLimit,
+          days_within_limit: screenTime.daysWithinLimit,
         }),
       },
     }),

@@ -26,6 +26,7 @@ import {
 import type { Language, translator } from "./i18n.ts";
 import { openLeftovers } from "./leftovers.ts";
 import type { Recipe } from "./recipes.ts";
+import { screenSummary } from "./screentime.ts";
 import { mealName, settingsOf, type Settings } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import {
@@ -94,6 +95,7 @@ export type Panel =
   | { supplement: string; draft?: Supplement }
   | "habits"
   | { habit: string; draft?: Habit }
+  | "screentime"
   | "checkin"
   | "checkinHistory"
   | "exerciseLibrary"
@@ -173,6 +175,7 @@ const view = (docs: Doc<Data>[], day: string, now: Date) => {
     eaten,
     planned: day > today,
     alcohol: alcoholSummary(docs, day, settings.weeklyDrinkLimit),
+    screenTime: screenSummary(docs, day, settings.dailyScreenLimit),
     cycle,
     showCycle: profile.sex !== "male" || !!cycle,
     weight: weekTrend(docs, day),
