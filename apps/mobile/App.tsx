@@ -11645,7 +11645,7 @@ function JournalMedia({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Pal
     if (recording.isRecording) {
       const seconds = Math.round(recording.durationMillis / 1000);
       await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false });
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
       if (recorder.uri)
         await save(recorder.uri, "audio/mp4", seconds).catch(() => setNote(t("data.failed")));
       return;
