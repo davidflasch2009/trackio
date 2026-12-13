@@ -477,11 +477,13 @@ import {
 } from "./usageStats";
 import {
   connectHealthSync,
+  disconnectHealthSync,
   healthSyncSource,
   isHealthSyncAvailable,
   isHealthSyncConnected,
   syncHealthDay,
 } from "./healthSync";
+import type { HealthSource } from "@trackio/core/healthImport";
 let askedNudges = "";
 import {
   MobileActivityForm,
@@ -2079,6 +2081,7 @@ const SettingsTab = memo(function SettingsTab({
           onPress={() => setPanel("wrapped")}
         />
       </View>
+      <TrackerSettings settings={settings} today={today} c={c} />
       <Backup docs={docs} today={today} c={c} />
       <BugReport c={c} />
       <AppVersion c={c} />
@@ -3805,7 +3808,7 @@ function HealthForm({
                 kind="primary"
                 c={c}
                 onPress={() => {
-                  void connectHealthSync().then((ok) => {
+                  void connectHealthSync(store).then((ok) => {
                     if (!ok) return;
                     setHealthConnected(true);
                     void syncHealthDay(store, health.day, (sport) => t(`sport.${sport}`)).then(
@@ -3833,6 +3836,63 @@ function HealthForm({
         >
           <Text style={[font("caption"), { color: c.dim }]}>{t("sleep.tipTitle")}</Text>
           <Text style={[font("body"), { color: c.ink }]}>{sleepTipText(t, tip)}</Text>
+        </View>
+      )}
+      {health.tracker && (
+        <View
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            gap: 6,
+            marginBottom: 8,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("tracker.title")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+            {health.tracker.restingHr !== undefined && (
+              <Text style={[font("caption"), { color: c.ink }]}>
+                {t("tracker.metric.restingHr")}: {health.tracker.restingHr} bpm
+              </Text>
+            )}
+            {health.tracker.hrvMs !== undefined && (
+              <Text style={[font("caption"), { color: c.ink }]}>
+                {t("tracker.metric.hrv")}: {health.tracker.hrvMs} ms
+              </Text>
+            )}
+            {health.tracker.activeKcal !== undefined && (
+              <Text style={[font("caption"), { color: c.ink }]}>
+                {t("tracker.metric.activeKcal")}:{" "}
+                {unitText(language, units, "energy", health.tracker.activeKcal)}
+              </Text>
+            )}
+            {health.tracker.vo2Max !== undefined && (
+              <Text style={[font("caption"), { color: c.ink }]}>
+                {t("tracker.metric.vo2Max")}: {health.tracker.vo2Max}
+              </Text>
+            )}
+            {health.tracker.spo2Pct !== undefined && (
+              <Text style={[font("caption"), { color: c.ink }]}>
+                {t("tracker.metric.spo2")}: {health.tracker.spo2Pct}%
+              </Text>
+            )}
+            {health.tracker.bodyTempC !== undefined && (
+              <Text style={[font("caption"), { color: c.ink }]}>
+                {t("tracker.metric.bodyTemp")}:{" "}
+                {unitText(language, units, "temperature", health.tracker.bodyTempC)}
+              </Text>
+            )}
+          </View>
+          {health.tracker.sleepStages && (
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t("tracker.stages", {
+                deep: health.tracker.sleepStages.deepMin ?? 0,
+                rem: health.tracker.sleepStages.remMin ?? 0,
+                light: health.tracker.sleepStages.lightMin ?? 0,
+              })}
+            </Text>
+          )}
         </View>
       )}
       <Text style={[font("body"), { color: c.dim }]}>{t("health.sleep")}</Text>
@@ -10163,6 +10223,93 @@ function BugReport({ c }: { c: Palette }) {
           onPress={() => void Linking.openURL(issueUrl({ description: text, device: device() }))}
         />
       </View>
+    </View>
+  );
+}
+
+const trackerSourceName = (source: HealthSource) =>
+  source === "apple_health"
+    ? t("healthImport.apple")
+    : source === "health_connect"
+      ? t("healthImport.android")
+      : source[0].toUpperCase() + source.slice(1);
+
+function TrackerSettings({
+  settings,
+  today,
+  c,
+}: {
+  settings: Settings;
+  today: string;
+  c: Palette;
+}) {
+  const conn = settings.tracker;
+  return (
+    <View style={{ gap: 10, marginTop: 32 }}>
+      <View style={{ gap: 4 }}>
+        <Text style={[font("body"), { color: c.dim }]}>{t("tracker.title")}</Text>
+        <Text style={[font("caption"), { color: c.dim }]}>{t("tracker.hint")}</Text>
+      </View>
+      {conn ? (
+        <View
+          style={{
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 16,
+            gap: 8,
+          }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+            {t("tracker.connected", { source: trackerSourceName(conn.source) })}
+          </Text>
+          {conn.lastSyncAt ? (
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t("tracker.lastSync", { time: stamp.format(conn.lastSyncAt) })}
+            </Text>
+          ) : null}
+          <Text style={[font("caption"), { color: c.dim }]}>
+            {t("tracker.reads", { metrics: conn.metrics.join(", ") })}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+            {healthSyncSource === conn.source ? (
+              <Button
+                label={t("healthImport.sync")}
+                kind="secondary"
+                c={c}
+                onPress={() => void syncHealthDay(store, today, (sport) => t(`sport.${sport}`))}
+              />
+            ) : null}
+            <Button
+              label={t("tracker.disconnect")}
+              kind="secondary"
+              c={c}
+              onPress={() => void disconnectHealthSync(store, false)}
+            />
+            <Button
+              label={t("tracker.disconnectRemove")}
+              kind="remove"
+              c={c}
+              onPress={() => void disconnectHealthSync(store, true)}
+            />
+          </View>
+        </View>
+      ) : healthSyncSource ? (
+        <View style={{ alignItems: "flex-start" }}>
+          <Button
+            label={t("healthImport.connect", { source: trackerSourceName(healthSyncSource) })}
+            kind="primary"
+            c={c}
+            onPress={() =>
+              void connectHealthSync(store).then((ok) => {
+                if (ok) void syncHealthDay(store, today, (sport) => t(`sport.${sport}`));
+              })
+            }
+          />
+        </View>
+      ) : (
+        <Text style={[font("caption"), { color: c.dim }]}>{t("tracker.none")}</Text>
+      )}
     </View>
   );
 }

@@ -23,7 +23,19 @@ class TrackioHealthKit: NSObject {
 
   private func readTypes() -> Set<HKObjectType> {
     var set = Set<HKObjectType>()
-    if let steps = HKObjectType.quantityType(forIdentifier: .stepCount) { set.insert(steps) }
+    let ids: [HKQuantityTypeIdentifier] = [
+      .stepCount,
+      .restingHeartRate,
+      .heartRate,
+      .heartRateVariabilitySDNN,
+      .activeEnergyBurned,
+      .vo2Max,
+      .oxygenSaturation,
+      .bodyTemperature,
+    ]
+    for id in ids {
+      if let qt = HKObjectType.quantityType(forIdentifier: id) { set.insert(qt) }
+    }
     if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { set.insert(sleep) }
     set.insert(HKObjectType.workoutType())
     return set
@@ -68,8 +80,50 @@ class TrackioHealthKit: NSObject {
 
     let group = DispatchGroup()
     var stepsCount: Double? = nil
+    var restingHr: Double? = nil
+    var avgHr: Double? = nil
+    var hrvMs: Double? = nil
+    var activeKcal: Double? = nil
+    var vo2Max: Double? = nil
+    var spo2Pct: Double? = nil
+    var bodyTempC: Double? = nil
+    var deepMin: Double = 0
+    var remMin: Double = 0
+    var lightMin: Double = 0
+    var awakeMin: Double = 0
     var sleepIntervals: [[String: Double]] = []
     var workoutsList: [[String: Any]] = []
+
+    func queryAvg(_ id: HKQuantityTypeIdentifier, unit: HKUnit, assign: @escaping (Double) -> Void) {
+      guard let qt = HKObjectType.quantityType(forIdentifier: id) else { return }
+      group.enter()
+      let pred = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+      let q = HKStatisticsQuery(quantityType: qt, quantitySamplePredicate: pred, options: .discreteAverage) { _, stats, _ in
+        if let val = stats?.averageQuantity()?.doubleValue(for: unit) { assign(val) }
+        group.leave()
+      }
+      store.execute(q)
+    }
+
+    let bpm = HKUnit.count().unitDivided(by: HKUnit.minute())
+    queryAvg(.restingHeartRate, unit: bpm) { restingHr = $0 }
+    queryAvg(.heartRate, unit: bpm) { avgHr = $0 }
+    queryAvg(.heartRateVariabilitySDNN, unit: HKUnit.secondUnit(with: .milli)) { hrvMs = $0 }
+    queryAvg(.vo2Max, unit: HKUnit.literUnit(with: .milli).unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: HKUnit.minute()))) { vo2Max = $0 }
+    queryAvg(.oxygenSaturation, unit: HKUnit.percent()) { spo2Pct = $0 * 100.0 }
+    queryAvg(.bodyTemperature, unit: HKUnit.degreeCelsius()) { bodyTempC = $0 }
+
+    if let activeType = HKObjectType.quantityType(forIdentifier: .activeEnergyBurned) {
+      group.enter()
+      let pred = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+      let q = HKStatisticsQuery(quantityType: activeType, quantitySamplePredicate: pred, options: .cumulativeSum) { _, stats, _ in
+        if let sum = stats?.sumQuantity() {
+          activeKcal = sum.doubleValue(for: HKUnit.kilocalorie())
+        }
+        group.leave()
+      }
+      store.execute(q)
+    }
 
     if let stepType = HKObjectType.quantityType(forIdentifier: .stepCount) {
       group.enter()
@@ -99,6 +153,16 @@ class TrackioHealthKit: NSObject {
           asleepValues = [HKCategoryValueSleepAnalysis.asleep.rawValue]
         }
         for case let s as HKCategorySample in samples ?? [] {
+          let mins = s.endDate.timeIntervalSince(s.startDate) / 60.0
+          if #available(iOS 16.0, *) {
+            switch s.value {
+            case HKCategoryValueSleepAnalysis.asleepDeep.rawValue: deepMin += mins
+            case HKCategoryValueSleepAnalysis.asleepREM.rawValue: remMin += mins
+            case HKCategoryValueSleepAnalysis.asleepCore.rawValue: lightMin += mins
+            case HKCategoryValueSleepAnalysis.awake.rawValue: awakeMin += mins
+            default: break
+            }
+          }
           if asleepValues.contains(s.value) {
             sleepIntervals.append([
               "startMs": s.startDate.timeIntervalSince1970 * 1000.0,
@@ -134,9 +198,26 @@ class TrackioHealthKit: NSObject {
     store.execute(wq)
 
     group.notify(queue: .main) {
+      var tracker: [String: Any] = [:]
+      if let v = restingHr { tracker["restingHr"] = v }
+      if let v = avgHr { tracker["avgHr"] = v }
+      if let v = hrvMs { tracker["hrvMs"] = v }
+      if let v = activeKcal { tracker["activeKcal"] = v }
+      if let v = vo2Max { tracker["vo2Max"] = v }
+      if let v = spo2Pct { tracker["spo2Pct"] = v }
+      if let v = bodyTempC { tracker["bodyTempC"] = v }
+      if deepMin > 0 || remMin > 0 || lightMin > 0 || awakeMin > 0 {
+        tracker["sleepStages"] = [
+          "deepMin": deepMin,
+          "remMin": remMin,
+          "lightMin": lightMin,
+          "awakeMin": awakeMin,
+        ]
+      }
       var result: [String: Any] = [
         "sleepIntervals": sleepIntervals,
         "workouts": workoutsList,
+        "tracker": tracker,
       ]
       if let s = stepsCount { result["steps"] = s }
       resolve(result)
@@ -192,9 +273,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -301,12 +389,64 @@ class TrackioHealthConnectModule(private val ctx: ReactApplicationContext) :
           ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = sleepRange),
         )
         val sleepIntervals = Arguments.createArray()
+        var deepMin = 0.0
+        var remMin = 0.0
+        var lightMin = 0.0
+        var awakeMin = 0.0
         for (session in sleepResp.records) {
           val row = Arguments.createMap()
           row.putDouble("startMs", session.startTime.toEpochMilli().toDouble())
           row.putDouble("endMs", session.endTime.toEpochMilli().toDouble())
           sleepIntervals.pushMap(row)
+          for (stage in session.stages) {
+            val mins = (stage.endTime.toEpochMilli() - stage.startTime.toEpochMilli()) / 60000.0
+            when (stage.stage) {
+              SleepSessionRecord.STAGE_TYPE_DEEP -> deepMin += mins
+              SleepSessionRecord.STAGE_TYPE_REM -> remMin += mins
+              SleepSessionRecord.STAGE_TYPE_LIGHT -> lightMin += mins
+              SleepSessionRecord.STAGE_TYPE_AWAKE,
+              SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> awakeMin += mins
+            }
+          }
         }
+
+        val tracker = Arguments.createMap()
+        if (deepMin > 0 || remMin > 0 || lightMin > 0 || awakeMin > 0) {
+          val stages = Arguments.createMap()
+          stages.putDouble("deepMin", deepMin)
+          stages.putDouble("remMin", remMin)
+          stages.putDouble("lightMin", lightMin)
+          stages.putDouble("awakeMin", awakeMin)
+          tracker.putMap("sleepStages", stages)
+        }
+        try {
+          val rhr = client.readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, timeRangeFilter = dayRange)).records
+          if (rhr.isNotEmpty()) tracker.putDouble("restingHr", rhr.map { it.beatsPerMinute.toDouble() }.average())
+        } catch (_: Throwable) {}
+        try {
+          val hr = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, timeRangeFilter = dayRange)).records.flatMap { it.samples }
+          if (hr.isNotEmpty()) tracker.putDouble("avgHr", hr.map { it.beatsPerMinute.toDouble() }.average())
+        } catch (_: Throwable) {}
+        try {
+          val hrv = client.readRecords(ReadRecordsRequest(HeartRateVariabilityRmssdRecord::class, timeRangeFilter = dayRange)).records
+          if (hrv.isNotEmpty()) tracker.putDouble("hrvMs", hrv.map { it.heartRateVariabilityMillis }.average())
+        } catch (_: Throwable) {}
+        try {
+          val kcalAgg = client.aggregate(AggregateRequest(metrics = setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), timeRangeFilter = dayRange))
+          kcalAgg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.let { tracker.putDouble("activeKcal", it) }
+        } catch (_: Throwable) {}
+        try {
+          val vo2 = client.readRecords(ReadRecordsRequest(Vo2MaxRecord::class, timeRangeFilter = dayRange)).records
+          if (vo2.isNotEmpty()) tracker.putDouble("vo2Max", vo2.map { it.vo2MillilitersPerMinuteKilogram }.average())
+        } catch (_: Throwable) {}
+        try {
+          val spo2 = client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, timeRangeFilter = dayRange)).records
+          if (spo2.isNotEmpty()) tracker.putDouble("spo2Pct", spo2.map { it.percentage.value }.average())
+        } catch (_: Throwable) {}
+        try {
+          val temp = client.readRecords(ReadRecordsRequest(BodyTemperatureRecord::class, timeRangeFilter = dayRange)).records
+          if (temp.isNotEmpty()) tracker.putDouble("bodyTempC", temp.map { it.temperature.inCelsius }.average())
+        } catch (_: Throwable) {}
 
         val workoutResp = client.readRecords(
           ReadRecordsRequest(ExerciseSessionRecord::class, timeRangeFilter = dayRange),
@@ -326,6 +466,7 @@ class TrackioHealthConnectModule(private val ctx: ReactApplicationContext) :
         if (stepsTotal != null) result.putDouble("steps", stepsTotal.toDouble())
         result.putArray("sleepIntervals", sleepIntervals)
         result.putArray("workouts", workouts)
+        result.putMap("tracker", tracker)
         promise.resolve(result)
       } catch (_: Throwable) {
         promise.resolve(null)
@@ -435,6 +576,13 @@ module.exports = (config) => {
       "android.permission.health.READ_STEPS",
       "android.permission.health.READ_SLEEP",
       "android.permission.health.READ_EXERCISE",
+      "android.permission.health.READ_HEART_RATE",
+      "android.permission.health.READ_RESTING_HEART_RATE",
+      "android.permission.health.READ_HEART_RATE_VARIABILITY",
+      "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+      "android.permission.health.READ_VO2_MAX",
+      "android.permission.health.READ_OXYGEN_SATURATION",
+      "android.permission.health.READ_BODY_TEMPERATURE",
     ]) {
       if (!manifest["uses-permission"].some((item) => item.$?.["android:name"] === perm)) {
         manifest["uses-permission"].push({ $: { "android:name": perm } });

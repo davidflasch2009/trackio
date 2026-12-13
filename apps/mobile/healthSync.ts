@@ -3,12 +3,16 @@ import { healthId, healthOn } from "@trackio/core/health";
 import {
   importedWorkoutsToPut,
   mergeImportedHealth,
+  removeImportedHealthData,
   sleepClockRange,
   sleepWindowMs,
+  trackerMetricKeys,
   type HealthSource,
   type ImportedWorkout,
+  type TrackerMetrics,
 } from "@trackio/core/healthImport";
 import { dayWindowMs } from "@trackio/core/screentime";
+import { settingsId, settingsOf } from "@trackio/core/settings";
 import type { Doc, Store } from "@trackio/core/store";
 import type { Sport } from "@trackio/core/workouts";
 import * as SecureStore from "expo-secure-store";
@@ -18,6 +22,7 @@ type RawDayPayload = {
   steps?: number;
   sleepIntervals?: { startMs: number; endMs: number }[];
   workouts?: ImportedWorkout[];
+  tracker?: Omit<TrackerMetrics, "source">;
 };
 
 type HealthNative = {
@@ -87,15 +92,46 @@ export const isHealthSyncConnected = async () => {
   }
 };
 
-export const connectHealthSync = async () => {
-  if (!native) return false;
+export const connectHealthSync = async (store?: Store<Data>) => {
+  if (!native || !healthSyncSource) return false;
   try {
     const ok = await native.requestPermission();
     if (ok && Platform.OS === "ios") SecureStore.setItem(connectedKey, "1");
+    if (ok && store) {
+      const current = settingsOf(store.docs());
+      void store.put(
+        {
+          ...current,
+          tracker: {
+            source: healthSyncSource,
+            connectedAt: current.tracker?.connectedAt ?? Date.now(),
+            lastSyncAt: current.tracker?.lastSyncAt,
+            metrics: [...trackerMetricKeys],
+          },
+        },
+        settingsId,
+      );
+    }
     return ok;
   } catch {
     return false;
   }
+};
+
+export const disconnectHealthSync = async (store: Store<Data>, removeData: boolean) => {
+  try {
+    await SecureStore.deleteItemAsync(connectedKey);
+  } catch {}
+  const docs = store.docs();
+  const current = settingsOf(docs);
+  const source = current.tracker?.source ?? healthSyncSource;
+  if (removeData && source) {
+    const { healthUpdates, workoutRemovals } = removeImportedHealthData(docs, source);
+    for (const item of healthUpdates) void store.put(item.data, item.id);
+    for (const id of workoutRemovals) void store.remove({ id });
+  }
+  const { tracker: _drop, ...rest } = current;
+  void store.put(rest, settingsId);
 };
 
 export const syncHealthDay = async (
@@ -120,9 +156,11 @@ export const syncHealthDay = async (
 
     const docs: Doc<Data>[] = store.docs();
     const sleep = sleepClockRange(rawDay.sleepIntervals ?? []) ?? undefined;
+    const tracker = rawDay.tracker ? { source: healthSyncSource, ...rawDay.tracker } : undefined;
     const nextHealth = mergeImportedHealth(healthOn(docs, day), {
       steps: rawDay.steps,
       sleep,
+      tracker,
     });
     if (nextHealth) void store.put(nextHealth, healthId(day));
 
@@ -133,6 +171,26 @@ export const syncHealthDay = async (
       sportLabel,
     );
     for (const item of workouts) void store.put(item.data, item.id);
+
+    const currentSettings = settingsOf(docs);
+    if (
+      !currentSettings.tracker ||
+      currentSettings.tracker.source !== healthSyncSource ||
+      nowMs - (currentSettings.tracker.lastSyncAt ?? 0) > 60_000
+    ) {
+      void store.put(
+        {
+          ...currentSettings,
+          tracker: {
+            source: healthSyncSource,
+            connectedAt: currentSettings.tracker?.connectedAt ?? nowMs,
+            lastSyncAt: nowMs,
+            metrics: [...trackerMetricKeys],
+          },
+        },
+        settingsId,
+      );
+    }
     return true;
   } catch {
     return false;

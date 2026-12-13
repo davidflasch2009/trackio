@@ -286,6 +286,7 @@ import {
   photosOf,
   type PhotoAngle,
 } from "@trackio/core/photos";
+import { removeImportedHealthData, type HealthSource } from "@trackio/core/healthImport";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -1536,6 +1537,7 @@ function App() {
                 {t("wrapped.open", { year: today.slice(0, 4) })}
               </button>
               <Summary today={today} />
+              <TrackerSettings docs={docs} settings={settings} />
               <Backup onExport={() => setPanel("export")} />
               <BugReport />
             </div>
@@ -2425,6 +2427,61 @@ function HealthForm({
         <div className="mb-6 rounded-2xl border border-line p-4">
           <p className="text-caption text-dim">{t("sleep.tipTitle")}</p>
           <p className="mt-1">{sleepTipText(t, tip)}</p>
+        </div>
+      )}
+      {health.tracker && (
+        <div className="mb-6 rounded-2xl border border-line p-4">
+          <p className="text-caption text-dim">{t("tracker.title")}</p>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption">
+            {health.tracker.restingHr !== undefined && (
+              <span>
+                {t("tracker.metric.restingHr")}: <strong>{health.tracker.restingHr} bpm</strong>
+              </span>
+            )}
+            {health.tracker.hrvMs !== undefined && (
+              <span>
+                {t("tracker.metric.hrv")}: <strong>{health.tracker.hrvMs} ms</strong>
+              </span>
+            )}
+            {health.tracker.activeKcal !== undefined && (
+              <span>
+                {t("tracker.metric.activeKcal")}:{" "}
+                <strong>{unitText(language, units, "energy", health.tracker.activeKcal)}</strong>
+              </span>
+            )}
+            {health.tracker.vo2Max !== undefined && (
+              <span>
+                {t("tracker.metric.vo2Max")}: <strong>{health.tracker.vo2Max}</strong>
+              </span>
+            )}
+            {health.tracker.spo2Pct !== undefined && (
+              <span>
+                {t("tracker.metric.spo2")}: <strong>{health.tracker.spo2Pct}%</strong>
+              </span>
+            )}
+            {health.tracker.stress !== undefined && (
+              <span>
+                {t("tracker.metric.stress")}: <strong>{health.tracker.stress}</strong>
+              </span>
+            )}
+            {health.tracker.bodyTempC !== undefined && (
+              <span>
+                {t("tracker.metric.bodyTemp")}:{" "}
+                <strong>
+                  {unitText(language, units, "temperature", health.tracker.bodyTempC)}
+                </strong>
+              </span>
+            )}
+          </div>
+          {health.tracker.sleepStages && (
+            <p className="mt-1 text-caption text-dim">
+              {t("tracker.stages", {
+                deep: health.tracker.sleepStages.deepMin ?? 0,
+                rem: health.tracker.sleepStages.remMin ?? 0,
+                light: health.tracker.sleepStages.lightMin ?? 0,
+              })}
+            </p>
+          )}
         </div>
       )}
       <h3 className="mb-3 text-dim">{t("health.sleep")}</h3>
@@ -7958,6 +8015,61 @@ function BugReport() {
         {t("bug.open")}
       </a>
     </>
+  );
+}
+
+const trackerSourceName = (source: HealthSource) =>
+  source === "apple_health"
+    ? t("healthImport.apple")
+    : source === "health_connect"
+      ? t("healthImport.android")
+      : source[0]!.toUpperCase() + source.slice(1);
+
+function TrackerSettings({ docs, settings }: { docs: Doc<Data>[]; settings: Settings }) {
+  const conn = settings.tracker;
+  const disconnect = (removeData: boolean) => {
+    if (removeData && conn) {
+      const { healthUpdates, workoutRemovals } = removeImportedHealthData(docs, conn.source);
+      for (const item of healthUpdates) void store.put(item.data, item.id);
+      for (const id of workoutRemovals) void store.remove({ id });
+    }
+    const { tracker: _drop, ...rest } = settings;
+    void store.put(rest, settingsId);
+  };
+  return (
+    <section className="mt-8">
+      <h3 className="mb-1 text-dim">{t("tracker.title")}</h3>
+      <p className="mb-3 text-caption text-dim">{t("tracker.hint")}</p>
+      {conn ? (
+        <div className="flex flex-col gap-2 rounded-2xl border border-line p-4">
+          <p className="font-semibold">
+            {t("tracker.connected", { source: trackerSourceName(conn.source) })}
+          </p>
+          {conn.lastSyncAt && (
+            <p className="text-caption text-dim">
+              {t("tracker.lastSync", { time: stamp.format(conn.lastSyncAt) })}
+            </p>
+          )}
+          <p className="text-caption text-dim">
+            {t("tracker.reads", { metrics: conn.metrics.join(", ") })}
+          </p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <button type="button" className={secondary} onClick={() => disconnect(false)}>
+              {t("tracker.disconnect")}
+            </button>
+            <button
+              type="button"
+              className="rounded-full bg-surface px-4 py-2 text-caption font-semibold text-danger"
+              onClick={() => disconnect(true)}
+            >
+              {t("tracker.disconnectRemove")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-caption text-dim">{t("tracker.none")}</p>
+      )}
+    </section>
   );
 }
 
