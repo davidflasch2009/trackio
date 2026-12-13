@@ -10571,7 +10571,7 @@ function FriendRows({
           onPress={() => onOpen?.(friend)}
           style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
         >
-          <View style={{ flexShrink: 1 }}>
+          <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
               {friend.name}
             </Text>
