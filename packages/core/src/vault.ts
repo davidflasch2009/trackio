@@ -1,4 +1,6 @@
 import { gcmsiv } from "@noble/ciphers/aes.js";
+import { x25519 } from "@noble/curves/ed25519.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
 import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -66,4 +68,38 @@ export const unseal = <T>(
     ...(doc.seq !== undefined && { seq: doc.seq }),
     data,
   };
+};
+
+export const isPublicKey = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+const friendSecret = (key: string) => sha256(utf8ToBytes(`trackio:friend-x25519:${key}`));
+
+export const friendPublicKey = (key: string) => bytesToHex(x25519.getPublicKey(friendSecret(key)));
+
+const friendPairKey = (key: string, theirPublicKey: string, senderPublicKey: string) =>
+  bytesToHex(
+    hkdf(
+      sha256,
+      x25519.getSharedSecret(friendSecret(key), hexToBytes(theirPublicKey)),
+      undefined,
+      utf8ToBytes(`trackio:friend:${senderPublicKey}`),
+      32,
+    ),
+  );
+
+export type SealedCopy = { id: string; updatedAt: number; box: string };
+
+export const sealForFriend = <T>(doc: Doc<T>, key: string, friendKey: string): SealedCopy => ({
+  id: doc.id,
+  updatedAt: doc.updatedAt,
+  box: bytesToHex(
+    cipher(friendPairKey(key, friendKey, friendPublicKey(key)), doc).encrypt(asciiJson(doc.data)),
+  ),
+});
+
+export const unsealFromFriend = <T>(doc: SealedCopy, key: string, ownerKey: string): Doc<T> => {
+  const plain = cipher(friendPairKey(key, ownerKey, ownerKey), doc).decrypt(hexToBytes(doc.box));
+  const data: T = JSON.parse(Array.from(plain, (b) => String.fromCharCode(b)).join(""));
+  return { id: doc.id, updatedAt: doc.updatedAt, data };
 };

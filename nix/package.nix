@@ -20,7 +20,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src pnpmWorkspaces;
     pnpm = pnpm_12;
     fetcherVersion = 5;
-    hash = "sha256-yJiiA6eboMTNGG3cnCXy5nWuUSmSpm77Oj6qzEtZ9gY=";
+    hash = "sha256-e2z96YNBr3DpP20rszM6mZF8wVn9IATmF4iRLXFv6Uk=";
   };
   nativeBuildInputs = [ nodejs_24 pnpm_12 pnpmConfigHook ];
   VITE_SERVER_URL = url;

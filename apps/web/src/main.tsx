@@ -241,6 +241,7 @@ import {
   friendErrors,
   friendTarget,
   inviteLink,
+  isEncryptedCategory,
   maxNoteLength,
   noteErrors,
   shareable,
@@ -9110,11 +9111,13 @@ function FriendRows({
 function ShareChips({
   value,
   same,
+  encrypted,
   onPick,
   onSame,
 }: {
   value: Category[];
   same?: boolean;
+  encrypted: boolean;
   onPick: (value: Category[]) => void;
   onSame?: () => void;
 }) {
@@ -9125,17 +9128,21 @@ function ShareChips({
           {t("share.default")}
         </button>
       )}
-      {shareable.map((category) => (
-        <button
-          key={category}
-          type="button"
-          className={chip(value.includes(category))}
-          aria-pressed={value.includes(category)}
-          onClick={() => onPick(toggleShare(value, category))}
-        >
-          {t(`share.${category}`)}
-        </button>
-      ))}
+      {shareable.map((category) => {
+        const locked = isEncryptedCategory(category) && !encrypted;
+        return (
+          <button
+            key={category}
+            type="button"
+            className={`${chip(value.includes(category))} disabled:opacity-45`}
+            aria-pressed={value.includes(category)}
+            disabled={locked}
+            onClick={() => onPick(toggleShare(value, category))}
+          >
+            {t(`share.${category}`)}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -9166,7 +9173,32 @@ function FriendDayView({
     };
   }, [account, friend.id, day]);
   const view = got?.day === day && got.data ? friendDay(got.data, day) : undefined;
+  const unlocked = account.encrypted();
+  const hasOwnerKey = !!got?.data?.publicKey;
   const empty = <p className="text-dim">{t("share.empty")}</p>;
+  const encryptedFallback = !unlocked ? (
+    <p className="text-dim">{t("share.unlockToView")}</p>
+  ) : !hasOwnerKey ? (
+    <p className="text-dim">{t("share.waitingKey", { name: friend.name })}</p>
+  ) : null;
+  const healthParts = view?.health
+    ? [
+        view.health.sleepHours !== undefined &&
+          (view.health.rested !== undefined
+            ? `${formatSleepHours(view.health.sleepHours)} · ${t("share.rested", { rested: view.health.rested })}`
+            : formatSleepHours(view.health.sleepHours)),
+        view.health.sleepHours === undefined &&
+          view.health.rested !== undefined &&
+          t("share.rested", { rested: view.health.rested }),
+        view.health.steps !== undefined &&
+          view.health.steps > 0 &&
+          t("health.stepCount", { steps: view.health.steps.toLocaleString(language) }),
+        view.health.status && t(`health.${view.health.status}`),
+        view.health.feverC !== undefined && `${view.health.feverC.toLocaleString(language)} °C`,
+        view.health.symptoms,
+        view.health.medication,
+      ].filter((part): part is string => typeof part === "string" && part.length > 0)
+    : [];
   const lines: Record<Category, ReactNode> = view
     ? {
         meals:
@@ -9203,8 +9235,96 @@ function FriendDayView({
             empty
           ),
         alcohol: view.drinks ? <p>{t("share.drinks", { drinks: decimal(view.drinks) })}</p> : empty,
+        health:
+          encryptedFallback ?? (healthParts.length > 0 ? <p>{healthParts.join(" · ")}</p> : empty),
+        habits:
+          encryptedFallback ??
+          (view.habits.length > 0 ? (
+            <ul>
+              {view.habits.map((habit) => (
+                <li key={habit.id}>
+                  {habit.count > 1 ? `${habit.name} (${habit.count}×)` : habit.name}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            empty
+          )),
+        digestion:
+          encryptedFallback ??
+          (view.bowels.length > 0 ? (
+            <ul>
+              {view.bowels.map((bowel) => (
+                <li key={bowel.id}>
+                  {[
+                    bowel.time,
+                    t(`bowel.${bowel.consistency}`),
+                    bowel.bristol !== undefined && t("bowel.bristolType", { type: bowel.bristol }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            empty
+          )),
+        urine:
+          encryptedFallback ??
+          (view.urines.length > 0 ? (
+            <ul>
+              {view.urines.map((urine) => (
+                <li key={urine.id}>
+                  {[urine.time, t(`urine.${urine.amount}`), t(`urine.${urine.color}`)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            empty
+          )),
+        blood:
+          encryptedFallback ??
+          (view.bloods.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {view.bloods.map((blood) => (
+                <div key={blood.id}>
+                  {blood.lab && <p className="text-caption text-dim">{blood.lab}</p>}
+                  <ul>
+                    {blood.results.map((result) => (
+                      <li key={`${blood.id}-${result.marker}`} className="flex gap-3">
+                        <span className="min-w-0 flex-1 truncate">
+                          {markerName(language, result.marker)}
+                        </span>
+                        <span className="text-dim tabular-nums">
+                          {result.value !== undefined
+                            ? `${result.value.toLocaleString(language)} ${result.unit}`
+                            : "—"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            empty
+          )),
       }
-    : { meals: null, water: null, weight: null, supplements: null, workouts: null, alcohol: null };
+    : {
+        meals: null,
+        water: null,
+        weight: null,
+        supplements: null,
+        workouts: null,
+        alcohol: null,
+        health: null,
+        habits: null,
+        digestion: null,
+        urine: null,
+        blood: null,
+      };
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-2">
@@ -9222,7 +9342,9 @@ function FriendDayView({
         ))}
       </div>
       {got?.day === day && got.failed && <p className="text-danger">{t(got.failed)}</p>}
-      {view?.shared.length === 0 && <p className="text-dim">{t("share.nothing", friend)}</p>}
+      {view?.shared.length === 0 && (
+        <p className="text-dim">{t("share.nothing", { name: friend.name })}</p>
+      )}
       {view?.shared.map((category) => (
         <section key={category}>
           <h3 className="mb-1 text-dim">
@@ -9596,9 +9718,15 @@ function FriendSettings({
       {friends.name !== null && (
         <div className="flex flex-col gap-2">
           <h4 className="text-caption text-dim">{t("share.title")}</h4>
-          <ShareChips value={sharing.all} onPick={(all) => share({ all })} />
+          <ShareChips
+            value={sharing.all}
+            encrypted={account.encrypted()}
+            onPick={(all) => share({ all })}
+          />
           <p className="text-caption text-dim">{t("share.hint")}</p>
-          <p className="text-caption text-dim">{t("share.encrypted")}</p>
+          <p className="text-caption text-dim">
+            {t(account.encrypted() ? "share.encryptedOn" : "share.encrypted")}
+          </p>
         </div>
       )}
       {friends.name !== null && <PushSettings account={account} />}
@@ -9615,6 +9743,7 @@ function FriendSettings({
                 <ShareChips
                   value={sharedWith(sharing, open)}
                   same={!sharing.friends[open]}
+                  encrypted={account.encrypted()}
                   onSame={() => shareWith(open)}
                   onPick={(list) => shareWith(open, list)}
                 />
