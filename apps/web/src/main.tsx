@@ -31,9 +31,13 @@ import {
   journalId,
   journalLine,
   journalOn,
+  maxMediaBytes,
+  mediaKindOf,
   moodFaces,
   moods,
   parseBirthday,
+  withMedia,
+  withoutMedia,
   yearAgo,
   type Journal as JournalEntry,
 } from "@trackio/core/journal";
@@ -318,7 +322,7 @@ import servingMeat from "./assets/servings/meat.jpg";
 import servingCheese from "./assets/servings/cheese.jpg";
 import servingNuts from "./assets/servings/nuts.jpg";
 import servingFat from "./assets/servings/fat.jpg";
-import { importJson, toJson } from "@trackio/core/backup";
+import { importJson, toJson, type Files } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
@@ -343,6 +347,7 @@ import {
   exportOf,
   exportRange,
   formats,
+  localFiles,
   periods,
   phaseStart,
   type ExportGroup,
@@ -6793,7 +6798,7 @@ function Weight({ docs, start, units }: { docs: Doc<Data>[]; start: string; unit
   );
 }
 
-const compressPhoto = (file: File) =>
+const compressPhoto = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -8229,8 +8234,10 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
   const [phase, setPhase] = useState(profileOf(docs).aim);
   const span = exportRange(docs, today, { range, count: Number(count), period, aim: phase });
   const ready = picked.length > 0 && (range !== "since" || !!span.from);
-  const download = () => {
-    const file = exportFile(exportOf(store.docs(), picked, span), format, span, today, t);
+  const download = async () => {
+    const exported = exportOf(store.docs(), picked, span);
+    const files = format === "json" ? await filesFor(exported.flatMap((group) => group.docs)) : {};
+    const file = exportFile(exported, format, span, today, t, files);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([file.text], { type: file.mimeType }));
     link.download = file.name;
@@ -8255,6 +8262,7 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
         label={(f) => t(`export.${f}`)}
         onPick={setFormat}
       />
+      <p className="mt-2 text-caption text-dim">{t("export.filesJsonOnly")}</p>
       <h3 className="mt-8 mb-3 text-dim">{t("export.range")}</h3>
       <Segmented
         options={["all", "last", "since"] as const}
@@ -8296,7 +8304,11 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
         </div>
       )}
       <div className="sticky bottom-4 mt-8 flex justify-center">
-        <button className={`${primary} shadow-lg`} disabled={!ready} onClick={download}>
+        <button
+          className={`${primary} shadow-lg`}
+          disabled={!ready}
+          onClick={() => void download()}
+        >
           {t("export.share")}
         </button>
       </div>
@@ -8444,7 +8456,10 @@ function Backup({ onExport }: { onExport: () => void }) {
               : t("data.trainioNone"),
         });
       } else {
-        const count = await importJson(store, text);
+        const { count, files } = await importJson(store, text);
+        await Promise.all(
+          Object.entries(files).map(([id, dataUrl]) => photoStore.put(id, dataUrl)),
+        );
         setNote({ text: t("data.imported", { count }) });
       }
     } catch {
@@ -8462,8 +8477,10 @@ function Backup({ onExport }: { onExport: () => void }) {
         </button>
         <button
           className={secondary}
-          onClick={() => {
-            const blob = new Blob([toJson(store.all())], { type: "application/json" });
+          onClick={async () => {
+            const blob = new Blob([toJson(store.all(), await filesFor(store.docs()))], {
+              type: "application/json",
+            });
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
@@ -8957,6 +8974,170 @@ function Sheet({
 }
 
 const weatherTried = new Set<string>();
+
+const dataUrlOf = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () =>
+      resolve(typeof reader.result === "string" ? reader.result : ""),
+    );
+    reader.addEventListener("error", () => reject(reader.error));
+    reader.readAsDataURL(blob);
+  });
+
+const filesFor = async (docs: Doc<Data>[]): Promise<Files> =>
+  Object.fromEntries(
+    (
+      await Promise.all(
+        localFiles(docs).map(async ({ id }) => [id, await photoStore.get(id)] as const),
+      )
+    ).flatMap(([id, dataUrl]) => (dataUrl ? [[id, dataUrl]] : [])),
+  );
+
+const forgetFileLater = (id: string) =>
+  setTimeout(() => {
+    if (!localFiles(store.docs()).some((file) => file.id === id)) void photoStore.remove(id);
+  }, 6000);
+
+function JournalMedia({ docs, day }: { docs: Doc<Data>[]; day: string }) {
+  const entry = journalOn(docs, day);
+  const media = entry?.data.media ?? [];
+  const ids = media.map(({ id }) => id).join(",");
+  const [urls, setUrls] = useState<Record<string, string | null>>({});
+  const [note, setNote] = useState<string>();
+  const [recording, setRecording] = useState<MediaRecorder>();
+  useEffect(() => {
+    let active = true;
+    void Promise.all(
+      (ids ? ids.split(",") : []).map(
+        async (id) => [id, (await photoStore.get(id)) ?? null] as const,
+      ),
+    ).then((rows) => active && setUrls(Object.fromEntries(rows)));
+    return () => {
+      active = false;
+    };
+  }, [ids]);
+  const addMedia = async (blob: Blob, seconds?: number) => {
+    const kind = mediaKindOf(blob.type);
+    if (!kind) return;
+    if (blob.size > maxMediaBytes) {
+      setNote(t("journal.mediaTooBig"));
+      return;
+    }
+    const dataUrl = kind === "image" ? await compressPhoto(blob) : await dataUrlOf(blob);
+    const id = `media:${newId()}`;
+    await photoStore.put(id, dataUrl);
+    setUrls((old) => ({ ...old, [id]: dataUrl }));
+    const mime = kind === "image" ? "image/jpeg" : (blob.type.split(";")[0] ?? blob.type);
+    await store.put(
+      withMedia(journalOn(store.docs(), day)?.data, day, {
+        id,
+        kind,
+        mime,
+        at: Date.now(),
+        ...(seconds !== undefined && { seconds }),
+      }),
+      journalId(day),
+    );
+  };
+  const record = async () => {
+    setNote(undefined);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      const started = Date.now();
+      recorder.addEventListener("dataavailable", (event) => chunks.push(event.data));
+      recorder.addEventListener("stop", () => {
+        for (const track of stream.getTracks()) track.stop();
+        setRecording(undefined);
+        void addMedia(
+          new Blob(chunks, { type: recorder.mimeType }),
+          Math.round((Date.now() - started) / 1000),
+        );
+      });
+      recorder.start();
+      setRecording(recorder);
+    } catch {
+      setNote(t("journal.micDenied"));
+    }
+  };
+  const remove = (id: string) => {
+    if (!entry) return;
+    undo.change(entry, withoutMedia(entry.data, id));
+    forgetFileLater(id);
+  };
+  return (
+    <section className="mt-6">
+      {media.length > 0 && (
+        <ul className="mb-3 grid grid-cols-2 gap-2">
+          {media.map(({ id, kind, seconds }) => {
+            const url = urls[id];
+            return (
+              <li key={id} className={`relative ${kind === "image" ? "" : "col-span-2"}`}>
+                {url === null ? (
+                  <p className="rounded-xl bg-surface p-3 text-caption text-dim">
+                    {t("journal.mediaMissing")}
+                  </p>
+                ) : !url ? (
+                  <div className="aspect-square rounded-xl bg-surface" />
+                ) : kind === "image" ? (
+                  <img src={url} alt="" className="aspect-square w-full rounded-xl object-cover" />
+                ) : kind === "video" ? (
+                  <video src={url} controls playsInline className="w-full rounded-xl bg-black" />
+                ) : (
+                  <div className="flex items-center gap-2 rounded-xl bg-surface p-2 pr-12">
+                    <audio src={url} controls className="h-10 min-w-0 flex-1" />
+                    {seconds !== undefined && (
+                      <span className="shrink-0 text-caption text-dim tabular-nums">
+                        {formatClock(seconds)}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  aria-label={t("journal.removeMedia")}
+                  className="absolute top-1 right-1 grid size-9 place-items-center rounded-full bg-bg/80 text-ink"
+                  onClick={() => remove(id)}
+                >
+                  <Icon d="M6 6l12 12M18 6 6 18" size={14} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <label className={`${chip(false)} relative cursor-pointer has-focus-visible:outline-2`}>
+          + {t("journal.addMedia")}
+          <input
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            className="sr-only"
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              event.target.value = "";
+              setNote(undefined);
+              void files.reduce((done, file) => done.then(() => addMedia(file)), Promise.resolve());
+            }}
+          />
+        </label>
+        {recording ? (
+          <button className={chip(true)} onClick={() => recording.stop()}>
+            ■ {t("journal.stop")}
+          </button>
+        ) : (
+          <button className={chip(false)} onClick={() => void record()}>
+            + {t("journal.record")}
+          </button>
+        )}
+      </div>
+      <p className="mt-2 text-caption text-dim">{note ?? t("journal.mediaLocal")}</p>
+    </section>
+  );
+}
 const pencilIcon = "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4Z";
 
 const fullDate = dayFormat(language, {
@@ -9104,6 +9285,7 @@ function Journal({
           {t("journal.edited", { date: longDate(dayOf(new Date(edited))) })}
         </p>
       )}
+      <JournalMedia docs={docs} day={day} />
       {!moments.length && !meals.length && !facts.length && (
         <p className="mt-8 text-dim">{t("journal.empty")}</p>
       )}
