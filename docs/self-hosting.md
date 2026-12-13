@@ -21,7 +21,26 @@ For password reset and email confirmation emails, set either `RESEND_API_KEY` or
 
 ## NixOS
 
-`nix/trackio.nix` is the complete NixOS host configuration (Postgres, Caddy TLS, systemd service, and `/etc/trackio.env` for `BETTER_AUTH_SECRET`).
+`nix/trackio.nix` is the complete NixOS host configuration (Postgres, Caddy TLS, systemd service, nightly `pg_dump` via `restic` keeping 30 daily snapshots, and root-only secret files `/etc/trackio.env` for `BETTER_AUTH_SECRET`, `/etc/restic-env` for `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, and `/etc/restic-password` for the restic repository password).
+
+### Restore from backup
+
+On the NixOS host (using the generated `restic-trackio` wrapper):
+
+```sh
+sudo systemctl stop trackio
+sudo restic-trackio snapshots
+(echo "SET ROLE trackio;"; sudo restic-trackio dump latest /trackio.sql) \
+  | sudo -u postgres psql -v ON_ERROR_STOP=1 -d trackio
+sudo systemctl start trackio
+```
+
+Into a fresh Postgres database on any machine (with `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` set in the environment):
+
+```sh
+createdb trackio
+restic dump latest /trackio.sql | psql -v ON_ERROR_STOP=1 -d trackio
+```
 
 ## Pointing the app at your server
 

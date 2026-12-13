@@ -708,3 +708,139 @@ test("barcode products write to Open Food Facts when configured, with auth, vali
   expect(statuses.filter((status) => status === 429)).toHaveLength(1);
   await user.account.logOut();
 });
+
+const encryptedDevice = async (name: string) => {
+  let saved: Stored<Record<string, unknown>>[] = [];
+  let session: Session | null = null;
+  let key: string | null = null;
+  const store = createStore<Record<string, unknown>>({
+    load: async () => saved,
+    save: async (doc) => void (saved = [...saved.filter((d) => d.id !== doc.id), doc]),
+    clear: async () => void (saved = []),
+  });
+  const account = createAccount(
+    store,
+    "http://localhost",
+    {
+      load: async () => session,
+      save: async (next) => void (session = next),
+      loadKey: async () => key,
+      saveKey: async (next) => void (key = next),
+    },
+    async (url, init) => app.request(url, init),
+  );
+  await account.ready;
+  await account.signUp(`${name}@example.com`, "correct horse");
+  await account.friends("name", { name });
+  return { store, account };
+};
+
+test("encrypted categories seal per friend, stay unreadable on the server, and drop on revoke", async () => {
+  const alice = await encryptedDevice("alice.enc");
+  const bob = await encryptedDevice("bob.enc");
+  const carol = await encryptedDevice("carol.enc");
+
+  await alice.account.unlock("alice vault");
+  await bob.account.unlock("bob vault");
+  await carol.account.unlock("carol vault");
+
+  const { invite } = await alice.account.friends();
+  const aliceId = (await bob.account.friends("add", { invite })).friends[0]!.id;
+  await carol.account.friends("add", { invite });
+  const aliceFriends = (await alice.account.friends()).friends;
+  const bobId = aliceFriends.find((f) => f.name === "bob.enc")!.id;
+  const carolId = aliceFriends.find((f) => f.name === "carol.enc")!.id;
+
+  const day = "2026-12-13";
+  await alice.store.put(
+    {
+      kind: "health",
+      day,
+      sleepHours: 7.5,
+      steps: 9000,
+      sex: ["22:00"],
+      sexNote: "secret-intimate",
+    },
+    `health:${day}`,
+  );
+  await alice.store.put(
+    { kind: "habit", name: "Meditate", goal: "build", perWeek: 7, from: "2026-12-01" },
+    "habit:1",
+  );
+  await alice.store.put({ kind: "habitDay", habit: "habit:1", day, count: 1 }, "hd:1");
+  await alice.store.put(
+    { kind: "bowel", day, time: "08:30", consistency: "normal", bristol: 4 },
+    "bowel:1",
+  );
+  await alice.store.put(
+    { kind: "urine", day, time: "09:00", amount: "normal", color: "clear" },
+    "urine:1",
+  );
+  await alice.store.put(
+    {
+      kind: "blood",
+      day,
+      lab: "Lab A",
+      results: [{ marker: "ferritin", value: 65, unit: "ng/mL" }],
+    },
+    "blood:1",
+  );
+  await alice.store.put(
+    {
+      kind: "sharing",
+      all: ["meals"],
+      friends: { [bobId]: ["health", "habits", "digestion", "urine", "blood"] },
+    },
+    "sharing",
+  );
+  await alice.account.sync();
+  await alice.account.syncFriendShares(true);
+
+  const rawRows = await sql<{ friend_id: string; box: string }>`
+    select friend_id, box from friend_docs where owner_id = ${aliceId}
+  `.execute(db);
+  expect(rawRows.rows).toHaveLength(6);
+  expect(rawRows.rows.every((r) => r.friend_id === bobId)).toBe(true);
+  expect(JSON.stringify(rawRows.rows)).not.toContain("Meditate");
+  expect(JSON.stringify(rawRows.rows)).not.toContain("secret-intimate");
+  expect(JSON.stringify(rawRows.rows)).not.toContain("Lab A");
+
+  const bobSeen = await bob.account.friendDay(aliceId, day);
+  expect(bobSeen.categories).toEqual(["health", "habits", "digestion", "urine", "blood"]);
+  expect(bobSeen.docs.map((d) => d.data.kind).toSorted()).toEqual([
+    "blood",
+    "bowel",
+    "habit",
+    "habitDay",
+    "health",
+    "urine",
+  ]);
+  expect(bobSeen.docs.find((d) => d.data.kind === "health")?.data).not.toHaveProperty("sex");
+
+  const bobFeed = await bob.account.feed(day);
+  expect(bobFeed[0]?.docs.some((d) => d.data.kind === "habit")).toBe(true);
+
+  const carolSeen = await carol.account.friendDay(aliceId, day);
+  expect(carolSeen.categories).toEqual(["meals"]);
+  expect(carolSeen.docs).toEqual([]);
+  expect(carolSeen.sealed ?? []).toEqual([]);
+
+  await alice.store.put(
+    { kind: "sharing", all: ["meals"], friends: { [bobId]: ["habits"] } },
+    "sharing",
+  );
+  await alice.account.sync();
+  await alice.account.syncFriendShares(true);
+  const afterUnshare = await bob.account.friendDay(aliceId, day);
+  expect(afterUnshare.categories).toEqual(["habits"]);
+  expect(afterUnshare.docs.map((d) => d.data.kind).toSorted()).toEqual(["habit", "habitDay"]);
+
+  await alice.account.friends("remove", { id: bobId });
+  const remaining = await sql<{ n: number }>`
+    select count(*)::int as n from friend_docs where owner_id = ${aliceId} and friend_id = ${bobId}
+  `.execute(db);
+  expect(remaining.rows[0]?.n).toBe(0);
+
+  await expect(bob.account.friendDay(aliceId, day)).rejects.toMatchObject({ status: 404 });
+  expect(carolId).toBeTruthy();
+});

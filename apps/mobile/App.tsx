@@ -65,6 +65,7 @@ import {
   friendErrors,
   friendTarget,
   inviteLink,
+  isEncryptedCategory,
   maxNoteLength,
   noteErrors,
   shareable,
@@ -11714,12 +11715,14 @@ function FriendRows({
 function ShareChips({
   value,
   same,
+  encrypted,
   c,
   onPick,
   onSame,
 }: {
   value: Category[];
   same?: boolean;
+  encrypted: boolean;
   c: Palette;
   onPick: (value: Category[]) => void;
   onSame?: () => void;
@@ -11732,6 +11735,7 @@ function ShareChips({
           key={category}
           label={t(`share.${category}`)}
           pressed={value.includes(category)}
+          disabled={isEncryptedCategory(category) && !encrypted}
           c={c}
           onPress={() => onPick(toggleShare(value, category))}
         />
@@ -11768,10 +11772,36 @@ function FriendDayView({
     };
   }, [account, friend.id, day]);
   const view = got?.day === day && got.data ? friendDay(got.data, day) : undefined;
+  const unlocked = account.encrypted();
+  const hasOwnerKey = !!got?.data?.publicKey;
   const ink = [font("body"), { color: c.ink }];
   const dim = [font("body"), { color: c.dim }];
+  const caption = [font("caption"), { color: c.dim }];
   const empty = <Text style={dim}>{t("share.empty")}</Text>;
   const line = (text: string) => <Text style={ink}>{text}</Text>;
+  const encryptedFallback = !unlocked ? (
+    <Text style={dim}>{t("share.unlockToView")}</Text>
+  ) : !hasOwnerKey ? (
+    <Text style={dim}>{t("share.waitingKey", { name: friend.name })}</Text>
+  ) : null;
+  const healthParts = view?.health
+    ? [
+        view.health.sleepHours !== undefined &&
+          (view.health.rested !== undefined
+            ? `${formatSleepHours(view.health.sleepHours)} · ${t("share.rested", { rested: view.health.rested })}`
+            : formatSleepHours(view.health.sleepHours)),
+        view.health.sleepHours === undefined &&
+          view.health.rested !== undefined &&
+          t("share.rested", { rested: view.health.rested }),
+        view.health.steps !== undefined &&
+          view.health.steps > 0 &&
+          t("health.stepCount", { steps: view.health.steps.toLocaleString(language) }),
+        view.health.status && t(`health.${view.health.status}`),
+        view.health.feverC !== undefined && `${view.health.feverC.toLocaleString(language)} °C`,
+        view.health.symptoms,
+        view.health.medication,
+      ].filter((part): part is string => typeof part === "string" && part.length > 0)
+    : [];
   const lines: Record<Category, ReactNode> = view
     ? {
         meals:
@@ -11800,8 +11830,81 @@ function FriendDayView({
               ))
             : empty,
         alcohol: view.drinks ? line(t("share.drinks", { drinks: decimal(view.drinks) })) : empty,
+        health:
+          encryptedFallback ?? (healthParts.length > 0 ? line(healthParts.join(" · ")) : empty),
+        habits:
+          encryptedFallback ??
+          (view.habits.length > 0
+            ? view.habits.map((habit) => (
+                <Text key={habit.id} style={ink}>
+                  {habit.count > 1 ? `${habit.name} (${habit.count}×)` : habit.name}
+                </Text>
+              ))
+            : empty),
+        digestion:
+          encryptedFallback ??
+          (view.bowels.length > 0
+            ? view.bowels.map((bowel) => (
+                <Text key={bowel.id} style={ink}>
+                  {[
+                    bowel.time,
+                    t(`bowel.${bowel.consistency}`),
+                    bowel.bristol !== undefined && t("bowel.bristolType", { type: bowel.bristol }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              ))
+            : empty),
+        urine:
+          encryptedFallback ??
+          (view.urines.length > 0
+            ? view.urines.map((urine) => (
+                <Text key={urine.id} style={ink}>
+                  {[urine.time, t(`urine.${urine.amount}`), t(`urine.${urine.color}`)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              ))
+            : empty),
+        blood:
+          encryptedFallback ??
+          (view.bloods.length > 0
+            ? view.bloods.map((blood) => (
+                <View key={blood.id} style={{ gap: 2 }}>
+                  {blood.lab && <Text style={caption}>{blood.lab}</Text>}
+                  {blood.results.map((result) => (
+                    <View
+                      key={`${blood.id}-${result.marker}`}
+                      style={{ flexDirection: "row", gap: 12 }}
+                    >
+                      <Text numberOfLines={1} style={[ink, { flex: 1 }]}>
+                        {markerName(language, result.marker)}
+                      </Text>
+                      <Text style={dim}>
+                        {result.value !== undefined
+                          ? `${result.value.toLocaleString(language)} ${result.unit}`
+                          : "—"}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ))
+            : empty),
       }
-    : { meals: null, water: null, weight: null, supplements: null, workouts: null, alcohol: null };
+    : {
+        meals: null,
+        water: null,
+        weight: null,
+        supplements: null,
+        workouts: null,
+        alcohol: null,
+        health: null,
+        habits: null,
+        digestion: null,
+        urine: null,
+        blood: null,
+      };
   return (
     <View style={{ gap: 24 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -11830,7 +11933,9 @@ function FriendDayView({
       {got?.day === day && got.failed && (
         <Text style={[font("body"), { color: colors.danger }]}>{t(got.failed)}</Text>
       )}
-      {view?.shared.length === 0 && <Text style={dim}>{t("share.nothing", friend)}</Text>}
+      {view?.shared.length === 0 && (
+        <Text style={dim}>{t("share.nothing", { name: friend.name })}</Text>
+      )}
       {view?.shared.map((category) => (
         <View key={category} style={{ gap: 4 }}>
           <Text style={dim}>
@@ -12182,9 +12287,16 @@ function FriendSettings({ account, c }: { account: NonNullable<typeof configured
       {friends.name !== null && (
         <View style={{ gap: 8, marginTop: 12 }}>
           <Text style={[font("caption"), dim]}>{t("share.title")}</Text>
-          <ShareChips value={sharing.all} c={c} onPick={(all) => share({ all })} />
+          <ShareChips
+            value={sharing.all}
+            encrypted={account.encrypted()}
+            c={c}
+            onPick={(all) => share({ all })}
+          />
           <Text style={[font("caption"), dim]}>{t("share.hint")}</Text>
-          <Text style={[font("caption"), dim]}>{t("share.encrypted")}</Text>
+          <Text style={[font("caption"), dim]}>
+            {t(account.encrypted() ? "share.encryptedOn" : "share.encrypted")}
+          </Text>
         </View>
       )}
       <View>
@@ -12200,6 +12312,7 @@ function FriendSettings({ account, c }: { account: NonNullable<typeof configured
                 <ShareChips
                   value={sharedWith(sharing, open)}
                   same={!sharing.friends[open]}
+                  encrypted={account.encrypted()}
                   c={c}
                   onSame={() => shareWith(open)}
                   onPick={(list) => shareWith(open, list)}

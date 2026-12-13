@@ -206,17 +206,20 @@ export const Button = ({
 export const Chip = ({
   label,
   pressed,
+  disabled,
   c,
   onPress,
 }: {
   label: string;
   pressed: boolean;
+  disabled?: boolean;
   c: Palette;
   onPress: () => void;
 }) => (
   <Tap
     accessibilityRole="switch"
-    accessibilityState={{ checked: pressed }}
+    accessibilityState={{ checked: pressed, disabled }}
+    disabled={disabled}
     onPress={onPress}
     style={{
       minHeight: 44,
@@ -224,6 +227,7 @@ export const Chip = ({
       borderRadius: 999,
       paddingHorizontal: 16,
       backgroundColor: pressed ? c.accent : c.surface,
+      opacity: disabled ? 0.45 : 1,
     }}
   >
     <Text style={[font("body"), pressed ? { color: "#fff", fontWeight: "600" } : { color: c.ink }]}>

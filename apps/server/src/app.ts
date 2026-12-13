@@ -2,10 +2,14 @@ import { chatLimit } from "@trackio/core/ai";
 import { shiftDay, type Data, type Food } from "@trackio/core/diary";
 import { barcodeOf } from "@trackio/core/food";
 import {
+  isEncryptedCategory,
   isFriendName,
+  isPlainCategory,
+  isSealedFriendDoc,
   kindsOf,
   maxFriends,
   maxRequests,
+  maxSealedDocs,
   noteBody,
   notesPerDay,
   sharedWith,
@@ -20,6 +24,7 @@ import { languages, translator } from "@trackio/core/i18n";
 import { all, main, type Nutrients } from "@trackio/core/nutrients";
 import { isStored, maxDocLength, type Stored } from "@trackio/core/store";
 import { batch, page, type SyncRequest } from "@trackio/core/sync";
+import { isPublicKey } from "@trackio/core/vault";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { bearer } from "better-auth/plugins";
@@ -88,22 +93,30 @@ const sharedFood = (body: unknown, id: string) => {
 
 const newInvite = () => randomBytes(16).toString("hex");
 
-const text = (body: unknown, key: "name" | "invite" | "id" | "endpoint" | "language" | "code") => {
+const text = (
+  body: unknown,
+  key: "name" | "invite" | "id" | "endpoint" | "language" | "publicKey" | "friend" | "code",
+) => {
   const value: unknown =
     typeof body === "object" && body !== null ? new Map(Object.entries(body)).get(key) : undefined;
   return typeof value === "string" ? value : undefined;
 };
 
 const friendsOf = async (tx: Kysely<unknown>, me: string) => {
-  const own = await sql<{ name: string | null; invite: string; unread: number }>`
+  const own = await sql<{
+    name: string | null;
+    invite: string;
+    publicKey: string | null;
+    unread: number;
+  }>`
     insert into friend_names (user_id, invite) values (${me}, ${newInvite()})
     on conflict (user_id) do update set user_id = excluded.user_id
-    returning name, invite,
+    returning name, invite, public_key as "publicKey",
       (select count(*)::int from friend_notes where to_id = ${me} and at > friend_names.seen_at)
         as unread
   `.execute(tx);
   const rows = await sql<Friend & { kind: "friends" | "incoming" | "outgoing" }>`
-    select n.user_id as id, n.name,
+    select n.user_id as id, n.name, n.public_key as "publicKey",
       case when f.accepted then 'friends' when f.from_id = ${me} then 'outgoing' else 'incoming' end
         as kind
     from friends f
@@ -112,7 +125,9 @@ const friendsOf = async (tx: Kysely<unknown>, me: string) => {
     order by n.name
   `.execute(tx);
   const of = (kind: string) =>
-    rows.rows.filter((row) => row.kind === kind).map(({ id, name }) => ({ id, name }));
+    rows.rows
+      .filter((row) => row.kind === kind)
+      .map(({ id, name, publicKey }) => ({ id, name, publicKey: publicKey ?? null }));
   return {
     ...own.rows[0]!,
     friends: of("friends"),
@@ -195,7 +210,16 @@ const sharedDays = async (
     ]),
   );
   const allowed = JSON.stringify(
-    [...shared].map(([user, categories]) => ({ user, kinds: categories.map((c) => kindsOf[c]) })),
+    [...shared].map(([user, categories]) => ({
+      user,
+      kinds: categories.filter(isPlainCategory).map((c) => kindsOf[c]),
+    })),
+  );
+  const allowedEncrypted = JSON.stringify(
+    [...shared].map(([user, categories]) => ({
+      user,
+      categories: categories.filter(isEncryptedCategory),
+    })),
   );
   const docs = await sql<{ user: string; id: string; updatedAt: string | number; data: Data }>`
     select d.user_id as "user", d.id, d.updated_at as "updatedAt", d.doc -> 'data' as data
@@ -217,11 +241,25 @@ const sharedDays = async (
       on d.user_id = t."user" and d.id = t.id
     where not d.doc ? 'deleted' and d.doc -> 'data' ->> 'kind' = 'supplement'
   `.execute(db);
+  const sealed = await sql<{ user: string; id: string; updatedAt: string | number; box: string }>`
+    select f.owner_id as "user", f.doc_id as id, f.updated_at as "updatedAt", f.box
+    from friend_docs f
+    join jsonb_to_recordset(${allowedEncrypted}::jsonb) as r ("user" text, categories jsonb)
+      on f.owner_id = r."user"
+    where f.friend_id = ${me}
+      and r.categories ? f.category
+      and (f.day is null or f.day between ${from} and ${day})
+  `.execute(db);
+  const keys = await sql<{ user: string; publicKey: string | null }>`
+    select user_id as "user", public_key as "publicKey" from friend_names
+    where user_id in (select jsonb_array_elements_text(${JSON.stringify(users)}::jsonb))
+  `.execute(db);
   return new Map(
     [...shared].map(([user, categories]) => [
       user,
       {
         categories,
+        publicKey: keys.rows.find((row) => row.user === user)?.publicKey ?? null,
         docs: [
           ...docs.rows.flatMap((doc) =>
             doc.user === user
@@ -234,6 +272,9 @@ const sharedDays = async (
               : [],
           ),
         ],
+        sealed: sealed.rows.flatMap((doc) =>
+          doc.user === user ? [{ id: doc.id, updatedAt: Number(doc.updatedAt), box: doc.box }] : [],
+        ),
       },
     ]),
   );
@@ -365,6 +406,22 @@ export async function createApp(
   await sql`alter table friend_names add column if not exists seen_at bigint not null default 0`.execute(
     db,
   );
+  await sql`alter table friend_names add column if not exists public_key text`.execute(db);
+  await sql`
+    create table if not exists friend_docs (
+      owner_id text not null references "user" (id) on delete cascade,
+      friend_id text not null references "user" (id) on delete cascade,
+      doc_id text not null,
+      category text not null,
+      day text,
+      updated_at bigint not null,
+      box text not null,
+      primary key (owner_id, friend_id, doc_id)
+    )
+  `.execute(db);
+  await sql`
+    create index if not exists friend_docs_friend_day on friend_docs (friend_id, owner_id, day)
+  `.execute(db);
   await sql`
     create index if not exists friend_notes_pair on friend_notes (from_id, to_id, day)
   `.execute(db);
@@ -692,6 +749,52 @@ export async function createApp(
       }),
     )
     .post(
+      "/api/friends/key",
+      friendRoute(async (tx, me, body) => {
+        const publicKey = text(body, "publicKey") ?? "";
+        if (!isPublicKey(publicKey)) return 400;
+        await sql`update friend_names set public_key = ${publicKey} where user_id = ${me}`.execute(
+          tx,
+        );
+        return undefined;
+      }),
+    )
+    .post("/api/friends/sealed", async (c) => {
+      const session = await sessionOf(c.req.raw);
+      if (!session) return c.body(null, 401);
+      const me = session.user.id;
+      const body: unknown = await c.req.json().catch(() => null);
+      const friend = text(body, "friend");
+      const rawDocs =
+        typeof body === "object" && body !== null && "docs" in body ? body.docs : undefined;
+      if (
+        !friend ||
+        !Array.isArray(rawDocs) ||
+        rawDocs.length > maxSealedDocs ||
+        !rawDocs.every(isSealedFriendDoc)
+      )
+        return c.body(null, 400);
+      if (rawDocs.length > 0 && !(await areFriends(db, me, friend))) return c.body(null, 404);
+      await db.transaction().execute(async (tx) => {
+        await lock(tx, `sealed:${me}`);
+        await sql`
+          delete from friend_docs where owner_id = ${me} and friend_id = ${friend}
+        `.execute(tx);
+        if (rawDocs.length > 0) {
+          await sql`
+            insert into friend_docs (owner_id, friend_id, doc_id, category, day, updated_at, box)
+            select ${me}, ${friend}, e ->> 'id', e ->> 'category', e ->> 'day',
+              (e ->> 'updatedAt')::bigint, e ->> 'box'
+            from jsonb_array_elements(${JSON.stringify(rawDocs)}::jsonb) e
+            on conflict (owner_id, friend_id, doc_id) do update set
+              category = excluded.category, day = excluded.day,
+              updated_at = excluded.updated_at, box = excluded.box
+          `.execute(tx);
+        }
+      });
+      return c.body(null, 204);
+    })
+    .post(
       "/api/friends/remove",
       friendRoute(async (tx, me, body) => {
         const other = text(body, "id") ?? "";
@@ -702,6 +805,11 @@ export async function createApp(
         await sql`
           delete from friend_notes
           where (from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me})
+        `.execute(tx);
+        await sql`
+          delete from friend_docs
+          where (owner_id = ${me} and friend_id = ${other})
+             or (owner_id = ${other} and friend_id = ${me})
         `.execute(tx);
         return undefined;
       }),
