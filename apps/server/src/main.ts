@@ -17,5 +17,6 @@ const app = await createApp(
   new Kysely({ dialect }),
   model,
   ai && { model: ai.model, host: ai.host },
+  { subject: process.env.BETTER_AUTH_URL ?? "mailto:push@trackio.invalid" },
 );
 serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 3000) });

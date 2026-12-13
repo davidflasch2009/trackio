@@ -479,8 +479,10 @@ const railStartsMini = () => {
 
 const noSubscribe = () => () => {};
 
-const invited = new URLSearchParams(location.search).get("friend");
-if (invited) window.history.replaceState(null, "", location.pathname + location.hash);
+const opened = new URLSearchParams(location.search);
+const invited = opened.get("friend");
+const openFriends = !!invited || opened.has("friends");
+if (openFriends) window.history.replaceState(null, "", location.pathname + location.hash);
 let invitedLink = invited ? inviteLink(location.origin, invited) : "";
 
 function App() {
@@ -534,7 +536,7 @@ function App() {
   } = dayView(docs, day, now);
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
-  const [panel, setPanel] = useState<Panel>(invitedLink ? "friends" : null);
+  const [panel, setPanel] = useState<Panel>(openFriends ? "friends" : null);
   const unread = useUnread(signedIn, panel === "friends");
   const [screenSession, setScreenSession] = useState<ScreenSession | null>(() => {
     try {
@@ -9447,6 +9449,7 @@ function FriendSettings({
           <p className="text-caption text-dim">{t("share.encrypted")}</p>
         </div>
       )}
+      {friends.name !== null && <PushSettings account={account} />}
       {(["friends", "outgoing"] as const).map((kind) => (
         <FriendRows
           key={kind}
@@ -9505,4 +9508,82 @@ function useUnread(signedIn: boolean, open: boolean) {
     };
   }, [signedIn, open]);
   return signedIn ? count : 0;
+}
+
+const pushable =
+  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+const keyBytes = (key: string) =>
+  Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+function PushSettings({ account }: { account: NonNullable<typeof configured> }) {
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  useEffect(() => {
+    if (!pushable) return undefined;
+    let active = true;
+    navigator.serviceWorker
+      .getRegistration("/")
+      .then(async (registration) => !!(await registration?.pushManager.getSubscription()))
+      .then(
+        (subscribed) => active && setOn(subscribed),
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const toggle = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      const existing = await registration.pushManager.getSubscription();
+      if (on && existing) {
+        await account.push("unsubscribe", { endpoint: existing.endpoint });
+        await existing.unsubscribe();
+        setOn(false);
+      } else if ((await Notification.requestPermission()) !== "granted") setFailed("push.denied");
+      else {
+        const subscription =
+          existing ??
+          (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: keyBytes(await account.pushKey()),
+          }));
+        const { keys } = subscription.toJSON();
+        await account.push("subscribe", {
+          endpoint: subscription.endpoint,
+          p256dh: keys?.p256dh ?? "",
+          auth: keys?.auth ?? "",
+          language,
+        });
+        setOn(true);
+      }
+    } catch (error) {
+      setFailed(errorKey(error));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-caption text-dim">{t("push.title")}</h4>
+      {pushable ? (
+        <>
+          <p className="text-caption text-dim">{t("push.hint")}</p>
+          <button
+            className={`${secondary} self-start`}
+            disabled={busy}
+            onClick={() => void toggle()}
+          >
+            {t(on ? "push.off" : "push.on")}
+          </button>
+        </>
+      ) : (
+        <p className="text-caption text-dim">{t("push.unsupported")}</p>
+      )}
+      {failed && <p className="text-danger">{t(failed)}</p>}
+    </div>
+  );
 }

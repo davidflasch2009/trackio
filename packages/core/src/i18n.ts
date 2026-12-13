@@ -1087,6 +1087,13 @@ const en = {
   "friends.unread": "{count} new",
   "push.request": "{name} wants to be your friend",
   "push.accepted": "{name} is now your friend",
+  "push.title": "Notifications",
+  "push.hint": "Get a notification on this device for new messages and friend requests.",
+  "push.on": "Turn on",
+  "push.off": "Turn off",
+  "push.denied": "Notifications for Trackio are blocked in this browser's settings.",
+  "push.unsupported":
+    "This browser can't show notifications. On iPhone, add Trackio to the home screen first.",
   "friends.signedOut": "Friends need an account. Sign in to add them.",
   "friends.needName": "Pick a friend name first, so friends can find you.",
   "friends.settings": "Friend settings",
@@ -2624,6 +2631,14 @@ const de: Record<Key, Message> = {
   "friends.unread": "{count} neu",
   "push.request": "{name} möchte mit dir befreundet sein",
   "push.accepted": "{name} ist jetzt mit dir befreundet",
+  "push.title": "Benachrichtigungen",
+  "push.hint":
+    "Auf diesem Gerät bei neuen Nachrichten und Freundschaftsanfragen benachrichtigt werden.",
+  "push.on": "Einschalten",
+  "push.off": "Ausschalten",
+  "push.denied": "Benachrichtigungen für Trackio sind in den Browser-Einstellungen blockiert.",
+  "push.unsupported":
+    "Dieser Browser kann keine Benachrichtigungen zeigen. Auf dem iPhone füge Trackio zuerst zum Home-Bildschirm hinzu.",
   "friends.signedOut": "Für Freunde brauchst du ein Konto. Melde dich an, um sie hinzuzufügen.",
   "friends.needName": "Wähle zuerst einen Freundesnamen, damit Freunde dich finden.",
   "friends.settings": "Freunde-Einstellungen",

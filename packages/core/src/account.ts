@@ -279,6 +279,21 @@ export function createAccount<T>(
     deleteNote: async (id: string) => {
       await post(`friends/notes/${id}/delete`, {}, state.session?.token);
     },
+    pushKey: async (): Promise<string> => {
+      const body: unknown = await (await get("push/key")).json();
+      return typeof body === "object" &&
+        body !== null &&
+        "key" in body &&
+        typeof body.key === "string"
+        ? body.key
+        : "";
+    },
+    push: async (
+      change: "subscribe" | "unsubscribe",
+      subscription: { endpoint: string; p256dh?: string; auth?: string; language?: string },
+    ) => {
+      await post(`push/${change}`, subscription, state.session?.token);
+    },
     editProduct: async ({ name, per100g, source = "" }: Food) => {
       await post(
         `products/${encodeURIComponent(source.replace(/^trackio:/, ""))}`,
