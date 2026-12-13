@@ -8426,11 +8426,29 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
     const emailNow = state.session?.email;
     if (!emailNow) return undefined;
     let active = true;
-    void account.emailVerified().then((ok) => {
-      if (active && ok !== undefined) setVerifiedFor({ email: emailNow, ok });
-    });
+    let done = false;
+    const stop = () => {
+      done = true;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    const refresh = () => {
+      if (done) return;
+      void account.emailVerified().then((ok) => {
+        if (!active || ok === undefined) return;
+        setVerifiedFor({ email: emailNow, ok });
+        if (ok) stop();
+      });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    refresh();
     return () => {
       active = false;
+      stop();
     };
   }, [account, state.session]);
   const act = (run: () => Promise<void>) => async () => {
