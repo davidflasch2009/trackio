@@ -1,7 +1,8 @@
 import { alcoholGrams, drinksOn, standardDrinks } from "./alcohol.ts";
 import { nutrientsOf, onDay, total, waterMl, type Data, type Entry } from "./diary.ts";
-import type { Key } from "./i18n.ts";
+import type { Key, Language, translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
+import { unitText, type Units } from "./units.ts";
 
 export type Friend = { id: string; name: string };
 export type Friends = {
@@ -123,3 +124,55 @@ export const friendDay = ({ categories: shared, docs }: FriendDay, day: string) 
     ),
   };
 };
+
+export type FeedEntry = Friend & FriendDay;
+
+export const friendLine = (
+  t: ReturnType<typeof translator>,
+  language: Language,
+  units: Units,
+  view: ReturnType<typeof friendDay>,
+) =>
+  [
+    view.foods.length > 0 && unitText(language, units, "energy", view.kcal),
+    view.water > 0 && unitText(language, units, "volume", view.water),
+    view.weight !== undefined && unitText(language, units, "weight", view.weight),
+    ...view.workouts.map((workout) => t("share.minutes", workout)),
+    ...view.supplements,
+    view.drinks > 0 &&
+      t("share.drinks", {
+        drinks: view.drinks.toLocaleString(language, { maximumFractionDigits: 1 }),
+      }),
+  ].filter((part) => typeof part === "string");
+
+export const cheers = ["cheer", "water", "move", "proud"] as const;
+export type Cheer = (typeof cheers)[number];
+export const maxNoteLength = 500;
+export const notesPerDay = 100;
+export type FriendNote = {
+  id: string;
+  from: string;
+  to: string;
+  day: string;
+  text: string | null;
+  cheer: Cheer | null;
+  at: number;
+};
+export type InboxNote = FriendNote & { name: string };
+
+export const noteBody = (body: unknown) => {
+  const value = (key: string): unknown =>
+    typeof body === "object" && body !== null ? new Map(Object.entries(body)).get(key) : undefined;
+  const day = value("day");
+  const text = value("text");
+  const cheer = cheers.find((c) => c === value("cheer"));
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  if (cheer) return { day, text: null, cheer };
+  if (typeof text !== "string" || !text.trim() || text.length > maxNoteLength) return undefined;
+  return { day, text: text.trim(), cheer: null };
+};
+
+export const noteErrors = { 404: "friends.unknown", 429: "comment.limit" } satisfies Record<
+  number,
+  Key
+>;

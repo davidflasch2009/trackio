@@ -1,7 +1,7 @@
 import type { ServerAiInfo } from "./ai.ts";
 import { withoutSeq } from "./backup.ts";
 import type { Food } from "./diary.ts";
-import type { FriendDay, Friends } from "./friends.ts";
+import type { Cheer, FeedEntry, FriendDay, FriendNote, Friends, InboxNote } from "./friends.ts";
 import type { Key } from "./i18n.ts";
 import type { Store, Stored } from "./store.ts";
 import { page, startSync } from "./sync.ts";
@@ -264,6 +264,20 @@ export function createAccount<T>(
     },
     friendDay: async (id: string, day: string): Promise<FriendDay> =>
       (await get(`friends/${encodeURIComponent(id)}/day/${day}`)).json(),
+    feed: async (day: string): Promise<FeedEntry[]> => (await get(`friends/feed/${day}`)).json(),
+    inbox: async (): Promise<InboxNote[]> => (await get("friends/notes")).json(),
+    notes: async (
+      friend: string,
+      day: string,
+      add?: { text: string } | { cheer: Cheer },
+    ): Promise<FriendNote[]> => {
+      const path = `friends/${encodeURIComponent(friend)}/notes`;
+      if (add) return (await post(path, { day, ...add }, state.session?.token)).json();
+      return (await get(`${path}/${day}`)).json();
+    },
+    deleteNote: async (id: string) => {
+      await post(`friends/notes/${id}/delete`, {}, state.session?.token);
+    },
     editProduct: async ({ name, per100g, source = "" }: Food) => {
       await post(
         `products/${encodeURIComponent(source.replace(/^trackio:/, ""))}`,

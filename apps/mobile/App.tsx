@@ -59,18 +59,26 @@ import {
 } from "react";
 import { errorKey } from "@trackio/core/account";
 import {
+  cheers,
   friendDay,
+  friendLine,
   friendErrors,
   friendTarget,
   inviteLink,
+  maxNoteLength,
+  noteErrors,
   shareable,
   sharedWith,
   sharingId,
   sharingOf,
   toggleShare,
   type Category,
+  type Cheer,
+  type FeedEntry,
   type Friend,
   type FriendDay,
+  type FriendNote,
+  type InboxNote,
   type Friends,
   type Sharing,
 } from "@trackio/core/friends";
@@ -2240,8 +2248,10 @@ function Sheets({
           {signedIn ? (
             <FriendList
               account={configured}
+              today={today}
+              units={units}
               c={c}
-              onOpen={({ id, name }) => setPanel({ friend: id, name })}
+              onOpen={({ id, name }, on) => setPanel({ friend: id, name, ...(on && { day: on }) })}
               onSettings={() => setPanel("profile")}
             />
           ) : (
@@ -2270,10 +2280,11 @@ function Sheets({
         >
           {friendPanel && (
             <FriendDayView
-              key={friendPanel.friend}
+              key={`${friendPanel.friend}:${friendPanel.day ?? ""}`}
               account={configured}
               friend={{ id: friendPanel.friend, name: friendPanel.name }}
               today={today}
+              start={friendPanel.day ?? today}
               units={units}
               c={c}
             />
@@ -10823,6 +10834,7 @@ function useFriends(account: NonNullable<typeof configured>) {
 function FriendRows({
   people,
   caption,
+  details,
   open,
   onOpen,
   below,
@@ -10831,6 +10843,7 @@ function FriendRows({
 }: {
   people: Friend[];
   caption?: string | undefined;
+  details?: Record<string, string>;
   open?: string | null;
   onOpen?: (friend: Friend) => void;
   below?: ReactNode;
@@ -10847,12 +10860,16 @@ function FriendRows({
           onPress={() => onOpen?.(friend)}
           style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
         >
-          <Text
-            numberOfLines={1}
-            style={[font("body"), { flexShrink: 1, color: c.ink, fontWeight: "600" }]}
-          >
-            {friend.name}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              {friend.name}
+            </Text>
+            {details?.[friend.id] && (
+              <Text numberOfLines={1} style={[font("caption"), { color: c.dim }]}>
+                {details[friend.id]}
+              </Text>
+            )}
+          </View>
           {onOpen && (
             <Icon c={c.dim} d={open === friend.id ? "M6 15l6-6 6 6" : "M9 6l6 6-6 6"} size={16} />
           )}
@@ -10898,16 +10915,18 @@ function FriendDayView({
   account,
   friend,
   today,
+  start,
   units,
   c,
 }: {
   account: NonNullable<typeof configured>;
   friend: Friend;
   today: string;
+  start: string;
   units: Units;
   c: Palette;
 }) {
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(start);
   const [got, setGot] = useState<{ day: string; data?: FriendDay; failed?: Key }>();
   useEffect(() => {
     let active = true;
@@ -10993,23 +11012,179 @@ function FriendDayView({
           {lines[category]}
         </View>
       ))}
+      <FriendNotes key={day} account={account} friend={friend} day={day} c={c} />
     </View>
+  );
+}
+
+function FriendNotes({
+  account,
+  friend,
+  day,
+  c,
+}: {
+  account: NonNullable<typeof configured>;
+  friend: Friend;
+  day: string;
+  c: Palette;
+}) {
+  const [notes, setNotes] = useState<FriendNote[]>();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<Key>();
+  useEffect(() => {
+    let active = true;
+    account.notes(friend.id, day).then(
+      (got) => active && setNotes(got),
+      (error: unknown) => active && setFailed(errorKey(error, noteErrors)),
+    );
+    return () => {
+      active = false;
+    };
+  }, [account, friend.id, day]);
+  const send = async (add: { text: string } | { cheer: Cheer }) => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      setNotes(await account.notes(friend.id, day, add));
+      if ("text" in add) setText("");
+    } catch (error) {
+      setFailed(errorKey(error, noteErrors));
+    }
+    setBusy(false);
+  };
+  const remove = async (id: string) => {
+    setFailed(undefined);
+    try {
+      await account.deleteNote(id);
+      setNotes((old) => old?.filter((note) => note.id !== id));
+    } catch (error) {
+      setFailed(errorKey(error, noteErrors));
+    }
+  };
+  const ink = [font("body"), { color: c.ink }];
+  const dim = [font("body"), { color: c.dim }];
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={dim}>{t("comment.title")}</Text>
+      {notes?.length === 0 && <Text style={dim}>{t("comment.empty")}</Text>}
+      {notes?.map((note) => (
+        <View key={note.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={[ink, { flex: 1 }]}>
+            <Text style={{ fontWeight: "600" }}>
+              {note.from === friend.id ? friend.name : t("comment.you")}
+            </Text>{" "}
+            {note.cheer ? t(`cheer.${note.cheer}`) : note.text}
+          </Text>
+          {note.from !== friend.id && (
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel={t("comment.delete")}
+              onPress={() => void remove(note.id)}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            >
+              <Icon c={c.dim} d="M6 6l12 12M18 6L6 18" size={16} />
+            </Tap>
+          )}
+        </View>
+      ))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {cheers.map((cheer) => (
+          <Chip
+            key={cheer}
+            label={t(`cheer.${cheer}`)}
+            pressed={false}
+            c={c}
+            onPress={() => {
+              if (!busy) void send({ cheer });
+            }}
+          />
+        ))}
+      </View>
+      <TextInput
+        accessibilityLabel={t("comment.placeholder")}
+        placeholder={t("comment.placeholder")}
+        placeholderTextColor={c.dim}
+        maxLength={maxNoteLength}
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={() => {
+          if (text.trim()) void send({ text });
+        }}
+        style={fieldStyle(c)}
+      />
+      <Button
+        label={t("comment.send")}
+        c={c}
+        disabled={busy || !text.trim()}
+        onPress={() => void send({ text })}
+      />
+      {failed && <Text style={[font("body"), { color: colors.danger }]}>{t(failed)}</Text>}
+    </View>
+  );
+}
+
+function useInbox(account: NonNullable<typeof configured>) {
+  const [inbox, setInbox] = useState<InboxNote[]>([]);
+  useEffect(() => {
+    let active = true;
+    account.inbox().then(
+      (got) => active && setInbox(got),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [account]);
+  return inbox;
+}
+
+function useFeed(account: NonNullable<typeof configured>, today: string, units: Units, count = 0) {
+  const [feed, setFeed] = useState<FeedEntry[]>([]);
+  useEffect(() => {
+    let active = true;
+    if (count > 0)
+      account.feed(today).then(
+        (got) => active && setFeed(got),
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, [account, today, count]);
+  return Object.fromEntries(
+    feed.map((entry) => {
+      const view = friendDay(entry, today);
+      const parts = friendLine(t, language, units, view);
+      return [
+        entry.id,
+        parts.length > 0
+          ? parts.join(" · ")
+          : t(view.shared.length > 0 ? "share.empty" : "share.none"),
+      ];
+    }),
   );
 }
 
 function FriendList({
   account,
+  today,
+  units,
   c,
   onOpen,
   onSettings,
 }: {
   account: NonNullable<typeof configured>;
+  today: string;
+  units: Units;
   c: Palette;
-  onOpen: (friend: Friend) => void;
+  onOpen: (friend: Friend, day?: string) => void;
   onSettings: () => void;
 }) {
   const { friends, busy, failed, run } = useFriends(account);
   const [text, setText] = useState("");
+  const details = useFeed(account, today, units, friends?.friends.length);
+  const inbox = useInbox(account);
   const target = friendTarget(text);
   const dim = { color: c.dim };
   if (!friends) return failed ? <Text style={[font("body"), dim]}>{t(failed)}</Text> : null;
@@ -11022,6 +11197,32 @@ function FriendList({
     );
   return (
     <View style={{ gap: 24 }}>
+      {inbox.length > 0 && (
+        <View>
+          <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("comment.inbox")}</Text>
+          {inbox.slice(0, 10).map((note) => (
+            <Tap
+              key={note.id}
+              accessibilityRole="button"
+              onPress={() => onOpen({ id: note.from, name: note.name }, note.day)}
+              style={{
+                minHeight: 56,
+                justifyContent: "center",
+                paddingVertical: 8,
+                borderBottomWidth: 1,
+                borderColor: c.line,
+              }}
+            >
+              <Text numberOfLines={1} style={[font("body"), { color: c.ink }]}>
+                {note.cheer ? t(`cheer.${note.cheer}`) : note.text}
+              </Text>
+              <Text style={[font("caption"), dim]}>
+                {note.name} · {date(note.day)}
+              </Text>
+            </Tap>
+          ))}
+        </View>
+      )}
       {friends.incoming.length > 0 && (
         <View>
           <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("friends.requests")}</Text>
@@ -11050,7 +11251,7 @@ function FriendList({
         <Text style={[font("body"), dim]}>{t("friends.empty")}</Text>
       ) : (
         <View>
-          <FriendRows people={friends.friends} onOpen={onOpen} c={c} />
+          <FriendRows people={friends.friends} details={details} onOpen={onOpen} c={c} />
           <FriendRows people={friends.outgoing} caption={t("friends.requested")} c={c} />
         </View>
       )}

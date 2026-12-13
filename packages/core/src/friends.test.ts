@@ -2,13 +2,18 @@ import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import {
   friendDay,
+  friendLine,
   friendTarget,
   inviteLink,
+  noteBody,
   sharedWith,
   sharingOf,
   toggleShare,
+  type Category,
 } from "./friends.ts";
+import { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
+import { metric } from "./units.ts";
 
 test("friendTarget reads an invite link, a pasted name or nothing usable", () => {
   const invite = "0123456789abcdef0123456789abcdef";
@@ -80,4 +85,44 @@ test("friendDay sums what a friend shared on that day", () => {
     workouts: [],
     drinks: 0,
   });
+});
+
+test("friendLine sums a friend's day into short parts in the viewer's units", () => {
+  const t = translator("en");
+  const view = {
+    shared: ["meals", "water", "workouts", "alcohol"] as Category[],
+    foods: [{ id: "a", name: "Pasta", grams: 200, kcal: 300 }],
+    kcal: 300,
+    water: 1500,
+    weight: undefined,
+    supplements: [],
+    workouts: [{ id: "r", name: "Run", minutes: 31 }],
+    drinks: 1.28,
+  };
+  expect(friendLine(t, "en", metric, view)).toEqual([
+    "300 kcal",
+    "1.5 l",
+    "Run, 31 min",
+    "1.3 standard drinks",
+  ]);
+  expect(
+    friendLine(t, "en", metric, { ...view, foods: [], water: 0, workouts: [], drinks: 0 }),
+  ).toEqual([]);
+});
+
+test("noteBody accepts a trimmed text or a known cheer for a valid day", () => {
+  expect(noteBody({ day: "2026-12-13", text: "  Nice!  " })).toEqual({
+    day: "2026-12-13",
+    text: "Nice!",
+    cheer: null,
+  });
+  expect(noteBody({ day: "2026-12-13", cheer: "water", text: "x" })).toEqual({
+    day: "2026-12-13",
+    text: null,
+    cheer: "water",
+  });
+  expect(noteBody({ day: "2026-12-13", cheer: "spam" })).toBeUndefined();
+  expect(noteBody({ day: "2026-12-13", text: "x".repeat(501) })).toBeUndefined();
+  expect(noteBody({ day: "today", text: "hi" })).toBeUndefined();
+  expect(noteBody(null)).toBeUndefined();
 });

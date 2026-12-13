@@ -520,8 +520,47 @@ test("a friend sees only the categories shared with them, on the asked day", asy
     categories: ["water"],
     docs: [{ id: "w3", data: { kind: "water", ml: 300 } }],
   });
+  expect(await noah.feed(day)).toMatchObject([
+    { id: ellaId, name: "ella", categories: ["water"], docs: [{ id: "w3" }] },
+  ]);
+  expect(await stranger.feed(day)).toEqual([]);
   await expect(stranger.friendDay(ellaId, day)).rejects.toMatchObject({ status: 404 });
   await expect(noah.friendDay(ellaId, "today")).rejects.toMatchObject({ status: 400 });
   await noah.friends("remove", { id: ellaId });
   await expect(noah.friendDay(ellaId, day)).rejects.toMatchObject({ status: 404 });
+});
+
+test("friends comment on and cheer for a day, only with each other, and can take it back", async () => {
+  const ava = await friend("ava");
+  const ben = await friend("ben");
+  const cy = await friend("cy");
+  await ava.friends("name", { name: "ava" });
+  await ben.friends("name", { name: "ben" });
+  await cy.friends("name", { name: "cyd" });
+  const { invite } = await ava.friends();
+  const avaId = (await ben.friends("add", { invite })).friends[0]!.id;
+  const benId = (await ava.friends()).friends[0]!.id;
+  const day = "2026-12-13";
+
+  await expect(ben.notes(avaId, day, { text: " " })).rejects.toMatchObject({ status: 400 });
+  await expect(cy.notes(avaId, day, { text: "hi" })).rejects.toMatchObject({ status: 404 });
+  await ben.notes(avaId, day, { text: "That pasta looks great!" });
+  const talk = await ava.notes(benId, day, { cheer: "proud" });
+  expect(
+    talk.map(({ text, cheer, from }) => [from === benId ? "ben" : "ava", text ?? cheer]),
+  ).toEqual([
+    ["ben", "That pasta looks great!"],
+    ["ava", "proud"],
+  ]);
+  expect(await ben.notes(avaId, "2026-12-12")).toEqual([]);
+  expect(await ava.inbox()).toMatchObject([{ name: "ben", day, text: "That pasta looks great!" }]);
+  expect(await cy.inbox()).toEqual([]);
+
+  await expect(ava.deleteNote(talk[0]!.id)).rejects.toMatchObject({ status: 404 });
+  await ben.deleteNote(talk[0]!.id);
+  expect((await ava.notes(benId, day)).map((note) => note.cheer)).toEqual(["proud"]);
+
+  await ben.friends("remove", { id: avaId });
+  expect(await ben.inbox()).toEqual([]);
+  await expect(ben.notes(avaId, day)).rejects.toMatchObject({ status: 404 });
 });
