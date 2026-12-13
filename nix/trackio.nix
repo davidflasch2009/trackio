@@ -1,4 +1,4 @@
-{ lib, pkgs, modulesPath, ... }:
+{ config, lib, pkgs, modulesPath, ... }:
 let
   domain = "trackio.anien.me";
   url = "https://${domain}";
@@ -111,6 +111,37 @@ in
     settings.listen_addresses = lib.mkForce "";
     ensureDatabases = [ "trackio" ];
     ensureUsers = [ { name = "trackio"; ensureDBOwnership = true; } ];
+  };
+
+  services.restic.backups.trackio = {
+    repository = "s3:https://s3.eu-central-003.backblazeb2.com/trackio-db-backup-anien";
+    environmentFile = "/etc/restic-env";
+    passwordFile = "/etc/restic-password";
+    initialize = true;
+    command = [
+      "${pkgs.util-linux}/bin/runuser"
+      "-u"
+      "postgres"
+      "--"
+      "${config.services.postgresql.package}/bin/pg_dump"
+      "--clean"
+      "--if-exists"
+      "--no-owner"
+      "--no-privileges"
+      "trackio"
+    ];
+    extraBackupArgs = [ "--stdin-filename=trackio.sql" ];
+    pruneOpts = [ "--keep-daily 30" ];
+    timerConfig = {
+      OnCalendar = "03:00";
+      RandomizedDelaySec = "15m";
+      Persistent = true;
+    };
+  };
+
+  systemd.services.restic-backups-trackio = {
+    requires = [ "postgresql.target" ];
+    after = [ "postgresql.target" ];
   };
 
   systemd.services.trackio = {
