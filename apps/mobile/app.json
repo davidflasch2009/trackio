@@ -22,6 +22,7 @@
     "plugins": [
       "./screens-gamma.js",
       "./usage-stats.js",
+      "./health-sync.js",
       "expo-sqlite",
       "expo-localization",
       "expo-secure-store",
