@@ -15,7 +15,7 @@ import {
 } from "./coach.ts";
 import { goalsOf, overridesFrom } from "./goals.ts";
 import { settingsOf } from "./settings.ts";
-import { dayOf, type Data } from "./diary.ts";
+import { dayOf, shiftDay, type Data } from "./diary.ts";
 import { uniqueFoods } from "./food.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { createStore, type Doc } from "./store.ts";
@@ -563,4 +563,82 @@ test("the coach remembers facts across chats until the user undoes or clears the
   await clearMemory(store);
   expect(texts()).toEqual([]);
   expect(messagesOf(store.docs())).toHaveLength(2);
+});
+
+const systemOf = (chat?: Chat) => {
+  const content = chat?.[0]?.content;
+  return typeof content === "string" ? content : "";
+};
+
+test("the coach sees what friends share by day and is told what they keep private", async () => {
+  const store = await memoryStore();
+  const sent: Chat[] = [];
+  const day = dayOf(new Date());
+  const friends = [
+    {
+      id: "luca",
+      name: "luca",
+      categories: ["meals" as const],
+      docs: [
+        {
+          id: "f1",
+          updatedAt: 1,
+          data: {
+            kind: "food" as const,
+            day: shiftDay(day, -1),
+            meal: "dinner",
+            grams: 300,
+            food: {
+              name: "Truffle risotto",
+              per100g: { kcal: 150, protein: 4, carbs: 20, fat: 6 },
+            },
+          },
+        },
+      ],
+    },
+  ];
+  let failing = false;
+  const coach = createCoach(
+    store,
+    async (chat) => {
+      sent.push(chat);
+      return "Sure.";
+    },
+    "en",
+    undefined,
+    async () => {
+      if (failing) throw new AccountError(0);
+      return friends;
+    },
+  );
+  await coach.ask("I want that fancy meal Luca had yesterday");
+  const system = systemOf(sent[0]);
+  const json = JSON.parse(/Friends \(JSON\): (.*)\n/.exec(system)?.[1] ?? "null");
+  expect(json).toEqual([
+    {
+      name: "luca",
+      shares: ["meals"],
+      does_not_share: [
+        "water",
+        "weight",
+        "supplements",
+        "workouts",
+        "alcohol",
+        "sleep and health",
+        "habits",
+        "digestion",
+        "urine",
+        "blood tests",
+      ],
+      days: {
+        [shiftDay(day, -1)]: {
+          meals: [{ meal: "dinner", name: "Truffle risotto", grams: 300, kcal: 450 }],
+        },
+      },
+    },
+  ]);
+  failing = true;
+  await coach.ask("And today?");
+  expect(systemOf(sent[1])).not.toMatch(/Friends \(JSON\): \[/);
+  expect(coach.state()).toEqual({ pending: false });
 });

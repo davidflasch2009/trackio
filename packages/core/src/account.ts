@@ -264,7 +264,8 @@ export function createAccount<T>(
     },
     friendDay: async (id: string, day: string): Promise<FriendDay> =>
       (await get(`friends/${encodeURIComponent(id)}/day/${day}`)).json(),
-    feed: async (day: string): Promise<FeedEntry[]> => (await get(`friends/feed/${day}`)).json(),
+    feed: async (day: string, days = 1): Promise<FeedEntry[]> =>
+      (await get(`friends/feed/${day}?days=${days}`)).json(),
     inbox: async (): Promise<InboxNote[]> => (await get("friends/notes")).json(),
     notes: async (
       friend: string,
