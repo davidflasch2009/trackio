@@ -23,6 +23,7 @@ export type Settings = {
   weeklyDrinkLimit?: number | undefined;
   dailyScreenLimit?: number | undefined;
   cycleCoach?: boolean | undefined;
+  journalCoach?: false | undefined;
   nudges?: Nudges | undefined;
   tracker?: TrackerConnection | undefined;
 };

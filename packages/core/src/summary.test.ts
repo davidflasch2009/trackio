@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import { profileId } from "./goals.ts";
+import { settingsOf } from "./settings.ts";
 import type { Doc } from "./store.ts";
 import { nutrientGaps, summary, summaryMarkdown } from "./summary.ts";
 import { metric } from "./units.ts";
@@ -33,6 +34,7 @@ const basics = [
 ];
 
 const extras = [
+  doc("journal:2026-12-03", { kind: "journal", day: "2026-12-03", mood: 4, text: "First snow" }),
   doc("override:a", {
     kind: "override",
     target: "kcal",
@@ -207,7 +209,7 @@ const sectionOf: Record<Data["kind"], string | undefined> = {
   session: undefined,
   override: "user_baseline_profile",
   note: "user_baseline_profile",
-  journal: undefined,
+  journal: "journal_last_7d",
   memory: "user_baseline_profile",
 };
 
@@ -644,4 +646,23 @@ test("summary includes tracker recovery and readiness metrics", () => {
     avg_vo2_max: 48.5,
     avg_spo2_pct: 98,
   });
+});
+
+test("summary carries the last 7 journal entries unless the coach may not read them", () => {
+  const entry = (day: string, data: { mood?: 1 | 2 | 3 | 4 | 5; text?: string }) =>
+    doc(`journal:${day}`, { kind: "journal", day, ...data });
+  const docs = [
+    entry("2026-12-04", { mood: 2, text: "  Tired  " }),
+    entry("2026-12-02", { text: "x".repeat(700) }),
+    entry("2026-12-01", { text: " " }),
+    entry("2026-11-27", { mood: 5 }),
+  ];
+  expect(summary(docs, "2026-12-04", now).journal_last_7d).toEqual({
+    entries: [
+      { date: "2026-12-04", mood_1_to_5: 2, text: "Tired" },
+      { date: "2026-12-02", text: "x".repeat(600) },
+    ],
+  });
+  const off = doc("settings", { ...settingsOf([]), journalCoach: false });
+  expect(summary([...docs, off], "2026-12-04", now)).not.toHaveProperty("journal_last_7d");
 });

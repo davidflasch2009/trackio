@@ -2127,6 +2127,17 @@ const SettingsTab = memo(function SettingsTab({
         c={c}
       />
       <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
+        {t("journal.coach")}
+      </Text>
+      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("journal.coachHint")}</Text>
+      <Segmented
+        options={[false, true]}
+        value={settings.journalCoach !== false}
+        label={(on) => t(on ? "urine.on" : "urine.off")}
+        onPick={(on) => save({ journalCoach: on ? undefined : false })}
+        c={c}
+      />
+      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
         {t("checkin.title")}
       </Text>
       <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
