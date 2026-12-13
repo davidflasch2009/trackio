@@ -1,5 +1,6 @@
 import type { Nudges } from "./nudges.ts";
 import type { Data, EntryDoc } from "./diary.ts";
+import type { TrackerConnection } from "./healthImport.ts";
 import type { Key } from "./i18n.ts";
 import type { Doc } from "./store.ts";
 import { extras, type Extra } from "./nutrients.ts";
@@ -23,6 +24,7 @@ export type Settings = {
   dailyScreenLimit?: number | undefined;
   cycleCoach?: boolean | undefined;
   nudges?: Nudges | undefined;
+  tracker?: TrackerConnection | undefined;
 };
 export type Meal = { id: string; name?: string; removed?: boolean };
 

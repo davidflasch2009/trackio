@@ -604,3 +604,36 @@ test("summary includes screen time today and 7-day trend", () => {
     days_within_limit: 0,
   });
 });
+
+test("summary includes tracker recovery and readiness metrics", () => {
+  const docs: Doc<Data>[] = [
+    doc("health:2026-12-04", {
+      kind: "health",
+      day: "2026-12-04",
+      tracker: {
+        source: "apple_health",
+        restingHr: 54,
+        hrvMs: 72,
+        vo2Max: 48.5,
+        spo2Pct: 98,
+        activeKcal: 610,
+      },
+    }),
+  ];
+  const s = summary(docs, "2026-12-04", now);
+  expect(s.today_context.sleep_and_health).toMatchObject({
+    resting_hr_bpm: 54,
+    hrv_ms: 72,
+    vo2_max: 48.5,
+    spo2_pct: 98,
+    active_kcal: 610,
+  });
+  expect(s.recovery_and_readiness_7d).toEqual({
+    days_tracked: 1,
+    avg_resting_hr_bpm: 54,
+    avg_hrv_ms: 72,
+    avg_active_kcal: 610,
+    avg_vo2_max: 48.5,
+    avg_spo2_pct: 98,
+  });
+});

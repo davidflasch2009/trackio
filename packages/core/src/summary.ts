@@ -20,6 +20,7 @@ import {
   sleptHours,
 } from "./health.ts";
 import { habitsOn } from "./habits.ts";
+import { trackerSummary7d } from "./healthImport.ts";
 import { screenSummary } from "./screentime.ts";
 import { openLeftovers } from "./leftovers.ts";
 import { notesOn } from "./notes.ts";
@@ -170,7 +171,19 @@ export const summary = (
     symptoms: health.symptoms,
     medication: health.medication,
     caffeine_at: health.caffeine?.length ? health.caffeine : undefined,
+    ...(health.tracker && {
+      resting_hr_bpm: health.tracker.restingHr,
+      avg_hr_bpm: health.tracker.avgHr,
+      hrv_ms: health.tracker.hrvMs,
+      active_kcal: health.tracker.activeKcal,
+      vo2_max: health.tracker.vo2Max,
+      spo2_pct: health.tracker.spo2Pct,
+      stress_0_to_100: health.tracker.stress,
+      body_temp_c: health.tracker.bodyTempC,
+      sleep_stages_min: health.tracker.sleepStages,
+    }),
   };
+  const tracker7d = trackerSummary7d(docs, day);
   const supplements = supplementsOf(docs);
   const active = supplements.filter(({ data }) => periodOn(data, day));
   const blood = bloodTests(docs).find(({ data }) => data.day <= day)?.data;
@@ -551,6 +564,21 @@ export const summary = (
           on_track: done,
           [`streak_${unit}`]: streak,
         })),
+      },
+    }),
+    ...(tracker7d && {
+      recovery_and_readiness_7d: {
+        days_tracked: tracker7d.days,
+        ...(tracker7d.avgRestingHr !== undefined && {
+          avg_resting_hr_bpm: tracker7d.avgRestingHr,
+        }),
+        ...(tracker7d.avgHrvMs !== undefined && { avg_hrv_ms: tracker7d.avgHrvMs }),
+        ...(tracker7d.avgActiveKcal !== undefined && {
+          avg_active_kcal: tracker7d.avgActiveKcal,
+        }),
+        ...(tracker7d.avgVo2Max !== undefined && { avg_vo2_max: tracker7d.avgVo2Max }),
+        ...(tracker7d.avgSpo2Pct !== undefined && { avg_spo2_pct: tracker7d.avgSpo2Pct }),
+        ...(tracker7d.avgStress !== undefined && { avg_stress: tracker7d.avgStress }),
       },
     }),
     ...(training.sessions > 0 && {

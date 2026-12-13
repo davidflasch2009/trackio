@@ -5,8 +5,10 @@ import {
   importedWorkoutsToPut,
   mapExternalSport,
   mergeImportedHealth,
+  removeImportedHealthData,
   sleepClockRange,
   sleepWindowMs,
+  trackerSummary7d,
 } from "./healthImport.ts";
 import type { Doc } from "./store.ts";
 
@@ -150,4 +152,69 @@ test("importedWorkoutsToPut deduplicates by externalId and overlapping manual wo
       source: { app: "apple_health", externalId: "ext-3" },
     },
   });
+});
+
+test("mergeImportedHealth, trackerSummary7d and removeImportedHealthData handle tracker metrics", () => {
+  const day = "2026-12-13";
+  const merged = mergeImportedHealth(
+    { kind: "health", day },
+    {
+      steps: 9000,
+      tracker: {
+        source: "apple_health",
+        restingHr: 52.4,
+        hrvMs: 68.2,
+        activeKcal: 540,
+        vo2Max: 49.36,
+        spo2Pct: 98.4,
+        sleepStages: { deepMin: 85, remMin: 110, lightMin: 240 },
+      },
+    },
+  );
+  expect(merged?.tracker).toEqual({
+    source: "apple_health",
+    restingHr: 52,
+    hrvMs: 68,
+    activeKcal: 540,
+    vo2Max: 49.4,
+    spo2Pct: 98.4,
+    sleepStages: { deepMin: 85, remMin: 110, lightMin: 240 },
+  });
+
+  const docs: Doc<Data>[] = [
+    doc("health:2026-12-13", merged!),
+    doc("workout:apple_health:w1", {
+      kind: "workout",
+      day,
+      sport: "running",
+      name: "Run",
+      startedAt: 1000,
+      endedAt: 4000,
+      source: { app: "apple_health", externalId: "w1" },
+    }),
+    doc("workout:manual", {
+      kind: "workout",
+      day,
+      sport: "strength",
+      name: "Gym",
+      startedAt: 5000,
+      endedAt: 8000,
+    }),
+  ];
+
+  expect(trackerSummary7d(docs, day)).toEqual({
+    days: 1,
+    avgRestingHr: 52,
+    avgHrvMs: 68,
+    avgActiveKcal: 540,
+    avgVo2Max: 49.4,
+    avgSpo2Pct: 98.4,
+    avgStress: undefined,
+  });
+
+  const removed = removeImportedHealthData(docs, "apple_health");
+  expect(removed.healthUpdates).toEqual([
+    { id: "health:2026-12-13", data: { kind: "health", day, steps: 9000 } },
+  ]);
+  expect(removed.workoutRemovals).toEqual(["workout:apple_health:w1"]);
 });

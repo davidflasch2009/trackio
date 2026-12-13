@@ -3,12 +3,64 @@ import type { Health } from "./health.ts";
 import type { Doc } from "./store.ts";
 import { workoutsOf, type Sport, type Workout } from "./workouts.ts";
 
-export type HealthSource = "apple_health" | "health_connect";
+export const healthSources = [
+  "apple_health",
+  "health_connect",
+  "garmin",
+  "fitbit",
+  "oura",
+  "whoop",
+  "polar",
+  "withings",
+] as const;
+export type HealthSource = (typeof healthSources)[number];
+
+export type SleepStages = {
+  deepMin?: number | undefined;
+  remMin?: number | undefined;
+  lightMin?: number | undefined;
+  awakeMin?: number | undefined;
+};
+
+export type TrackerMetrics = {
+  source: HealthSource;
+  restingHr?: number | undefined;
+  avgHr?: number | undefined;
+  hrvMs?: number | undefined;
+  activeKcal?: number | undefined;
+  vo2Max?: number | undefined;
+  spo2Pct?: number | undefined;
+  stress?: number | undefined;
+  bodyTempC?: number | undefined;
+  sleepStages?: SleepStages | undefined;
+};
+
+export type TrackerConnection = {
+  source: HealthSource;
+  connectedAt: number;
+  lastSyncAt?: number | undefined;
+  metrics: string[];
+};
+
+export const trackerMetricKeys = [
+  "steps",
+  "sleep",
+  "sleepStages",
+  "workouts",
+  "heartRate",
+  "restingHr",
+  "hrv",
+  "activeKcal",
+  "vo2Max",
+  "spo2",
+  "bodyTemp",
+] as const;
 
 export type ImportedSleep = {
   bed?: string | undefined;
   wake?: string | undefined;
   hours: number;
+  stages?: SleepStages | undefined;
 };
 
 export type ImportedWorkout = {
@@ -26,6 +78,7 @@ export type ImportedDayHealth = {
   day: string;
   steps?: number | undefined;
   sleep?: ImportedSleep | undefined;
+  tracker?: TrackerMetrics | undefined;
   workouts?: ImportedWorkout[] | undefined;
 };
 
@@ -99,9 +152,42 @@ export const sleepWindowMs = (day: string, nowMs: number) => {
   return Number.isFinite(start) && end > start ? { startMs: start, endMs: end } : null;
 };
 
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+const cleanStages = (stages?: SleepStages): SleepStages | undefined => {
+  if (!stages) return undefined;
+  const out: SleepStages = {};
+  if (stages.deepMin && stages.deepMin > 0) out.deepMin = Math.round(stages.deepMin);
+  if (stages.remMin && stages.remMin > 0) out.remMin = Math.round(stages.remMin);
+  if (stages.lightMin && stages.lightMin > 0) out.lightMin = Math.round(stages.lightMin);
+  if (stages.awakeMin && stages.awakeMin > 0) out.awakeMin = Math.round(stages.awakeMin);
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+const cleanTracker = (
+  incoming?: TrackerMetrics,
+  stages?: SleepStages,
+): TrackerMetrics | undefined => {
+  if (!incoming) return undefined;
+  const mergedStages = cleanStages(incoming.sleepStages ?? stages);
+  const out: TrackerMetrics = { source: incoming.source };
+  if (incoming.restingHr && incoming.restingHr > 0) out.restingHr = Math.round(incoming.restingHr);
+  if (incoming.avgHr && incoming.avgHr > 0) out.avgHr = Math.round(incoming.avgHr);
+  if (incoming.hrvMs && incoming.hrvMs > 0) out.hrvMs = Math.round(incoming.hrvMs);
+  if (incoming.activeKcal && incoming.activeKcal > 0)
+    out.activeKcal = Math.round(incoming.activeKcal);
+  if (incoming.vo2Max && incoming.vo2Max > 0) out.vo2Max = round1(incoming.vo2Max);
+  if (incoming.spo2Pct && incoming.spo2Pct > 0) out.spo2Pct = round1(incoming.spo2Pct);
+  if (incoming.stress !== undefined && incoming.stress >= 0)
+    out.stress = Math.round(incoming.stress);
+  if (incoming.bodyTempC && incoming.bodyTempC > 0) out.bodyTempC = round1(incoming.bodyTempC);
+  if (mergedStages) out.sleepStages = mergedStages;
+  return Object.keys(out).length > 1 ? out : undefined;
+};
+
 export const mergeImportedHealth = (
   current: Health,
-  incoming: Pick<ImportedDayHealth, "steps" | "sleep">,
+  incoming: Pick<ImportedDayHealth, "steps" | "sleep" | "tracker">,
 ): Health | null => {
   let changed = false;
   const next: Health = { ...current };
@@ -134,7 +220,63 @@ export const mergeImportedHealth = (
     }
   }
 
+  const tracker = cleanTracker(incoming.tracker, incoming.sleep?.stages);
+  if (tracker && JSON.stringify(tracker) !== JSON.stringify(current.tracker)) {
+    next.tracker = tracker;
+    changed = true;
+  }
+
   return changed ? next : null;
+};
+
+export const removeImportedHealthData = (docs: Doc<Data>[], source: HealthSource) => {
+  const healthUpdates: { id: string; data: Health }[] = [];
+  const workoutRemovals: string[] = [];
+  for (const doc of docs) {
+    if (doc.data.kind === "health" && doc.data.tracker?.source === source) {
+      const { tracker: _drop, ...rest } = doc.data;
+      healthUpdates.push({ id: doc.id, data: rest });
+    } else if (doc.data.kind === "workout" && doc.data.source?.app === source) {
+      workoutRemovals.push(doc.id);
+    }
+  }
+  return { healthUpdates, workoutRemovals };
+};
+
+const avgOf = (values: number[], digits = 0) =>
+  values.length > 0
+    ? Number((values.reduce((sum, v) => sum + v, 0) / values.length).toFixed(digits))
+    : undefined;
+
+export const trackerSummary7d = (docs: Doc<Data>[], day: string) => {
+  const from = shiftDay(day, -6);
+  const items = docs
+    .map((doc) => doc.data)
+    .filter(
+      (data): data is Health & { tracker: TrackerMetrics } =>
+        data.kind === "health" && !!data.tracker && data.day >= from && data.day <= day,
+    )
+    .map((h) => h.tracker);
+
+  if (items.length === 0) return undefined;
+  const pick = (fn: (t: TrackerMetrics) => number | undefined) =>
+    items.map(fn).filter((v): v is number => v !== undefined);
+
+  return {
+    days: items.length,
+    avgRestingHr: avgOf(pick((t) => t.restingHr)),
+    avgHrvMs: avgOf(pick((t) => t.hrvMs)),
+    avgActiveKcal: avgOf(pick((t) => t.activeKcal)),
+    avgVo2Max: avgOf(
+      pick((t) => t.vo2Max),
+      1,
+    ),
+    avgSpo2Pct: avgOf(
+      pick((t) => t.spo2Pct),
+      1,
+    ),
+    avgStress: avgOf(pick((t) => t.stress)),
+  };
 };
 
 const safeIdPart = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
