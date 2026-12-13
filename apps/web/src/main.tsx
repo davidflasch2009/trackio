@@ -9052,7 +9052,7 @@ function JournalMedia({ docs, day }: { docs: Doc<Data>[]; day: string }) {
         for (const track of stream.getTracks()) track.stop();
         setRecording(undefined);
         void addMedia(
-          new Blob(chunks, { type: recorder.mimeType }),
+          new Blob(chunks, { type: recorder.mimeType.split(";")[0] ?? "" }),
           Math.round((Date.now() - started) / 1000),
         );
       });

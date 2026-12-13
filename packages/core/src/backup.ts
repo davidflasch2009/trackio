@@ -27,7 +27,8 @@ function fromJson<T>(text: string) {
   const files: Files = Object.fromEntries(
     Object.entries(listed).filter(
       (entry): entry is [string, string] =>
-        typeof entry[1] === "string" && /^data:[\w.+-]+\/[\w.+-]+;base64,/.test(entry[1]),
+        typeof entry[1] === "string" &&
+        /^data:[\w.+-]+\/[\w.+-]+(;[\w.+-]+=[\w.+-]+)*;base64,/.test(entry[1]),
     ),
   );
   return { docs: docs.map(withoutSeq<T>), files };

@@ -50,7 +50,7 @@ test("local files travel with an export, anything that is not a data URL stays b
   const to = memory([]);
   await Promise.all([from.ready, to.ready]);
   const photo = "data:image/jpeg;base64,/9j/4AAQ";
-  const voice = "data:audio/mp4;base64,AAAAIGZ0eXA=";
+  const voice = "data:audio/webm;codecs=opus;base64,GkXfo59ChoEB";
   expect(JSON.parse(toJson(from.all()))).not.toHaveProperty("files");
   const text = toJson(from.all(), { "media:a": photo, "media:b": voice });
   expect(await importJson(to, text)).toEqual({
@@ -62,7 +62,7 @@ test("local files travel with an export, anything that is not a data URL stays b
     files: { "media:a": photo, "media:c": "https://evil.example/x", "media:d": 4 },
   });
   expect((await importJson(to, tampered)).files).toEqual({ "media:a": photo });
-  expect(mimeOf(voice)).toBe("audio/mp4");
+  expect(mimeOf(voice)).toBe("audio/webm");
 });
 
 test("normalizeServerUrl accepts http(s) URLs and strips trailing slashes", () => {

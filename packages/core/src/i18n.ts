@@ -2460,7 +2460,7 @@ const de: Record<Key, Message> = {
   "journal.mediaTooBig": "Zu groß: höchstens 50 MB pro Datei.",
   "journal.micDenied": "Kein Zugriff aufs Mikrofon.",
   "journal.mediaLocal":
-    "Fotos, Videos und Sprachnotizen bleiben auf diesem Gerät. Export als JSON und Komplettes Backup nehmen sie mit.",
+    "Fotos, Videos und Sprachnotizen bleiben auf diesem Gerät. Export als JSON und Vollsicherung nehmen sie mit.",
   "export.filesJsonOnly": "Fotos, Videos und Sprachnotizen sind nur in JSON enthalten.",
   "journal.open.round": "Mein {day}. Tag auf der Erde – ein runder!",
   "journal.open.lifeBegan": "Tag {day} meines Lebens begann um {time}.",
