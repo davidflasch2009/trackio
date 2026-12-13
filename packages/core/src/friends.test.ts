@@ -3,6 +3,7 @@ import type { Data } from "./diary.ts";
 import {
   friendDay,
   friendLine,
+  friendNotices,
   friendTarget,
   inviteLink,
   noteBody,
@@ -10,6 +11,7 @@ import {
   sharingOf,
   toggleShare,
   type Category,
+  type InboxNote,
 } from "./friends.ts";
 import { translator } from "./i18n.ts";
 import type { Doc } from "./store.ts";
@@ -125,4 +127,33 @@ test("noteBody accepts a trimmed text or a known cheer for a valid day", () => {
   expect(noteBody({ day: "2026-12-13", text: "x".repeat(501) })).toBeUndefined();
   expect(noteBody({ day: "today", text: "hi" })).toBeUndefined();
   expect(noteBody(null)).toBeUndefined();
+});
+
+const note = (id: string, at: number): InboxNote => ({
+  id,
+  from: "luna",
+  to: "me",
+  name: "luna",
+  day: "2026-12-13",
+  text: id,
+  cheer: null,
+  at,
+});
+
+test("friendNotices tells about each note and request once, and nothing on the first check", () => {
+  const luca = { id: "luca", name: "luca" };
+  const first = friendNotices(null, [note("old", 5)], [luca]);
+  expect(first).toEqual({ notes: [], requests: [], next: { at: 5, requests: ["luca"] } });
+  const second = friendNotices(
+    first.next,
+    [note("new", 9), note("old", 5)],
+    [luca, { id: "mia", name: "mia" }],
+  );
+  expect(second.notes.map((n) => n.id)).toEqual(["new"]);
+  expect(second.requests).toEqual([{ id: "mia", name: "mia" }]);
+  expect(friendNotices(second.next, [note("new", 9)], [])).toMatchObject({
+    notes: [],
+    requests: [],
+    next: { at: 9, requests: [] },
+  });
 });

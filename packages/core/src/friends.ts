@@ -210,3 +210,14 @@ export const friendsContext = (feed: FeedEntry[], today: string, span = 7) =>
       }),
     ),
   }));
+
+export type Noticed = { at: number; requests: string[] };
+
+export const friendNotices = (last: Noticed | null, inbox: InboxNote[], incoming: Friend[]) => ({
+  notes: last ? inbox.filter((note) => note.at > last.at).slice(0, 5) : [],
+  requests: last ? incoming.filter((friend) => !last.requests.includes(friend.id)) : [],
+  next: {
+    at: Math.max(last?.at ?? 0, ...inbox.map((note) => note.at)),
+    requests: incoming.map((friend) => friend.id),
+  },
+});

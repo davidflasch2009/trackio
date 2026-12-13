@@ -76,3 +76,9 @@ const sync = async (prefix: string, next: Scheduled[]) => {
     );
   } catch {}
 };
+
+export const notifyNow = async (title: string, body: string) => {
+  const n = await load();
+  if (!n || !(await ensurePermission(n))) return;
+  await n.scheduleNotificationAsync({ content: { title, body }, trigger: null }).catch(() => {});
+};

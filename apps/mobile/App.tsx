@@ -477,6 +477,7 @@ import {
   workoutDraft,
 } from "./store";
 import { syncNotifications } from "./notifications";
+import { checkFriends, watchFriends } from "./friendsTask";
 import {
   hasUsageAccess,
   openUsageAccessSettings,
@@ -12088,11 +12089,13 @@ function FriendSettings({ account, c }: { account: NonNullable<typeof configured
 function useUnread(signedIn: boolean, open: boolean) {
   const [count, setCount] = useState(0);
   useEffect(() => {
+    void watchFriends(signedIn).catch(() => {});
     if (!configured || !signedIn) return undefined;
     const account = configured;
     let active = true;
     const poll = () => {
       if (AppState.currentState !== "active") return;
+      if (open) void checkFriends(true).catch(() => {});
       account.friends(open ? "seen" : undefined).then(
         (got) => active && setCount(got.unread + got.incoming.length),
         () => {},
