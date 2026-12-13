@@ -270,6 +270,14 @@ import {
   type Attachment,
 } from "@trackio/core/coach";
 import { notesOf, spans, untilOf } from "@trackio/core/notes";
+import {
+  defaultComparePair,
+  photoAngles,
+  photoComparison,
+  photoKg,
+  photosOf,
+  type PhotoAngle,
+} from "@trackio/core/photos";
 import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
@@ -366,6 +374,7 @@ import {
   account as configured,
   aiConfig,
   server,
+  photoStore,
   store,
   undo,
   weatherCache,
@@ -6365,7 +6374,205 @@ function Weight({ docs, start, units }: { docs: Doc<Data>[]; start: string; unit
       ) : (
         <p className="mt-6 text-dim">{t("weight.empty")}</p>
       )}
+      <ProgressPhotos docs={docs} day={day} units={units} />
     </>
+  );
+}
+
+const compressPhoto = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.addEventListener("load", () => {
+      const maxDim = 1080;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new Error("no canvas"));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.78));
+    });
+    img.addEventListener("error", () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image load failed"));
+    });
+    img.src = url;
+  });
+
+function ProgressPhotos({ docs, day, units }: { docs: Doc<Data>[]; day: string; units: Units }) {
+  const [angle, setAngle] = useState<PhotoAngle>("front");
+  const list = photosOf(docs, angle);
+  const listKey = list.map((p) => p.id).join(",");
+  const pair = defaultComparePair(list);
+  const [beforeId, setBeforeId] = useState<string>();
+  const [afterId, setAfterId] = useState<string>();
+  const [urls, setUrls] = useState<Record<string, string>>({});
+
+  const before = list.find((p) => p.id === beforeId) ?? pair?.before;
+  const after = list.find((p) => p.id === afterId) ?? pair?.after;
+  const cmp = before && after ? photoComparison(docs, before.data, after.data) : null;
+
+  useEffect(() => {
+    let active = true;
+    const ids = listKey ? listKey.split(",") : [];
+    void Promise.all(ids.map(async (id) => [id, await photoStore.get(id)] as const)).then(
+      (rows) => {
+        if (!active) return;
+        const next: Record<string, string> = {};
+        for (const [id, dataUrl] of rows) if (dataUrl) next[id] = dataUrl;
+        setUrls(next);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [listKey]);
+
+  const addPhoto = async (file: File) => {
+    try {
+      const dataUrl = await compressPhoto(file);
+      const id = `photo:${newId()}`;
+      await photoStore.put(id, dataUrl);
+      const kg = latestWeight(docs, day)?.kg;
+      await store.put({ kind: "photo", day, angle, ...(kg !== undefined ? { kg } : {}) }, id);
+      setUrls((prev) => ({ ...prev, [id]: dataUrl }));
+    } catch {}
+  };
+
+  return (
+    <section className="mt-8 flex flex-col gap-4 border-t border-line pt-6">
+      <div>
+        <h3 className="text-dim">{t("photos.title")}</h3>
+        <p className="mt-0.5 text-caption text-dim">{t("photos.hint")}</p>
+      </div>
+      <Segmented
+        options={photoAngles}
+        value={angle}
+        cols={3}
+        name={t("photos.title")}
+        label={(a) => t(`photos.angle.${a}`)}
+        onPick={(next) => {
+          setAngle(next);
+          setBeforeId(undefined);
+          setAfterId(undefined);
+        }}
+      />
+      <div>
+        <label className={`${secondary} inline-flex cursor-pointer has-focus-visible:outline-2`}>
+          + {t("photos.add")}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void addPhoto(file);
+            }}
+          />
+        </label>
+      </div>
+      {before && after && cmp && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-line p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-semibold">{t("photos.compare")}</p>
+            <p className="text-caption text-dim">
+              {t("photos.daysApart", { days: Math.abs(cmp.days) })}
+              {cmp.kgDelta !== undefined
+                ? ` · ${cmp.kgDelta > 0 ? "+" : ""}${unitText(language, units, "weight", cmp.kgDelta)}`
+                : ""}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { label: t("photos.before"), item: before, set: setBeforeId },
+              { label: t("photos.after"), item: after, set: setAfterId },
+            ].map(({ label, item, set }) => {
+              const kg = photoKg(docs, item.data);
+              return (
+                <div key={label} className="flex flex-col gap-1.5">
+                  <select
+                    aria-label={label}
+                    className={`${field} py-2 text-caption`}
+                    value={item.id}
+                    onChange={(event) => set(event.target.value)}
+                  >
+                    {list.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {date(opt.data.day)}
+                      </option>
+                    ))}
+                  </select>
+                  {urls[item.id] ? (
+                    <img
+                      src={urls[item.id]}
+                      alt={`${label} ${item.data.day}`}
+                      className="aspect-3/4 w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="grid aspect-3/4 w-full place-items-center rounded-xl bg-surface text-caption text-dim">
+                      –
+                    </div>
+                  )}
+                  <p className="text-caption text-dim">
+                    {label} · {date(item.data.day)}
+                    {kg !== undefined ? ` · ${unitText(language, units, "weight", kg)}` : ""}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {list.length > 0 ? (
+        <ul className="grid grid-cols-3 gap-3">
+          {list.map((item) => {
+            const kg = photoKg(docs, item.data);
+            return (
+              <li key={item.id} className="flex flex-col gap-1">
+                <div className="relative">
+                  {urls[item.id] ? (
+                    <img
+                      src={urls[item.id]}
+                      alt={item.data.day}
+                      className="aspect-3/4 w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="grid aspect-3/4 w-full place-items-center rounded-xl bg-surface text-caption text-dim">
+                      –
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={t("photos.remove")}
+                    className="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-bg/80 text-ink"
+                    onClick={() => {
+                      void photoStore.remove(item.id);
+                      void store.remove({ id: item.id });
+                    }}
+                  >
+                    <Icon d="M6 6l12 12M18 6 6 18" size={14} />
+                  </button>
+                </div>
+                <span className="truncate text-caption text-dim">
+                  {date(item.data.day)}
+                  {kg !== undefined ? ` · ${unitText(language, units, "weight", kg)}` : ""}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-caption text-dim">{t("photos.empty")}</p>
+      )}
+    </section>
   );
 }
 

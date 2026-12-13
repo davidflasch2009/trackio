@@ -96,13 +96,34 @@ export const weatherCache = {
 };
 
 const db = new Promise<IDBDatabase>((resolve, reject) => {
-  const open = indexedDB.open("trackio", 1);
-  open.addEventListener("upgradeneeded", () =>
-    open.result.createObjectStore("docs", { keyPath: "id" }),
-  );
+  const open = indexedDB.open("trackio", 2);
+  open.addEventListener("upgradeneeded", () => {
+    if (!open.result.objectStoreNames.contains("docs"))
+      open.result.createObjectStore("docs", { keyPath: "id" });
+    if (!open.result.objectStoreNames.contains("photos")) open.result.createObjectStore("photos");
+  });
   open.addEventListener("success", () => resolve(open.result));
   open.addEventListener("error", () => reject(open.error));
 });
+
+const photoRequest = async <R>(
+  mode: IDBTransactionMode,
+  run: (photos: IDBObjectStore) => IDBRequest<R>,
+) => {
+  const photos = (await db).transaction("photos", mode).objectStore("photos");
+  return new Promise<R>((resolve, reject) => {
+    const req = run(photos);
+    req.addEventListener("success", () => resolve(req.result));
+    req.addEventListener("error", () => reject(req.error));
+  });
+};
+
+export const photoStore = {
+  get: (id: string) => photoRequest<string | undefined>("readonly", (s) => s.get(id)),
+  put: async (id: string, dataUrl: string) =>
+    void (await photoRequest("readwrite", (s) => s.put(dataUrl, id))),
+  remove: async (id: string) => await photoRequest("readwrite", (s) => s.delete(id)),
+};
 
 const request = async <R>(
   mode: IDBTransactionMode,
