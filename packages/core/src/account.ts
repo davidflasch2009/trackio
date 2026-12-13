@@ -1,4 +1,5 @@
 import type { ServerAiInfo } from "./ai.ts";
+import { withoutSeq } from "./backup.ts";
 import type { Food } from "./diary.ts";
 import type { FriendDay, Friends } from "./friends.ts";
 import type { Key } from "./i18n.ts";
@@ -12,6 +13,8 @@ export type Keep = {
   save: (session: Session | null) => Promise<void>;
   loadKey?: () => Promise<string | null>;
   saveKey?: (key: string | null) => Promise<void>;
+  loadServer?: () => Promise<string | null>;
+  saveServer?: (url: string | null) => Promise<void>;
 };
 export type ContentPart =
   | { type: "text"; text: string }
@@ -44,12 +47,29 @@ export class AccountError extends Error {
 export const errorKey = (error: unknown, own: Record<number, Key> = {}): Key =>
   (error instanceof AccountError && (own[error.status] ?? keys[error.status])) || "account.failed";
 
+export const normalizeServerUrl = (raw: string): string | null => {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const path = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin}${path}`;
+  } catch {
+    return null;
+  }
+};
+
 export function createAccount<T>(
   store: Store<T>,
-  server: string,
+  defaultServer: string | undefined,
   keep: Keep,
   request: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ) {
+  const fallbackServer = defaultServer
+    ? (normalizeServerUrl(defaultServer) ?? undefined)
+    : undefined;
+  let currentServer: string | undefined = fallbackServer;
   let state: AccountState = { session: null };
   let sync: ReturnType<typeof startSync<T>> | undefined;
   let ending: Promise<void> | undefined;
@@ -76,7 +96,8 @@ export function createAccount<T>(
   };
 
   const post = async (path: string, body: object, token?: string) => {
-    const res = await request(`${server}/api/${path}`, {
+    if (!currentServer) throw new AccountError(0);
+    const res = await request(`${currentServer}/api/${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -91,7 +112,8 @@ export function createAccount<T>(
   };
 
   const get = async (path: string) => {
-    const res = await request(`${server}/api/${path}`, {
+    if (!currentServer) throw new AccountError(0);
+    const res = await request(`${currentServer}/api/${path}`, {
       headers: { authorization: `Bearer ${state.session?.token}` },
     }).catch(() => {
       throw new AccountError(0);
@@ -142,10 +164,38 @@ export function createAccount<T>(
   };
 
   return {
-    ready: Promise.all([keep.load(), keep.loadKey?.()]).then(([session, saved]) => {
-      key = saved ?? undefined;
-      return session && begin(session);
-    }),
+    ready: Promise.all([keep.load(), keep.loadKey?.(), keep.loadServer?.()]).then(
+      ([session, saved, savedServer]) => {
+        if (savedServer === "") currentServer = undefined;
+        else if (savedServer) currentServer = normalizeServerUrl(savedServer) ?? fallbackServer;
+        key = saved ?? undefined;
+        if (session && currentServer) return begin(session);
+        set({ session: null });
+        return undefined;
+      },
+    ),
+    defaultServer: fallbackServer,
+    server: () => currentServer,
+    setServer: async (next: string | null) => {
+      const target =
+        next === null ? fallbackServer : next === "" ? undefined : normalizeServerUrl(next);
+      if (next !== null && next !== "" && !target) throw new AccountError(400);
+      const token = state.session?.token;
+      await sync?.stop();
+      sync = undefined;
+      if (token && currentServer) await post("auth/sign-out", {}, token).catch(() => {});
+      await keep.save(null);
+      key = undefined;
+      await keep.saveKey?.(null);
+      const savedValue = next === null ? null : next === "" ? "" : target!;
+      await keep.saveServer?.(savedValue);
+      currentServer = target ?? undefined;
+      const localDocs = store.all();
+      if (localDocs.some((doc) => doc.seq !== undefined)) {
+        await store.merge(localDocs.map(withoutSeq), true);
+      }
+      set({ session: null });
+    },
     encrypted: () => !!key,
     unlock: async (passphrase: string) => {
       const session = state.session;
@@ -190,8 +240,9 @@ export function createAccount<T>(
       await end();
     },
     aiInfo: async (): Promise<ServerAiInfo> => {
+      if (!currentServer) return { available: false };
       const token = state.session?.token;
-      const res = await request(`${server}/api/ai`, {
+      const res = await request(`${currentServer}/api/ai`, {
         headers: { ...(token && { authorization: `Bearer ${token}` }) },
       }).catch(() => undefined);
       if (res?.status !== 204) return { available: false };

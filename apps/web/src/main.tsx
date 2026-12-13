@@ -270,7 +270,7 @@ import {
   type Attachment,
 } from "@trackio/core/coach";
 import { notesOf, spans, untilOf } from "@trackio/core/notes";
-import { importJson } from "@trackio/core/backup";
+import { importJson, toJson } from "@trackio/core/backup";
 import { importTrainioBackup, isTrainioBackupText } from "@trackio/core/trainio";
 import { summary, summaryMarkdown } from "@trackio/core/summary";
 import {
@@ -7775,6 +7775,20 @@ function Backup({ onExport }: { onExport: () => void }) {
         <button className={secondary} onClick={onExport}>
           {t("data.export")}
         </button>
+        <button
+          className={secondary}
+          onClick={() => {
+            const blob = new Blob([toJson(store.all())], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `trackio-backup-${dayOf(new Date())}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+        >
+          {t("data.fullBackup")}
+        </button>
         <label className={`${secondary} relative cursor-pointer has-focus-visible:outline-2`}>
           {t("data.import")}
           <input
@@ -7800,6 +7814,8 @@ function Backup({ onExport }: { onExport: () => void }) {
 
 function Account({ account, today }: { account: NonNullable<typeof configured>; today: string }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
+  const activeServer = account.server();
+  const [serverDraft, setServerDraft] = useState(activeServer ?? "");
   const [passphrase, setPassphrase] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -7823,6 +7839,63 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
   return (
     <section className="mb-8">
       <h3 className="mb-3 text-dim">{t("account.title")}</h3>
+      <div className="mb-4 flex flex-col gap-2">
+        <p className="text-caption text-dim">
+          {t("account.server")}:{" "}
+          <span className="text-ink break-all">{activeServer ?? t("account.serverNone")}</span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="url"
+            className={`${field} min-w-52 flex-1`}
+            aria-label={t("account.server")}
+            placeholder={t("account.serverPlaceholder")}
+            value={serverDraft}
+            onChange={(event) => setServerDraft(event.target.value)}
+          />
+          <button
+            type="button"
+            className={secondary}
+            disabled={busy || !serverDraft.trim()}
+            onClick={act(async () => {
+              try {
+                await account.setServer(serverDraft);
+                setServerDraft(account.server() ?? "");
+              } catch {
+                setFailed("account.serverInvalid");
+              }
+            })}
+          >
+            {t("account.serverSave")}
+          </button>
+          {account.defaultServer && activeServer !== account.defaultServer && (
+            <button
+              type="button"
+              className={secondary}
+              disabled={busy}
+              onClick={act(async () => {
+                await account.setServer(null);
+                setServerDraft(account.server() ?? "");
+              })}
+            >
+              {t("account.serverReset")}
+            </button>
+          )}
+          {activeServer && (
+            <button
+              type="button"
+              className={secondary}
+              disabled={busy}
+              onClick={act(async () => {
+                await account.setServer("");
+                setServerDraft("");
+              })}
+            >
+              {t("account.serverLeave")}
+            </button>
+          )}
+        </div>
+      </div>
       {state.session ? (
         <div className="flex flex-col gap-3">
           <p>
@@ -7915,7 +7988,7 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
             </div>
           )}
         </div>
-      ) : (
+      ) : activeServer ? (
         <form
           className="flex flex-col gap-3"
           onSubmit={(event) => {
@@ -7957,7 +8030,7 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
             </button>
           </div>
         </form>
-      )}
+      ) : null}
       {error && (
         <p role="alert" className="mt-3 text-danger">
           {t(error)}

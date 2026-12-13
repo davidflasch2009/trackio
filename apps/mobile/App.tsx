@@ -10030,6 +10030,8 @@ function Account({
   c: Palette;
 }) {
   const state = useSyncExternalStore(account.subscribe, account.state);
+  const activeServer = account.server();
+  const [serverDraft, setServerDraft] = useState(activeServer ?? "");
   const [passphrase, setPassphrase] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -10066,6 +10068,63 @@ function Account({
   return (
     <View style={{ gap: 12, marginBottom: 32 }}>
       <Text style={[font("body"), { color: c.dim }]}>{t("account.title")}</Text>
+      <View style={{ gap: 8 }}>
+        <Text style={[font("caption"), { color: c.dim }]}>
+          {t("account.server")}:{" "}
+          <Text style={{ color: c.ink }}>{activeServer ?? t("account.serverNone")}</Text>
+        </Text>
+        <TextInput
+          accessibilityLabel={t("account.server")}
+          placeholder={t("account.serverPlaceholder")}
+          placeholderTextColor={c.dim}
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={serverDraft}
+          onChangeText={setServerDraft}
+          style={field}
+        />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Button
+            label={t("account.serverSave")}
+            kind="secondary"
+            disabled={busy || !serverDraft.trim()}
+            c={c}
+            onPress={act(async () => {
+              try {
+                await account.setServer(serverDraft);
+                setServerDraft(account.server() ?? "");
+              } catch {
+                setFailed("account.serverInvalid");
+              }
+            })}
+          />
+          {account.defaultServer && activeServer !== account.defaultServer ? (
+            <Button
+              label={t("account.serverReset")}
+              kind="secondary"
+              disabled={busy}
+              c={c}
+              onPress={act(async () => {
+                await account.setServer(null);
+                setServerDraft(account.server() ?? "");
+              })}
+            />
+          ) : null}
+          {activeServer ? (
+            <Button
+              label={t("account.serverLeave")}
+              kind="secondary"
+              disabled={busy}
+              c={c}
+              onPress={act(async () => {
+                await account.setServer("");
+                setServerDraft("");
+              })}
+            />
+          ) : null}
+        </View>
+      </View>
       {state.session ? (
         <>
           <View>
@@ -10165,7 +10224,7 @@ function Account({
             </View>
           )}
         </>
-      ) : (
+      ) : activeServer ? (
         <>
           <Text style={[font("body"), { color: c.dim }]}>{t("account.intro")}</Text>
           <TextInput
@@ -10199,7 +10258,7 @@ function Account({
             />
           </View>
         </>
-      )}
+      ) : null}
       {error && <Text style={[font("body"), { color: colors.danger }]}>{t(error)}</Text>}
     </View>
   );

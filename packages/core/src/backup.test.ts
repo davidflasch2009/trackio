@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { createAccount, normalizeServerUrl } from "./account.ts";
 import { importJson, toJson } from "./backup.ts";
 import { createStore } from "./store.ts";
 
@@ -39,4 +40,54 @@ test("importJson rejects files that are not a trackio export", async () => {
   ];
   await Promise.all(bad.map((text) => expect(importJson(store, text), text).rejects.toThrow()));
   expect(await importJson(store, '{"format":"trackio","docs":[]}')).toBe(0);
+});
+
+test("normalizeServerUrl accepts http(s) URLs and strips trailing slashes", () => {
+  expect(normalizeServerUrl(" https://trackio.example.com/// ")).toBe(
+    "https://trackio.example.com",
+  );
+  expect(normalizeServerUrl("http://localhost:3000/sub/")).toBe("http://localhost:3000/sub");
+  expect(normalizeServerUrl("ftp://example.com")).toBeNull();
+  expect(normalizeServerUrl("not a url")).toBeNull();
+  expect(normalizeServerUrl("")).toBeNull();
+});
+
+test("setServer switches, leaves, and resets server while keeping local docs ready to sync", async () => {
+  const store = memory([
+    { id: "h1", updatedAt: 5, seq: 10, data: { kind: "habit", name: "Read" } },
+    { id: "s1", updatedAt: 6, seq: 11, data: { kind: "screentime", day: "2026-12-13" } },
+  ]);
+  await store.ready;
+  let savedServer: string | null = null;
+  const account = createAccount(
+    store,
+    "https://default.example.com",
+    {
+      load: async () => null,
+      save: async () => {},
+      loadServer: async () => savedServer,
+      saveServer: async (url) => {
+        savedServer = url;
+      },
+    },
+    async () => new Response(JSON.stringify([]), { status: 200 }),
+  );
+  await account.ready;
+  expect(account.server()).toBe("https://default.example.com");
+
+  await account.setServer("https://self.example.com/");
+  expect(account.server()).toBe("https://self.example.com");
+  expect(savedServer).toBe("https://self.example.com");
+  // Local docs are preserved and their seq is stripped so they push to the new server
+  expect(store.pending().map((d) => d.id)).toEqual(["h1", "s1"]);
+
+  await account.setServer("");
+  expect(account.server()).toBeUndefined();
+  expect(savedServer).toBe("");
+
+  await account.setServer(null);
+  expect(account.server()).toBe("https://default.example.com");
+  expect(savedServer).toBeNull();
+
+  await expect(account.setServer("ftp://bad")).rejects.toThrow();
 });

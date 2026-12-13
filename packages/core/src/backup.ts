@@ -2,7 +2,7 @@ import { isStored, type Store, type Stored } from "./store.ts";
 
 const format = "trackio";
 
-const withoutSeq = <T>(doc: Stored<T>): Stored<T> =>
+export const withoutSeq = <T>(doc: Stored<T>): Stored<T> =>
   doc.deleted
     ? { id: doc.id, updatedAt: doc.updatedAt, deleted: true }
     : { id: doc.id, updatedAt: doc.updatedAt, data: doc.data };
