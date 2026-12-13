@@ -45,6 +45,7 @@ const groupOf: Record<Data["kind"], ExportGroup> = {
   screentime: "health",
   todo: "checkins",
   note: "notes",
+  journal: "notes",
   message: "coach",
   memory: "coach",
   session: "coach",

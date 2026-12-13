@@ -36,6 +36,19 @@ import * as SecureStore from "expo-secure-store";
 import { clearMemory, memoriesOf } from "@trackio/core/memory";
 import { wrapped } from "@trackio/core/wrapped";
 import { crashText, issueUrl } from "@trackio/core/bugReport";
+import {
+  birthdayText,
+  dayStory,
+  editedLate,
+  journalId,
+  journalLine,
+  journalOn,
+  moodFaces,
+  moods,
+  parseBirthday,
+  yearAgo,
+  type Journal as JournalEntry,
+} from "@trackio/core/journal";
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { nativeApplicationVersion } from "expo-application";
@@ -262,6 +275,7 @@ import {
   kcalOn,
   profileId,
   profileOf,
+  withBirthday,
   sexes,
   targetDimension,
   targetKg,
@@ -612,7 +626,7 @@ const expoGo = isRunningInExpoGo();
 const edgeToEdge = expoGo ? {} : { statusBarTranslucent: true, navigationBarTranslucent: true };
 
 const symbols = {
-  diet: ["fork.knife", "fork.knife"],
+  diary: ["book", "book.fill"],
   health: ["heart", "heart.fill"],
   coach: ["ellipsis.bubble", "ellipsis.bubble.fill"],
   workout: ["dumbbell", "dumbbell.fill"],
@@ -676,7 +690,7 @@ function Day() {
   const unread = useUnread(signedIn, panel === "friends");
   const [fetchedAi, setFetchedAi] = useState<ServerAiInfo>(noAi);
   const serverAi = signedIn ? fetchedAi : noAi;
-  const [nav, setNav] = useState({ tab: "diet", provenance: 0 });
+  const [nav, setNav] = useState({ tab: "diary", provenance: 0 });
   const [openTab] = useState(() => (tab: Tab) => setNav((old) => ({ ...old, tab })));
   const view = !panel
     ? nav.tab
@@ -710,7 +724,7 @@ function Day() {
     const dated = { ...tab, day, setDay, swipe, unread };
     return (
       <>
-        {shown === "diet" && <DietTab {...dated} />}
+        {shown === "diary" && <DiaryTab {...dated} />}
         {shown === "health" && <HealthTab {...dated} />}
         {shown === "coach" && (
           <CoachTab
@@ -1046,7 +1060,7 @@ function DayHeader({
   );
 }
 
-const DietTab = memo(function DietTab({
+const DiaryTab = memo(function DiaryTab({
   day,
   top,
   bottom,
@@ -1500,6 +1514,13 @@ const DietTab = memo(function DietTab({
         >
           {trend && <Line points={trend.points} color={c.accent} />}
         </View>
+      </Tap>
+
+      <Tap onPress={() => setPanel("journal")}>
+        <TileTitle c={c}>{t("journal.title")}</TileTitle>
+        <Text numberOfLines={1} style={[font("body"), ink]}>
+          {journalLine(t, docs, day)}
+        </Text>
       </Tap>
 
       <Tap onPress={() => setPanel("checkinHistory")}>
@@ -2477,6 +2498,9 @@ function Sheets({
       >
         <Weight key={units.weight} docs={docs} start={day} units={units} c={c} />
       </Sheet>
+      <Sheet open={panel === "journal"} title={t("journal.title")} full c={c} onClose={close}>
+        <Journal docs={docs} day={day} today={today} c={c} setDay={setDay} onOpen={setPanel} />
+      </Sheet>
       <Sheet open={panel === "water"} title={t("water.title")} c={c} onClose={close}>
         <Water docs={docs} day={day} settings={settings} c={c} />
       </Sheet>
@@ -3154,6 +3178,16 @@ function Goals({
           units={units}
           value={profile.born}
           onChange={(born) => put({ born })}
+          c={c}
+        />
+      </View>
+      <View style={{ marginTop: 12 }}>
+        <TextField
+          label={t("body.birthday")}
+          placeholder={birthdayText(language, "1990-12-31")}
+          value={profile.birthday && birthdayText(language, profile.birthday)}
+          parse={(text) => parseBirthday(text, dayOf(new Date()))}
+          onChange={(birthday) => void store.put(withBirthday(profile, birthday), profileId)}
           c={c}
         />
       </View>
@@ -11352,6 +11386,154 @@ function Sheet({
         <View onLayout={() => setFilled(true)} />
       )}
     </FormSheet>
+  );
+}
+
+const fullDate = dayFormat(language, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+function Journal({
+  docs,
+  day,
+  today,
+  c,
+  setDay,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  today: string;
+  c: Palette;
+  setDay: SetDay;
+  onOpen: (panel: Panel) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const entry = journalOn(docs, day);
+  const { intro, moments, meals, facts } = dayStory(t, language, docs, day);
+  const edited = editedLate(entry);
+  const put = (patch: Partial<JournalEntry>) =>
+    void store.put({ kind: "journal", day, ...entry?.data, ...patch }, journalId(day));
+  const ink = { color: c.ink };
+  const dim = { color: c.dim };
+  const heading = [font("body"), dim, { marginTop: 32, marginBottom: 12 }];
+  if (picking)
+    return (
+      <Calendar
+        docs={docs}
+        day={day}
+        today={today}
+        c={c}
+        onPick={(d) => {
+          setDay(d);
+          setPicking(false);
+        }}
+      />
+    );
+  return (
+    <>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Round label={t("day.calendar")} c={c} onPress={() => setPicking(true)}>
+          <Icon
+            c={c.ink}
+            d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
+          />
+        </Round>
+        <Button
+          label={t("journal.yearAgo")}
+          kind="secondary"
+          c={c}
+          onPress={() => setDay(yearAgo(day))}
+        />
+        <View style={{ flex: 1 }} />
+        {([-1, 1] as const).map((by) => (
+          <Round
+            key={by}
+            label={t(by < 0 ? "day.previous" : "day.next")}
+            c={c}
+            onPress={() => setDay((d) => shiftDay(d, by))}
+          >
+            <Icon c={c.ink} d={by < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+          </Round>
+        ))}
+      </View>
+      <Text style={[font("body"), dim, { marginTop: 24 }]}>{fullDate(day)}</Text>
+      {!!intro && <Text style={[font("title"), ink, { marginTop: 8 }]}>{intro}</Text>}
+      {!profileOf(docs).birthday && (
+        <Tap onPress={() => onOpen("profile")}>
+          <Text style={[font("body"), { color: c.accent, marginTop: 8 }]}>
+            {t("journal.birthday")}
+          </Text>
+        </Tap>
+      )}
+      <Text style={heading}>{t("journal.mood")}</Text>
+      <Segmented
+        options={moods}
+        value={entry?.data.mood}
+        label={(mood) => moodFaces[mood]}
+        name={t("journal.mood")}
+        cols={moods.length}
+        c={c}
+        onPick={(mood) => put({ mood: mood === entry?.data.mood ? undefined : mood })}
+      />
+      <TextInput
+        key={day}
+        accessibilityLabel={t("journal.text")}
+        multiline
+        placeholder={t("journal.text")}
+        placeholderTextColor={c.dim}
+        defaultValue={entry?.data.text}
+        onChangeText={(text) => put({ text: text || undefined })}
+        style={[fieldStyle(c), { marginTop: 12, minHeight: 128, textAlignVertical: "top" }]}
+      />
+      {edited !== undefined && (
+        <Text style={[font("caption"), dim, { marginTop: 8 }]}>
+          {t("journal.edited", { date: longDate(dayOf(new Date(edited))) })}
+        </Text>
+      )}
+      {!moments.length && !meals.length && !facts.length && (
+        <Text style={[font("body"), dim, { marginTop: 32 }]}>{t("journal.empty")}</Text>
+      )}
+      {moments.length > 0 && <Text style={heading}>{t("journal.moments")}</Text>}
+      {moments.map(({ time, text, detail, panel }) => (
+        <Tap
+          key={`${time}:${text}`}
+          disabled={!panel}
+          onPress={() => panel && onOpen(panel)}
+          style={{ flexDirection: "row", gap: 12, paddingVertical: 8 }}
+        >
+          <Text style={[font("caption"), dim, { width: 48, paddingTop: 4 }]}>
+            {time ? hhmm(time) : ""}
+          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[font("body"), ink]}>{text}</Text>
+            {!!detail && <Text style={[font("caption"), dim]}>{detail}</Text>}
+          </View>
+        </Tap>
+      ))}
+      {meals.length > 0 && <Text style={heading}>{t("journal.eaten")}</Text>}
+      {meals.map(({ text, detail, panel }) => (
+        <Tap key={text} onPress={() => onOpen(panel)} style={{ paddingVertical: 8 }}>
+          <Text style={[font("body"), ink]}>{text}</Text>
+          <Text style={[font("caption"), dim]}>{detail}</Text>
+        </Tap>
+      ))}
+      {facts.length > 0 && <Text style={heading}>{t("journal.also")}</Text>}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {facts.map(({ text, panel }) => (
+          <Button
+            key={text}
+            label={text}
+            kind="secondary"
+            c={c}
+            onPress={() => panel && onOpen(panel)}
+          />
+        ))}
+      </View>
+    </>
   );
 }
 
