@@ -828,6 +828,7 @@ const en = {
   "journal.mediaLocal":
     "Photos, videos and voice notes stay on this device. JSON export and full backup take them along.",
   "export.filesJsonOnly": "Photos, videos and voice notes are only included in JSON.",
+  "export.journalFiles": "Include journal files (photos, videos, voice notes)",
   "journal.open.round": "Day {day} on Earth – a round one!",
   "journal.open.lifeBegan": "Day {day} of my life began at {time}.",
   "journal.open.planet": "At {time}, day {day} on this planet got going.",
@@ -916,6 +917,7 @@ const en = {
   "export.group.workouts": "Workouts",
   "export.group.blood": "Blood tests",
   "export.group.checkins": "Check-ins",
+  "export.group.journal": "Journal",
   "export.group.notes": "Notes",
   "export.group.coach": "Coach chat",
   "export.group.recipes": "Recipes and own foods",
@@ -2472,6 +2474,7 @@ const de: Record<Key, Message> = {
   "journal.mediaLocal":
     "Fotos, Videos und Sprachnotizen bleiben auf diesem Gerät. Export als JSON und Vollsicherung nehmen sie mit.",
   "export.filesJsonOnly": "Fotos, Videos und Sprachnotizen sind nur in JSON enthalten.",
+  "export.journalFiles": "Tagebuch-Dateien einschließen (Fotos, Videos, Sprachnotizen)",
   "journal.open.round": "Mein {day}. Tag auf der Erde – ein runder!",
   "journal.open.lifeBegan": "Tag {day} meines Lebens begann um {time}.",
   "journal.open.planet": "Um {time} ging mein {day}. Tag auf diesem Planeten los.",
@@ -2562,6 +2565,7 @@ const de: Record<Key, Message> = {
   "export.group.workouts": "Workouts",
   "export.group.blood": "Blutwerte",
   "export.group.checkins": "Check-ins",
+  "export.group.journal": "Tagebuch",
   "export.group.notes": "Notizen",
   "export.group.coach": "Coach-Chat",
   "export.group.recipes": "Rezepte und eigene Lebensmittel",

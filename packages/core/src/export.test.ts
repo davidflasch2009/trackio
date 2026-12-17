@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
-import { exportFile, exportOf, exportRange, phaseStart, since } from "./export.ts";
+import { exportFile, exportOf, exportRange, localFiles, phaseStart, since } from "./export.ts";
 import { profileOf, withAim, type Profile } from "./goals.ts";
 import { translator } from "./i18n.ts";
 import { importJson } from "./backup.ts";
@@ -120,4 +120,21 @@ test("csv has one row per doc and quotes what would split a cell", () => {
   expect(exportFile(exported, "csv", {}, "2026-12-06", translator("en")).text).toBe(
     'day,kind,kg,text\r\n2026-12-05,weight,80,\r\n,note,,"say ""hi"",\nthen go"\r\n',
   );
+});
+
+test("journal is its own export group and journal media files can be toggled separately", () => {
+  const mixed: Doc<Data>[] = [
+    doc("n1", { kind: "note", text: "Remember" }),
+    doc("j1", {
+      kind: "journal",
+      day: "2026-12-05",
+      text: "Good day",
+      media: [{ id: "media:1", kind: "image", mime: "image/jpeg", at: 1 }],
+    }),
+    doc("p1", { kind: "photo", day: "2026-12-05", angle: "front" }),
+  ];
+  expect(exportOf(mixed, ["journal"], {})[0]?.docs.map((d) => d.id)).toEqual(["j1"]);
+  expect(exportOf(mixed, ["notes"], {})[0]?.docs.map((d) => d.id)).toEqual(["n1"]);
+  expect(localFiles(mixed).map((f) => f.id)).toEqual(["media:1", "p1"]);
+  expect(localFiles(mixed, { journalMedia: false }).map((f) => f.id)).toEqual(["p1"]);
 });

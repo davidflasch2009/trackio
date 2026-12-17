@@ -14,6 +14,7 @@ export const exportGroups = [
   "workouts",
   "blood",
   "checkins",
+  "journal",
   "notes",
   "coach",
   "recipes",
@@ -45,7 +46,7 @@ const groupOf: Record<Data["kind"], ExportGroup> = {
   screentime: "health",
   todo: "checkins",
   note: "notes",
-  journal: "notes",
+  journal: "journal",
   weather: "health",
   message: "coach",
   memory: "coach",
@@ -134,11 +135,11 @@ export const exportOf = (docs: Doc<Data>[], chosen: readonly ExportGroup[], { fr
 
 type Exported = ReturnType<typeof exportOf>;
 
-export const localFiles = (docs: Doc<Data>[]) =>
+export const localFiles = (docs: Doc<Data>[], options?: { journalMedia?: boolean }) =>
   docs.flatMap(({ id, data }) =>
     data.kind === "photo"
       ? [{ id, mime: "image/jpeg" }]
-      : data.kind === "journal"
+      : data.kind === "journal" && options?.journalMedia !== false
         ? (data.media ?? []).map(({ id: file, mime }) => ({ id: file, mime }))
         : [],
   );
