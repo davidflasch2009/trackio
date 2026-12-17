@@ -801,3 +801,41 @@ test("activityWorkout keeps the fields the form does not show", () => {
     metrics: { distanceM: 12000, splits: [{ durationSec: 300 }] },
   });
 });
+
+test("bodyweight exercises include user bodyweight plus added weight in volume", () => {
+  const pullupWorkout: Workout = {
+    kind: "workout",
+    day: "2026-12-09",
+    sport: "strength",
+    name: "Pull",
+    startedAt: 1000,
+    endedAt: 4000,
+    entries: [
+      {
+        exerciseId: "ex_klimmzug",
+        exerciseName: "Pull-Up",
+        sets: [
+          { reps: 10, done: true },
+          { reps: 5, weightKg: 10, done: true },
+        ],
+      },
+      {
+        exerciseId: "barbell-bench-press",
+        exerciseName: "Barbell Bench Press",
+        sets: [{ reps: 5, weightKg: 60, done: true }],
+      },
+    ],
+  };
+  const docs: Doc<Data>[] = [
+    { id: "weight:2026-12-08", updatedAt: 1, data: { kind: "weight", day: "2026-12-08", kg: 80 } },
+    { id: "w1", updatedAt: 2, data: pullupWorkout },
+  ];
+  // Pull-ups: 10 * 80 + 5 * (80 + 10) = 800 + 450 = 1250; Bench: 5 * 60 = 300; Total = 1550
+  expect(workoutStats(pullupWorkout, docs).volumeKg).toBe(1550);
+  expect(weeklyWorkoutSummary(docs, "2026-12-09").volumeKg).toBe(1550);
+  expect(exerciseHistory(docs, "ex_klimmzug")[0]?.volumeKg).toBe(1250);
+  // Without weigh-ins, falls back to added weight only
+  expect(
+    workoutStats(pullupWorkout, [{ id: "w1", updatedAt: 2, data: pullupWorkout }]).volumeKg,
+  ).toBe(350);
+});

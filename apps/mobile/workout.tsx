@@ -885,7 +885,7 @@ export function WorkoutScreen({
           ) : (
             <View>
               {history.slice(0, historyLimit).map(({ id, data }) => {
-                const stats = workoutStats(data);
+                const stats = workoutStats(data, docs);
                 const prs = workoutPRs(docs, id);
                 const pace = derivedPace(
                   data.sport,
@@ -1934,7 +1934,7 @@ export function MobileWorkoutDetail({
   onRepeatActivity: (sport: Sport, name: string) => void;
 }) {
   const workout = doc.data;
-  const stats = workoutStats(workout);
+  const stats = workoutStats(workout, docs);
   const score = workoutScore(docs, doc.id);
   const activity = isActivityWorkout(workout);
   const pace = derivedPace(workout.sport, stats.durationSec, workout.metrics?.distanceM, units);
