@@ -247,6 +247,7 @@ import {
   offFood,
   searchOnline,
   per100,
+  dietWarning,
   uniqueFoods,
   type BlsRow,
   type OffHit,
@@ -6292,6 +6293,7 @@ function Amount({
     ? { eatenGrams: baseGrams, remainingGrams: 0 }
     : splitBatch(baseGrams, shareValue);
   const n = nutrientsOf(food, split.eatenGrams);
+  const dietWarn = dietWarning(food, profileOf(store.docs()).diet);
   const handleNoteChange = (nextNote: string) => {
     setNote(nextNote);
     if (d === "mass") {
@@ -6318,6 +6320,14 @@ function Amount({
         }
       }}
     >
+      {dietWarn && (
+        <p
+          role="status"
+          className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-caption font-medium text-danger"
+        >
+          {t(`food.dietWarn.${dietWarn}`)}
+        </p>
+      )}
       <div className="flex flex-col gap-1 text-caption text-dim">
         {t("food.meal")}
         <Segmented

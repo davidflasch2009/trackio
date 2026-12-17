@@ -110,6 +110,16 @@ export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | un
   const product = record(record(body).product);
   const serving = Number(product.serving_quantity);
   const liquid = [product.serving_quantity_unit, product.product_quantity_unit].includes("ml");
+  const tags = Array.isArray(product.ingredients_analysis_tags)
+    ? product.ingredients_analysis_tags.filter((x): x is string => typeof x === "string")
+    : [];
+  const diet: Food["diet"] = tags.includes("en:non-vegetarian")
+    ? "omnivore"
+    : tags.includes("en:non-vegan")
+      ? "vegetarian"
+      : tags.includes("en:vegan")
+        ? "vegan"
+        : undefined;
   return Number.isFinite(kcal)
     ? {
         name,
@@ -117,6 +127,7 @@ export const parseOffFood = ({ name, source }: OffHit, body: unknown): Food | un
         source,
         ...(serving > 0 && { serving: Number(serving.toPrecision(3)) }),
         ...(liquid && { liquid: true as const }),
+        ...(diet && { diet }),
       }
     : undefined;
 };
@@ -154,7 +165,39 @@ const get = async (url: string, request: Request): Promise<unknown> => {
 
 export const offMinLength = 3;
 
-const foodFields = "nutriments,serving_quantity,serving_quantity_unit,product_quantity_unit";
+const foodFields =
+  "nutriments,serving_quantity,serving_quantity_unit,product_quantity_unit,ingredients_analysis_tags";
+
+const plantBased =
+  /\b(vegan\w*|pflanzlich\w*|plant[- ]based|hafermilch|oat milk|sojamilch|soy milk|mandelmilch|almond milk|kokosmilch|coconut milk|reismilch|rice milk|tofu|seitan|tempeh|eifrei|egg[- ]free|milchfrei|dairy[- ]free)\b/i;
+const meatOrFish =
+  /(chicken|beef|pork|turkey|duck|lamb|veal|bacon|ham|sausage|salami|steak|salmon|tuna|trout|shrimp|prawn|herring|mackerel|sardine|huhn|hähnchen|hühnchen|hühner|rindfleisch|schweinefleisch|puten|speck|schinken|wurst|fleisch|fisch|lachs|thunfisch|forelle|hering|makrele|garnele)|\b(meat|fish|cod|rind|schwein|pute|ente|lamm|kalb)\b/i;
+const dairyOrEgg =
+  /(cheese|butter|yogurt|yoghurt|quark|whey|mozzarella|parmesan|cheddar|gouda|feta|ricotta|mascarpone|kefir|buttermilk|milch|käse|sahne|rahm|joghurt|topfen|molke|hühnerei|honig|schmand|emmentaler)|\b(milk|cream|egg|eggs|curd|honey|ei|eier)\b/i;
+
+const foodDietOf = (food: Food): Food["diet"] => {
+  if (food.diet) return food.diet;
+  if (food.source?.startsWith("bls:")) {
+    const code = food.source.slice(4);
+    if (/^[TUVW]/.test(code)) return "omnivore";
+    if (/^(M|E1)/.test(code)) return "vegetarian";
+  }
+  if (plantBased.test(food.name)) return "vegan";
+  if (meatOrFish.test(food.name)) return "omnivore";
+  if (dairyOrEgg.test(food.name)) return "vegetarian";
+  return undefined;
+};
+
+export const dietWarning = (
+  food: Food,
+  diet: "omnivore" | "vegetarian" | "vegan" | undefined,
+): "nonVegan" | "nonVegetarian" | undefined => {
+  if (!diet || diet === "omnivore") return undefined;
+  const kind = foodDietOf(food);
+  if (!kind || kind === "vegan") return undefined;
+  if (diet === "vegan") return "nonVegan";
+  return kind === "omnivore" ? "nonVegetarian" : undefined;
+};
 
 const productUrl = (code: string, fields: string) =>
   `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fields}`;

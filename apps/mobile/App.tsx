@@ -429,6 +429,7 @@ import {
   offFood,
   searchOnline,
   per100,
+  dietWarning,
   uniqueFoods,
   type BlsRow,
   type OffHit,
@@ -8384,6 +8385,7 @@ function Amount({
     });
   const label = t("food.amount", { unit: units[d] });
   const dim = [font("caption"), { color: c.dim }];
+  const dietWarn = dietWarning(food, profileOf(store.docs()).diet);
   return (
     <Page
       title={title}
@@ -8443,6 +8445,23 @@ function Amount({
         </>
       }
     >
+      {dietWarn && (
+        <View
+          style={{
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: mix(colors.danger, c.bg, 0.7),
+            backgroundColor: mix(colors.danger, c.bg, 0.9),
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            marginBottom: 4,
+          }}
+        >
+          <Text style={[font("caption"), { color: colors.danger, fontWeight: "600" }]}>
+            {t(`food.dietWarn.${dietWarn}`)}
+          </Text>
+        </View>
+      )}
       <View style={{ flexDirection: "row", marginTop: -8 }}>
         {(
           [
