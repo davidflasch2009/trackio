@@ -29,7 +29,6 @@ import {
   dayStory,
   editedLate,
   journalId,
-  journalLine,
   journalOn,
   maxMediaBytes,
   mediaKindOf,
@@ -496,6 +495,9 @@ const themes: Theme[] = ["auto", "light", "dark"];
 const calendarIcon =
   "M6.5 5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4";
 
+const cameraIcon =
+  "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Zm8 8a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z";
+
 const lists = ["food.frequent", "food.recentTitle", "food.recipesTitle"] as const;
 
 const sidebarIcon =
@@ -900,6 +902,7 @@ function App() {
                   settings={settings}
                   onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
                 />
+                <JournalCard docs={docs} day={day} onOpen={() => setPanel("journal")} />
               </section>
             </div>
 
@@ -1126,127 +1129,155 @@ function App() {
                     {trend && <Line points={trend.points} />}
                   </span>
                 </button>
-                <button className="min-w-0 text-left" onClick={() => setPanel("journal")}>
-                  <TileTitle>{t("journal.title")}</TileTitle>
-                  <p className="truncate">{journalLine(t, docs, day)}</p>
-                </button>
                 <div>
-                  <h2 className="mb-3 text-dim">{t("diary.more")}</h2>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-6 wide:grid-cols-1">
-                    <button className="min-w-0 text-left" onClick={() => setPanel("digestion")}>
-                      <TileTitle>{t("bowel.title")}</TileTitle>
-                      <p className="truncate">
-                        {lastBowel
-                          ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-                          : t("bowel.none")}
-                      </p>
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <button className="text-left text-dim" onClick={() => setPanel("habits")}>
+                      {t("habit.title")}
                     </button>
-                    <button className="min-w-0 text-left" onClick={() => setPanel("health")}>
-                      <TileTitle>{t("health.title")}</TileTitle>
-                      <p className="truncate">
-                        {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
-                      </p>
-                    </button>
-                    <button className="min-w-0 text-left" onClick={() => setPanel("supplements")}>
-                      <TileTitle>{t("supp.title")}</TileTitle>
-                      <p className="truncate">
-                        {supplements.length
-                          ? t("supp.taken", {
-                              taken: supplements.filter((s) => s.taken).length,
-                              count: supplements.length,
-                            })
-                          : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-                      </p>
-                    </button>
-                    {showCycle && (
-                      <button className="min-w-0 text-left" onClick={() => setPanel("cycle")}>
-                        <TileTitle>{t("cycle.title")}</TileTitle>
-                        <p className="truncate">{cycleLine(t, cycle)}</p>
+                    {habits.length > 0 && (
+                      <button
+                        className="text-caption text-accent"
+                        onClick={() => setPanel("habits")}
+                      >
+                        {t("journal.openEntry")}
                       </button>
                     )}
-                    <button className="min-w-0 text-left" onClick={() => setPanel("alcohol")}>
-                      <TileTitle>{t("alcohol.title")}</TileTitle>
-                      <p className={`truncate ${alcohol.limitReached ? "text-danger" : ""}`}>
-                        {alcohol.limitReached && alcohol.weeklyLimit !== undefined
-                          ? t("alcohol.tileLimit", {
-                              drinks: decimal(alcohol.week.standardDrinks),
-                              limit: decimal(alcohol.weeklyLimit),
-                            })
-                          : t("alcohol.tileSummary", {
-                              drinks: decimal(alcohol.week.standardDrinks),
-                              free: alcohol.week.alcoholFreeDays,
-                            })}
-                      </p>
-                    </button>
-                    <button className="min-w-0 text-left" onClick={() => setPanel("ears")}>
-                      <TileTitle>{t("ears.title")}</TileTitle>
-                      <p className={`truncate ${earDose(health) >= 1 ? "text-danger" : ""}`}>
-                        {health.sound?.length
-                          ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
-                          : t("ears.none")}
-                      </p>
-                    </button>
-                    <button className="min-w-0 text-left" onClick={() => setPanel("screentime")}>
-                      <TileTitle>{t("screen.title")}</TileTitle>
-                      <p
-                        className={`truncate ${
-                          liveScreen?.breakNeeded || screenTime.limitReached ? "text-danger" : ""
-                        }`}
+                  </div>
+                  <div className="rounded-2xl bg-surface px-4 py-1">
+                    {habits.length === 0 ? (
+                      <button
+                        className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left"
+                        onClick={() => setPanel("habits")}
                       >
-                        {liveScreen
-                          ? liveScreen.breakNeeded
-                            ? t("screen.breakDueTitle")
-                            : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
-                          : screenTime.today.minutes > 0
-                            ? screenTime.dailyLimit !== undefined
-                              ? t("screen.tileGoal", {
-                                  time: formatScreenTime(screenTime.today.minutes),
-                                  limit: formatScreenTime(screenTime.dailyLimit),
-                                })
-                              : formatScreenTime(screenTime.today.minutes)
-                            : t("screen.empty")}
-                      </p>
-                    </button>
-                    <button className="min-w-0 text-left" onClick={() => setPanel("todos")}>
-                      <TileTitle>{t("todo.title")}</TileTitle>
-                      <p
-                        className={`truncate ${
-                          nextTodo && isOverdue(nextTodo.data, today) ? "text-danger" : ""
-                        }`}
-                      >
-                        {nextTodo
-                          ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
-                          : t("todo.empty")}
-                      </p>
-                    </button>
-                    <div className="col-span-2 min-w-0">
-                      <button className="w-full text-left" onClick={() => setPanel("habits")}>
-                        <TileTitle>{t("habit.title")}</TileTitle>
-                        {habits.length === 0 && <p className="truncate">{t("habit.empty")}</p>}
+                        <span className="truncate text-dim">{t("habit.empty")}</span>
+                        <span className="shrink-0 text-dim">
+                          <Icon d="M9 6l6 6-6 6" size={16} />
+                        </span>
                       </button>
-                      {habits.length > 0 && (
-                        <ul>
-                          {habits.map((item) => (
-                            <HabitRow
-                              key={item.id}
-                              item={item}
-                              day={day}
-                              onOpen={() => setPanel({ habit: item.id })}
-                            />
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                    ) : (
+                      <ul>
+                        {habits.map((item) => (
+                          <HabitRow
+                            key={item.id}
+                            item={item}
+                            day={day}
+                            onOpen={() => setPanel({ habit: item.id })}
+                          />
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
-                <button className="min-w-0 text-left" onClick={() => setPanel("checkinHistory")}>
-                  <h2 className="mb-1 truncate text-dim">{t("checkin.title")}</h2>
-                  <p className="truncate">
-                    {lastCheckin
-                      ? t("checkin.last", { date: date(lastCheckin.day) })
-                      : t("checkin.none")}
-                  </p>
-                </button>
+                <div>
+                  <h2 className="mb-2 text-dim">{t("diary.more")}</h2>
+                  <div className="divide-y divide-line rounded-2xl bg-surface">
+                    {(
+                      [
+                        [
+                          "supplements",
+                          t("supp.title"),
+                          supplements.length
+                            ? t("supp.taken", {
+                                taken: supplements.filter((s) => s.taken).length,
+                                count: supplements.length,
+                              })
+                            : t(supplementsOf(docs).length ? "supp.none" : "supp.add"),
+                          false,
+                        ],
+                        [
+                          "todos",
+                          t("todo.title"),
+                          nextTodo
+                            ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
+                            : t("todo.empty"),
+                          Boolean(nextTodo && isOverdue(nextTodo.data, today)),
+                        ],
+                        [
+                          "health",
+                          t("health.title"),
+                          healthParts.length ? healthParts.join(" · ") : t("health.empty"),
+                          false,
+                        ],
+                        [
+                          "digestion",
+                          t("bowel.title"),
+                          lastBowel
+                            ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                            : t("bowel.none"),
+                          false,
+                        ],
+                        ...(showCycle
+                          ? ([["cycle", t("cycle.title"), cycleLine(t, cycle), false]] as const)
+                          : []),
+                        [
+                          "alcohol",
+                          t("alcohol.title"),
+                          alcohol.limitReached && alcohol.weeklyLimit !== undefined
+                            ? t("alcohol.tileLimit", {
+                                drinks: decimal(alcohol.week.standardDrinks),
+                                limit: decimal(alcohol.weeklyLimit),
+                              })
+                            : t("alcohol.tileSummary", {
+                                drinks: decimal(alcohol.week.standardDrinks),
+                                free: alcohol.week.alcoholFreeDays,
+                              }),
+                          alcohol.limitReached,
+                        ],
+                        [
+                          "screentime",
+                          t("screen.title"),
+                          liveScreen
+                            ? liveScreen.breakNeeded
+                              ? t("screen.breakDueTitle")
+                              : t("screen.tileSession", {
+                                  clock: formatClock(liveScreen.elapsedSec),
+                                })
+                            : screenTime.today.minutes > 0
+                              ? screenTime.dailyLimit !== undefined
+                                ? t("screen.tileGoal", {
+                                    time: formatScreenTime(screenTime.today.minutes),
+                                    limit: formatScreenTime(screenTime.dailyLimit),
+                                  })
+                                : formatScreenTime(screenTime.today.minutes)
+                              : t("screen.empty"),
+                          liveScreen?.breakNeeded || screenTime.limitReached,
+                        ],
+                        [
+                          "ears",
+                          t("ears.title"),
+                          health.sound?.length
+                            ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+                            : t("ears.none"),
+                          earDose(health) >= 1,
+                        ],
+                        [
+                          "checkinHistory",
+                          t("checkin.title"),
+                          lastCheckin
+                            ? t("checkin.last", { date: date(lastCheckin.day) })
+                            : t("checkin.none"),
+                          false,
+                        ],
+                      ] as const
+                    ).map(([target, label, value, alert]) => (
+                      <button
+                        key={target}
+                        className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                        onClick={() => setPanel(target)}
+                      >
+                        <span className="shrink-0 font-medium text-ink">{label}</span>
+                        <span
+                          className={`min-w-0 truncate text-right ${alert ? "text-danger" : "text-dim"}`}
+                        >
+                          {value}
+                        </span>
+                        <span className="shrink-0 text-dim">
+                          <Icon d="M9 6l6 6-6 6" size={16} />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </section>
             </div>
           </>
@@ -9146,6 +9177,81 @@ const fullDate = dayFormat(language, {
   month: "long",
   year: "numeric",
 });
+
+function JournalCard({
+  docs,
+  day,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  onOpen: () => void;
+}) {
+  const entry = journalOn(docs, day);
+  const { opening, moments } = dayStory(t, language, docs, day);
+  const mediaCount = entry?.data.media?.length ?? 0;
+  const text = entry?.data.text?.trim();
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <button className="flex w-full items-center justify-between gap-2 text-left" onClick={onOpen}>
+        <span className="inline-flex items-center gap-2 text-caption font-semibold text-accent">
+          <i className="size-2 rounded-full bg-accent" />
+          {t("journal.title")}
+        </span>
+        <span className="inline-flex items-center gap-1 text-caption font-medium text-dim">
+          {t("journal.openEntry")}
+          <Icon d="M9 6l6 6-6 6" size={14} />
+        </span>
+      </button>
+      <button className="mt-2 block w-full text-left" onClick={onOpen}>
+        <p className="text-title font-semibold text-ink">{entry?.data.intro ?? opening}</p>
+        <p className="mt-1 line-clamp-2 text-body text-dim">{text || t("journal.write")}</p>
+      </button>
+      <div className="mt-3">
+        <Segmented
+          options={moods}
+          value={entry?.data.mood}
+          label={(mood) => moodFaces[mood]}
+          cols={moods.length}
+          name={t("journal.mood")}
+          onPick={(mood) =>
+            void store.put(
+              {
+                kind: "journal",
+                day,
+                ...entry?.data,
+                mood: mood === entry?.data.mood ? undefined : mood,
+              },
+              journalId(day),
+            )
+          }
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          className="min-h-9 rounded-full bg-accent px-3.5 text-caption font-semibold text-white"
+          onClick={onOpen}
+        >
+          {t(text ? "journal.openEntry" : "journal.write")}
+        </button>
+        {mediaCount > 0 && (
+          <button
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-bg px-3 text-caption font-medium text-ink"
+            onClick={onOpen}
+          >
+            <Icon d={cameraIcon} size={14} />
+            <span>{mediaCount}</span>
+          </button>
+        )}
+        {moments.length > 0 && (
+          <span className="ml-auto text-caption text-dim">
+            {t("journal.momentsCount", { count: moments.length })}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Journal({
   docs,

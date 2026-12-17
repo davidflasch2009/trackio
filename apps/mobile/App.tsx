@@ -42,7 +42,6 @@ import {
   dayStory,
   editedLate,
   journalId,
-  journalLine,
   journalOn,
   maxMediaBytes,
   mediaKindOf,
@@ -1089,8 +1088,6 @@ function DayHeader({
   );
 }
 
-const half = { flexBasis: "45%", flexGrow: 1, minWidth: 0 } as const;
-
 const DiaryTab = memo(function DiaryTab({
   day,
   top,
@@ -1226,6 +1223,8 @@ const DiaryTab = memo(function DiaryTab({
         c={c}
         onDetails={() => setPanel({ details: mealsOn(settings, foods)[0] ?? "" })}
       />
+
+      <JournalCard docs={docs} day={day} c={c} onOpen={() => setPanel("journal")} />
 
       {illnessAdvice && (
         <Tap
@@ -1515,86 +1514,44 @@ const DiaryTab = memo(function DiaryTab({
         </View>
       </Tap>
 
-      <Tap onPress={() => setPanel("journal")}>
-        <TileTitle c={c}>{t("journal.title")}</TileTitle>
-        <Text numberOfLines={1} style={[font("body"), ink]}>
-          {journalLine(t, docs, day)}
-        </Text>
-      </Tap>
-
       <View>
-        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("diary.more")}</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 24, columnGap: 16 }}>
-          <Tap onPress={() => setPanel("health")} style={half}>
-            <TileTitle c={c}>{t("health.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {healthParts.length ? healthParts.join(" · ") : t("health.empty")}
-            </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "baseline",
+            justifyContent: "space-between",
+            marginBottom: 8,
+          }}
+        >
+          <Tap onPress={() => setPanel("habits")}>
+            <Text style={[font("body"), dim]}>{t("habit.title")}</Text>
           </Tap>
-          <Tap onPress={() => setPanel("digestion")} style={half}>
-            <TileTitle c={c}>{t("bowel.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {lastBowel
-                ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
-                : t("bowel.none")}
-            </Text>
-          </Tap>
-          {settings.urineCheck && (
-            <Tap onPress={() => setPanel("urine")} style={half}>
-              <TileTitle c={c}>{t("urine.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {lastUrine
-                  ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
-                  : t("health.empty")}
-              </Text>
+          {habits.length > 0 && (
+            <Tap onPress={() => setPanel("habits")}>
+              <Text style={[font("caption"), { color: c.accent }]}>{t("journal.openEntry")}</Text>
             </Tap>
           )}
-          <Tap onPress={() => setPanel("supplements")} style={half}>
-            <TileTitle c={c}>{t("supp.title")}</TileTitle>
-            <Text numberOfLines={1} style={[font("body"), ink]}>
-              {supplements.length
-                ? t("supp.taken", {
-                    taken: supplements.filter((s) => s.taken).length,
-                    count: supplements.length,
-                  })
-                : t(supplementsOf(docs).length ? "supp.none" : "supp.add")}
-            </Text>
-          </Tap>
-          {showCycle && (
-            <Tap onPress={() => setPanel("cycle")} style={half}>
-              <TileTitle c={c}>{t("cycle.title")}</TileTitle>
-              <Text numberOfLines={1} style={[font("body"), ink]}>
-                {cycleLine(t, cycle)}
-              </Text>
-            </Tap>
-          )}
-          <Tap onPress={() => setPanel("alcohol")} style={half}>
-            <TileTitle c={c}>{t("alcohol.title")}</TileTitle>
-            <Text
-              numberOfLines={1}
-              style={[font("body"), alcohol.limitReached ? { color: colors.danger } : ink]}
+        </View>
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: 16 }}>
+          {habits.length === 0 ? (
+            <Tap
+              onPress={() => setPanel("habits")}
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                paddingVertical: 10,
+              }}
             >
-              {alcohol.limitReached && alcohol.weeklyLimit !== undefined
-                ? t("alcohol.tileLimit", {
-                    drinks: decimal(alcohol.week.standardDrinks),
-                    limit: decimal(alcohol.weeklyLimit),
-                  })
-                : t("alcohol.tileSummary", {
-                    drinks: decimal(alcohol.week.standardDrinks),
-                    free: alcohol.week.alcoholFreeDays,
-                  })}
-            </Text>
-          </Tap>
-          <View style={{ width: "100%" }}>
-            <Tap onPress={() => setPanel("habits")} style={half}>
-              <TileTitle c={c}>{t("habit.title")}</TileTitle>
-              {habits.length === 0 && (
-                <Text numberOfLines={1} style={[font("body"), ink]}>
-                  {t("habit.empty")}
-                </Text>
-              )}
+              <Text numberOfLines={1} style={[font("body"), dim, { flex: 1 }]}>
+                {t("habit.empty")}
+              </Text>
+              <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
             </Tap>
-            {habits.map((item) => (
+          ) : (
+            habits.map((item) => (
               <HabitRow
                 key={item.id}
                 item={item}
@@ -1602,67 +1559,143 @@ const DiaryTab = memo(function DiaryTab({
                 c={c}
                 onOpen={() => setPanel({ habit: item.id })}
               />
-            ))}
-          </View>
-          <Tap onPress={() => setPanel("ears")} style={half}>
-            <TileTitle c={c}>{t("ears.title")}</TileTitle>
-            <Text
-              numberOfLines={1}
-              style={[font("body"), earDose(health) >= 1 ? { color: colors.danger } : ink]}
-            >
-              {health.sound?.length
-                ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
-                : t("ears.none")}
-            </Text>
-          </Tap>
-          <Tap onPress={() => setPanel("screentime")} style={half}>
-            <TileTitle c={c}>{t("screen.title")}</TileTitle>
-            <Text
-              numberOfLines={1}
-              style={[
-                font("body"),
-                liveScreen?.breakNeeded || screenTime.limitReached ? { color: colors.danger } : ink,
-              ]}
-            >
-              {liveScreen
-                ? liveScreen.breakNeeded
-                  ? t("screen.breakDueTitle")
-                  : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
-                : screenTime.today.minutes > 0
-                  ? screenTime.dailyLimit !== undefined
-                    ? t("screen.tileGoal", {
-                        time: formatScreenTime(screenTime.today.minutes),
-                        limit: formatScreenTime(screenTime.dailyLimit),
-                      })
-                    : formatScreenTime(screenTime.today.minutes)
-                  : t("screen.empty")}
-            </Text>
-          </Tap>
-          <Tap onPress={() => setPanel("todos")} style={half}>
-            <TileTitle c={c}>{t("todo.title")}</TileTitle>
-            <Text
-              numberOfLines={1}
-              style={[
-                font("body"),
-                nextTodo && isOverdue(nextTodo.data, today) ? { color: colors.danger } : ink,
-              ]}
-            >
-              {nextTodo
-                ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
-                : t("todo.empty")}
-            </Text>
-          </Tap>
+            ))
+          )}
         </View>
       </View>
 
-      <Tap onPress={() => setPanel("checkinHistory")}>
-        <Text numberOfLines={1} style={[font("body"), dim, { marginBottom: 4 }]}>
-          {t("checkin.title")}
-        </Text>
-        <Text numberOfLines={1} style={[font("body"), ink]}>
-          {lastCheckin ? t("checkin.last", { date: date(lastCheckin.day) }) : t("checkin.none")}
-        </Text>
-      </Tap>
+      <View>
+        <Text style={[font("body"), dim, { marginBottom: 8 }]}>{t("diary.more")}</Text>
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: "hidden" }}>
+          {(
+            [
+              [
+                "supplements",
+                t("supp.title"),
+                supplements.length
+                  ? t("supp.taken", {
+                      taken: supplements.filter((s) => s.taken).length,
+                      count: supplements.length,
+                    })
+                  : t(supplementsOf(docs).length ? "supp.none" : "supp.add"),
+                false,
+              ],
+              [
+                "todos",
+                t("todo.title"),
+                nextTodo
+                  ? `${nextTodo.data.title}${nextTodo.data.due ? ` · ${date(nextTodo.data.due)}` : ""}`
+                  : t("todo.empty"),
+                nextTodo ? isOverdue(nextTodo.data, today) : false,
+              ],
+              [
+                "health",
+                t("health.title"),
+                healthParts.length ? healthParts.join(" · ") : t("health.empty"),
+                false,
+              ],
+              [
+                "digestion",
+                t("bowel.title"),
+                lastBowel
+                  ? `${t("bowel.count", { count: bowels.length, time: hhmm(lastBowel.time) })} · ${t(`bowel.${lastBowel.consistency}`)}`
+                  : t("bowel.none"),
+                false,
+              ],
+              ...(settings.urineCheck
+                ? ([
+                    [
+                      "urine",
+                      t("urine.title"),
+                      lastUrine
+                        ? `${hhmm(lastUrine.time) || "–"} · ${t(`urine.${lastUrine.amount}`)}, ${t(`urine.${lastUrine.color}`)}`
+                        : t("health.empty"),
+                      false,
+                    ],
+                  ] as const)
+                : []),
+              ...(showCycle
+                ? ([["cycle", t("cycle.title"), cycleLine(t, cycle), false]] as const)
+                : []),
+              [
+                "alcohol",
+                t("alcohol.title"),
+                alcohol.limitReached && alcohol.weeklyLimit !== undefined
+                  ? t("alcohol.tileLimit", {
+                      drinks: decimal(alcohol.week.standardDrinks),
+                      limit: decimal(alcohol.weeklyLimit),
+                    })
+                  : t("alcohol.tileSummary", {
+                      drinks: decimal(alcohol.week.standardDrinks),
+                      free: alcohol.week.alcoholFreeDays,
+                    }),
+                alcohol.limitReached,
+              ],
+              [
+                "screentime",
+                t("screen.title"),
+                liveScreen
+                  ? liveScreen.breakNeeded
+                    ? t("screen.breakDueTitle")
+                    : t("screen.tileSession", { clock: formatClock(liveScreen.elapsedSec) })
+                  : screenTime.today.minutes > 0
+                    ? screenTime.dailyLimit !== undefined
+                      ? t("screen.tileGoal", {
+                          time: formatScreenTime(screenTime.today.minutes),
+                          limit: formatScreenTime(screenTime.dailyLimit),
+                        })
+                      : formatScreenTime(screenTime.today.minutes)
+                    : t("screen.empty"),
+                liveScreen?.breakNeeded || screenTime.limitReached,
+              ],
+              [
+                "ears",
+                t("ears.title"),
+                health.sound?.length
+                  ? t("ears.dose", { dose: Math.round(earDose(health) * 100) })
+                  : t("ears.none"),
+                earDose(health) >= 1,
+              ],
+              [
+                "checkinHistory",
+                t("checkin.title"),
+                lastCheckin
+                  ? t("checkin.last", { date: date(lastCheckin.day) })
+                  : t("checkin.none"),
+                false,
+              ],
+            ] as const
+          ).map(([target, label, value, alert], idx) => (
+            <Tap
+              key={target}
+              onPress={() => setPanel(target)}
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderTopWidth: idx === 0 ? 0 : 1,
+                borderColor: c.line,
+              }}
+            >
+              <Text style={[font("body"), ink, { fontWeight: "500" }]}>{label}</Text>
+              <Text
+                numberOfLines={1}
+                style={[
+                  font("body"),
+                  alert ? { color: colors.danger } : dim,
+                  { flex: 1, textAlign: "right" },
+                ]}
+              >
+                {value}
+              </Text>
+              <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+            </Tap>
+          ))}
+        </View>
+      </View>
     </ScrollView>
   );
 });
@@ -11733,6 +11766,105 @@ const fullDate = dayFormat(language, {
   year: "numeric",
 });
 
+function JournalCard({
+  docs,
+  day,
+  c,
+  onOpen,
+}: {
+  docs: Doc<Data>[];
+  day: string;
+  c: Palette;
+  onOpen: () => void;
+}) {
+  const entry = journalOn(docs, day);
+  const { opening, moments } = dayStory(t, language, docs, day);
+  const mediaCount = entry?.data.media?.length ?? 0;
+  const text = entry?.data.text?.trim();
+  return (
+    <View
+      style={{
+        backgroundColor: c.surface,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: c.line,
+        padding: 16,
+        gap: 12,
+      }}
+    >
+      <Tap
+        onPress={onOpen}
+        style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} />
+          <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+            {t("journal.title")}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text style={[font("caption"), { color: c.dim, fontWeight: "500" }]}>
+            {t("journal.openEntry")}
+          </Text>
+          <Icon c={c.dim} d="M9 6l6 6-6 6" size={14} />
+        </View>
+      </Tap>
+      <Tap onPress={onOpen} style={{ gap: 4 }}>
+        <Text style={[font("title"), { color: c.ink, fontWeight: "600" }]}>
+          {entry?.data.intro ?? opening}
+        </Text>
+        <Text numberOfLines={2} style={[font("body"), { color: c.dim }]}>
+          {text || t("journal.write")}
+        </Text>
+      </Tap>
+      <Segmented
+        options={moods}
+        value={entry?.data.mood}
+        label={(mood) => moodFaces[mood]}
+        c={c}
+        onPick={(mood) =>
+          void store.put(
+            {
+              kind: "journal",
+              day,
+              ...entry?.data,
+              mood: mood === entry?.data.mood ? undefined : mood,
+            },
+            journalId(day),
+          )
+        }
+      />
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <Button label={t(text ? "journal.openEntry" : "journal.write")} c={c} onPress={onOpen} />
+        {mediaCount > 0 && (
+          <Tap
+            onPress={onOpen}
+            style={{
+              minHeight: 36,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 12,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: c.line,
+              backgroundColor: c.bg,
+            }}
+          >
+            <Icon c={c.ink} d={cameraIcon} size={14} />
+            <Text style={[font("caption"), { color: c.ink, fontWeight: "500" }]}>{mediaCount}</Text>
+          </Tap>
+        )}
+        {moments.length > 0 && (
+          <Text style={[font("caption"), { color: c.dim, marginLeft: "auto" }]}>
+            {t("journal.momentsCount", { count: moments.length })}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
 function Journal({
   docs,
   day,
@@ -12194,6 +12326,9 @@ const TileTitle = ({ c, children }: { c: Palette; children: string }) => (
     <Icon d="M9 6l6 6-6 6" c={c.dim} size={16} />
   </View>
 );
+
+const cameraIcon =
+  "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Zm8 8a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z";
 
 const friendsIcon =
   "M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 20v-1a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75";
