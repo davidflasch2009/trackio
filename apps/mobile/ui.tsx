@@ -188,12 +188,14 @@ export const Button = ({
   c,
   kind = "primary",
   disabled,
+  style,
   onPress,
 }: {
   label: string;
   c: Palette;
   kind?: keyof typeof buttons;
   disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
   onPress: () => void;
 }) => {
   const [tint, color] = buttons[kind](c);
@@ -202,13 +204,16 @@ export const Button = ({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={{
-        alignSelf: "flex-start",
-        borderRadius: 999,
-        paddingHorizontal: 24,
-        paddingVertical: 12,
-        backgroundColor: tint ?? c.surface,
-      }}
+      style={[
+        {
+          alignSelf: "flex-start",
+          borderRadius: 999,
+          paddingHorizontal: 24,
+          paddingVertical: 12,
+          backgroundColor: tint ?? c.surface,
+        },
+        style,
+      ]}
     >
       <Text style={[font("body"), { fontWeight: "600", color, opacity: disabled ? 0.5 : 1 }]}>
         {label}

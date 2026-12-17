@@ -3602,6 +3602,7 @@ function NumberField({
   dimension,
   value,
   placeholder,
+  width,
   onChange,
   c,
 }: {
@@ -3611,6 +3612,7 @@ function NumberField({
   dimension?: Dimension | undefined;
   value: number | undefined;
   placeholder?: number;
+  width?: number;
   onChange: (value: number | undefined) => void;
   c: Palette;
 }) {
@@ -3618,7 +3620,7 @@ function NumberField({
     value === undefined ? "" : dimension ? unitInput(units, dimension, value) : String(value),
   );
   return (
-    <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
+    <View style={width ? { width, gap: 4 } : { flexBasis: "45%", flexGrow: 1, gap: 4 }}>
       <Text style={[font("caption"), { color: c.dim }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
@@ -3873,17 +3875,16 @@ function Water({
   return (
     <View style={{ gap: 12 }}>
       <FriendContextHint category="water" day={day} units={units} c={c} />
-      <View style={{ width: 160 }}>
-        <NumberField
-          key={editing?.id}
-          label={t("water.amount", { unit: units.volume })}
-          units={units}
-          dimension="volume"
-          value={ml}
-          onChange={setMl}
-          c={c}
-        />
-      </View>
+      <NumberField
+        key={editing?.id}
+        label={t("water.amount", { unit: units.volume })}
+        units={units}
+        dimension="volume"
+        value={ml}
+        width={160}
+        onChange={setMl}
+        c={c}
+      />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <Button
           label={t(editing ? "food.save" : "water.log")}
@@ -3914,22 +3915,22 @@ function Water({
           marginTop: 8,
         }}
       >
-        <View style={{ width: 180 }}>
-          <NumberField
-            label={t("water.goal", { unit: units.volume })}
-            units={units}
-            dimension="volume"
-            value={own.waterMl}
-            placeholder={suggested.waterMl}
-            onChange={(value) => void setTarget(store, "waterMl", value)}
-            c={c}
-          />
-        </View>
+        <NumberField
+          label={t("water.goal", { unit: units.volume })}
+          units={units}
+          dimension="volume"
+          value={own.waterMl}
+          placeholder={suggested.waterMl}
+          width={180}
+          onChange={(value) => void setTarget(store, "waterMl", value)}
+          c={c}
+        />
         {own.waterMl !== undefined && (
           <Button
             label={t("water.resetGoal")}
             kind="secondary"
             c={c}
+            style={{ alignSelf: "flex-end" }}
             onPress={() => void setTarget(store, "waterMl", undefined)}
           />
         )}
@@ -4964,20 +4965,20 @@ function Ears({
         c={c}
       />
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
-        <View style={{ width: 128 }}>
-          <NumberField
-            label={t("ears.minutes")}
-            units={units}
-            value={minutes}
-            onChange={setMinutes}
-            c={c}
-          />
-        </View>
+        <NumberField
+          label={t("ears.minutes")}
+          units={units}
+          value={minutes}
+          width={128}
+          onChange={setMinutes}
+          c={c}
+        />
         <Button
           label={t("ears.log")}
           kind="secondary"
           c={c}
           disabled={!minutes}
+          style={{ alignSelf: "flex-end" }}
           onPress={() => minutes && put([...sound, { source, minutes }])}
         />
       </View>
@@ -5176,6 +5177,7 @@ function TodosSheet({
             kind="primary"
             disabled={!title.trim()}
             c={c}
+            style={{ alignSelf: "flex-end" }}
             onPress={add}
           />
         </View>
@@ -5743,20 +5745,20 @@ function ScreenTimeSheet({
       <View style={{ gap: 10 }}>
         <Text style={[font("body"), { color: c.dim }]}>{t("screen.custom")}</Text>
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
-          <View style={{ width: 140 }}>
-            <NumberField
-              label={t("screen.minutes")}
-              units={units}
-              value={minutes}
-              onChange={setMinutes}
-              c={c}
-            />
-          </View>
+          <NumberField
+            label={t("screen.minutes")}
+            units={units}
+            value={minutes}
+            width={140}
+            onChange={setMinutes}
+            c={c}
+          />
           <Button
             label={t("screen.log")}
             kind="secondary"
             c={c}
             disabled={!minutes || minutes <= 0}
+            style={{ alignSelf: "flex-end" }}
             onPress={() => {
               if (!minutes || minutes <= 0) return;
               logEntry(minutes, "manual");
@@ -6128,13 +6130,15 @@ function Alcohol({
       </View>
 
       <View style={{ gap: 6 }}>
-        <NumberField
-          label={t("alcohol.limit")}
-          units={units}
-          value={weeklyLimit}
-          onChange={onLimit}
-          c={c}
-        />
+        <View style={{ flexDirection: "row" }}>
+          <NumberField
+            label={t("alcohol.limit")}
+            units={units}
+            value={weeklyLimit}
+            onChange={onLimit}
+            c={c}
+          />
+        </View>
         <Text style={[font("caption"), { color: c.dim }]}>{t("alcohol.limitHint")}</Text>
       </View>
     </View>
