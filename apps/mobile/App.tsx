@@ -3683,6 +3683,7 @@ function Water({
   const [time, setTime] = useState(() => hhmm(clockOn(day, new Date())));
   const at = parseClock(time);
   const caffeine = health.caffeine ?? [];
+  const { own, suggested } = goalsOf(docs, day);
   return (
     <View style={{ gap: 12 }}>
       <View style={{ width: 160 }}>
@@ -3714,6 +3715,35 @@ function Water({
             kind="secondary"
             c={c}
             onPress={() => setEditing(undefined)}
+          />
+        )}
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-end",
+          flexWrap: "wrap",
+          gap: 12,
+          marginTop: 8,
+        }}
+      >
+        <View style={{ width: 180 }}>
+          <NumberField
+            label={t("water.goal", { unit: units.volume })}
+            units={units}
+            dimension="volume"
+            value={own.waterMl}
+            placeholder={suggested.waterMl}
+            onChange={(value) => void setTarget(store, "waterMl", value)}
+            c={c}
+          />
+        </View>
+        {own.waterMl !== undefined && (
+          <Button
+            label={t("water.resetGoal")}
+            kind="secondary"
+            c={c}
+            onPress={() => void setTarget(store, "waterMl", undefined)}
           />
         )}
       </View>
