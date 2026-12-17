@@ -50,7 +50,6 @@ import {
   parseBirthday,
   withMedia,
   withoutMedia,
-  yearAgo,
   type Journal as JournalEntry,
   type Media,
 } from "@trackio/core/journal";
@@ -12021,12 +12020,6 @@ function Journal({
             d="M3.5 8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3ZM3.5 10h17M8 3v4M16 3v4"
           />
         </Round>
-        <Button
-          label={t("journal.yearAgo")}
-          kind="secondary"
-          c={c}
-          onPress={() => setDay(yearAgo(day))}
-        />
         <View style={{ flex: 1 }} />
         {([-1, 1] as const).map((by) => (
           <Round
@@ -12167,82 +12160,151 @@ function Calendar({
   onPick: (day: string) => void;
 }) {
   const [month, setMonth] = useState(shiftMonth(day, 0));
+  const [pickingYear, setPickingYear] = useState(false);
+  const [pickedYear, setPickedYear] = useState(() => Number(month.slice(0, 4)));
   const grid = monthGrid(month);
   const cells = kcalOn(docs, grid);
   const weeks = Array.from({ length: grid.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+  const shortMonth = dayFormat(language, { month: "short" });
   const cell = { flex: 1, alignItems: "center", gap: 4, paddingVertical: 4 } as const;
+  const toggleYearPicker = () => {
+    setPickedYear(Number(month.slice(0, 4)));
+    setPickingYear((v) => !v);
+  };
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
-        <Round label={t("month.previous")} c={c} onPress={() => setMonth(shiftMonth(month, -1))}>
+        <Round
+          label={t("month.previous")}
+          c={c}
+          onPress={() =>
+            pickingYear ? setPickedYear((y) => y - 1) : setMonth(shiftMonth(month, -1))
+          }
+        >
           <Icon c={c.ink} d="M15 5l-7 7 7 7" />
         </Round>
-        <Text
-          style={[font("body"), { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" }]}
+        <View style={{ flex: 1, alignItems: "center" }}>
+          <Tap
+            accessibilityRole="button"
+            accessibilityState={{ expanded: pickingYear }}
+            onPress={toggleYearPicker}
+            style={{
+              minHeight: 40,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 16,
+              borderRadius: 999,
+              backgroundColor: c.surface,
+            }}
+          >
+            <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+              {pickingYear ? pickedYear : monthName(month)}
+            </Text>
+            <Icon c={c.dim} d={pickingYear ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} size={14} />
+          </Tap>
+        </View>
+        <Round
+          label={t("month.next")}
+          c={c}
+          onPress={() =>
+            pickingYear ? setPickedYear((y) => y + 1) : setMonth(shiftMonth(month, 1))
+          }
         >
-          {monthName(month)}
-        </Text>
-        <Round label={t("month.next")} c={c} onPress={() => setMonth(shiftMonth(month, 1))}>
           <Icon c={c.ink} d="M9 5l7 7-7 7" />
         </Round>
       </View>
-      <View style={{ flexDirection: "row" }}>
-        {grid.slice(0, 7).map((d) => (
-          <View key={d} style={[cell, { paddingBottom: 8 }]}>
-            <Text style={[font("caption"), { color: c.dim }]}>{short(d)}</Text>
-          </View>
-        ))}
-      </View>
-      {weeks.map((row) => (
-        <View key={row[0].day} style={{ flexDirection: "row" }}>
-          {row.map(({ day: d, kcal, goal }) => (
-            <Tap
-              key={d}
-              style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
-              accessibilityState={{ selected: d === day }}
-              onPress={() => onPick(d)}
-            >
-              <Ring size={40} stroke={3} value={kcal / goal} c={c}>
-                <View
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: d === day ? c.accent : undefined,
-                  }}
-                >
-                  <Text
-                    style={[
-                      font("body"),
-                      {
-                        color:
-                          d === day
-                            ? "#ffffff"
-                            : d.slice(0, 7) === month.slice(0, 7)
-                              ? c.ink
-                              : c.dim,
-                        fontWeight: d === day ? "600" : "400",
-                      },
-                    ]}
-                  >
-                    {Number(d.slice(8))}
-                  </Text>
-                </View>
-              </Ring>
-              <View
-                style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: d === today ? c.accent : undefined,
+      {pickingYear ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {Array.from({ length: 12 }, (_, m) => {
+            const target = `${pickedYear}-${String(m + 1).padStart(2, "0")}-01`;
+            const active = target.slice(0, 7) === month.slice(0, 7);
+            return (
+              <Tap
+                key={target}
+                onPress={() => {
+                  setMonth(target);
+                  setPickingYear(false);
                 }}
-              />
-            </Tap>
-          ))}
+                style={{
+                  width: "31%",
+                  minHeight: 44,
+                  borderRadius: 16,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: active ? c.accent : c.surface,
+                }}
+              >
+                <Text
+                  style={[font("body"), { color: active ? "#ffffff" : c.ink, fontWeight: "500" }]}
+                >
+                  {shortMonth(target)}
+                </Text>
+              </Tap>
+            );
+          })}
         </View>
-      ))}
+      ) : (
+        <>
+          <View style={{ flexDirection: "row" }}>
+            {grid.slice(0, 7).map((d) => (
+              <View key={d} style={[cell, { paddingBottom: 8 }]}>
+                <Text style={[font("caption"), { color: c.dim }]}>{short(d)}</Text>
+              </View>
+            ))}
+          </View>
+          {weeks.map((row) => (
+            <View key={row[0].day} style={{ flexDirection: "row" }}>
+              {row.map(({ day: d, kcal, goal }) => (
+                <Tap
+                  key={d}
+                  style={[cell, { opacity: d.slice(0, 7) === month.slice(0, 7) ? 1 : 0.5 }]}
+                  accessibilityState={{ selected: d === day }}
+                  onPress={() => onPick(d)}
+                >
+                  <Ring size={40} stroke={3} value={kcal / goal} c={c}>
+                    <View
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 14,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: d === day ? c.accent : undefined,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          font("body"),
+                          {
+                            color:
+                              d === day
+                                ? "#ffffff"
+                                : d.slice(0, 7) === month.slice(0, 7)
+                                  ? c.ink
+                                  : c.dim,
+                            fontWeight: d === day ? "600" : "400",
+                          },
+                        ]}
+                      >
+                        {Number(d.slice(8))}
+                      </Text>
+                    </View>
+                  </Ring>
+                  <View
+                    style={{
+                      width: 4,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: d === today ? c.accent : undefined,
+                    }}
+                  />
+                </Tap>
+              ))}
+            </View>
+          ))}
+        </>
+      )}
     </>
   );
 }

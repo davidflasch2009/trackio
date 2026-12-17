@@ -37,7 +37,6 @@ import {
   parseBirthday,
   withMedia,
   withoutMedia,
-  yearAgo,
   type Journal as JournalEntry,
 } from "@trackio/core/journal";
 import {
@@ -9342,14 +9341,7 @@ function Journal({
   const heading = "mt-8 mb-3 text-dim";
   return (
     <>
-      <div className="flex items-center gap-2">
-        <button
-          className="h-11 rounded-full bg-surface px-4 font-semibold whitespace-nowrap"
-          onClick={() => setDay(yearAgo(day))}
-        >
-          {t("journal.yearAgo")}
-        </button>
-        <span className="flex-1" />
+      <div className="flex items-center justify-end gap-2">
         {([-1, 1] as const).map((by) => (
           <button
             key={by}
@@ -9505,50 +9497,91 @@ function Calendar({
   onPick: (day: string) => void;
 }) {
   const [month, setMonth] = useState(shiftMonth(day, 0));
+  const [pickingYear, setPickingYear] = useState(false);
+  const [pickedYear, setPickedYear] = useState(() => Number(month.slice(0, 4)));
   const grid = monthGrid(month);
+  const shortMonth = dayFormat(language, { month: "short" });
+  const toggleYearPicker = () => {
+    setPickedYear(Number(month.slice(0, 4)));
+    setPickingYear((v) => !v);
+  };
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
         <button
           className="grid size-10 place-items-center rounded-full bg-surface text-dim"
           aria-label={t("month.previous")}
-          onClick={() => setMonth(shiftMonth(month, -1))}
+          onClick={() =>
+            pickingYear ? setPickedYear((y) => y - 1) : setMonth(shiftMonth(month, -1))
+          }
         >
           <Icon d="M15 5l-7 7 7 7" />
         </button>
-        <span className="font-semibold">{monthName(month)}</span>
+        <button
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-surface px-4 font-semibold text-ink"
+          aria-expanded={pickingYear}
+          onClick={toggleYearPicker}
+        >
+          <span>{pickingYear ? pickedYear : monthName(month)}</span>
+          <Icon d={pickingYear ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} size={14} />
+        </button>
         <button
           className="grid size-10 place-items-center rounded-full bg-surface text-dim"
           aria-label={t("month.next")}
-          onClick={() => setMonth(shiftMonth(month, 1))}
+          onClick={() =>
+            pickingYear ? setPickedYear((y) => y + 1) : setMonth(shiftMonth(month, 1))
+          }
         >
           <Icon d="M9 5l7 7-7 7" />
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-center">
-        {grid.slice(0, 7).map((d) => (
-          <span key={d} className="text-caption text-dim">
-            {short(d)}
-          </span>
-        ))}
-        {kcalOn(docs, grid).map(({ day: d, kcal, goal }) => (
-          <button
-            key={d}
-            className={`flex flex-col items-center gap-1 py-1 disabled:opacity-30 ${d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"}`}
-            aria-current={d === day ? "date" : undefined}
-            onClick={() => onPick(d)}
-          >
-            <Ring size={40} stroke={3} value={kcal / goal}>
-              <span
-                className={`grid size-7 place-items-center rounded-full ${d === day ? "bg-accent font-semibold text-white" : ""}`}
+      {pickingYear ? (
+        <div className="grid grid-cols-3 gap-2">
+          {Array.from({ length: 12 }, (_, m) => {
+            const target = `${pickedYear}-${String(m + 1).padStart(2, "0")}-01`;
+            const active = target.slice(0, 7) === month.slice(0, 7);
+            return (
+              <button
+                key={target}
+                className={`min-h-11 rounded-2xl px-3 py-2 font-medium ${
+                  active ? "bg-accent text-white" : "bg-surface text-ink"
+                }`}
+                onClick={() => {
+                  setMonth(target);
+                  setPickingYear(false);
+                }}
               >
-                {Number(d.slice(8))}
-              </span>
-            </Ring>
-            <Today on={d === today} />
-          </button>
-        ))}
-      </div>
+                {shortMonth(target)}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="grid grid-cols-7 gap-1 text-center">
+          {grid.slice(0, 7).map((d) => (
+            <span key={d} className="text-caption text-dim">
+              {short(d)}
+            </span>
+          ))}
+          {kcalOn(docs, grid).map(({ day: d, kcal, goal }) => (
+            <button
+              key={d}
+              className={`flex flex-col items-center gap-1 py-1 disabled:opacity-30 ${d.slice(0, 7) === month.slice(0, 7) ? "" : "text-dim opacity-50"}`}
+              aria-current={d === day ? "date" : undefined}
+              onClick={() => onPick(d)}
+            >
+              <Ring size={40} stroke={3} value={kcal / goal}>
+                <span
+                  className={`grid size-7 place-items-center rounded-full ${d === day ? "bg-accent font-semibold text-white" : ""}`}
+                >
+                  {Number(d.slice(8))}
+                </span>
+              </Ring>
+              <Today on={d === today} />
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }
