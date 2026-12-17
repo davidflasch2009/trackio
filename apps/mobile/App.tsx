@@ -751,7 +751,19 @@ function Day() {
     return (
       <>
         {shown === "diary" && <DiaryTab {...dated} />}
-        {shown === "health" && <HealthTab {...dated} />}
+        {shown === "health" && (
+          <HealthTab
+            {...dated}
+            onAskCoach={
+              activeAi(aiConfig.get(), serverAi).ready
+                ? (prompt) => {
+                    openTab("coach");
+                    void coaching.ask(prompt);
+                  }
+                : undefined
+            }
+          />
+        )}
         {shown === "coach" && (
           <CoachTab
             {...tab}
@@ -1734,11 +1746,13 @@ const HealthTab = memo(function HealthTab({
   setPanel,
   swipe,
   unread,
-}: DatedProps) {
+  onAskCoach,
+}: DatedProps & { onAskCoach?: ((prompt: string) => void) | undefined }) {
   const {
     docs,
     today,
     settings,
+    health,
     lastBlood,
     flagged,
     dueBlood,
@@ -1775,6 +1789,83 @@ const HealthTab = memo(function HealthTab({
   return (
     <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
       {header}
+      <View
+        style={{
+          backgroundColor: c.surface,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: c.line,
+          padding: 16,
+          gap: 12,
+        }}
+      >
+        <Tap
+          onPress={() => setPanel("health")}
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} />
+            <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+              {t("insight.sleep")}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text style={[font("caption"), dim, { fontWeight: "500" }]}>{t("sleep.log")}</Text>
+            <Icon c={c.dim} d="M9 6l6 6-6 6" size={14} />
+          </View>
+        </Tap>
+        {health.sleepScore !== undefined || health.sleepHours !== undefined ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 20 }}>
+            {health.sleepScore !== undefined && (
+              <View>
+                <Text style={[font("caption"), dim]}>{t("sleep.scoreLabel")}</Text>
+                <Text style={[font("number"), ink, { fontWeight: "700" }]}>
+                  {health.sleepScore}
+                  <Text style={[font("body"), dim, { fontWeight: "400" }]}> / 100</Text>
+                </Text>
+              </View>
+            )}
+            {health.sleepHours !== undefined && (
+              <View>
+                <Text style={[font("caption"), dim]}>{t("health.sleep")}</Text>
+                <Text style={[font("title"), ink, { fontWeight: "600" }]}>
+                  {formatSleepHours(health.sleepHours)}
+                </Text>
+              </View>
+            )}
+            {(health.bed || health.wake) && (
+              <Text style={[font("caption"), dim]}>
+                {[health.bed, health.wake].filter(Boolean).join(" – ")}
+              </Text>
+            )}
+          </View>
+        ) : (
+          <Text style={[font("body"), dim]}>{t("sleep.empty")}</Text>
+        )}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Button
+            label={t("sleep.log")}
+            kind="secondary"
+            c={c}
+            onPress={() => setPanel("health")}
+          />
+          {onAskCoach && (health.sleepScore !== undefined || health.sleepHours !== undefined) && (
+            <Button
+              label={t("sleep.explainAi")}
+              c={c}
+              onPress={() => {
+                const parts = [
+                  health.sleepScore !== undefined ? `${health.sleepScore}/100` : undefined,
+                  health.sleepHours !== undefined ? formatSleepHours(health.sleepHours) : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(", ");
+                onAskCoach(t("sleep.explainPrompt", { day: longDate(day), summary: parts }));
+              }}
+            />
+          )}
+        </View>
+      </View>
       {illnessAdvice && (
         <Tap
           onPress={() => setPanel("health")}

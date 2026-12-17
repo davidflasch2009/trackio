@@ -1282,6 +1282,79 @@ function App() {
             {dayHeader}
             <div className="wide:grid wide:grid-cols-2 wide:items-start">
               <div>
+                <div className="mx-4 mt-8 max-w-2xl rounded-2xl border border-line bg-surface p-4 wide:mx-16">
+                  <button
+                    className="flex w-full items-center justify-between gap-2 text-left"
+                    onClick={() => setPanel("health")}
+                  >
+                    <span className="inline-flex items-center gap-2 text-caption font-semibold text-accent">
+                      <i className="size-2 rounded-full bg-accent" />
+                      {t("insight.sleep")}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-caption font-medium text-dim">
+                      {t("sleep.log")}
+                      <Icon d="M9 6l6 6-6 6" size={14} />
+                    </span>
+                  </button>
+                  {health.sleepScore !== undefined || health.sleepHours !== undefined ? (
+                    <div className="mt-3 flex flex-wrap items-baseline gap-6">
+                      {health.sleepScore !== undefined && (
+                        <div>
+                          <p className="text-caption text-dim">{t("sleep.scoreLabel")}</p>
+                          <p className="text-number font-bold tracking-[-0.02em] text-ink">
+                            {health.sleepScore}
+                            <span className="text-body font-normal text-dim"> / 100</span>
+                          </p>
+                        </div>
+                      )}
+                      {health.sleepHours !== undefined && (
+                        <div>
+                          <p className="text-caption text-dim">{t("health.sleep")}</p>
+                          <p className="text-title font-semibold text-ink">
+                            {formatSleepHours(health.sleepHours)}
+                          </p>
+                        </div>
+                      )}
+                      {(health.bed || health.wake) && (
+                        <p className="text-caption text-dim tabular-nums">
+                          {[health.bed, health.wake].filter(Boolean).join(" – ")}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-body text-dim">{t("sleep.empty")}</p>
+                  )}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" className={secondary} onClick={() => setPanel("health")}>
+                      {t("sleep.log")}
+                    </button>
+                    {currentAi.ready &&
+                      (health.sleepScore !== undefined || health.sleepHours !== undefined) && (
+                        <button
+                          type="button"
+                          className={primary}
+                          onClick={() => {
+                            const parts = [
+                              health.sleepScore !== undefined
+                                ? `${health.sleepScore}/100`
+                                : undefined,
+                              health.sleepHours !== undefined
+                                ? formatSleepHours(health.sleepHours)
+                                : undefined,
+                            ]
+                              .filter(Boolean)
+                              .join(", ");
+                            setTab("coach");
+                            void coaching.ask(
+                              t("sleep.explainPrompt", { day: longDate(day), summary: parts }),
+                            );
+                          }}
+                        >
+                          {t("sleep.explainAi")}
+                        </button>
+                      )}
+                  </div>
+                </div>
                 {illnessAdvice && (
                   <button
                     className="mx-4 mt-8 block w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line p-4 text-left wide:mx-16 wide:w-[calc(100%-8rem)]"
