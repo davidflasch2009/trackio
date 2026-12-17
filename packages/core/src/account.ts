@@ -446,8 +446,9 @@ export function createAccount<T>(
     },
     publishOffProduct: async ({ name, per100g, source = "" }: Food) => {
       const code = source.startsWith("barcode:") ? barcodeOf(source.slice(8)) : undefined;
-      if (!code || !state.session) return;
+      if (!code || !state.session) return false;
       await post("off/products", { code, name, per100g }, state.session.token);
+      return true;
     },
     deleteAccount: async (password: string) => {
       await post("auth/delete-user", { password }, state.session?.token);

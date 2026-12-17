@@ -6164,8 +6164,21 @@ function NewFood({
     editing ? foodInput(editing, units) : {},
   );
   const [state, setState] = useState<"busy" | "failed">();
+  const [offState, setOffState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const parsed = parseFood(name, values, units, code);
   const food = parsed && editing?.source ? { ...parsed, source: editing.source } : parsed;
+  const offCode =
+    code ??
+    (editing?.source?.startsWith("barcode:") ? barcodeOf(editing.source.slice(8)) : undefined);
+  const signedIn = !!configured?.state().session;
+  const submitOff = () => {
+    if (!food || !offCode || !configured || !signedIn || offState === "sending") return;
+    setOffState("sending");
+    void configured
+      .publishOffProduct({ ...food, source: `barcode:${offCode}` })
+      .then((ok) => setOffState(ok ? "sent" : "failed"))
+      .catch(() => setOffState("failed"));
+  };
   const input = (n: Nutrient, label: string) => (
     <label key={n} className="flex flex-col gap-1 text-caption text-dim">
       {label}
@@ -6221,10 +6234,53 @@ function NewFood({
           {t("food.editFailed")}
         </p>
       )}
-      {server && (
-        <p className="text-caption text-dim">
-          {t(editing ? "food.editHint" : code ? "food.sharedOff" : "food.shared")}
-        </p>
+      {server && offCode && (
+        <div className="mt-2 rounded-2xl border border-line bg-surface p-4">
+          <p className="font-semibold text-ink">{t("food.offTitle")}</p>
+          {food && (
+            <p className="mt-1 text-caption text-dim">
+              {t("food.offSummary", {
+                code: offCode,
+                name: food.name,
+                kcal: unitText(language, units, "energy", food.per100g.kcal),
+                protein: Math.round(food.per100g.protein),
+                carbs: Math.round(food.per100g.carbs),
+                fat: Math.round(food.per100g.fat),
+              })}
+            </p>
+          )}
+          {!signedIn ? (
+            <p className="mt-2 text-caption text-dim">{t("food.offNotSignedIn")}</p>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className={secondary}
+                disabled={!food || offState === "sending"}
+                onClick={submitOff}
+              >
+                {t(
+                  offState === "sending"
+                    ? "food.offSending"
+                    : offState === "failed"
+                      ? "food.offRetry"
+                      : "food.offSubmit",
+                )}
+              </button>
+              {offState === "sent" && (
+                <span className="text-caption font-medium text-accent">{t("food.offSent")}</span>
+              )}
+              {offState === "failed" && (
+                <span role="alert" className="text-caption font-medium text-danger">
+                  {t("food.offSubmitFailed")}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {server && !offCode && (
+        <p className="text-caption text-dim">{t(editing ? "food.editHint" : "food.shared")}</p>
       )}
     </form>
   );
