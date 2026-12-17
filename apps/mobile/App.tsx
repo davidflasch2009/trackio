@@ -233,6 +233,7 @@ import {
   TextInput,
   View,
   useColorScheme,
+  LayoutAnimation,
   useWindowDimensions,
   type ScrollViewInstance,
 } from "react-native";
@@ -1005,17 +1006,45 @@ function DayHeader({
 }) {
   const ink = { color: c.ink };
   const dim = { color: c.dim };
+  const selectDay = (next: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setDay(next);
+  };
   return (
     <View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text
-          accessibilityRole="header"
-          accessibilityLabel={`${weekday(day)}, ${date(day)}`}
-          numberOfLines={1}
-          style={[font("number"), ink, { flex: 1, fontWeight: "700", letterSpacing: -0.9 }]}
-        >
-          {dayTitle(language, day, today)}
-        </Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            accessibilityRole="header"
+            accessibilityLabel={`${weekday(day)}, ${date(day)}`}
+            numberOfLines={1}
+            style={[font("number"), ink, { fontWeight: "700", letterSpacing: -0.9 }]}
+          >
+            {dayTitle(language, day, today)}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[font("caption"), day !== today ? { color: c.accent, fontWeight: "600" } : dim]}
+          >
+            {weekday(day)}, {date(day)}
+          </Text>
+        </View>
+        {day !== today && (
+          <Tap
+            onPress={() => selectDay(today)}
+            style={{
+              minHeight: 36,
+              paddingHorizontal: 12,
+              borderRadius: 999,
+              backgroundColor: c.accent,
+              justifyContent: "center",
+            }}
+          >
+            <Text style={[font("caption"), { color: "#fff", fontWeight: "600" }]}>
+              {t("day.today")}
+            </Text>
+          </Tap>
+        )}
         <Round label={t("day.calendar")} c={c} onPress={() => setPanel("calendar")}>
           <Icon
             c={c.ink}
@@ -1054,24 +1083,26 @@ function DayHeader({
           </Round>
         )}
       </View>
-      <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
+      <View style={{ flexDirection: "row", gap: 4, marginTop: 10 }}>
         {days.map(({ day: d, kcal, goal }) => (
           <Tap
             key={d}
             accessibilityLabel={`${weekday(d)}, ${date(d)}`}
             accessibilityState={{ selected: d === day }}
-            onPress={() => setDay(d)}
+            onPress={() => selectDay(d)}
             style={{
               flex: 1,
               alignItems: "center",
               gap: 4,
               paddingVertical: 6,
               borderRadius: 16,
-              backgroundColor: d === day ? c.surface : undefined,
+              borderWidth: 2,
+              borderColor: d === day ? c.accent : "transparent",
+              backgroundColor: d === day ? mix(c.accent, c.bg, 0.85) : undefined,
             }}
           >
             <Ring size={28} stroke={4} value={kcal / goal} c={c} />
-            <Text style={[font("caption"), d === day ? [ink, { fontWeight: "600" }] : dim]}>
+            <Text style={[font("caption"), d === day ? [ink, { fontWeight: "700" }] : dim]}>
               {short(d)} {Number(d.slice(8))}
             </Text>
             <View
@@ -11870,6 +11901,7 @@ function JournalCard({
         options={moods}
         value={entry?.data.mood}
         label={(mood) => moodFaces[mood]}
+        cols={moods.length}
         c={c}
         onPick={(mood) =>
           void store.put(
