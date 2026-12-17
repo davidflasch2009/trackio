@@ -45,8 +45,8 @@ test("goalsOf suggests from the latest weight on or before the day", () => {
   expect(goalsOf(docs, "2026-12-01").goals).toEqual({
     kcal: 2760,
     protein: 128,
-    carbs: 355,
-    fat: 92,
+    carbs: 436,
+    fat: 56,
     waterMl: 2750,
   });
   expect(goalsOf(docs, "2026-11-15").goals.kcal).toBe(2910);
@@ -55,7 +55,7 @@ test("goalsOf suggests from the latest weight on or before the day", () => {
 test("aim shifts kcal and protein; overrides win per value", () => {
   const lose = { ...profile, aim: "lose" as const, targets: { fat: 60, waterMl: undefined } };
   const { goals, suggested } = goalsOf([doc(profileId, lose), ...weighed], "2026-12-01");
-  expect(suggested).toMatchObject({ kcal: 2260, protein: 160, fat: 75 });
+  expect(suggested).toMatchObject({ kcal: 2260, protein: 160, carbs: 279, fat: 56 });
   expect(goals).toEqual({ ...suggested, fat: 60 });
   expect(weeklyKg("lose")).toBeCloseTo(-0.45);
   expect(weeklyKg("keep")).toBe(0);
