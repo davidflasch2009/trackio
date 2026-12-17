@@ -2201,234 +2201,292 @@ const SettingsTab = memo(function SettingsTab({
     paddingHorizontal: 16,
     gap: 24,
   };
+  const [group, setGroup] = useState<string | null>(null);
+  const toggleGroup = (id: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setGroup((cur) => (cur === id ? null : id));
+  };
   const title = [font("number"), ink, { fontWeight: "700" as const, letterSpacing: -0.9 }];
   return (
     <ScrollView
-      contentContainerStyle={[page, { gap: 0 }]}
+      contentContainerStyle={[page, { gap: 12 }]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
-      <Text style={title}>{t("settings.title")}</Text>
-      <Text style={[font("caption"), dim, { marginTop: 4, marginBottom: 24 }]}>
-        {t("autosave")}
-      </Text>
+      <View style={{ marginBottom: 4 }}>
+        <Text style={title}>{t("settings.title")}</Text>
+        <Text style={[font("caption"), dim, { marginTop: 4 }]}>{t("autosave")}</Text>
+      </View>
       {configured && <Account account={configured} today={today} c={c} />}
-      <View style={{ marginBottom: 32 }}>
-        <Row c={c} onPress={() => setPanel("profile")}>
-          <Text style={[font("body"), ink, { flex: 1 }]}>{t("profile.title")}</Text>
-          <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
-        </Row>
-      </View>
-      <AiSettings
-        config={aiSettings}
-        serverInfo={serverAi}
-        signedIn={signedIn}
-        c={c}
-        onChange={aiConfig.set}
-      />
-      <WeatherSettings
-        location={settings.weatherLocation}
-        weather={weather}
-        units={units}
-        c={c}
-        onPick={(weatherLocation) => save({ weatherLocation })}
-      />
-      <NudgeSettings nudges={settings.nudges ?? {}} c={c} onChange={(nudges) => save({ nudges })} />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-        {t("language.title")}
-      </Text>
-      <Segmented
-        options={["auto" as const, ...languages]}
-        value={chosen}
-        label={(l) => t(`language.${l}`)}
-        onPick={(l) => {
-          SecureStore.setItem("language", l);
-          void reloadAppAsync();
+      <Tap
+        onPress={() => setPanel("profile")}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          borderRadius: 16,
+          backgroundColor: c.surface,
+          paddingHorizontal: 16,
+          paddingVertical: 16,
+          minHeight: 56,
         }}
+      >
+        <Text style={[font("body"), ink, { flex: 1, fontWeight: "600" }]}>
+          {t("profile.title")}
+        </Text>
+        <Icon c={c.dim} d="M9 6l6 6-6 6" size={16} />
+      </Tap>
+      <SettingsGroup
+        title={t("settings.group.appearance")}
+        hint={`${t(`theme.${settings.theme}`)} · ${t(`language.${chosen}`)}`}
+        open={group === "appearance"}
+        onToggle={() => toggleGroup("appearance")}
         c={c}
-      />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-        {t("theme.title")}
-      </Text>
-      <Segmented
-        options={themes}
-        value={settings.theme}
-        label={(theme) => t(`theme.${theme}`)}
-        onPick={(theme) => save({ theme })}
-        c={c}
-      />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-        {t("accent.title")}
-      </Text>
-      <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-        {t("meals.title")}
-      </Text>
-      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
-      <View style={{ gap: 8 }}>
-        {shownMeals.map(({ id }, i) => (
-          <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <TextInput
-              accessibilityLabel={t("meals.name")}
-              defaultValue={nameOf(id)}
-              onChangeText={(name) => save({ meals: patchMeal(settings.meals, id, { name }) })}
-              style={[fieldStyle(c), { flex: 1 }]}
-            />
-            {(
-              [
-                ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
-                ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
-              ] as const
-            ).map(([label, d, to, disabled]) => (
-              <Tap
-                key={label}
-                accessibilityLabel={t(label, { meal: nameOf(id) })}
-                disabled={disabled}
-                onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
-                style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
-              >
-                <Icon d={d} c={c.dim} />
-              </Tap>
-            ))}
-            <Tap
-              accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
-              disabled={shownMeals.length === 1}
-              onPress={() =>
-                undo.change(
-                  { id: settingsId, data: settings },
-                  { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
-                )
-              }
-              style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
-            >
-              <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
-            </Tap>
-          </View>
-        ))}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-        <Button
-          label={`+ ${t("meals.add")}`}
-          kind="secondary"
-          c={c}
-          onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
-        />
-        {settings.meals
-          .filter((m) => m.removed)
-          .map(({ id }) => (
-            <Button
-              key={id}
-              label={t("meals.restore", { meal: nameOf(id) })}
-              kind="secondary"
-              c={c}
-              onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
-            />
-          ))}
-      </View>
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-        {t("nutrients.title")}
-      </Text>
-      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
-      <Button
-        label={t("nutrients.chosen", {
-          count: settings.nutrients.length,
-          total: extras.length,
-        })}
-        kind="secondary"
-        c={c}
-        onPress={() => setPanel("nutrients")}
-      />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-        {t("urine.title")}
-      </Text>
-      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
-      <Segmented
-        options={[false, true]}
-        value={settings.urineCheck}
-        label={(on) => t(on ? "urine.on" : "urine.off")}
-        onPick={(urineCheck) => save({ urineCheck })}
-        c={c}
-      />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-        {t("journal.coach")}
-      </Text>
-      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("journal.coachHint")}</Text>
-      <Segmented
-        options={[false, true]}
-        value={settings.journalCoach !== false}
-        label={(on) => t(on ? "urine.on" : "urine.off")}
-        onPick={(on) => save({ journalCoach: on ? undefined : false })}
-        c={c}
-      />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-        {t("checkin.title")}
-      </Text>
-      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
-      <Segmented
-        options={weekdays}
-        value={settings.checkinDay}
-        label={weekdayOf}
-        onPick={(checkinDay) => save({ checkinDay })}
-        c={c}
-      />
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 12 }]}>
-        {t("units.title")}
-      </Text>
-      <View style={{ gap: 8 }}>
+      >
+        <Text style={[font("body"), dim, { marginBottom: 12 }]}>{t("language.title")}</Text>
         <Segmented
-          options={[metric, imperial]}
-          value={systemOf(units)}
-          label={(system) => `${system.weight} · ${system.height}`}
-          onPick={(system) => save({ units: system })}
+          options={["auto" as const, ...languages]}
+          value={chosen}
+          label={(l) => t(`language.${l}`)}
+          onPick={(l) => {
+            SecureStore.setItem("language", l);
+            void reloadAppAsync();
+          }}
           c={c}
         />
-        {dimensions.map((d) => (
-          <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
-            <View style={{ width: 176 }}>
-              <Segmented
-                options={unitChoices[d]}
-                value={units[d]}
-                label={(unit) => unit}
-                onPick={(unit) => save({ units: { ...units, [d]: unit } })}
-                c={c}
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 12 }]}>
+          {t("theme.title")}
+        </Text>
+        <Segmented
+          options={themes}
+          value={settings.theme}
+          label={(theme) => t(`theme.${theme}`)}
+          onPick={(theme) => save({ theme })}
+          c={c}
+        />
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 12 }]}>
+          {t("accent.title")}
+        </Text>
+        <Accent color={settings.accent} onPick={(accent) => save({ accent })} c={c} />
+      </SettingsGroup>
+      <SettingsGroup
+        title={t("settings.group.tracking")}
+        hint={`${shownMeals.length} ${t("meals.title")} · ${units.weight} · ${units.height}`}
+        open={group === "tracking"}
+        onToggle={() => toggleGroup("tracking")}
+        c={c}
+      >
+        <Text style={[font("body"), dim, { marginBottom: 4 }]}>{t("meals.title")}</Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("meals.hint")}</Text>
+        <View style={{ gap: 8 }}>
+          {shownMeals.map(({ id }, i) => (
+            <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <TextInput
+                accessibilityLabel={t("meals.name")}
+                defaultValue={nameOf(id)}
+                onChangeText={(name) => save({ meals: patchMeal(settings.meals, id, { name }) })}
+                style={[fieldStyle(c), { flex: 1 }]}
               />
+              {(
+                [
+                  ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                  ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+                ] as const
+              ).map(([label, d, to, disabled]) => (
+                <Tap
+                  key={label}
+                  accessibilityLabel={t(label, { meal: nameOf(id) })}
+                  disabled={disabled}
+                  onPress={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                  style={{ padding: 10, opacity: disabled ? 0.3 : 1 }}
+                >
+                  <Icon d={d} c={c.dim} />
+                </Tap>
+              ))}
+              <Tap
+                accessibilityLabel={t("meals.remove", { meal: nameOf(id) })}
+                disabled={shownMeals.length === 1}
+                onPress={() =>
+                  undo.change(
+                    { id: settingsId, data: settings },
+                    { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
+                  )
+                }
+                style={{ padding: 10, opacity: shownMeals.length === 1 ? 0.3 : 1 }}
+              >
+                <Icon d="M6 6l12 12M18 6 6 18" c={c.dim} />
+              </Tap>
             </View>
-          </View>
-        ))}
-      </View>
-      <Text style={[font("body"), dim, { marginTop: 32, marginBottom: 4 }]}>
-        {t("summary.title")}
-      </Text>
-      <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("summary.shareHint")}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {(["Markdown", "JSON"] as const).map((format) => (
+          ))}
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
           <Button
-            key={format}
-            label={format}
+            label={`+ ${t("meals.add")}`}
             kind="secondary"
             c={c}
-            onPress={() => {
-              const data = summary(store.docs(), today, new Date(), weatherCache.get());
-              void Share.share({
-                message: format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
-              });
-            }}
+            onPress={() => save({ meals: [...settings.meals, { id: newId() }] })}
           />
-        ))}
-      </View>
-      <View style={{ alignItems: "flex-start", marginTop: 24 }}>
+          {settings.meals
+            .filter((m) => m.removed)
+            .map(({ id }) => (
+              <Button
+                key={id}
+                label={t("meals.restore", { meal: nameOf(id) })}
+                kind="secondary"
+                c={c}
+                onPress={() => save({ meals: patchMeal(settings.meals, id, { removed: false }) })}
+              />
+            ))}
+        </View>
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 4 }]}>
+          {t("nutrients.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("nutrients.hint")}</Text>
         <Button
-          label={t("wrapped.open", { year: today.slice(0, 4) })}
+          label={t("nutrients.chosen", {
+            count: settings.nutrients.length,
+            total: extras.length,
+          })}
           kind="secondary"
           c={c}
-          onPress={() => setPanel("wrapped")}
+          onPress={() => setPanel("nutrients")}
         />
-      </View>
-      <TrackerSettings settings={settings} today={today} c={c} />
-      <Backup docs={docs} today={today} c={c} />
-      <BugReport c={c} />
-      <AppVersion c={c} />
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 4 }]}>
+          {t("urine.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("urine.hint")}</Text>
+        <Segmented
+          options={[false, true]}
+          value={settings.urineCheck}
+          label={(on) => t(on ? "urine.on" : "urine.off")}
+          onPick={(urineCheck) => save({ urineCheck })}
+          c={c}
+        />
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 4 }]}>
+          {t("checkin.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("checkin.dayHint")}</Text>
+        <Segmented
+          options={weekdays}
+          value={settings.checkinDay}
+          label={weekdayOf}
+          onPick={(checkinDay) => save({ checkinDay })}
+          c={c}
+        />
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 12 }]}>
+          {t("units.title")}
+        </Text>
+        <View style={{ gap: 8 }}>
+          <Segmented
+            options={[metric, imperial]}
+            value={systemOf(units)}
+            label={(system) => `${system.weight} · ${system.height}`}
+            onPick={(system) => save({ units: system })}
+            c={c}
+          />
+          {dimensions.map((d) => (
+            <View key={d} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Text style={[font("body"), ink, { flex: 1 }]}>{t(`units.${d}`)}</Text>
+              <View style={{ width: 176 }}>
+                <Segmented
+                  options={unitChoices[d]}
+                  value={units[d]}
+                  label={(unit) => unit}
+                  onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                  c={c}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
+      </SettingsGroup>
+      <SettingsGroup
+        title={t("settings.group.ai")}
+        hint={`${t("ai.title")} · ${t("weather.title")}`}
+        open={group === "ai"}
+        onToggle={() => toggleGroup("ai")}
+        c={c}
+      >
+        <AiSettings
+          config={aiSettings}
+          serverInfo={serverAi}
+          signedIn={signedIn}
+          c={c}
+          onChange={aiConfig.set}
+        />
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 4 }]}>
+          {t("journal.coach")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("journal.coachHint")}</Text>
+        <Segmented
+          options={[false, true]}
+          value={settings.journalCoach !== false}
+          label={(on) => t(on ? "urine.on" : "urine.off")}
+          onPick={(on) => save({ journalCoach: on ? undefined : false })}
+          c={c}
+        />
+        <WeatherSettings
+          location={settings.weatherLocation}
+          weather={weather}
+          units={units}
+          c={c}
+          onPick={(weatherLocation) => save({ weatherLocation })}
+        />
+        <NudgeSettings
+          nudges={settings.nudges ?? {}}
+          c={c}
+          onChange={(nudges) => save({ nudges })}
+        />
+      </SettingsGroup>
+      <SettingsGroup
+        title={t("settings.group.data")}
+        hint={`${t("wrapped.open", { year: today.slice(0, 4) })} · ${t("data.title")}`}
+        open={group === "data"}
+        onToggle={() => toggleGroup("data")}
+        c={c}
+      >
+        <View style={{ alignItems: "flex-start" }}>
+          <Button
+            label={t("wrapped.open", { year: today.slice(0, 4) })}
+            kind="secondary"
+            c={c}
+            onPress={() => setPanel("wrapped")}
+          />
+        </View>
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 4 }]}>
+          {t("summary.title")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>{t("summary.shareHint")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {(["Markdown", "JSON"] as const).map((format) => (
+            <Button
+              key={format}
+              label={format}
+              kind="secondary"
+              c={c}
+              onPress={() => {
+                const data = summary(store.docs(), today, new Date(), weatherCache.get());
+                void Share.share({
+                  message:
+                    format === "JSON" ? JSON.stringify(data, null, 2) : summaryMarkdown(data),
+                });
+              }}
+            />
+          ))}
+        </View>
+        <TrackerSettings settings={settings} today={today} c={c} />
+        <Backup docs={docs} today={today} c={c} />
+      </SettingsGroup>
+      <SettingsGroup
+        title={t("settings.group.support")}
+        hint={t("bug.title")}
+        open={group === "support"}
+        onToggle={() => toggleGroup("support")}
+        c={c}
+      >
+        <BugReport c={c} />
+        <AppVersion c={c} />
+      </SettingsGroup>
     </ScrollView>
   );
 });
@@ -9410,6 +9468,62 @@ function ServiceWarning({ text, c }: { text: string; c: Palette }) {
       }}
     >
       <Text style={[font("caption"), { color: colors.danger, fontWeight: "600" }]}>{text}</Text>
+    </View>
+  );
+}
+
+function SettingsGroup({
+  title,
+  hint,
+  open,
+  onToggle,
+  c,
+  children,
+}: {
+  title: string;
+  hint: string;
+  open: boolean;
+  onToggle: () => void;
+  c: Palette;
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ borderRadius: 16, backgroundColor: c.surface, overflow: "hidden" }}>
+      <Tap
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={onToggle}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          minHeight: 56,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>{title}</Text>
+          <Text numberOfLines={1} style={[font("caption"), { color: c.dim, marginTop: 2 }]}>
+            {hint}
+          </Text>
+        </View>
+        <Icon c={c.dim} d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} size={16} />
+      </Tap>
+      {open ? (
+        <View
+          style={{
+            borderTopWidth: 1,
+            borderTopColor: c.line,
+            paddingHorizontal: 16,
+            paddingTop: 16,
+            paddingBottom: 20,
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
     </View>
   );
 }

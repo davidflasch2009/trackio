@@ -572,6 +572,8 @@ function App() {
   const { units } = settings;
   const scheme = schemeOf(settings.theme, systemDark);
   const [panel, setPanel] = useState<Panel>(openFriends ? "friends" : null);
+  const [settingsGroup, setSettingsGroup] = useState<string | null>(null);
+  const toggleSettingsGroup = (id: string) => setSettingsGroup((cur) => (cur === id ? null : id));
   const unread = useUnread(signedIn, panel === "friends");
   const [screenSession, setScreenSession] = useState<ScreenSession | null>(() => {
     try {
@@ -1606,173 +1608,216 @@ function App() {
             className={`px-4 pt-4 pb-16 wide:overflow-y-auto wide:px-16 wide:pt-16 ${panel ? "" : "wide:col-span-2"}`}
           >
             <h1 className="text-day font-bold tracking-[-0.03em]">{t("settings.title")}</h1>
-            <p className="mt-1 mb-8 text-caption text-dim">{t("autosave")}</p>
-            <button
-              className="mb-8 flex w-full max-w-2xl items-center justify-between border-y border-line py-4 text-left aria-[current]:text-accent"
-              aria-current={panel === "profile" ? "true" : undefined}
-              onClick={() => setPanel("profile")}
-            >
-              {t("profile.title")}
-              <span className="text-dim">
-                <Icon d="M9 6l6 6-6 6" size={16} />
-              </span>
-            </button>
-            <div className="max-w-2xl">
-              <AiSettings
-                config={aiSettings}
-                serverInfo={serverAi}
-                signedIn={signedIn}
-                onChange={aiConfig.set}
-              />
-              <WeatherSettings
-                location={settings.weatherLocation}
-                weather={weather}
-                units={units}
-                onPick={(weatherLocation) => save({ weatherLocation })}
-              />
-              <h3 className="mt-8 mb-3 text-dim">{t("language.title")}</h3>
-              <Segmented
-                options={["auto" as const, ...languages]}
-                value={chosen}
-                label={(l) => t(`language.${l}`)}
-                onPick={(l) => {
-                  localStorage.setItem("language", l);
-                  location.reload();
-                }}
-              />
-              <h3 className="mt-8 mb-3 text-dim">{t("theme.title")}</h3>
-              <Segmented
-                options={themes}
-                value={settings.theme}
-                label={(theme) => t(`theme.${theme}`)}
-                onPick={(theme) => save({ theme })}
-              />
-              <h3 className="mt-8 mb-3 text-dim">{t("accent.title")}</h3>
-              <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
-              <h3 className="mt-8 mb-1 text-dim">{t("meals.title")}</h3>
-              <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
-              <div className="flex flex-col gap-2">
-                {shownMeals.map(({ id }, i) => (
-                  <div key={id} className="flex items-center gap-1">
-                    <input
-                      className={field}
-                      aria-label={t("meals.name")}
-                      defaultValue={nameOf(id)}
-                      onChange={(event) =>
-                        save({ meals: patchMeal(settings.meals, id, { name: event.target.value }) })
-                      }
-                    />
-                    {(
-                      [
-                        ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
-                        ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
-                      ] as const
-                    ).map(([label, d, to, disabled]) => (
+            <p className="mt-1 mb-6 text-caption text-dim">{t("autosave")}</p>
+            <div className="flex max-w-2xl flex-col gap-3">
+              <button
+                className="flex w-full items-center justify-between rounded-2xl bg-surface px-4 py-4 text-left font-semibold aria-[current]:text-accent"
+                aria-current={panel === "profile" ? "true" : undefined}
+                onClick={() => setPanel("profile")}
+              >
+                {t("profile.title")}
+                <span className="text-dim">
+                  <Icon d="M9 6l6 6-6 6" size={16} />
+                </span>
+              </button>
+              <SettingsGroup
+                title={t("settings.group.appearance")}
+                hint={`${t(`theme.${settings.theme}`)} · ${t(`language.${chosen}`)}`}
+                open={settingsGroup === "appearance"}
+                onToggle={() => toggleSettingsGroup("appearance")}
+              >
+                <h3 className="mb-3 text-dim">{t("language.title")}</h3>
+                <Segmented
+                  options={["auto" as const, ...languages]}
+                  value={chosen}
+                  label={(l) => t(`language.${l}`)}
+                  onPick={(l) => {
+                    localStorage.setItem("language", l);
+                    location.reload();
+                  }}
+                />
+                <h3 className="mt-6 mb-3 text-dim">{t("theme.title")}</h3>
+                <Segmented
+                  options={themes}
+                  value={settings.theme}
+                  label={(theme) => t(`theme.${theme}`)}
+                  onPick={(theme) => save({ theme })}
+                />
+                <h3 className="mt-6 mb-3 text-dim">{t("accent.title")}</h3>
+                <Accent color={settings.accent} onPick={(accent) => save({ accent })} />
+              </SettingsGroup>
+              <SettingsGroup
+                title={t("settings.group.tracking")}
+                hint={`${shownMeals.length} ${t("meals.title")} · ${units.weight} · ${units.height}`}
+                open={settingsGroup === "tracking"}
+                onToggle={() => toggleSettingsGroup("tracking")}
+              >
+                <h3 className="mb-1 text-dim">{t("meals.title")}</h3>
+                <p className="mb-3 text-caption text-dim">{t("meals.hint")}</p>
+                <div className="flex flex-col gap-2">
+                  {shownMeals.map(({ id }, i) => (
+                    <div key={id} className="flex items-center gap-1">
+                      <input
+                        className={field}
+                        aria-label={t("meals.name")}
+                        defaultValue={nameOf(id)}
+                        onChange={(event) =>
+                          save({
+                            meals: patchMeal(settings.meals, id, { name: event.target.value }),
+                          })
+                        }
+                      />
+                      {(
+                        [
+                          ["meals.up", "M6 15l6-6 6 6", i - 1, i === 0],
+                          ["meals.down", "M6 9l6 6 6-6", i + 1, i === shownMeals.length - 1],
+                        ] as const
+                      ).map(([label, d, to, disabled]) => (
+                        <button
+                          key={label}
+                          className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
+                          aria-label={t(label, { meal: nameOf(id) })}
+                          disabled={disabled}
+                          onClick={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                        >
+                          <Icon d={d} />
+                        </button>
+                      ))}
                       <button
-                        key={label}
                         className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
-                        aria-label={t(label, { meal: nameOf(id) })}
-                        disabled={disabled}
-                        onClick={() => save({ meals: moveMeal(settings.meals, i, to) })}
+                        aria-label={t("meals.remove", { meal: nameOf(id) })}
+                        disabled={shownMeals.length === 1}
+                        onClick={() =>
+                          undo.change(
+                            { id: settingsId, data: settings },
+                            {
+                              ...settings,
+                              meals: patchMeal(settings.meals, id, { removed: true }),
+                            },
+                          )
+                        }
                       >
-                        <Icon d={d} />
+                        <Icon d="M6 6l12 12M18 6 6 18" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    className="rounded-full bg-bg px-4 py-2 font-semibold"
+                    onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
+                  >
+                    + {t("meals.add")}
+                  </button>
+                  {settings.meals
+                    .filter((m) => m.removed)
+                    .map(({ id }) => (
+                      <button
+                        key={id}
+                        className="rounded-full px-4 py-2 text-dim"
+                        onClick={() =>
+                          save({ meals: patchMeal(settings.meals, id, { removed: false }) })
+                        }
+                      >
+                        {t("meals.restore", { meal: nameOf(id) })}
                       </button>
                     ))}
-                    <button
-                      className="grid size-10 shrink-0 place-items-center rounded-full text-dim disabled:opacity-30"
-                      aria-label={t("meals.remove", { meal: nameOf(id) })}
-                      disabled={shownMeals.length === 1}
-                      onClick={() =>
-                        undo.change(
-                          { id: settingsId, data: settings },
-                          { ...settings, meals: patchMeal(settings.meals, id, { removed: true }) },
-                        )
-                      }
-                    >
-                      <Icon d="M6 6l12 12M18 6 6 18" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  className="rounded-full bg-surface px-4 py-2 font-semibold"
-                  onClick={() => save({ meals: [...settings.meals, { id: newId() }] })}
-                >
-                  + {t("meals.add")}
+                </div>
+                <h3 className="mt-6 mb-1 text-dim">{t("nutrients.title")}</h3>
+                <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
+                <button className={secondary} onClick={() => setPanel("nutrients")}>
+                  {t("nutrients.chosen", {
+                    count: settings.nutrients.length,
+                    total: extras.length,
+                  })}
                 </button>
-                {settings.meals
-                  .filter((m) => m.removed)
-                  .map(({ id }) => (
-                    <button
-                      key={id}
-                      className="rounded-full px-4 py-2 text-dim"
-                      onClick={() =>
-                        save({ meals: patchMeal(settings.meals, id, { removed: false }) })
-                      }
-                    >
-                      {t("meals.restore", { meal: nameOf(id) })}
-                    </button>
-                  ))}
-              </div>
-              <h3 className="mt-8 mb-1 text-dim">{t("nutrients.title")}</h3>
-              <p className="mb-3 text-caption text-dim">{t("nutrients.hint")}</p>
-              <button className={secondary} onClick={() => setPanel("nutrients")}>
-                {t("nutrients.chosen", { count: settings.nutrients.length, total: extras.length })}
-              </button>
-              <h3 className="mt-8 mb-1 text-dim">{t("urine.title")}</h3>
-              <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
-              <Segmented
-                options={[false, true]}
-                value={settings.urineCheck}
-                label={(on) => t(on ? "urine.on" : "urine.off")}
-                onPick={(urineCheck) => save({ urineCheck })}
-              />
-              <h3 className="mt-8 mb-1 text-dim">{t("journal.coach")}</h3>
-              <p className="mb-3 text-caption text-dim">{t("journal.coachHint")}</p>
-              <Segmented
-                options={[false, true]}
-                value={settings.journalCoach !== false}
-                label={(on) => t(on ? "urine.on" : "urine.off")}
-                onPick={(on) => save({ journalCoach: on ? undefined : false })}
-              />
-              <h3 className="mt-8 mb-1 text-dim">{t("checkin.title")}</h3>
-              <p className="mb-3 text-caption text-dim">{t("checkin.dayHint")}</p>
-              <Segmented
-                options={weekdays}
-                value={settings.checkinDay}
-                label={weekdayOf}
-                onPick={(checkinDay) => save({ checkinDay })}
-              />
-              <h3 className="mt-8 mb-3 text-dim">{t("units.title")}</h3>
-              <div className="flex flex-col gap-2">
+                <h3 className="mt-6 mb-1 text-dim">{t("urine.title")}</h3>
+                <p className="mb-3 text-caption text-dim">{t("urine.hint")}</p>
                 <Segmented
-                  options={[metric, imperial]}
-                  value={systemOf(units)}
-                  label={(system) => `${system.weight} · ${system.height}`}
-                  onPick={(system) => save({ units: system })}
+                  options={[false, true]}
+                  value={settings.urineCheck}
+                  label={(on) => t(on ? "urine.on" : "urine.off")}
+                  onPick={(urineCheck) => save({ urineCheck })}
                 />
-                {dimensions.map((d) => (
-                  <div key={d} className="flex items-center gap-3">
-                    <span className="flex-1">{t(`units.${d}`)}</span>
-                    <div className="w-44">
-                      <Segmented
-                        options={unitChoices[d]}
-                        value={units[d]}
-                        label={(unit) => unit}
-                        onPick={(unit) => save({ units: { ...units, [d]: unit } })}
-                      />
+                <h3 className="mt-6 mb-1 text-dim">{t("checkin.title")}</h3>
+                <p className="mb-3 text-caption text-dim">{t("checkin.dayHint")}</p>
+                <Segmented
+                  options={weekdays}
+                  value={settings.checkinDay}
+                  label={weekdayOf}
+                  onPick={(checkinDay) => save({ checkinDay })}
+                />
+                <h3 className="mt-6 mb-3 text-dim">{t("units.title")}</h3>
+                <div className="flex flex-col gap-2">
+                  <Segmented
+                    options={[metric, imperial]}
+                    value={systemOf(units)}
+                    label={(system) => `${system.weight} · ${system.height}`}
+                    onPick={(system) => save({ units: system })}
+                  />
+                  {dimensions.map((d) => (
+                    <div key={d} className="flex items-center gap-3">
+                      <span className="flex-1">{t(`units.${d}`)}</span>
+                      <div className="w-44">
+                        <Segmented
+                          options={unitChoices[d]}
+                          value={units[d]}
+                          label={(unit) => unit}
+                          onPick={(unit) => save({ units: { ...units, [d]: unit } })}
+                        />
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-              <button className={`mt-8 ${secondary}`} onClick={() => setPanel("wrapped")}>
-                {t("wrapped.open", { year: today.slice(0, 4) })}
-              </button>
-              <Summary today={today} />
-              <TrackerSettings docs={docs} settings={settings} />
-              <Backup onExport={() => setPanel("export")} />
-              <BugReport />
+                  ))}
+                </div>
+              </SettingsGroup>
+              <SettingsGroup
+                title={t("settings.group.ai")}
+                hint={`${t("ai.title")} · ${t("weather.title")}`}
+                open={settingsGroup === "ai"}
+                onToggle={() => toggleSettingsGroup("ai")}
+              >
+                <AiSettings
+                  config={aiSettings}
+                  serverInfo={serverAi}
+                  signedIn={signedIn}
+                  onChange={aiConfig.set}
+                />
+                <h3 className="mt-6 mb-1 text-dim">{t("journal.coach")}</h3>
+                <p className="mb-3 text-caption text-dim">{t("journal.coachHint")}</p>
+                <Segmented
+                  options={[false, true]}
+                  value={settings.journalCoach !== false}
+                  label={(on) => t(on ? "urine.on" : "urine.off")}
+                  onPick={(on) => save({ journalCoach: on ? undefined : false })}
+                />
+                <WeatherSettings
+                  location={settings.weatherLocation}
+                  weather={weather}
+                  units={units}
+                  onPick={(weatherLocation) => save({ weatherLocation })}
+                />
+              </SettingsGroup>
+              <SettingsGroup
+                title={t("settings.group.data")}
+                hint={`${t("wrapped.open", { year: today.slice(0, 4) })} · ${t("data.title")}`}
+                open={settingsGroup === "data"}
+                onToggle={() => toggleSettingsGroup("data")}
+              >
+                <button className={secondary} onClick={() => setPanel("wrapped")}>
+                  {t("wrapped.open", { year: today.slice(0, 4) })}
+                </button>
+                <Summary today={today} />
+                <TrackerSettings docs={docs} settings={settings} />
+                <Backup onExport={() => setPanel("export")} />
+              </SettingsGroup>
+              <SettingsGroup
+                title={t("settings.group.support")}
+                hint={t("bug.title")}
+                open={settingsGroup === "support"}
+                onToggle={() => toggleSettingsGroup("support")}
+              >
+                <BugReport />
+              </SettingsGroup>
             </div>
           </div>
         )}
@@ -6441,6 +6486,42 @@ function ServiceWarning({ text }: { text: string }) {
     >
       {text}
     </p>
+  );
+}
+
+function SettingsGroup({
+  title,
+  hint,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  hint: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl bg-surface">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{title}</span>
+          <span className="mt-0.5 block truncate text-caption text-dim">{hint}</span>
+        </span>
+        <span className={`shrink-0 text-dim transition-transform ${open ? "rotate-90" : ""}`}>
+          <Icon d="M9 6l6 6-6 6" size={16} />
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-line px-4 pt-4 pb-5 [&>*:first-child]:mt-0">{children}</div>
+      )}
+    </section>
   );
 }
 
