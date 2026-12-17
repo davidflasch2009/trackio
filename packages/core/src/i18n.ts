@@ -156,6 +156,8 @@ const en = {
   "water.edit": "Edit {entry}",
   "water.amount": "Amount ({unit})",
   "water.log": "Log drink",
+  "water.goal": "Daily goal ({unit})",
+  "water.resetGoal": "Reset",
   "urine.title": "Urine check",
   "urine.hint": "Log amount and colour next to your drinks, to tell water retention from flushing.",
   "urine.off": "Off",
@@ -1788,6 +1790,8 @@ const de: Record<Key, Message> = {
   "water.edit": "{entry} bearbeiten",
   "water.amount": "Menge ({unit})",
   "water.log": "Getränk eintragen",
+  "water.goal": "Tagesziel ({unit})",
+  "water.resetGoal": "Zurücksetzen",
   "urine.title": "Urin-Check",
   "urine.hint":
     "Menge und Farbe neben den Getränken eintragen, um Wassereinlagerung von Ausschwemmen zu unterscheiden.",

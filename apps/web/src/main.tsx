@@ -2339,6 +2339,7 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
   const [time, setTime] = useState(() => clockOn(day, new Date()) ?? "");
   const at = parseClock(time);
   const caffeine = health.caffeine ?? [];
+  const { own, suggested } = goalsOf(docs, day);
   return (
     <>
       <form
@@ -2370,6 +2371,27 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
           </button>
         )}
       </form>
+      <div className="mt-6 flex flex-wrap items-end gap-3">
+        <div className="w-40">
+          <NumberField
+            label={t("water.goal", { unit: units.volume })}
+            units={units}
+            dimension="volume"
+            value={own.waterMl}
+            placeholder={suggested.waterMl}
+            onChange={(value) => void setTarget(store, "waterMl", value)}
+          />
+        </div>
+        {own.waterMl !== undefined && (
+          <button
+            type="button"
+            className={secondary}
+            onClick={() => void setTarget(store, "waterMl", undefined)}
+          >
+            {t("water.resetGoal")}
+          </button>
+        )}
+      </div>
       {entries.length ? (
         <ul className="mt-6">
           {entries.map((doc) => {
