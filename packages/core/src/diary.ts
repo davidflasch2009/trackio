@@ -32,6 +32,7 @@ export type Food = {
   source?: string;
   serving?: number;
   liquid?: true;
+  diet?: "vegan" | "vegetarian" | "omnivore";
 };
 export const urineAmounts = ["little", "normal", "much"] as const;
 export const urineColors = ["clear", "yellow", "dark"] as const;

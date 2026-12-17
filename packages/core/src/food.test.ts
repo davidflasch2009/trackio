@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import {
+  dietWarning,
   offFood,
   offProductParams,
   quickAmounts,
@@ -57,6 +58,45 @@ test("searchBls marks drinks as liquid, but not powders", () => {
   expect(liquid("apfelsaft")).toEqual([true]);
   expect(liquid("apfel roh")).toEqual([undefined]);
   expect(liquid("kaffee")).toEqual([undefined]);
+});
+
+test("dietWarning warns vegans and vegetarians from OFF tags, BLS groups and food names", () => {
+  const base = { kcal: 100, protein: 5, carbs: 10, fat: 4 };
+  const milk = parseOffFood(
+    { name: "Whole milk", source: "off:1" },
+    {
+      product: {
+        nutriments: { "energy-kcal_100g": 64 },
+        ingredients_analysis_tags: ["en:non-vegan"],
+      },
+    },
+  )!;
+  const beef = parseOffFood(
+    { name: "Beef", source: "off:2" },
+    {
+      product: {
+        nutriments: { "energy-kcal_100g": 200 },
+        ingredients_analysis_tags: ["en:non-vegetarian", "en:non-vegan"],
+      },
+    },
+  )!;
+  expect(dietWarning(milk, "vegan")).toBe("nonVegan");
+  expect(dietWarning(milk, "vegetarian")).toBeUndefined();
+  expect(dietWarning(milk, "omnivore")).toBeUndefined();
+  expect(dietWarning(beef, "vegan")).toBe("nonVegan");
+  expect(dietWarning(beef, "vegetarian")).toBe("nonVegetarian");
+  expect(dietWarning({ name: "Gouda", per100g: base, source: "bls:M012100" }, "vegan")).toBe(
+    "nonVegan",
+  );
+  expect(dietWarning({ name: "Hering", per100g: base, source: "bls:T102100" }, "vegetarian")).toBe(
+    "nonVegetarian",
+  );
+  expect(dietWarning({ name: "Hafermilch", per100g: base }, "vegan")).toBeUndefined();
+  expect(dietWarning({ name: "Veganer Käse", per100g: base }, "vegan")).toBeUndefined();
+  expect(dietWarning({ name: "Gouda Käse", per100g: base }, "vegan")).toBe("nonVegan");
+  expect(dietWarning({ name: "Vollmilch", per100g: base }, "vegan")).toBe("nonVegan");
+  expect(dietWarning({ name: "Hähnchenbrust", per100g: base }, "vegetarian")).toBe("nonVegetarian");
+  expect(dietWarning({ name: "Lachs", per100g: base }, "vegetarian")).toBe("nonVegetarian");
 });
 
 test("uniqueFoods keeps the first food per source, else per name", () => {
