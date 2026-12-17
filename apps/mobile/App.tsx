@@ -8271,8 +8271,21 @@ function NewFood({
   );
   const [more, setMore] = useState(false);
   const [state, setState] = useState<"busy" | "failed">();
+  const [offState, setOffState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const parsed = parseFood(name, values, units, code);
   const food = parsed && editing?.source ? { ...parsed, source: editing.source } : parsed;
+  const offCode =
+    code ??
+    (editing?.source?.startsWith("barcode:") ? barcodeOf(editing.source.slice(8)) : undefined);
+  const signedIn = !!configured?.state().session;
+  const submitOff = () => {
+    if (!food || !offCode || !configured || !signedIn || offState === "sending") return;
+    setOffState("sending");
+    void configured
+      .publishOffProduct({ ...food, source: `barcode:${offCode}` })
+      .then((ok) => setOffState(ok ? "sent" : "failed"))
+      .catch(() => setOffState("failed"));
+  };
   const submit = () => {
     if (!food) return;
     setState("busy");
@@ -8335,9 +8348,67 @@ function NewFood({
       {state === "failed" && (
         <Text style={[font("body"), { color: colors.danger }]}>{t("food.editFailed")}</Text>
       )}
-      {server && (
+      {server && offCode && (
+        <View
+          style={{
+            marginTop: 8,
+            backgroundColor: c.surface,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 16,
+            gap: 8,
+          }}
+        >
+          <Text style={[font("body"), { color: c.ink, fontWeight: "600" }]}>
+            {t("food.offTitle")}
+          </Text>
+          {food && (
+            <Text style={[font("caption"), { color: c.dim }]}>
+              {t("food.offSummary", {
+                code: offCode,
+                name: food.name,
+                kcal: unitText(language, units, "energy", food.per100g.kcal),
+                protein: Math.round(food.per100g.protein),
+                carbs: Math.round(food.per100g.carbs),
+                fat: Math.round(food.per100g.fat),
+              })}
+            </Text>
+          )}
+          {!signedIn ? (
+            <Text style={[font("caption"), { color: c.dim }]}>{t("food.offNotSignedIn")}</Text>
+          ) : (
+            <View style={{ gap: 8, alignItems: "flex-start" }}>
+              <Button
+                label={t(
+                  offState === "sending"
+                    ? "food.offSending"
+                    : offState === "failed"
+                      ? "food.offRetry"
+                      : "food.offSubmit",
+                )}
+                kind="secondary"
+                disabled={!food || offState === "sending"}
+                c={c}
+                onPress={submitOff}
+              />
+              {offState === "sent" && (
+                <Text style={[font("caption"), { color: c.accent, fontWeight: "600" }]}>
+                  {t("food.offSent")}
+                </Text>
+              )}
+              {offState === "failed" && (
+                <Text style={[font("caption"), { color: colors.danger, fontWeight: "600" }]}>
+                  {t("food.offSubmitFailed")}
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+      {server && !offCode && (
         <Text style={[font("caption"), { color: c.dim }]}>
-          {t(editing ? "food.editHint" : code ? "food.sharedOff" : "food.shared")}
+          {t(editing ? "food.editHint" : "food.shared")}
         </Text>
       )}
     </View>

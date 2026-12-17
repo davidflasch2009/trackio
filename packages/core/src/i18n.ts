@@ -96,6 +96,15 @@ const en = {
   "food.shared":
     "Foods without a barcode are shared with everyone on Trackio once you are signed in.",
   "food.sharedOff": "Foods with a barcode are shared on Open Food Facts once you are signed in.",
+  "food.offTitle": "Open Food Facts",
+  "food.offSummary":
+    "Barcode {code} · {name} ({kcal}, {protein} g P · {carbs} g C · {fat} g F per 100 g)",
+  "food.offSubmit": "Submit to Open Food Facts",
+  "food.offSending": "Submitting…",
+  "food.offSent": "Submitted to Open Food Facts.",
+  "food.offSubmitFailed": "Could not submit to Open Food Facts.",
+  "food.offRetry": "Try again",
+  "food.offNotSignedIn": "Sign in to submit this product to Open Food Facts.",
   "food.new": "New food",
   "food.edit": "Edit food",
   "food.editHint":
@@ -1731,6 +1740,15 @@ const de: Record<Key, Message> = {
     "Lebensmittel ohne Barcode werden mit allen auf Trackio geteilt, sobald du angemeldet bist.",
   "food.sharedOff":
     "Lebensmittel mit Barcode werden auf Open Food Facts geteilt, sobald du angemeldet bist.",
+  "food.offTitle": "Open Food Facts",
+  "food.offSummary":
+    "Barcode {code} · {name} ({kcal}, {protein} g E · {carbs} g KH · {fat} g F pro 100 g)",
+  "food.offSubmit": "An Open Food Facts senden",
+  "food.offSending": "Wird gesendet…",
+  "food.offSent": "An Open Food Facts gesendet.",
+  "food.offSubmitFailed": "Konnte nicht an Open Food Facts gesendet werden.",
+  "food.offRetry": "Erneut versuchen",
+  "food.offNotSignedIn": "Melde dich an, um dieses Produkt an Open Food Facts zu senden.",
   "food.new": "Neues Lebensmittel",
   "food.edit": "Lebensmittel bearbeiten",
   "food.editHint": "Änderungen sehen alle auf Trackio. Bereits Eingetragenes behält seine Werte.",
