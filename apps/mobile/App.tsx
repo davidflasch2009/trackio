@@ -6482,7 +6482,7 @@ function BloodImport({
           }}
         />
       </View>
-      {error ? <Text style={[font("body"), { color: colors.danger }]}>{error}</Text> : null}
+      {error ? <ServiceWarning text={error} c={c} /> : null}
     </View>
   );
 }
@@ -7743,26 +7743,40 @@ function DescribeMeal({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dish, setDish] = useState<{ name?: string; servings?: number }>({});
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"empty" | "unavailable">();
   const [permission, requestPermission] = useCameraPermissions();
   const run = async (refine: boolean) => {
     setBusy(true);
-    setFailed(false);
-    const next = await askAi(
-      mealEstimateChat(
-        {
-          sentence,
-          imageDataUrl: photo,
-          ...(refine && {
-            previous: items,
-            answers: questions.map((q) => ({ question: q.question, answer: answers[q.id] ?? "" })),
-          }),
-        },
-        language,
-      ),
-    ).then(parseMealEstimate, () => undefined);
+    setFailed(undefined);
+    let reply: string;
+    try {
+      reply = await askAi(
+        mealEstimateChat(
+          {
+            sentence,
+            imageDataUrl: photo,
+            ...(refine && {
+              previous: items,
+              answers: questions.map((q) => ({
+                question: q.question,
+                answer: answers[q.id] ?? "",
+              })),
+            }),
+          },
+          language,
+        ),
+      );
+    } catch {
+      setBusy(false);
+      setFailed("unavailable");
+      return;
+    }
+    const next = parseMealEstimate(reply);
     setBusy(false);
-    if (!next?.items.length) return setFailed(true);
+    if (!next?.items.length) {
+      setFailed("empty");
+      return;
+    }
     setItems(next.items.map((item) => ({ ...item, id: newId() })));
     setDish({
       ...(next.name && { name: next.name }),
@@ -7809,7 +7823,7 @@ function DescribeMeal({
             onShot={(shot) => {
               setShooting(false);
               if (shot) setPhoto(shot);
-              else setFailed(true);
+              else setFailed("empty");
             }}
             onCancel={() => setShooting(false)}
           />
@@ -7842,7 +7856,7 @@ function DescribeMeal({
         )
       )}
       {cameraDenied && <Text style={caption}>{t("food.cameraDenied")}</Text>}
-      {!canUseAi && <Text style={caption}>{t("mealLog.needsAi")}</Text>}
+      {!canUseAi && <ServiceWarning text={t("mealLog.needsAi")} c={c} />}
       <Button
         label={busy ? t("mealLog.estimating") : t("mealLog.estimate")}
         kind={items.length ? "secondary" : "primary"}
@@ -7850,7 +7864,12 @@ function DescribeMeal({
         c={c}
         onPress={() => void run(false)}
       />
-      {failed && <Text style={caption}>{t("mealLog.failed")}</Text>}
+      {failed && (
+        <ServiceWarning
+          text={t(failed === "unavailable" ? "service.aiUnavailable" : "mealLog.failed")}
+          c={c}
+        />
+      )}
       {questions.length > 0 && (
         <View style={{ gap: 12 }}>
           <Text style={caption}>{t("mealLog.questions")}</Text>
@@ -8212,8 +8231,11 @@ function AddFood({
             {t(q ? "food.none" : "food.recent")}
           </Text>
         )}
-        {(searching || !offHits) && (
-          <Text style={note}>{t(searching ? "food.offSearching" : "food.offFailed")}</Text>
+        {searching && <Text style={note}>{t("food.offSearching")}</Text>}
+        {!searching && !offHits && (
+          <View style={{ marginTop: 8 }}>
+            <ServiceWarning text={t("service.offUnavailable")} c={c} />
+          </View>
         )}
       </View>
       <Text style={note}>{t("food.sources")}</Text>
@@ -9375,6 +9397,23 @@ const subscribeViewer = (fn: () => void) => {
 const formatTime = (ms: number) =>
   new Date(ms).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
 
+function ServiceWarning({ text, c }: { text: string; c: Palette }) {
+  return (
+    <View
+      style={{
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: mix(colors.danger, c.bg, 0.7),
+        backgroundColor: mix(colors.danger, c.bg, 0.9),
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+      }}
+    >
+      <Text style={[font("caption"), { color: colors.danger, fontWeight: "600" }]}>{text}</Text>
+    </View>
+  );
+}
+
 function ImageViewer() {
   const item = useSyncExternalStore(subscribeViewer, () => viewedImage);
   return item ? <ImageViewerModal key={item.uri} item={item} /> : null;
@@ -10436,9 +10475,7 @@ function Coach({
         )}
         {!state.pending && messages.at(-1)?.data.role === "user" && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-            {state.error && (
-              <Text style={[font("body"), { color: colors.danger }]}>{t(state.error)}</Text>
-            )}
+            {state.error && <ServiceWarning text={t(state.error)} c={c} />}
             <Button
               label={t("coach.retry")}
               kind="secondary"
@@ -11754,7 +11791,7 @@ function Account({
         </>
       ) : null}
       {notice ? <Text style={[font("caption"), { color: c.dim }]}>{t(notice)}</Text> : null}
-      {error && <Text style={[font("body"), { color: colors.danger }]}>{t(error)}</Text>}
+      {error ? <ServiceWarning text={t(error)} c={c} /> : null}
     </View>
   );
 }

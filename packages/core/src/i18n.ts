@@ -667,6 +667,11 @@ const en = {
   "mealLog.saveRecipe": "Save as recipe",
   "mealLog.remove": "Remove {name}",
   "mealLog.failed": "No foods recognised. Describe the meal in a few words.",
+  "service.aiUnavailable": "The AI model is currently unavailable. Please try again later.",
+  "service.offUnavailable":
+    "Open Food Facts is currently unavailable. You can still search local foods or enter nutrition manually.",
+  "service.syncUnavailable":
+    "Sync is currently unavailable. Your entries stay saved on this device.",
   "sick.advice.sick":
     "Sick day — calorie deficit is paused. Focus on rest, sleep and extra fluids today.",
   "sick.advice.fluidLoss":
@@ -2333,6 +2338,12 @@ const de: Record<Key, Message> = {
   "mealLog.saveRecipe": "Als Rezept speichern",
   "mealLog.remove": "{name} entfernen",
   "mealLog.failed": "Keine Lebensmittel erkannt. Beschreib das Essen in ein paar Worten.",
+  "service.aiUnavailable":
+    "Das KI-Modell ist derzeit nicht erreichbar. Bitte versuch es später noch einmal.",
+  "service.offUnavailable":
+    "Open Food Facts ist derzeit nicht erreichbar. Du kannst lokale Lebensmittel suchen oder Nährwerte manuell eintragen.",
+  "service.syncUnavailable":
+    "Die Synchronisierung ist derzeit nicht erreichbar. Deine Einträge bleiben auf diesem Gerät gespeichert.",
   "sick.advice.sick":
     "Kranktag — das Defizit pausiert heute. Fokus auf Ruhe, Schlaf und extra Flüssigkeit.",
   "sick.advice.fluidLoss":

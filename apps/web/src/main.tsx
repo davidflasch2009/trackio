@@ -4541,7 +4541,7 @@ function BloodImport({
           {busy ? t("blood.importReading") : t("blood.importRead")}
         </button>
       </div>
-      {error && <p className="text-danger">{error}</p>}
+      {error && <ServiceWarning text={error} />}
     </div>
   );
 }
@@ -5866,10 +5866,11 @@ function AddFood({
       {groups.every(([, items]) => !items.length) && !searching && (
         <p className="mt-6 text-dim">{t(q ? "food.none" : "food.recent")}</p>
       )}
-      {(searching || !offHits) && (
-        <p className="mt-4 text-caption text-dim">
-          {t(searching ? "food.offSearching" : "food.offFailed")}
-        </p>
+      {searching && <p className="mt-4 text-caption text-dim">{t("food.offSearching")}</p>}
+      {!searching && !offHits && (
+        <div className="mt-4">
+          <ServiceWarning text={t("service.offUnavailable")} />
+        </div>
       )}
       <p className="mt-6 text-caption text-dim">{t("food.sources")}</p>
       <div className="sticky bottom-4 mt-6 flex justify-center">
@@ -5915,29 +5916,40 @@ function DescribeMeal({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dish, setDish] = useState<{ name?: string; servings?: number }>({});
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"empty" | "unavailable">();
   const fileRef = useRef<HTMLInputElement>(null);
   const run = async (refine: boolean) => {
     setBusy(true);
-    setFailed(false);
-    const next = await askAi(
-      mealEstimateChat(
-        {
-          sentence,
-          imageDataUrl: photo,
-          ...(refine && {
-            previous: items,
-            answers: questions.map((q) => ({
-              question: q.question,
-              answer: answers[q.id] ?? "",
-            })),
-          }),
-        },
-        language,
-      ),
-    ).then(parseMealEstimate, () => undefined);
+    setFailed(undefined);
+    let reply: string;
+    try {
+      reply = await askAi(
+        mealEstimateChat(
+          {
+            sentence,
+            imageDataUrl: photo,
+            ...(refine && {
+              previous: items,
+              answers: questions.map((q) => ({
+                question: q.question,
+                answer: answers[q.id] ?? "",
+              })),
+            }),
+          },
+          language,
+        ),
+      );
+    } catch {
+      setBusy(false);
+      setFailed("unavailable");
+      return;
+    }
+    const next = parseMealEstimate(reply);
     setBusy(false);
-    if (!next?.items.length) return setFailed(true);
+    if (!next?.items.length) {
+      setFailed("empty");
+      return;
+    }
     setItems(next.items.map((item) => ({ ...item, id: newId() })));
     setDish({
       ...(next.name && { name: next.name }),
@@ -5982,7 +5994,7 @@ function DescribeMeal({
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file) void shrinkPhoto(file).then(setPhoto, () => setFailed(true));
+          if (file) void shrinkPhoto(file).then(setPhoto, () => setFailed("empty"));
         }}
       />
       {photo ? (
@@ -6003,7 +6015,7 @@ function DescribeMeal({
           {t("mealLog.photo")}
         </button>
       )}
-      {!canUseAi && <p className="text-caption text-dim">{t("mealLog.needsAi")}</p>}
+      {!canUseAi && <ServiceWarning text={t("mealLog.needsAi")} />}
       <button
         className={`${items.length ? secondary : primary} self-start`}
         disabled={!canUseAi || busy || (!sentence.trim() && !photo)}
@@ -6011,7 +6023,11 @@ function DescribeMeal({
       >
         {busy ? t("mealLog.estimating") : t("mealLog.estimate")}
       </button>
-      {failed && <p className="text-caption text-dim">{t("mealLog.failed")}</p>}
+      {failed && (
+        <ServiceWarning
+          text={t(failed === "unavailable" ? "service.aiUnavailable" : "mealLog.failed")}
+        />
+      )}
       {questions.length > 0 && (
         <section className="flex flex-col gap-3">
           <h3 className="text-caption text-dim">{t("mealLog.questions")}</h3>
@@ -6416,6 +6432,17 @@ const subscribeViewer = (fn: () => void) => {
 
 const formatTime = (ms: number) =>
   new Date(ms).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+
+function ServiceWarning({ text }: { text: string }) {
+  return (
+    <p
+      role="alert"
+      className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-caption font-medium text-danger"
+    >
+      {text}
+    </p>
+  );
+}
 
 function ImageViewer() {
   const item = useSyncExternalStore(subscribeViewer, () => viewedImage);
@@ -8258,8 +8285,8 @@ function Coach({
           </p>
         )}
         {!state.pending && messages.at(-1)?.data.role === "user" && (
-          <div role="alert" className="flex flex-wrap items-center gap-3">
-            {state.error && <p className="text-danger">{t(state.error)}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            {state.error && <ServiceWarning text={t(state.error)} />}
             <button
               className="rounded-full bg-surface px-4 py-2"
               onClick={() => void coach.retry(session)}
@@ -9282,9 +9309,9 @@ function Account({ account, today }: { account: NonNullable<typeof configured>; 
       ) : null}
       {notice && <p className="mt-3 text-caption text-dim">{t(notice)}</p>}
       {error && (
-        <p role="alert" className="mt-3 text-danger">
-          {t(error)}
-        </p>
+        <div className="mt-3">
+          <ServiceWarning text={t(error)} />
+        </div>
       )}
     </section>
   );
