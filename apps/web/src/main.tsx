@@ -2320,6 +2320,7 @@ function App() {
           </Sheet>
         )}
         <UndoBar />
+        <ImageViewer />
       </main>
     </div>
   );
@@ -5877,7 +5878,13 @@ function DescribeMeal({
       />
       {photo ? (
         <div className="flex items-center gap-3">
-          <img src={photo} alt="" className="size-20 rounded-xl object-cover" />
+          <button
+            type="button"
+            aria-label={t("photos.view")}
+            onClick={() => openImageViewer({ uri: photo, title: t("mealLog.photo") })}
+          >
+            <img src={photo} alt="" className="size-20 rounded-xl object-cover" />
+          </button>
           <button className={secondary} onClick={() => setPhoto(undefined)}>
             {t("mealLog.removePhoto")}
           </button>
@@ -6283,6 +6290,143 @@ function NewFood({
         <p className="text-caption text-dim">{t(editing ? "food.editHint" : "food.shared")}</p>
       )}
     </form>
+  );
+}
+
+type ViewedImage = { uri: string; title: string; meta?: string | undefined };
+let viewedImage: ViewedImage | null = null;
+const viewerListeners = new Set<() => void>();
+const openImageViewer = (img: ViewedImage | null) => {
+  viewedImage = img;
+  for (const fn of viewerListeners) fn();
+};
+const subscribeViewer = (fn: () => void) => {
+  viewerListeners.add(fn);
+  return () => viewerListeners.delete(fn);
+};
+
+const formatTime = (ms: number) =>
+  new Date(ms).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+
+function ImageViewer() {
+  const item = useSyncExternalStore(subscribeViewer, () => viewedImage);
+  return item ? <ImageViewerDialog key={item.uri} item={item} /> : null;
+}
+
+function ImageViewerDialog({ item }: { item: ViewedImage }) {
+  const [scale, setScale] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const pinch = useRef<{ dist: number; scale: number } | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") openImageViewer(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const setZoom = (next: number) => {
+    const clamped = Math.max(1, Math.min(4, Math.round(next * 100) / 100));
+    setScale(clamped);
+    if (clamped === 1) setOffset({ x: 0, y: 0 });
+  };
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={item.title}
+      className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white select-none"
+    >
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{item.title}</p>
+          {item.meta && <p className="truncate text-caption text-white/75">{item.meta}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            className="grid size-10 place-items-center rounded-full bg-white/15"
+            aria-label={t("photos.zoomOut")}
+            onClick={() => setZoom(scale - 0.5)}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="min-h-10 rounded-full bg-white/15 px-3 text-caption font-medium tabular-nums"
+            aria-label={t("photos.zoomReset")}
+            onClick={() => setZoom(1)}
+          >
+            {Math.round(scale * 100)}%
+          </button>
+          <button
+            type="button"
+            className="grid size-10 place-items-center rounded-full bg-white/15"
+            aria-label={t("photos.zoomIn")}
+            onClick={() => setZoom(scale + 0.5)}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="ml-1 grid size-10 place-items-center rounded-full bg-white/15"
+            aria-label={t("close")}
+            onClick={() => openImageViewer(null)}
+          >
+            <Icon d="M6 6l12 12M18 6 6 18" />
+          </button>
+        </div>
+      </div>
+      <div
+        className="flex flex-1 items-center justify-center overflow-hidden p-4 touch-none"
+        onWheel={(e) => {
+          e.preventDefault();
+          setZoom(scale + (e.deltaY < 0 ? 0.25 : -0.25));
+        }}
+        onDoubleClick={() => setZoom(scale > 1 ? 1 : 2.5)}
+        onPointerDown={(e) => {
+          if (scale <= 1) return;
+          drag.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          setOffset({
+            x: drag.current.ox + (e.clientX - drag.current.x),
+            y: drag.current.oy + (e.clientY - drag.current.y),
+          });
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+        onTouchStart={(e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0]!.clientX - e.touches[1]!.clientX;
+            const dy = e.touches[0]!.clientY - e.touches[1]!.clientY;
+            pinch.current = { dist: Math.hypot(dx, dy), scale };
+          }
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length === 2 && pinch.current) {
+            const dx = e.touches[0]!.clientX - e.touches[1]!.clientX;
+            const dy = e.touches[0]!.clientY - e.touches[1]!.clientY;
+            setZoom(pinch.current.scale * (Math.hypot(dx, dy) / Math.max(1, pinch.current.dist)));
+          }
+        }}
+        onTouchEnd={() => {
+          pinch.current = null;
+        }}
+      >
+        <img
+          src={item.uri}
+          alt={item.title}
+          draggable={false}
+          style={{
+            transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
+          }}
+          className="max-h-full max-w-full rounded-xl object-contain"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -7059,11 +7203,30 @@ function ProgressPhotos({ docs, day, units }: { docs: Doc<Data>[]; day: string; 
                     ))}
                   </select>
                   {urls[item.id] ? (
-                    <img
-                      src={urls[item.id]}
-                      alt={`${label} ${item.data.day}`}
-                      className="aspect-3/4 w-full rounded-xl object-cover"
-                    />
+                    <button
+                      type="button"
+                      className="block w-full"
+                      aria-label={t("photos.view")}
+                      onClick={() =>
+                        openImageViewer({
+                          uri: urls[item.id]!,
+                          title: `${label} · ${t(`photos.angle.${item.data.angle}`)}`,
+                          meta: [
+                            longDate(item.data.day),
+                            formatTime(item.updatedAt),
+                            kg !== undefined ? unitText(language, units, "weight", kg) : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        })
+                      }
+                    >
+                      <img
+                        src={urls[item.id]}
+                        alt={`${label} ${item.data.day}`}
+                        className="aspect-3/4 w-full rounded-xl object-cover"
+                      />
+                    </button>
                   ) : (
                     <div className="grid aspect-3/4 w-full place-items-center rounded-xl bg-surface text-caption text-dim">
                       –
@@ -7087,11 +7250,30 @@ function ProgressPhotos({ docs, day, units }: { docs: Doc<Data>[]; day: string; 
               <li key={item.id} className="flex flex-col gap-1">
                 <div className="relative">
                   {urls[item.id] ? (
-                    <img
-                      src={urls[item.id]}
-                      alt={item.data.day}
-                      className="aspect-3/4 w-full rounded-xl object-cover"
-                    />
+                    <button
+                      type="button"
+                      className="block w-full"
+                      aria-label={t("photos.view")}
+                      onClick={() =>
+                        openImageViewer({
+                          uri: urls[item.id]!,
+                          title: t(`photos.angle.${item.data.angle}`),
+                          meta: [
+                            longDate(item.data.day),
+                            formatTime(item.updatedAt),
+                            kg !== undefined ? unitText(language, units, "weight", kg) : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        })
+                      }
+                    >
+                      <img
+                        src={urls[item.id]}
+                        alt={item.data.day}
+                        className="aspect-3/4 w-full rounded-xl object-cover"
+                      />
+                    </button>
                   ) : (
                     <div className="grid aspect-3/4 w-full place-items-center rounded-xl bg-surface text-caption text-dim">
                       –
@@ -9212,7 +9394,7 @@ function JournalMedia({ docs, day }: { docs: Doc<Data>[]; day: string }) {
     <section className="mt-6">
       {media.length > 0 && (
         <ul className="mb-3 grid grid-cols-2 gap-2">
-          {media.map(({ id, kind, seconds }) => {
+          {media.map(({ id, kind, seconds, at }) => {
             const url = urls[id];
             return (
               <li key={id} className={`relative ${kind === "image" ? "" : "col-span-2"}`}>
@@ -9223,7 +9405,24 @@ function JournalMedia({ docs, day }: { docs: Doc<Data>[]; day: string }) {
                 ) : !url ? (
                   <div className="aspect-square rounded-xl bg-surface" />
                 ) : kind === "image" ? (
-                  <img src={url} alt="" className="aspect-square w-full rounded-xl object-cover" />
+                  <button
+                    type="button"
+                    className="block w-full"
+                    aria-label={t("photos.view")}
+                    onClick={() =>
+                      openImageViewer({
+                        uri: url,
+                        title: t("journal.title"),
+                        meta: [longDate(day), formatTime(at)].filter(Boolean).join(" · "),
+                      })
+                    }
+                  >
+                    <img
+                      src={url}
+                      alt=""
+                      className="aspect-square w-full rounded-xl object-cover"
+                    />
+                  </button>
                 ) : kind === "video" ? (
                   <video src={url} controls playsInline className="w-full rounded-xl bg-black" />
                 ) : (
