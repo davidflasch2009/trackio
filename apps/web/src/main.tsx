@@ -1893,6 +1893,12 @@ function App() {
               today={today}
               units={units}
               onMarker={(marker) => setPanel({ marker, test: bloodDoc.id })}
+              onImport={() => {
+                if (!bloodDoc.data.results.length && !bloodDoc.data.lab && !bloodDoc.data.advice) {
+                  void store.remove(bloodDoc);
+                }
+                setPanel("bloodImport");
+              }}
               onDeleted={() => setPanel("blood")}
             />
           </Sheet>
@@ -4455,6 +4461,7 @@ function BloodForm({
   today,
   units,
   onMarker,
+  onImport,
   onDeleted,
 }: {
   docs: Doc<Data>[];
@@ -4462,6 +4469,7 @@ function BloodForm({
   today: string;
   units: Units;
   onMarker: (marker: string) => void;
+  onImport: () => void;
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -4480,6 +4488,14 @@ function BloodForm({
   };
   return (
     <>
+      {test.results.length === 0 && (
+        <div className="mb-5 rounded-2xl border border-line bg-surface p-4">
+          <p className="text-caption text-dim">{t("blood.importHint")}</p>
+          <button type="button" className={`${primary} mt-3`} onClick={onImport}>
+            {t("blood.import")}
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1 text-caption text-dim">
           {t("blood.day")}
