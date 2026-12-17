@@ -2300,7 +2300,7 @@ const SettingsTab = memo(function SettingsTab({
           />
         ))}
       </View>
-      <View style={{ alignItems: "flex-start" }}>
+      <View style={{ alignItems: "flex-start", marginTop: 24 }}>
         <Button
           label={t("wrapped.open", { year: today.slice(0, 4) })}
           kind="secondary"
