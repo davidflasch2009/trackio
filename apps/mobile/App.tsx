@@ -12042,20 +12042,13 @@ function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
   const free = useSyncExternalStore(watchPresentations, () => presentations === 0);
   const [presented, setPresented] = useState(false);
   const shown = open && (presented || free);
   const [kept, setKept] = useState(children);
   if (open && kept !== children) setKept(children);
   const content = open ? children : kept;
-  const [measured, setMeasured] = useState(0);
-  const [filled, setFilled] = useState(false);
-  if (!open && !presented && (measured || filled)) {
-    setMeasured(0);
-    setFilled(false);
-  }
-  const page = full || expoGo || measured > height - insets.top - 16;
+  const page = full || expoGo;
   useEffect(
     () => (presented && Platform.OS === "ios" ? holdPresentation() : undefined),
     [presented],
@@ -12119,50 +12112,42 @@ function Sheet({
   const stepBack = back && onBack;
   return (
     <FormSheet
-      isOpen={shown && measured > 0}
+      isOpen={shown}
       onWillAppear={appeared}
       onDidDisappear={gone}
-      detents="fitToContents"
-      // On Android the fitted height leaves out the Material grabber, and the sheet colour follows the system theme.
-      {...(Platform.OS === "ios"
-        ? { prefersGrabberVisible: true }
-        : { nativeContainerStyle: { backgroundColor: c.bg } })}
+      detents={[0.6, 1]}
+      prefersGrabberVisible
+      {...(Platform.OS === "android"
+        ? { nativeContainerStyle: { backgroundColor: c.bg } }
+        : undefined)}
       onNativeDismiss={onClose}
     >
-      {filled ? (
-        <>
-          <View
-            onLayout={(e) => setMeasured(e.nativeEvent.layout.height)}
-            style={{ width, padding: 24 }}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 24, paddingBottom: 24 + insets.bottom }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
+          <Round label={stepBack ? back : t("close")} c={c} onPress={stepBack ? onBack : onClose}>
+            <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
+          </Round>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={[
+              font("title"),
+              { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
+            ]}
           >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 24 }}>
-              <Round
-                label={stepBack ? back : t("close")}
-                c={c}
-                onPress={stepBack ? onBack : onClose}
-              >
-                <Icon c={c.ink} d={stepBack ? "M15 5l-7 7 7 7" : "M6 6l12 12M18 6 6 18"} />
-              </Round>
-              <Text
-                accessibilityRole="header"
-                numberOfLines={2}
-                style={[
-                  font("title"),
-                  { color: c.ink, fontWeight: "600", flex: 1, textAlign: "center" },
-                ]}
-              >
-                {title}
-              </Text>
-              <View style={{ width: 44 }} />
-            </View>
-            {note}
-            {content}
-          </View>
-          <UndoBar c={c} />
-        </>
-      ) : (
-        <View onLayout={() => setFilled(true)} />
-      )}
+            {title}
+          </Text>
+          <View style={{ width: 44 }} />
+        </View>
+        {note}
+        {content}
+      </ScrollView>
+      <UndoBar c={c} />
     </FormSheet>
   );
 }
