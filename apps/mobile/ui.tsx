@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import * as SecureStore from "expo-secure-store";
 import { getLocales } from "expo-localization";
 import {
@@ -39,6 +40,16 @@ export const language = pickLanguage(
 export const t = translator(language);
 
 export const hhmm = clockFormat(language);
+
+export const haptic = (kind: "tap" | "select" | "success" = "tap") => {
+  const run =
+    kind === "success"
+      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      : kind === "select"
+        ? Haptics.selectionAsync()
+        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  void run.catch(() => {});
+};
 
 export const font = (name: keyof typeof type): TextStyle => ({
   fontSize: type[name][0],
@@ -96,7 +107,10 @@ export function Segmented<T>({
                 key={i}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
-                onPress={() => onPick(option)}
+                onPress={() => {
+                  haptic("select");
+                  onPick(option);
+                }}
                 style={{
                   flex: 1,
                   minHeight: 44,
