@@ -18,6 +18,7 @@ import {
   font,
   Glass,
   GlassTap,
+  haptic,
   hhmm,
   Icon,
   language,
@@ -56,7 +57,6 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { nativeApplicationVersion } from "expo-application";
-import * as Haptics from "expo-haptics";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import {
   Accuracy,
@@ -3161,7 +3161,7 @@ function Sheets({
                 social: extra.social || undefined,
               };
               void store.put(nextEntry, entry?.id);
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              haptic("success");
               if (!entry && extra.leftoverGrams > 0)
                 void store.put(leftoverOf(nextEntry, extra.leftoverGrams, extra.cookedFactor));
               setPanel(afterLog(open));
@@ -3786,8 +3786,10 @@ function Track({
   );
 }
 
-const addWater = (day: string, ml: number) =>
+const addWater = (day: string, ml: number) => {
+  haptic("tap");
   void store.put({ day, kind: "water", ml, ...timeOn(day, new Date()) });
+};
 
 const CheckCircle = ({
   done,
@@ -3805,7 +3807,10 @@ const CheckCircle = ({
     accessibilityState={{ checked: done }}
     accessibilityLabel={label}
     hitSlop={8}
-    onPress={onPress}
+    onPress={() => {
+      haptic("tap");
+      onPress();
+    }}
     style={{
       width: 28,
       height: 28,
@@ -5923,6 +5928,7 @@ function Alcohol({
 
   const log = (drinkKind: DrinkType, name: string, volumeMl: number, abvPct: number) => {
     if (volumeMl <= 0) return;
+    haptic("tap");
     void store.put(
       {
         kind: "drink",
@@ -7307,6 +7313,7 @@ function CheckInForm({
           c={c}
           disabled={!answered(checkin)}
           onPress={() => {
+            haptic("success");
             put({ status: "done" });
             onDone();
           }}
@@ -8121,7 +8128,7 @@ function AddFood({
   const usual = (food: Food) => log.usual(food) ?? food.serving ?? 100;
   const quick = (food: Food) => {
     void store.put({ kind: "food", day, meal, food, grams: usual(food) });
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    haptic("success");
     setAdded((keys) => [...keys, foodKey(food)]);
     setQuery("");
   };

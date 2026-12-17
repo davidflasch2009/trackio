@@ -130,7 +130,18 @@ import {
   workoutScore,
 } from "@trackio/core/workoutExtras";
 import { store, undo, workoutDraft } from "./store";
-import { Button, Chip, font, Line, Prominent, Segmented, Tap, TextField, type Palette } from "./ui";
+import {
+  Button,
+  Chip,
+  font,
+  haptic,
+  Line,
+  Prominent,
+  Segmented,
+  Tap,
+  TextField,
+  type Palette,
+} from "./ui";
 
 type Say = (key: Key, vars?: Record<string, number | string>) => string;
 const progressMetrics: readonly ProgressMetric[] = ["e1rm", "weight", "volume", "reps"];
@@ -242,6 +253,7 @@ export function WorkoutScreen({
         return;
       }
       setNotice("");
+      haptic("success");
       if (draft.editingId) {
         void store.put(saved, draft.editingId);
       } else {
@@ -1314,9 +1326,10 @@ function MobileDraftExerciseCard({
 
           <Tap
             accessibilityLabel={`${t("workout.done")} ${String(index + 1)}`}
-            onPress={() =>
-              workoutDraft.update((d) => toggleDraftSetDone(d, entry.uid, index, Date.now()))
-            }
+            onPress={() => {
+              haptic("tap");
+              workoutDraft.update((d) => toggleDraftSetDone(d, entry.uid, index, Date.now()));
+            }}
             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
           >
             <View
