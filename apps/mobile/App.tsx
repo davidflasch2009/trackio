@@ -2765,6 +2765,12 @@ function Sheets({
             units={units}
             c={c}
             onMarker={(id) => setPanel({ marker: id, test: bloodDoc.id })}
+            onImport={() => {
+              if (!bloodDoc.data.results.length && !bloodDoc.data.lab && !bloodDoc.data.advice) {
+                void store.remove(bloodDoc);
+              }
+              setPanel("bloodImport");
+            }}
             onDeleted={() => setPanel("blood")}
           />
         )}
@@ -6379,6 +6385,7 @@ function BloodForm({
   units,
   c,
   onMarker,
+  onImport,
   onDeleted,
 }: {
   docs: Doc<Data>[];
@@ -6387,6 +6394,7 @@ function BloodForm({
   units: Units;
   c: Palette;
   onMarker: (marker: string) => void;
+  onImport: () => void;
   onDeleted: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -6406,6 +6414,23 @@ function BloodForm({
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <View style={{ gap: 12 }}>
+      {test.results.length === 0 && (
+        <View
+          style={{
+            backgroundColor: c.surface,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.line,
+            padding: 16,
+            gap: 12,
+          }}
+        >
+          <Text style={[font("caption"), { color: c.dim }]}>{t("blood.importHint")}</Text>
+          <View style={{ alignItems: "flex-start" }}>
+            <Button label={t("blood.import")} c={c} onPress={onImport} />
+          </View>
+        </View>
+      )}
       <View style={grid}>
         <View style={{ flexBasis: "45%", flexGrow: 1, gap: 4 }}>
           <Text style={[font("caption"), { color: c.dim }]}>{t("blood.day")}</Text>
