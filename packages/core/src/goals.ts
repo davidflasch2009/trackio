@@ -132,7 +132,7 @@ const suggest = (p: Profile, kg: number | undefined, day: string): Goals | undef
   const [shift, perKg] = aim[p.aim];
   const kcal = round(bmr * factor[p.activity] + shift, 10);
   const protein = Math.round(kg * perKg);
-  const fat = Math.round((kcal * 0.3) / 9);
+  const fat = Math.round(kg * 0.7);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   return { kcal, protein, carbs, fat, waterMl: round(kg * 35, 250) };
 };
