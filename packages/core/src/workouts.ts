@@ -8,6 +8,7 @@ import {
 import { translator, type Language } from "./i18n.ts";
 import { newId, type Doc, type Store } from "./store.ts";
 import { inUnit, type Units } from "./units.ts";
+import { weighIns } from "./weight.ts";
 
 export const sports = [
   "strength",
@@ -845,7 +846,23 @@ export const isWorkoutDraft = (value: unknown): value is WorkoutDraft => {
   );
 };
 
-const setVolumeKg = (set: WorkoutSet) => ((set.reps ?? 0) + (set.repsR ?? 0)) * (set.weightKg ?? 0);
+const bodyweightOn = (docs: Doc<Data>[], day?: string) => {
+  const ins = weighIns(docs);
+  if (!ins.length) return 0;
+  if (!day) return ins[ins.length - 1]!.kg;
+  for (let i = ins.length - 1; i >= 0; i--) {
+    if (ins[i]!.day <= day) return ins[i]!.kg;
+  }
+  return ins[0]!.kg;
+};
+
+const bodyweightLoadKg = (docs: Doc<Data>[] | undefined, exerciseId: string, day?: string) =>
+  docs && exerciseById(docs, exerciseId, "en")?.equipment === "bodyweight"
+    ? bodyweightOn(docs, day)
+    : 0;
+
+const setVolumeKg = (set: WorkoutSet, extraKg = 0) =>
+  ((set.reps ?? 0) + (set.repsR ?? 0)) * ((set.weightKg ?? 0) + extraKg);
 
 type WorkoutStats = {
   exercises: number;
@@ -857,21 +874,25 @@ type WorkoutStats = {
 const statsCache = new WeakMap<object, WorkoutStats>();
 
 export const workoutStats = (
-  workout: Pick<Workout, "entries" | "startedAt" | "endedAt" | "durationSec">,
+  workout: Pick<Workout, "entries" | "startedAt" | "endedAt" | "durationSec"> & { day?: string },
+  docs?: Doc<Data>[],
 ): WorkoutStats => {
-  const hit = statsCache.get(workout);
-  if (hit) return hit;
+  if (!docs) {
+    const hit = statsCache.get(workout);
+    if (hit) return hit;
+  }
   const entries = workout.entries ?? [];
   let sets = 0;
   let workingSets = 0;
   let volumeKg = 0;
   for (const entry of entries) {
+    const extraKg = bodyweightLoadKg(docs, entry.exerciseId, workout.day);
     for (const set of entry.sets) {
       if (!didWork(set)) continue;
       sets++;
       if (set.warmup) continue;
       workingSets++;
-      volumeKg += setVolumeKg(set);
+      volumeKg += setVolumeKg(set, extraKg);
     }
   }
   const durationSec =
@@ -886,7 +907,7 @@ export const workoutStats = (
     volumeKg: Math.round(volumeKg),
     durationSec,
   };
-  statsCache.set(workout, stats);
+  if (!docs) statsCache.set(workout, stats);
   return stats;
 };
 
@@ -925,7 +946,7 @@ export const weeklyWorkoutSummary = (docs: Doc<Data>[], day: string) => {
   let distanceM = 0;
   let kcal = 0;
   for (const { data } of recent) {
-    const stats = workoutStats(data);
+    const stats = workoutStats(data, docs);
     workingSets += stats.workingSets;
     volumeKg += stats.volumeKg;
     durationSec += stats.durationSec;
@@ -1242,7 +1263,7 @@ export const e1rm = (weightKg: number, reps: number) => {
   return Math.round(weightKg * (1 + reps / 30) * 10) / 10;
 };
 
-const entryPerformance = (entry: WorkoutEntry) => {
+const entryPerformance = (entry: WorkoutEntry, extraKg = 0) => {
   let bestE1rmKg = 0;
   let bestE1rmWeight = 0;
   let bestE1rmReps = 0;
@@ -1256,9 +1277,9 @@ const entryPerformance = (entry: WorkoutEntry) => {
   for (const set of entry.sets) {
     if (!isWorkSet(set)) continue;
     workingSets++;
-    const w = set.weightKg ?? 0;
+    const w = (set.weightKg ?? 0) + extraKg;
     const r = effectiveReps(set);
-    volumeKg += setVolumeKg(set);
+    volumeKg += setVolumeKg(set, extraKg);
 
     const est = e1rm(w, r);
     if (est > bestE1rmKg) {
@@ -1294,7 +1315,7 @@ export const exercisePRs = (docs: Doc<Data>[], exerciseId: string): ExercisePRs 
   for (const doc of workoutsOf(docs).reverse()) {
     for (const entry of doc.data.entries ?? []) {
       if (entry.exerciseId !== exerciseId) continue;
-      const p = entryPerformance(entry);
+      const p = entryPerformance(entry, bodyweightLoadKg(docs, entry.exerciseId, doc.data.day));
       if (p.bestE1rmKg > (out.bestE1rmKg?.value ?? 0)) {
         out.bestE1rmKg = {
           value: p.bestE1rmKg,
@@ -1368,7 +1389,10 @@ const workoutPRMap = (docs: Doc<Data>[]): Map<string, WorkoutPR[]> => {
     while (j < ordered.length && ordered[j]!.data.startedAt === ordered[i]!.data.startedAt) j++;
     const group = ordered.slice(i, j).map((doc) => ({
       id: doc.id,
-      entries: combinedEntries(doc.data).map((entry) => ({ entry, p: entryPerformance(entry) })),
+      entries: combinedEntries(doc.data).map((entry) => ({
+        entry,
+        p: entryPerformance(entry, bodyweightLoadKg(docs, entry.exerciseId, doc.data.day)),
+      })),
     }));
     for (const { id, entries } of group) {
       byId.set(
@@ -1414,7 +1438,7 @@ export const exerciseHistory = (docs: Doc<Data>[], exerciseId: string): Exercise
     .flatMap((doc) => {
       const entry = combinedEntries(doc.data).find((e) => e.exerciseId === exerciseId);
       if (!entry) return [];
-      const p = entryPerformance(entry);
+      const p = entryPerformance(entry, bodyweightLoadKg(docs, entry.exerciseId, doc.data.day));
       return [
         {
           workoutId: doc.id,
@@ -1502,7 +1526,7 @@ export const trainedExercises = (docs: Doc<Data>[], language: Language) => {
   for (const doc of workoutsOf(docs)) {
     const seenInWorkout = new Set<string>();
     for (const entry of doc.data.entries ?? []) {
-      const p = entryPerformance(entry);
+      const p = entryPerformance(entry, bodyweightLoadKg(docs, entry.exerciseId, doc.data.day));
       const cur = map.get(entry.exerciseId);
       if (!cur) {
         map.set(entry.exerciseId, {
@@ -1551,7 +1575,7 @@ export const weeklyVolumeSeries = (
     const monday = shiftDay(data.day, -weekdayMon(data.day));
     const bucket = buckets.find((b) => b.weekStart === monday);
     if (!bucket) continue;
-    const stats = workoutStats(data);
+    const stats = workoutStats(data, docs);
     bucket.sessions++;
     bucket.sets += stats.workingSets;
     bucket.volumeKg += stats.volumeKg;
