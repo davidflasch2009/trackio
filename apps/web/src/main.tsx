@@ -705,12 +705,14 @@ function App() {
 
   const dayHeader = (
     <header className="px-4 pt-4 wide:px-16 wide:pt-16">
-      <h1 className="mt-2 text-day font-bold tracking-[-0.03em]">
+      <h1 key={day} className="mt-2 text-day font-bold tracking-[-0.03em]">
         {dayTitle(language, day, today)}
       </h1>
       <div className="mt-1 flex items-center gap-2">
         <button
-          className={`flex min-h-11 min-w-0 items-center gap-2 text-title text-dim ${configured ? "" : "mr-auto"}`}
+          className={`flex min-h-11 min-w-0 items-center gap-2 text-title ${
+            day !== today ? "rounded-full bg-accent/12 px-3 font-semibold text-accent" : "text-dim"
+          } ${configured ? "" : "mr-auto"}`}
           aria-label={`${date(day)}, ${t("day.calendar")}`}
           onClick={() => setPanel("calendar")}
         >
@@ -741,7 +743,7 @@ function App() {
         )}
         {day !== today && (
           <button
-            className="h-10 rounded-full bg-surface px-4 font-semibold"
+            className="h-10 rounded-full bg-accent px-4 font-semibold text-white"
             onClick={() => setDay(today)}
           >
             {t("day.today")}
@@ -764,11 +766,15 @@ function App() {
         <h2 className="text-dim">
           {t("week.title", { energy: unitText(language, units, "energy", average) })}
         </h2>
-        <nav className="mt-2 flex gap-1">
+        <nav className="mt-2 flex gap-1.5">
           {days.map(({ day: d, kcal, goal }) => (
             <button
               key={d}
-              className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption disabled:opacity-40 ${d === day ? "bg-surface font-semibold text-ink" : "text-dim"}`}
+              className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-caption transition-colors duration-150 disabled:opacity-40 ${
+                d === day
+                  ? "bg-accent/15 font-bold text-ink ring-2 ring-accent"
+                  : "text-dim hover:bg-surface/60"
+              }`}
               aria-current={d === day ? "date" : undefined}
               onClick={() => setDay(d)}
             >
