@@ -8300,6 +8300,7 @@ const check = (label: string, checked: boolean, onPress: () => void) => (
 
 function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
   const [picked, setPicked] = useState<readonly ExportGroup[]>(exportGroups);
+  const [journalFiles, setJournalFiles] = useState(true);
   const [format, setFormat] = useState<(typeof formats)[number]>("md");
   const [range, setRange] = useState<"all" | "last" | "since">("all");
   const [count, setCount] = useState("30");
@@ -8309,7 +8310,13 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
   const ready = picked.length > 0 && (range !== "since" || !!span.from);
   const download = async () => {
     const exported = exportOf(store.docs(), picked, span);
-    const files = format === "json" ? await filesFor(exported.flatMap((group) => group.docs)) : {};
+    const files =
+      format === "json"
+        ? await filesFor(
+            exported.flatMap((group) => group.docs),
+            { journalMedia: journalFiles },
+          )
+        : {};
     const file = exportFile(exported, format, span, today, t, files);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([file.text], { type: file.mimeType }));
@@ -8336,6 +8343,11 @@ function Export({ docs, today }: { docs: Doc<Data>[]; today: string }) {
         onPick={setFormat}
       />
       <p className="mt-2 text-caption text-dim">{t("export.filesJsonOnly")}</p>
+      {picked.includes("journal") && format === "json" && (
+        <div className="mt-2">
+          {check(t("export.journalFiles"), journalFiles, () => setJournalFiles((v) => !v))}
+        </div>
+      )}
       <h3 className="mt-8 mb-3 text-dim">{t("export.range")}</h3>
       <Segmented
         options={["all", "last", "since"] as const}
@@ -9058,11 +9070,11 @@ const dataUrlOf = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-const filesFor = async (docs: Doc<Data>[]): Promise<Files> =>
+const filesFor = async (docs: Doc<Data>[], options?: { journalMedia?: boolean }): Promise<Files> =>
   Object.fromEntries(
     (
       await Promise.all(
-        localFiles(docs).map(async ({ id }) => [id, await photoStore.get(id)] as const),
+        localFiles(docs, options).map(async ({ id }) => [id, await photoStore.get(id)] as const),
       )
     ).flatMap(([id, dataUrl]) => (dataUrl ? [[id, dataUrl]] : [])),
   );

@@ -9125,11 +9125,11 @@ const localFile = (id: string, mime: string) => {
   return new File(dir, `${id.replace(/[^a-zA-Z0-9_-]/g, "_")}.${extensions[mime] ?? "bin"}`);
 };
 
-const filesFor = async (docs: Doc<Data>[]): Promise<Files> =>
+const filesFor = async (docs: Doc<Data>[], options?: { journalMedia?: boolean }): Promise<Files> =>
   Object.fromEntries(
     (
       await Promise.all(
-        localFiles(docs).map(async ({ id, mime }) => {
+        localFiles(docs, options).map(async ({ id, mime }) => {
           const file = localFile(id, mime);
           return file.exists ? [[id, `data:${mime};base64,${await file.base64()}`] as const] : [];
         }),
@@ -10620,6 +10620,7 @@ function Export({
   onClose: () => void;
 }) {
   const [picked, setPicked] = useState<readonly ExportGroup[]>(exportGroups);
+  const [journalFiles, setJournalFiles] = useState(true);
   const [format, setFormat] = useState<(typeof formats)[number]>("md");
   const [range, setRange] = useState<"all" | "last" | "since">("all");
   const [count, setCount] = useState("30");
@@ -10630,7 +10631,13 @@ function Export({
   const label = [font("body"), { color: c.dim, marginTop: 24, marginBottom: 8 }];
   const share = async () => {
     const exported = exportOf(store.docs(), picked, span);
-    const files = format === "json" ? await filesFor(exported.flatMap((group) => group.docs)) : {};
+    const files =
+      format === "json"
+        ? await filesFor(
+            exported.flatMap((group) => group.docs),
+            { journalMedia: journalFiles },
+          )
+        : {};
     const { name, text, mimeType, UTI } = exportFile(exported, format, span, today, t, files);
     const file = new File(Paths.cache, name);
     await file.write(text);
@@ -10666,6 +10673,14 @@ function Export({
         <Text style={[font("caption"), { color: c.dim, marginTop: 8 }]}>
           {t("export.filesJsonOnly")}
         </Text>
+        {picked.includes("journal") && format === "json" && (
+          <Check
+            label={t("export.journalFiles")}
+            checked={journalFiles}
+            c={c}
+            onPress={() => setJournalFiles((v) => !v)}
+          />
+        )}
         <Text style={label}>{t("export.range")}</Text>
         <Segmented
           options={["all", "last", "since"] as const}
