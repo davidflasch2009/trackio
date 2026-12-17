@@ -9436,6 +9436,33 @@ function Sheet({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [opener] = useState(() => document.activeElement);
+  const [expanded, setExpanded] = useState(false);
+  const dragY = useRef<number | null>(null);
+  const dragged = useRef(false);
+
+  const onGrabDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    dragY.current = event.clientY;
+    dragged.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onGrabMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (dragY.current === null) return;
+    const dy = event.clientY - dragY.current;
+    if (Math.abs(dy) > 10) dragged.current = true;
+    if (dy < -40 && !expanded) {
+      setExpanded(true);
+      dragY.current = null;
+    } else if (dy > 40 && expanded) {
+      setExpanded(false);
+      dragY.current = null;
+    } else if (dy > 90 && !expanded) {
+      dragY.current = null;
+      onClose();
+    }
+  };
+  const onGrabUp = () => {
+    dragY.current = null;
+  };
 
   useEffect(() => {
     const blocked: HTMLElement[] = [];
@@ -9480,9 +9507,26 @@ function Sheet({
         aria-modal={narrow.matches}
         aria-label={title}
         tabIndex={-1}
-        className={`sheet ${side === "left" ? "wide:col-start-1" : "pane wide:col-start-2"} relative mx-auto max-h-[85dvh] w-full max-w-xl overflow-auto rounded-t-3xl bg-bg p-6 pb-12 wide:pointer-events-auto wide:row-start-1 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : ""}`}
+        className={`sheet ${side === "left" ? "wide:col-start-1" : "pane wide:col-start-2"} relative mx-auto w-full max-w-xl overflow-auto bg-bg p-6 pb-12 transition-[height,max-height,border-radius] duration-200 wide:pointer-events-auto wide:row-start-1 wide:mx-0 wide:h-full wide:max-h-none wide:max-w-none wide:rounded-none wide:p-16 ${back ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none narrow:px-4" : expanded ? "narrow:h-dvh narrow:max-h-none narrow:rounded-none" : "max-h-[60dvh] rounded-t-3xl"}`}
         onClick={(event) => event.stopPropagation()}
       >
+        {!back && (
+          <button
+            type="button"
+            aria-label={title}
+            aria-expanded={expanded}
+            onPointerDown={onGrabDown}
+            onPointerMove={onGrabMove}
+            onPointerUp={onGrabUp}
+            onPointerCancel={onGrabUp}
+            onClick={() => {
+              if (!dragged.current) setExpanded((v) => !v);
+            }}
+            className="-mt-3 mb-2 flex h-7 w-full touch-none items-center justify-center wide:hidden"
+          >
+            <span className="h-1 w-10 rounded-full bg-line" />
+          </button>
+        )}
         {back && (
           <button
             className={`-ml-1 mb-4 flex max-w-full items-center text-accent ${onBack ? "" : "wide:hidden"}`}
