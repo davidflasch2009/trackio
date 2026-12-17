@@ -1154,7 +1154,6 @@ const DiaryTab = memo(function DiaryTab({
     leftovers,
     goals,
     week: { days },
-    burned,
     ring,
     pending,
     lastCheckin,
@@ -1192,36 +1191,20 @@ const DiaryTab = memo(function DiaryTab({
       setPanel={setPanel}
     />
   );
-  const stat = (label: string, kcal: number) => (
-    <View accessible style={{ width: 88, alignItems: "center", gap: 2 }}>
-      <Text numberOfLines={1} style={[font("title"), ink, { fontWeight: "700" }]}>
-        {unitNumber(language, units, "energy", kcal)}
-      </Text>
-      <Text style={[font("caption"), dim]}>{label}</Text>
-    </View>
-  );
   return (
     <ScrollView contentContainerStyle={page} {...swipe.panHandlers}>
       {header}
-      <View style={{ alignItems: "center", gap: 20 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            alignSelf: "stretch",
-          }}
-        >
-          {stat(t(planned ? "home.planned" : "home.eaten"), eaten.kcal)}
-          <Ring size={156} stroke={12} value={ring.value} c={c}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+        <View style={{ alignItems: "center", gap: 6 }}>
+          <Ring size={120} stroke={10} value={ring.value} c={c}>
             <Text
               style={[
                 font("number"),
                 ink,
                 {
                   fontWeight: "700",
-                  letterSpacing: -1,
-                  fontSize: type.number[0] * fit(ringKcal, 6),
+                  letterSpacing: -0.8,
+                  fontSize: type.heading[0] * fit(ringKcal, 6),
                 },
               ]}
             >
@@ -1231,18 +1214,28 @@ const DiaryTab = memo(function DiaryTab({
               {t(ring.label, { unit: units.energy })}
             </Text>
           </Ring>
-          {stat(t("home.burned"), burned)}
+          <Text style={[font("caption"), dim]}>
+            {unitNumber(language, units, "energy", eaten.kcal)}{" "}
+            {t(planned ? "home.planned" : "home.eaten")}
+          </Text>
         </View>
-        <View style={{ flexDirection: "row", gap: 16, alignSelf: "stretch" }}>
+        <View style={{ flex: 1, gap: 10 }}>
           {macros.map((m) => (
-            <View key={m} style={{ flex: 1 }}>
-              <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
-              <Text
-                numberOfLines={1}
-                style={[font("title"), ink, { fontWeight: "600", marginBottom: 8 }]}
+            <View key={m}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "baseline",
+                  marginBottom: 4,
+                  gap: 8,
+                }}
               >
-                {Math.round(eaten[m])} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
-              </Text>
+                <Text style={[font("caption"), dim]}>{t(`macro.${m}`)}</Text>
+                <Text numberOfLines={1} style={[font("body"), ink, { fontWeight: "600" }]}>
+                  {Math.round(eaten[m])} <Text style={[font("caption"), dim]}>/ {goals[m]} g</Text>
+                </Text>
+              </View>
               <Bar value={eaten[m] / goals[m]} color={colors[m]} c={c} />
             </View>
           ))}
