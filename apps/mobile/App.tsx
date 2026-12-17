@@ -857,6 +857,7 @@ function Day() {
           openTab={openTab}
         />
         <Sync />
+        <ImageViewer />
         <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       </View>
     </UndoHere>
@@ -7678,7 +7679,12 @@ function DescribeMeal({
         </View>
       ) : photo ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <Image source={{ uri: photo }} style={{ width: 80, height: 80, borderRadius: 12 }} />
+          <Tap
+            accessibilityLabel={t("photos.view")}
+            onPress={() => openImageViewer({ uri: photo, title: t("mealLog.photo") })}
+          >
+            <Image source={{ uri: photo }} style={{ width: 80, height: 80, borderRadius: 12 }} />
+          </Tap>
           <Button
             label={t("mealLog.removePhoto")}
             kind="secondary"
@@ -9217,6 +9223,106 @@ const restoreFiles = (files: Files) =>
     }),
   );
 
+type ViewedImage = { uri: string; title: string; meta?: string | undefined };
+let viewedImage: ViewedImage | null = null;
+const viewerListeners = new Set<() => void>();
+const openImageViewer = (img: ViewedImage | null) => {
+  viewedImage = img;
+  for (const fn of viewerListeners) fn();
+};
+const subscribeViewer = (fn: () => void) => {
+  viewerListeners.add(fn);
+  return () => viewerListeners.delete(fn);
+};
+
+const formatTime = (ms: number) =>
+  new Date(ms).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+
+function ImageViewer() {
+  const item = useSyncExternalStore(subscribeViewer, () => viewedImage);
+  return item ? <ImageViewerModal key={item.uri} item={item} /> : null;
+}
+
+function ImageViewerModal({ item }: { item: ViewedImage }) {
+  const { width, height } = useWindowDimensions();
+  const [zoom, setZoom] = useState(1);
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={() => openImageViewer(null)}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingTop: 52,
+            paddingHorizontal: 16,
+            paddingBottom: 12,
+            gap: 12,
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={[font("body"), { color: "#fff", fontWeight: "600" }]}>
+              {item.title}
+            </Text>
+            {item.meta ? (
+              <Text
+                numberOfLines={1}
+                style={[font("caption"), { color: "rgba(255,255,255,0.75)" }]}
+              >
+                {item.meta}
+              </Text>
+            ) : null}
+          </View>
+          <Tap
+            accessibilityLabel={t(zoom > 1 ? "photos.zoomReset" : "photos.zoomIn")}
+            onPress={() => setZoom((z) => (z > 1 ? 1 : 2))}
+            style={{
+              minHeight: 40,
+              paddingHorizontal: 12,
+              borderRadius: 20,
+              backgroundColor: "rgba(255,255,255,0.16)",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={[font("caption"), { color: "#fff", fontWeight: "600" }]}>{zoom}×</Text>
+          </Tap>
+          <Tap
+            accessibilityLabel={t("close")}
+            onPress={() => openImageViewer(null)}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: "rgba(255,255,255,0.16)",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon c="#ffffff" d="M6 6l12 12M18 6 6 18" />
+          </Tap>
+        </View>
+        <ScrollView
+          maximumZoomScale={4}
+          minimumZoomScale={1}
+          centerContent
+          horizontal={zoom > 1}
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Image
+            source={{ uri: item.uri }}
+            resizeMode="contain"
+            style={{ width: width * zoom, height: (height - 140) * zoom }}
+          />
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
 function ProgressPhotos({
   docs,
   day,
@@ -9334,10 +9440,27 @@ function ProgressPhotos({
               return (
                 <Tap key={label} style={{ flex: 1, gap: 6 }} onPress={() => cycle(item.id, set)}>
                   {file.exists ? (
-                    <Image
-                      source={{ uri: file.uri }}
-                      style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 12 }}
-                    />
+                    <Tap
+                      accessibilityLabel={t("photos.view")}
+                      onPress={() =>
+                        openImageViewer({
+                          uri: file.uri,
+                          title: t(`photos.angle.${item.data.angle}`),
+                          meta: [
+                            longDate(item.data.day),
+                            formatTime(item.updatedAt),
+                            kg !== undefined ? unitText(language, units, "weight", kg) : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        })
+                      }
+                    >
+                      <Image
+                        source={{ uri: file.uri }}
+                        style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 12 }}
+                      />
+                    </Tap>
                   ) : (
                     <View
                       style={{
@@ -9371,10 +9494,27 @@ function ProgressPhotos({
               <View key={item.id} style={{ width: "31%", gap: 4 }}>
                 <View style={{ position: "relative" }}>
                   {file.exists ? (
-                    <Image
-                      source={{ uri: file.uri }}
-                      style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 12 }}
-                    />
+                    <Tap
+                      accessibilityLabel={t("photos.view")}
+                      onPress={() =>
+                        openImageViewer({
+                          uri: file.uri,
+                          title: t(`photos.angle.${item.data.angle}`),
+                          meta: [
+                            longDate(item.data.day),
+                            formatTime(item.updatedAt),
+                            kg !== undefined ? unitText(language, units, "weight", kg) : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        })
+                      }
+                    >
+                      <Image
+                        source={{ uri: file.uri }}
+                        style={{ width: "100%", aspectRatio: 3 / 4, borderRadius: 12 }}
+                      />
+                    </Tap>
                   ) : (
                     <View
                       style={{
@@ -11902,7 +12042,19 @@ function JournalMedia({ docs, day, c }: { docs: Doc<Data>[]; day: string; c: Pal
                     {t("journal.mediaMissing")}
                   </Text>
                 ) : item.kind === "image" ? (
-                  <Image source={{ uri: file.uri }} style={{ flex: 1, borderRadius: 12 }} />
+                  <Tap
+                    accessibilityLabel={t("photos.view")}
+                    style={{ flex: 1 }}
+                    onPress={() =>
+                      openImageViewer({
+                        uri: file.uri,
+                        title: t("journal.title"),
+                        meta: [longDate(day), formatTime(item.at)].filter(Boolean).join(" · "),
+                      })
+                    }
+                  >
+                    <Image source={{ uri: file.uri }} style={{ flex: 1, borderRadius: 12 }} />
+                  </Tap>
                 ) : item.kind === "video" ? (
                   <VideoItem uri={file.uri} />
                 ) : (
