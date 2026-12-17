@@ -254,6 +254,7 @@ import {
 import { errorKey } from "@trackio/core/account";
 import {
   cheers,
+  friendCategoryStatus,
   friendDay,
   friendLine,
   friendErrors,
@@ -2417,6 +2418,9 @@ function Water({ docs, day, settings }: { docs: Doc<Data>[]; day: string; settin
   const { own, suggested } = goalsOf(docs, day);
   return (
     <>
+      <div className="mb-4">
+        <FriendContextHint category="water" day={day} units={units} />
+      </div>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
@@ -3977,6 +3981,37 @@ function Cycle({
   );
 }
 
+function FriendContextHint({
+  category,
+  day,
+  units,
+}: {
+  category: "alcohol" | "water";
+  day: string;
+  units: Units;
+}) {
+  const [hints, setHints] = useState<string[]>([]);
+  useEffect(() => {
+    if (!configured?.state().session) return undefined;
+    let active = true;
+    void configured.feed(day).then(
+      (feed) => {
+        if (active) setHints(friendCategoryStatus(feed, category, day, t, language, units));
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [category, day, units]);
+  if (!hints.length) return null;
+  return (
+    <p className="rounded-2xl bg-surface px-3.5 py-2.5 text-caption text-dim">
+      <span className="font-medium text-ink">{t("friends.title")}:</span> {hints.join(" · ")}
+    </p>
+  );
+}
+
 function Alcohol({
   docs,
   day,
@@ -4018,6 +4053,7 @@ function Alcohol({
 
   return (
     <div className="flex flex-col gap-6">
+      <FriendContextHint category="alcohol" day={day} units={units} />
       {info.limitReached && info.weeklyLimit !== undefined && (
         <div className="rounded-2xl border border-danger/40 px-4 py-3 text-danger">
           <p>

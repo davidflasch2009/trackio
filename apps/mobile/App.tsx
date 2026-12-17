@@ -77,6 +77,7 @@ import {
 import { errorKey } from "@trackio/core/account";
 import {
   cheers,
+  friendCategoryStatus,
   friendDay,
   friendLine,
   friendErrors,
@@ -3808,6 +3809,7 @@ function Water({
   const { own, suggested } = goalsOf(docs, day);
   return (
     <View style={{ gap: 12 }}>
+      <FriendContextHint category="water" day={day} units={units} c={c} />
       <View style={{ width: 160 }}>
         <NumberField
           key={editing?.id}
@@ -5793,6 +5795,49 @@ function ScreenTimeSheet({
   );
 }
 
+function FriendContextHint({
+  category,
+  day,
+  units,
+  c,
+}: {
+  category: "alcohol" | "water";
+  day: string;
+  units: Units;
+  c: Palette;
+}) {
+  const [hints, setHints] = useState<string[]>([]);
+  useEffect(() => {
+    if (!configured?.state().session) return undefined;
+    let active = true;
+    void configured.feed(day).then(
+      (feed) => {
+        if (active) setHints(friendCategoryStatus(feed, category, day, t, language, units));
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [category, day, units]);
+  if (!hints.length) return null;
+  return (
+    <View
+      style={{
+        backgroundColor: c.surface,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+      }}
+    >
+      <Text style={[font("caption"), { color: c.dim }]}>
+        <Text style={{ color: c.ink, fontWeight: "600" }}>{t("friends.title")}: </Text>
+        {hints.join(" · ")}
+      </Text>
+    </View>
+  );
+}
+
 function Alcohol({
   docs,
   day,
@@ -5836,6 +5881,7 @@ function Alcohol({
 
   return (
     <View style={{ gap: 20 }}>
+      <FriendContextHint category="alcohol" day={day} units={units} c={c} />
       {info.limitReached && info.weeklyLimit !== undefined ? (
         <View
           style={{

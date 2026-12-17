@@ -442,6 +442,39 @@ export const friendsContext = (feed: FeedEntry[], today: string, span = 7) =>
     ),
   }));
 
+export const friendCategoryStatus = (
+  feed: (FriendDay & { name: string })[],
+  category: "alcohol" | "water",
+  day: string,
+  t: ReturnType<typeof translator>,
+  language: Language,
+  units: Units,
+): string[] => {
+  const out: string[] = [];
+  for (const entry of feed) {
+    if (!entry.categories.includes(category)) continue;
+    const view = friendDay(entry, day);
+    if (category === "alcohol") {
+      out.push(
+        view.drinks > 0
+          ? t("friends.statusAlcohol", {
+              name: entry.name,
+              drinks: (Math.round(view.drinks * 10) / 10).toLocaleString(language),
+            })
+          : t("friends.statusAlcoholFree", { name: entry.name }),
+      );
+    } else if (view.water > 0) {
+      out.push(
+        t("friends.statusWater", {
+          name: entry.name,
+          amount: unitText(language, units, "volume", view.water),
+        }),
+      );
+    }
+  }
+  return out;
+};
+
 export type Noticed = { at: number; requests: string[] };
 
 export const friendNotices = (last: Noticed | null, inbox: InboxNote[], incoming: Friend[]) => ({

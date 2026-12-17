@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Data } from "./diary.ts";
 import {
+  friendCategoryStatus,
   friendDay,
   friendLine,
   friendNotices,
@@ -241,4 +242,40 @@ test("encrypted categories seal per friend, strip intimate fields, and open into
 
   const openedForEve = openFriendDay({ categories, docs: [], sealed, publicKey: alicePub }, eveKey);
   expect(openedForEve.docs).toEqual([]);
+});
+
+test("friendCategoryStatus returns hints only for friends sharing that category", () => {
+  const day = "2026-12-10";
+  const t = translator("en");
+  const feed = [
+    {
+      name: "alice",
+      categories: ["alcohol" as const],
+      docs: [
+        {
+          id: "d1",
+          updatedAt: 1,
+          data: {
+            kind: "drink" as const,
+            day,
+            drinkType: "beer" as const,
+            name: "Beer",
+            volumeMl: 500,
+            abv: 5,
+          },
+        },
+      ],
+    },
+    {
+      name: "bob",
+      categories: ["alcohol" as const, "water" as const],
+      docs: [{ id: "w1", updatedAt: 1, data: { kind: "water" as const, day, ml: 1500 } }],
+    },
+    { name: "carol", categories: ["meals" as const], docs: [] },
+  ];
+  expect(friendCategoryStatus(feed, "alcohol", day, t, "en", metric)).toEqual([
+    "alice: 1.6 drinks",
+    "bob: alcohol-free",
+  ]);
+  expect(friendCategoryStatus(feed, "water", day, t, "en", metric)).toEqual(["bob: 1.5 l"]);
 });
