@@ -458,9 +458,12 @@ import {
   settingsOf,
   shownExtras,
   toggleNutrient,
+  workoutFinaleOf,
+  workoutFinales,
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
+import type { Box } from "@trackio/core/wave";
 import { newId } from "@trackio/core/store";
 import {
   accents,
@@ -536,6 +539,7 @@ import {
 } from "./healthSync";
 import type { HealthSource } from "@trackio/core/healthImport";
 let askedNudges = "";
+import { Loose, pressedBox, useMotionFull, WaveModal } from "./wave";
 import {
   MobileActivityForm,
   MobileExerciseForm,
@@ -2202,6 +2206,9 @@ const SettingsTab = memo(function SettingsTab({
     gap: 24,
   };
   const [group, setGroup] = useState<string | null>(null);
+  const [waveFrom, setWaveFrom] = useState<Box | null>(null);
+  const motion = useMotionFull();
+  const workoutFinale = workoutFinaleOf(settings);
   const toggleGroup = (id: string) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setGroup((cur) => (cur === id ? null : id));
@@ -2399,6 +2406,47 @@ const SettingsTab = memo(function SettingsTab({
             </View>
           ))}
         </View>
+        <Text style={[font("body"), dim, { marginTop: 24, marginBottom: 4 }]}>
+          {t("workout.finale")}
+        </Text>
+        <Text style={[font("caption"), dim, { marginBottom: 12 }]}>
+          {t(
+            workoutFinale === "fight"
+              ? "workout.finaleWebOnly"
+              : !motion
+                ? "workout.finaleStill"
+                : "workout.finaleSub",
+          )}
+        </Text>
+        <Loose inside style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Segmented
+              options={workoutFinales}
+              value={workoutFinale}
+              label={(v) => t(`workout.finale.${v}`)}
+              onPick={(next) => save({ workoutFinale: next })}
+              c={c}
+            />
+          </View>
+          {workoutFinale === "wave" && motion && (
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel={t("workout.finaleWatch")}
+              onPress={(event) => setWaveFrom(pressedBox(event))}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: c.surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon c={c.ink} d="M8 5.5v13l11-6.5-11-6.5Z" size={18} />
+            </Tap>
+          )}
+        </Loose>
+        <WaveModal from={waveFrom} onCalm={() => setWaveFrom(null)} />
       </SettingsGroup>
       <SettingsGroup
         title={t("settings.group.ai")}

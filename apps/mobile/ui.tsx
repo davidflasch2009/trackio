@@ -14,6 +14,7 @@ import {
   Text,
   TextInput,
   View,
+  type GestureResponderEvent,
   type PressableProps,
   type PressableStateCallbackType,
   type StyleProp,
@@ -196,7 +197,7 @@ export const Button = ({
   kind?: keyof typeof buttons;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
 }) => {
   const [tint, color] = buttons[kind](c);
   return (
