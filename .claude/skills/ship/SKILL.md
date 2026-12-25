@@ -53,8 +53,9 @@ Evidence you saw yourself in this session:
 
 - Reproduce the failure, fix it, watch the same reproduction pass.
 - A focused test that fails without the change, when the repo has tests for it.
-- For UI and runtime behaviour, run the app and look at it. A visible change gets
-  before/after screenshots, motion or timing a short video. Never commit them on
+- For UI and runtime behaviour, run the app and look at it. Every PR gets the
+  screenshots its repo's rules require (Trackio: `AGENTS.md`, Workflow), before/after
+  for a changed screen, motion or timing a short video. Never commit them on
   the PR branch. GitHub: push them to the orphan branch `pr-assets` and embed
   `https://github.com/<owner>/<repo>/blob/<sha>/<path>?raw=true`. GitLab: upload
   them with `glab api --method POST projects/:id/uploads -F file=@<path>` and embed
