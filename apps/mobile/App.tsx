@@ -378,8 +378,8 @@ const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Preset
 function useTyping() {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
-    const shown = Keyboard.addListener("keyboardWillShow", () => setTyping(true));
-    const hidden = Keyboard.addListener("keyboardWillHide", () => setTyping(false));
+    const shown = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setTyping(true));
+    const hidden = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setTyping(false));
     return () => {
       shown.remove();
       hidden.remove();
@@ -831,8 +831,8 @@ function Day() {
         {shown === "coach" && (
           <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            keyboardVerticalOffset={-inset.bottom}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === "ios" ? -inset.bottom : 0}
           >
             {coaching && ai ? (
               <Coach
@@ -1720,7 +1720,7 @@ function Segmented<T>({
           accessibilityState={{ selected: value === option }}
           onPress={() => onPick(option)}
           style={{
-            width: `${100 / cols}%`,
+            ...(cols < options.length ? { width: `${100 / cols}%` } : { flex: 1 }),
             minHeight: 44,
             justifyContent: "center",
             alignItems: cols === 1 ? "flex-start" : "center",
@@ -1731,6 +1731,7 @@ function Segmented<T>({
           }}
         >
           <Text
+            key={String(value === option)}
             style={[
               font("body"),
               value === option ? { color: c.ink, fontWeight: "600" } : { color: c.dim },
@@ -3220,6 +3221,7 @@ function Onboarding({
   const grid = { flexDirection: "row", flexWrap: "wrap", gap: 12 } as const;
   return (
     <Modal visible animationType="fade" onRequestClose={finish} {...edgeToEdge}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
@@ -3384,6 +3386,7 @@ function Onboarding({
           onPress={() => (step === steps.length - 1 ? finish() : setStep(step + 1))}
         />
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -5926,7 +5929,7 @@ function Sheet({
       >
         <KeyboardAvoidingView
           style={{ flex: 1, backgroundColor: c.bg }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
         >
           {fill ? (
             children
@@ -5978,7 +5981,7 @@ function Sheet({
       />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <Pressable accessibilityLabel={t("close")} style={{ flex: 1 }} onPress={onClose} />
         <Animated.View
