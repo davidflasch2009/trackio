@@ -1310,10 +1310,19 @@ const entryPerformance = (entry: WorkoutEntry, extraKg = 0) => {
   };
 };
 
+const combinedEntries = (workout: Workout) => {
+  const byId = new Map<string, WorkoutEntry>();
+  for (const entry of workout.entries ?? []) {
+    const cur = byId.get(entry.exerciseId);
+    byId.set(entry.exerciseId, cur ? { ...cur, sets: [...cur.sets, ...entry.sets] } : entry);
+  }
+  return [...byId.values()];
+};
+
 export const exercisePRs = (docs: Doc<Data>[], exerciseId: string): ExercisePRs => {
   const out: ExercisePRs = {};
   for (const doc of workoutsOf(docs).reverse()) {
-    for (const entry of doc.data.entries ?? []) {
+    for (const entry of combinedEntries(doc.data)) {
       if (entry.exerciseId !== exerciseId) continue;
       const p = entryPerformance(entry, bodyweightLoadKg(docs, entry.exerciseId, doc.data.day));
       if (p.bestE1rmKg > (out.bestE1rmKg?.value ?? 0)) {
@@ -1357,15 +1366,6 @@ export const exercisePRs = (docs: Doc<Data>[], exerciseId: string): ExercisePRs 
     }
   }
   return out;
-};
-
-const combinedEntries = (workout: Workout) => {
-  const byId = new Map<string, WorkoutEntry>();
-  for (const entry of workout.entries ?? []) {
-    const cur = byId.get(entry.exerciseId);
-    byId.set(entry.exerciseId, cur ? { ...cur, sets: [...cur.sets, ...entry.sets] } : entry);
-  }
-  return [...byId.values()];
 };
 
 const prKeys = [

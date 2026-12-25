@@ -5,6 +5,7 @@ import {
   exerciseById,
   exerciseCount,
   exerciseName,
+  exerciseUsageCounts,
   isSeedExercise,
   searchExercises,
   seedExerciseRows,
@@ -90,4 +91,40 @@ test("search folds umlauts, matches both languages and aliases, and applies filt
       (e) => e.category === "pull" && e.equipment === "cable" && e.muscles.includes("back"),
     ),
   ).toBe(true);
+});
+
+test("searchExercises puts most-used exercises first when query is empty", () => {
+  const docs = [
+    doc("w1", {
+      kind: "workout",
+      day: "2026-12-01",
+      sport: "strength",
+      name: "A",
+      startedAt: 1,
+      durationSec: 600,
+      entries: [
+        { exerciseId: "ex_kniebeuge", exerciseName: "Squat", sets: [] },
+        { exerciseId: "ex_kniebeuge", exerciseName: "Squat", sets: [] },
+      ],
+    }),
+    doc("w2", {
+      kind: "workout",
+      day: "2026-12-02",
+      sport: "strength",
+      name: "B",
+      startedAt: 2,
+      durationSec: 600,
+      entries: [
+        { exerciseId: "ex_kniebeuge", exerciseName: "Squat", sets: [] },
+        { exerciseId: "ex_bankdruecken", exerciseName: "Bench", sets: [] },
+      ],
+    }),
+  ];
+  const usage = exerciseUsageCounts(docs);
+  expect(usage.get("ex_kniebeuge")).toBe(2);
+  expect(usage.get("ex_bankdruecken")).toBe(1);
+
+  const ordered = searchExercises(allExercises(docs, "en"), "", undefined, undefined, usage);
+  expect(ordered[0]?.id).toBe("ex_kniebeuge");
+  expect(ordered[1]?.id).toBe("ex_bankdruecken");
 });

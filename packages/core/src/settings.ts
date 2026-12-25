@@ -9,6 +9,8 @@ import { metric, type Units } from "./units.ts";
 import type { WeatherLocation } from "./weather.ts";
 
 export type Theme = "auto" | "light" | "dark";
+export const workoutFinales = ["off", "wave", "fight"] as const;
+export type WorkoutFinale = (typeof workoutFinales)[number];
 export type Settings = {
   kind: "settings";
   theme: Theme;
@@ -18,6 +20,7 @@ export type Settings = {
   meals: Meal[];
   urineCheck: boolean;
   checkinDay: number;
+  workoutFinale?: WorkoutFinale | undefined;
   weatherLocation?: WeatherLocation | undefined;
   supplementReminderAt?: string | undefined;
   weeklyDrinkLimit?: number | undefined;
@@ -52,6 +55,11 @@ export const settingsOf = (docs: Doc<Data>[]): Settings => {
     units: { ...metric, ...saved?.units },
   };
 };
+
+export const workoutFinaleOf = ({
+  workoutFinale,
+}: Pick<Settings, "workoutFinale">): WorkoutFinale =>
+  workoutFinale && workoutFinales.includes(workoutFinale) ? workoutFinale : "off";
 
 export const shownExtras = ({ nutrients }: Settings) => extras.filter((n) => nutrients.includes(n));
 
