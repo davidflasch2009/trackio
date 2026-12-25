@@ -50,7 +50,7 @@ Start with `pnpm dev` (web), `pnpm dev:mobile` (Metro for the debug build) and `
 
 - Test what can break: logic, parsing, state, persistence, races. Not what types guarantee, copy text or wiring.
 - Once, at the lowest layer that sees the fault. Extend an existing test before writing a new one.
-- A logic bug gets a failing test first. A purely visual bug gets before/after screenshots in the PR.
+- A logic bug gets a failing test first.
 - No sleeps, timeouts or retries in tests; wait for the state. A flaky test is fixed, not retried.
 
 ## Workflow
@@ -59,6 +59,7 @@ Start with `pnpm dev` (web), `pnpm dev:mobile` (Metro for the debug build) and `
 - Work that can only happen later gets the label `later` and names its condition; work waiting on something outside the repo gets `blocked`.
 - Each change in its own branch and git worktree off `origin/main`, never stacked on another open PR; commit after each step, stage files by name. Before opening a PR, `git diff --stat origin/main...HEAD` lists only files the issue needs.
 - Everything reaches `main` through a PR (a ruleset requires it and a green `check`): `.github/pull_request_template.md` filled in, `Closes #<n>` per issue, squash merge.
+- Every PR has screenshots in its Screenshots section: before/after for a changed screen, otherwise the new state. Commit them to the `pr-assets` branch, never the PR branch, and embed them as `https://github.com/davidflasch2009/trackio/blob/<sha>/<path>?raw=true`. Without a visible effect, write `No screenshot: <reason>`.
 - Commit subject: lowercase `area: what it does`.
 - Toolchain and dependencies come from `flake.nix`.
 - `.claude/skills/` has `review`, `ship`, `auto-ship`, `grilling` (`grill-me` calls it) and `frontend-design` (Anthropic, for every new screen); they follow this file.
