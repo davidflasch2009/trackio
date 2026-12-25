@@ -491,6 +491,38 @@ test("workoutPRs and exercisePRs ignore warmups and sets without reps", () => {
   expect(workoutPRs(pushDocs, "w3").map((p) => p.kind)).toEqual(["e1rm", "reps", "volume"]);
 });
 
+test("exercisePRs combines repeated entries of the same exercise within one workout", () => {
+  const repeatedDocs = [
+    ...pushDocs,
+    doc("w4", {
+      kind: "workout",
+      day: "2026-12-08",
+      sport: "strength",
+      name: "Push Split",
+      startedAt: t3 + 86_400_000,
+      durationSec: 2400,
+      entries: [
+        {
+          exerciseId: "ex_bankdruecken",
+          exerciseName: "Bench Press",
+          sets: [{ weightKg: 80, reps: 10, done: true }],
+        },
+        {
+          exerciseId: "ex_bankdruecken",
+          exerciseName: "Bench Press",
+          sets: [{ weightKg: 80, reps: 12, done: true }],
+        },
+      ],
+    }),
+  ];
+  // 80*10 + 80*12 = 1760 kg combined beats w3's 1700 kg
+  expect(exercisePRs(repeatedDocs, "ex_bankdruecken").bestVolumeKg).toMatchObject({
+    value: 1760,
+    workoutId: "w4",
+  });
+  expect(workoutPRs(repeatedDocs, "w4").map((p) => p.kind)).toEqual(["reps", "volume"]);
+});
+
 test("workoutPRs at the same timestamp do not count against each other", () => {
   // Same-timestamp workouts do not count against each other; history agrees
   const sameTimeDocs = [

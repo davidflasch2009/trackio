@@ -1,5 +1,12 @@
-import { useEffect, useState, type ComponentProps } from "react";
-import { ScrollView, Text, TextInput, View, type TextStyle } from "react-native";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+  type GestureResponderEvent,
+  type TextStyle,
+} from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { G, Path } from "react-native-svg";
 import { numberText, parseAmount, type Data } from "@trackio/core/diary";
@@ -11,6 +18,7 @@ import {
   exerciseCount,
   exerciseName,
   exerciseUnits,
+  exerciseUsageCounts,
   isSeedExercise,
   muscleGroups,
   searchExercises,
@@ -21,10 +29,13 @@ import {
   type ResolvedExercise,
 } from "@trackio/core/exercises";
 import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
+import { settingsOf, workoutFinaleOf } from "@trackio/core/settings";
 import { newId, type Doc } from "@trackio/core/store";
-import { bodyMap, bodyMirror, bodyViewBox } from "@trackio/core/bodyMap";
+import { bodyMapFor, bodyMirror, bodyViewBox, type BodySex } from "@trackio/core/bodyMap";
+import type { Box } from "@trackio/core/wave";
 import { colors } from "@trackio/core/theme";
 import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
+import { Loose, pressedBox, useMotionFull, WaveModal } from "./wave";
 import {
   activatePlan,
   activityWorkout,
@@ -215,6 +226,10 @@ export function WorkoutScreen({
   const [checkId, setCheckId] = useState<string>();
   const [historyLimit, setHistoryLimit] = useState(20);
   const [editingTraining, setEditingTraining] = useState(false);
+  const [waveFrom, setWaveFrom] = useState<Box | null>(null);
+  const pendingSave = useRef<(() => void) | null>(null);
+  const motion = useMotionFull();
+  const workoutFinale = workoutFinaleOf(settingsOf(docs));
   const profile = profileOf(docs);
   const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
@@ -246,14 +261,7 @@ export function WorkoutScreen({
     const elapsedSec = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
     const restSec = editing ? 0 : restRemainingSec(draft.rest, now);
 
-    const onFinish = () => {
-      const saved = finishDraft(draft, Date.now(), language);
-      if (!saved) {
-        setNotice(t("workout.emptyDraft"));
-        return;
-      }
-      setNotice("");
-      haptic("success");
+    const commitFinish = (saved: Workout) => {
       if (draft.editingId) {
         void store.put(saved, draft.editingId);
       } else {
@@ -265,6 +273,26 @@ export function WorkoutScreen({
       workoutDraft.set(null);
     };
 
+    const onFinish = (event: GestureResponderEvent) => {
+      if (pendingSave.current) return;
+      const saved = finishDraft(draft, Date.now(), language);
+      if (!saved) {
+        setNotice(t("workout.emptyDraft"));
+        return;
+      }
+      setNotice("");
+      haptic("success");
+      if (!draft.editingId && workoutFinale === "wave" && motion) {
+        pendingSave.current = () => {
+          pendingSave.current = null;
+          commitFinish(saved);
+        };
+        setWaveFrom(pressedBox(event));
+        return;
+      }
+      commitFinish(saved);
+    };
+
     const onDiscard = () => {
       setNotice("");
       workoutDraft.set(null);
@@ -273,6 +301,13 @@ export function WorkoutScreen({
 
     return (
       <View style={{ flex: 1 }}>
+        <WaveModal
+          from={waveFrom}
+          onCalm={() => {
+            setWaveFrom(null);
+            pendingSave.current?.();
+          }}
+        />
         <ScrollView
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
@@ -283,7 +318,7 @@ export function WorkoutScreen({
             gap: 16,
           }}
         >
-          <View style={{ gap: 8 }}>
+          <Loose style={{ gap: 8 }}>
             <View
               style={{
                 flexDirection: "row",
@@ -321,7 +356,7 @@ export function WorkoutScreen({
               onChangeText={(name) => workoutDraft.update((d) => ({ ...d, name }))}
               style={[font("day"), { fontWeight: "700", letterSpacing: -0.6, color: c.ink }]}
             />
-          </View>
+          </Loose>
 
           {!!notice && (
             <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 12 }}>
@@ -1433,11 +1468,14 @@ export function MobileExerciseLibrary({
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const [limit, setLimit] = useState(40);
   const all = allExercises(docs, language);
+  const usage = exerciseUsageCounts(docs);
   const trainedIds = mode === "browse" && onProgress ? trainedExerciseIds(docs) : undefined;
   const items = searchExercises(
     all,
     query,
     category === "all" ? undefined : category === "custom" ? { customOnly: true } : { category },
+    undefined,
+    usage,
   );
   const visible = items.slice(0, limit);
 
@@ -2399,7 +2437,13 @@ export function MobileWorkoutProgress({
       )}
 
       {muscles.length > 0 && (
-        <MobileBodyMap muscles={muscles} t={t} c={c} onOpenExercise={onOpenExercise} />
+        <MobileBodyMap
+          muscles={muscles}
+          sex={profileOf(docs).sex}
+          t={t}
+          c={c}
+          onOpenExercise={onOpenExercise}
+        />
       )}
 
       {bySport.length > 0 && (
@@ -3691,16 +3735,19 @@ const muscleFill = (sets: number, c: Palette) => {
 
 function MobileBodyMap({
   muscles,
+  sex,
   t,
   c,
   onOpenExercise,
 }: {
   muscles: MuscleVolume[];
+  sex?: BodySex | undefined;
   t: Say;
   c: Palette;
   onOpenExercise: (exerciseId: string) => void;
 }) {
   const [picked, setPicked] = useState<MuscleGroup>();
+  const figure = bodyMapFor(sex);
   const setsOf = (m: MuscleGroup) => muscles.find((v) => v.muscle === m)?.sets ?? 0;
   const pick =
     picked &&
@@ -3748,12 +3795,12 @@ function MobileBodyMap({
         style={{ flexDirection: "row", gap: 8, alignSelf: "center", maxWidth: 448, width: "100%" }}
       >
         {(["front", "back"] as const).map((view) => {
-          const v = bodyMap[view];
+          const v = figure[view];
           return (
             <View key={view} style={{ flex: 1, alignItems: "center", gap: 4 }}>
               <Svg
                 viewBox={bodyViewBox(v)}
-                style={{ width: "100%", aspectRatio: 680 / 1340 }}
+                style={{ width: "100%", aspectRatio: v.box[2] / v.box[3] }}
                 accessibilityLabel={t(`workout.${view}`)}
               >
                 <Path d={v.outline} fill={c.bg} stroke={c.line} strokeWidth={3} />

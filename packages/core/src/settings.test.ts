@@ -10,6 +10,7 @@ import {
   settingsOf,
   shownExtras,
   toggleNutrient,
+  workoutFinaleOf,
 } from "./settings.ts";
 
 test("settingsOf falls back to auto theme, the first accent, only the macros and metric units, also for settings saved before these existed", () => {
@@ -114,4 +115,10 @@ test("moveMeal reorders the shown meals and keeps removed ones in place", () => 
   const meals = [{ id: "a" }, { id: "gone", removed: true as const }, { id: "b" }, { id: "c" }];
   expect(moveMeal(meals, 2, 0).map((m) => m.id)).toEqual(["c", "gone", "a", "b"]);
   expect(moveMeal(meals, 0, 1).map((m) => m.id)).toEqual(["b", "gone", "a", "c"]);
+});
+
+test("workoutFinaleOf defaults to off and accepts wave or fight", () => {
+  expect(workoutFinaleOf(settingsOf([]))).toBe("off");
+  expect(workoutFinaleOf({ workoutFinale: "wave" })).toBe("wave");
+  expect(workoutFinaleOf({ workoutFinale: "fight" })).toBe("fight");
 });

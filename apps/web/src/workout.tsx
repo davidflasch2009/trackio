@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { numberText, parseAmount, type Data } from "@trackio/core/diary";
 import {
   allExercises,
@@ -8,6 +8,7 @@ import {
   exerciseCount,
   exerciseName,
   exerciseUnits,
+  exerciseUsageCounts,
   isSeedExercise,
   muscleGroups,
   searchExercises,
@@ -18,10 +19,12 @@ import {
   type ResolvedExercise,
 } from "@trackio/core/exercises";
 import { dayFormat, numberFormat, weekdayKeys, type Key, type Language } from "@trackio/core/i18n";
+import { settingsOf, workoutFinaleOf } from "@trackio/core/settings";
 import { newId, type Doc } from "@trackio/core/store";
-import { bodyMap, bodyMirror, bodyViewBox } from "@trackio/core/bodyMap";
+import { bodyMapFor, bodyMirror, bodyViewBox, type BodySex } from "@trackio/core/bodyMap";
 import { importTrainioBackup } from "@trackio/core/trainio";
 import { fromUnit, unitInput, unitText, type Units } from "@trackio/core/units";
+import { finaleOf } from "./finales.ts";
 import {
   activatePlan,
   activityWorkout,
@@ -195,7 +198,9 @@ export function WorkoutView({
   const [checkId, setCheckId] = useState<string>();
   const [editingTraining, setEditingTraining] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
+  const finishing = useRef(false);
   const profile = profileOf(docs);
+  const workoutFinale = workoutFinaleOf(settingsOf(docs));
   const checkDoc = checkId ? workoutsOf(docs).find((w) => w.id === checkId) : undefined;
   const formatDay = dayFormat(language, { weekday: "short", day: "numeric", month: "short" });
 
@@ -223,6 +228,10 @@ export function WorkoutView({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [hasLiveDraft]);
+  useEffect(() => {
+    if (!hasLiveDraft || workoutFinale === "off") return;
+    void finaleOf(workoutFinale).then((finale) => void finale?.prepare());
+  }, [hasLiveDraft, workoutFinale]);
 
   if (!draft && (!profile.training || editingTraining)) {
     return (
@@ -240,7 +249,8 @@ export function WorkoutView({
     const elapsedSec = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
     const restSec = editing ? 0 : restRemainingSec(draft.rest, now);
 
-    const onFinish = () => {
+    const onFinish = async (event: MouseEvent<HTMLButtonElement>) => {
+      if (finishing.current) return;
       const saved = finishDraft(draft, Date.now(), language);
       if (!saved) {
         setNotice(t("workout.emptyDraft"));
@@ -249,12 +259,22 @@ export function WorkoutView({
       setNotice("");
       if (draft.editingId) {
         void store.put(saved, draft.editingId);
-      } else {
-        const id = newId();
-        void store.put(saved, id);
-        setPrBanner({ workoutId: id, name: saved.name });
-        setCheckId(id);
+        workoutDraft.set(null);
+        return;
       }
+      finishing.current = true;
+      try {
+        const button = event.currentTarget;
+        const finale = await finaleOf(workoutFinale);
+        const show = await finale?.play(button).catch(() => null);
+        await show?.covered;
+      } finally {
+        finishing.current = false;
+      }
+      const id = newId();
+      void store.put(saved, id);
+      setPrBanner({ workoutId: id, name: saved.name });
+      setCheckId(id);
       workoutDraft.set(null);
     };
 
@@ -281,7 +301,7 @@ export function WorkoutView({
               </button>
               <button
                 type="button"
-                onClick={onFinish}
+                onClick={(event) => void onFinish(event)}
                 className="min-h-11 rounded-full bg-accent px-5 text-body font-semibold text-white"
               >
                 {editing ? t("food.save") : t("workout.finish")}
@@ -1248,11 +1268,14 @@ export function ExerciseLibrary({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExerciseCategory | "all" | "custom">("all");
   const all = allExercises(docs, language);
+  const usage = exerciseUsageCounts(docs);
   const trainedIds = mode === "browse" && onProgress ? trainedExerciseIds(docs) : undefined;
   const items = searchExercises(
     all,
     query,
     category === "all" ? undefined : category === "custom" ? { customOnly: true } : { category },
+    undefined,
+    usage,
   );
 
   return (
@@ -1969,7 +1992,14 @@ export function WorkoutProgress({
         </section>
       )}
 
-      {muscles.length > 0 && <WebBodyMap muscles={muscles} t={t} onOpenExercise={onOpenExercise} />}
+      {muscles.length > 0 && (
+        <WebBodyMap
+          muscles={muscles}
+          sex={profileOf(docs).sex}
+          t={t}
+          onOpenExercise={onOpenExercise}
+        />
+      )}
 
       {bySport.length > 0 && (
         <section className="space-y-2.5 rounded-2xl bg-surface p-4">
@@ -3056,14 +3086,17 @@ const muscleFill = (sets: number) => {
 
 function WebBodyMap({
   muscles,
+  sex,
   t,
   onOpenExercise,
 }: {
   muscles: MuscleVolume[];
+  sex?: BodySex | undefined;
   t: Say;
   onOpenExercise: (exerciseId: string) => void;
 }) {
   const [picked, setPicked] = useState<MuscleGroup>();
+  const figure = bodyMapFor(sex);
   const setsOf = (m: MuscleGroup) => muscles.find((v) => v.muscle === m)?.sets ?? 0;
   const pick =
     picked &&
@@ -3094,7 +3127,7 @@ function WebBodyMap({
 
       <div className="mx-auto grid max-w-md grid-cols-2 gap-2">
         {(["front", "back"] as const).map((view) => {
-          const v = bodyMap[view];
+          const v = figure[view];
           return (
             <figure key={view} className="flex flex-col items-center gap-1.5">
               <svg

@@ -209,11 +209,26 @@ export type ExerciseFilter = {
   customOnly?: boolean;
 };
 
+export const exerciseUsageCounts = (docs: Doc<Data>[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const doc of docs) {
+    if (doc.data.kind !== "workout") continue;
+    const seen = new Set<string>();
+    for (const entry of doc.data.entries ?? []) {
+      if (seen.has(entry.exerciseId)) continue;
+      seen.add(entry.exerciseId);
+      counts.set(entry.exerciseId, (counts.get(entry.exerciseId) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
 export const searchExercises = (
   list: readonly ResolvedExercise[],
   query: string,
   filter?: ExerciseFilter,
   limit?: number,
+  usage?: ReadonlyMap<string, number>,
 ): ResolvedExercise[] => {
   const filtered = list.filter((ex) => {
     if (filter?.category && ex.category !== filter.category) return false;
@@ -224,7 +239,12 @@ export const searchExercises = (
   });
   const words = fold(query).split(/\s+/).filter(Boolean);
   const [first] = words;
-  if (!first) return limit === undefined ? filtered : filtered.slice(0, limit);
+  if (!first) {
+    const ordered = usage?.size
+      ? [...filtered].sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0))
+      : filtered;
+    return limit === undefined ? ordered : ordered.slice(0, limit);
+  }
   const ranked = filtered
     .flatMap((exercise) => {
       const names = [exercise.name, exercise.de, exercise.en, ...exercise.aliases];
