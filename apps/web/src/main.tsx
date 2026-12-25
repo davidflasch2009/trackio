@@ -384,6 +384,8 @@ import {
   settingsOf,
   shownExtras,
   toggleNutrient,
+  workoutFinaleOf,
+  workoutFinales,
   type Settings,
   type Theme,
 } from "@trackio/core/settings";
@@ -441,6 +443,7 @@ import {
   WorkoutTools,
   WorkoutView,
 } from "./workout.tsx";
+import { finaleOf, motionFull } from "./finales.ts";
 import "./index.css";
 
 const chosen: Language | "auto" =
@@ -573,6 +576,7 @@ function App() {
   const scheme = schemeOf(settings.theme, systemDark);
   const [panel, setPanel] = useState<Panel>(openFriends ? "friends" : null);
   const [settingsGroup, setSettingsGroup] = useState<string | null>(null);
+  const [finaleNote, setFinaleNote] = useState("");
   const toggleSettingsGroup = (id: string) => setSettingsGroup((cur) => (cur === id ? null : id));
   const unread = useUnread(signedIn, panel === "friends");
   const [screenSession, setScreenSession] = useState<ScreenSession | null>(() => {
@@ -1769,6 +1773,42 @@ function App() {
                     </div>
                   ))}
                 </div>
+                <h3 className="mt-6 mb-1 text-dim">{t("workout.finale")}</h3>
+                <p className="mb-3 text-caption text-dim">
+                  {t(motionFull() ? "workout.finaleSub" : "workout.finaleStill")}
+                </p>
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Segmented
+                      options={workoutFinales}
+                      value={workoutFinaleOf(settings)}
+                      label={(v) => t(`workout.finale.${v}`)}
+                      onPick={(workoutFinale) => {
+                        setFinaleNote("");
+                        save({ workoutFinale });
+                      }}
+                    />
+                  </div>
+                  {motionFull() && workoutFinaleOf(settings) !== "off" && (
+                    <button
+                      type="button"
+                      aria-label={t("workout.finaleWatch")}
+                      className="grid size-11 shrink-0 place-items-center rounded-full bg-surface text-ink"
+                      onClick={(event) => {
+                        const button = event.currentTarget;
+                        setFinaleNote("");
+                        void finaleOf(workoutFinaleOf(settings))
+                          .then((finale) => finale?.play(button))
+                          .then((show) => {
+                            if (!show) setFinaleNote(t("workout.finaleNot"));
+                          });
+                      }}
+                    >
+                      <Icon d="M8 5.5v13l11-6.5-11-6.5Z" size={18} />
+                    </button>
+                  )}
+                </div>
+                {finaleNote && <p className="mt-2 text-caption text-dim">{finaleNote}</p>}
               </SettingsGroup>
               <SettingsGroup
                 title={t("settings.group.ai")}
